@@ -183,9 +183,13 @@ function MastersPageContent() {
       if (currentConfig.scopeId !== null && currentConfig.scopeId !== undefined) {
         query = query.eq('scope_id', currentConfig.scopeId);
       } else if ((currentConfig as any).scopeType) {
-        query = query.is('scope_id', null);
-        if (currentConfig.table === "status_master") {
-          query = query.eq('scope_type', (currentConfig as any).scopeType);
+        if (currentConfig.id === "task_master_priorities") {
+          query = query.or("scope_type.eq.TASK,scope_id.is.null,scope_id.eq.e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3");
+        } else {
+          query = query.is('scope_id', null);
+          if (currentConfig.table === "status_master") {
+            query = query.eq('scope_type', (currentConfig as any).scopeType);
+          }
         }
       }
 
@@ -205,6 +209,23 @@ function MastersPageContent() {
         }
         return r;
       });
+
+      if (currentConfig.id === "task_master_priorities") {
+        const score = (item: any, upperName: string) => {
+          let s = 0;
+          if (item.scope_type === "TASK") s += 100;
+          if (String(item.code || "").trim().toUpperCase() === upperName) s += 20;
+          if (!item.scope_id) s += 10;
+          return s;
+        };
+        const map = new Map<string, any>();
+        for (const r of dbData) {
+          const k = String(r.name || r.code || r.id).trim().toUpperCase();
+          const cur = map.get(k);
+          if (!cur || score(r, k) > score(cur, k)) map.set(k, r);
+        }
+        dbData = Array.from(map.values());
+      }
 
       setRecords(dbData);
 
@@ -424,7 +445,7 @@ function MastersPageContent() {
       payload.status = "OPERATIONAL";
     }
     if (currentConfig.table === "priority_master" && (currentConfig as any).scopeType === "TASK") {
-      payload.scope_id = null;
+      if (!editRecordId) payload.scope_id = null;
       payload.scope_type = "TASK";
     }
     if (currentConfig.table === "status_master") {

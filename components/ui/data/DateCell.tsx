@@ -65,7 +65,7 @@ export function DueDateCell({
           className
         )}
       >
-        <span className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-md border border-warning-border bg-warning-soft/75 px-1.5 py-0.5">
+        <span className="inline-flex max-w-full flex-nowrap items-center gap-1 whitespace-nowrap rounded-md border border-warning-border bg-warning-soft/75 px-1.5 py-0.5">
           <time
             dateTime={iso}
             className={cn(
@@ -80,13 +80,13 @@ export function DueDateCell({
           </span>
         </span>
         {hint && (state === "overdue" || state === "today" || state === "soon") && (
-          <span className={cn("mt-0.5 text-[11.5px]", state === "overdue" ? "text-danger-text" : "text-warning-text")}>
+          <span className={cn("mt-0.5 whitespace-nowrap text-[11.5px]", state === "overdue" ? "text-danger-text" : "text-warning-text")}>
             {hint}
           </span>
         )}
         <span
           role="tooltip"
-          className="pointer-events-none absolute left-0 bottom-full z-50 mb-1.5 hidden w-64 rounded-lg border border-border bg-surface p-2.5 text-left text-[11.5px] text-foreground shadow-lg group-hover:block group-focus-within:block"
+          className="pointer-events-none absolute right-0 sm:left-0 sm:right-auto bottom-full z-50 mb-1.5 hidden w-64 rounded-lg border border-border bg-surface p-2.5 text-left text-[11.5px] text-foreground shadow-lg group-hover:block group-focus-within:block"
         >
           <span className="block font-semibold text-warning-text">
             Extended by +{extension.extendedDays} day{extension.extendedDays === 1 ? "" : "s"}

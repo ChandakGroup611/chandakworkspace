@@ -18,10 +18,11 @@ import {
   AppTableHead,
   AppTableCell
 } from "@/components/ui/AppTable";
-import { Loader2, Eye, Filter, Search, Users, Calendar, ArrowLeft, Download, FileText, FileSpreadsheet, Edit2, Trash2, Paperclip, Shield, Globe, Building2, UserCheck, MoreVertical, GitMerge } from "lucide-react";
+import { Loader2, Eye, Filter, Search, Users, Calendar, CalendarClock, AlertTriangle, ArrowLeft, Download, FileText, FileSpreadsheet, Edit2, Trash2, Paperclip, Shield, Globe, Building2, UserCheck, MoreVertical, GitMerge } from "lucide-react";
 import Link from "next/link";
 import ChandakLoader from "@/components/ui/ChandakLoader";
-import { deleteTask, getTaskStatuses, updateTaskStatusInline, getDepartments, executeTaskBatchOperation, createTask, getTaskRecurrenceRules, stopTaskRecurrence } from "@/lib/actions/tasks";
+import { deleteTask, getTaskStatuses, updateTaskStatusInline, updateTask, getDepartments, executeTaskBatchOperation, createTask, getTaskRecurrenceRules, stopTaskRecurrence } from "@/lib/actions/tasks";
+import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
 import { formatRecurrenceDateDisplay, RECURRENCE_PERIOD_LABELS, type RecurrenceFrequency } from "@/lib/tasks/recurrence-dates";
 import { fetchTasksByWorkspace, fetchAllTasks, fetchWorkspaces, fetchPriorities } from "@/lib/actions/workspaces";
 import { createClient } from "@/utils/supabase/client";
@@ -151,30 +152,7 @@ const getSubWorkspaceName = (t: Task) => {
 };
 
 export const isTaskCompleted = (t: any): boolean => {
-  if (!t || !t.status) return false;
-  if (t.status.is_closed || t.status.is_terminal) return true;
-  const code = (t.status.code || t.status.status_code || "").toUpperCase().replace(/[\s_-]+/g, "");
-  const name = (t.status.name || t.status.status_name || "").toLowerCase();
-  return (
-    code === "COMPLETED" ||
-    code === "TASKCOMPLETED" ||
-    code === "CLOSED" ||
-    code === "RESOLVED" ||
-    code === "DONE" ||
-    code === "ACTIONNOTREQUIRED" ||
-    code === "ACTIONCANNOTBEDONE" ||
-    code === "NOTAPPLICABLE" ||
-    code === "CANCELLED" ||
-    name.includes("complete") ||
-    name.includes("closed") ||
-    name.includes("resolved") ||
-    name.includes("done") ||
-    name.includes("action not required") ||
-    name.includes("action cannot be done") ||
-    name.includes("not applicable") ||
-    name.includes("no action") ||
-    name.includes("cancel")
-  );
+  return Boolean(t && isClosedTaskStatus(t.status));
 };
 
 export const isTaskInProgress = (t: any): boolean => {
@@ -271,7 +249,7 @@ function DraggableTableHead({
   );
 }
 
-const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 175, created_at: 120, updated_at: 120, start_date: 120, priority: 135, department: 150, workspace: 150, sub_workspace: 150 };
+const MIN_COL_WIDTH: Record<string, number> = { assignee: 180, creator_name: 170, executors: 140, reviewers: 140, status: 170, due_date: 205, created_at: 120, updated_at: 120, start_date: 120, priority: 140, department: 150, workspace: 150, sub_workspace: 150 };
 const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
 const SEG_OFF = "text-muted hover:text-foreground";
 const ROW_ICON_BTN = "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
@@ -281,7 +259,7 @@ const INITIAL_TASK_FIELDS: UIFieldDefinition[] = [
   // available under the column settings.
   { field_key: "title_description", display_name: "Title", data_type: "custom", is_default: true, default_width: 300 },
   { field_key: "status", display_name: "Status", data_type: "badge", is_default: true, default_width: 150 },
-  { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 175 },
+  { field_key: "due_date", display_name: "Due Date", data_type: "date", is_default: true, default_width: 205 },
   { field_key: "assignee", display_name: "Assignee", data_type: "user", is_default: true, default_width: 180 },
   { field_key: "priority", display_name: "Priority", data_type: "badge", is_default: true, default_width: 140 },
   { field_key: "workspace", display_name: "Workspace", data_type: "text", is_default: true, default_width: 160 },
@@ -707,8 +685,16 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   }, [tasks, masterStatuses]);
 
   const uniquePriorities = useMemo(() => {
-    if (masterPriorities.length > 0) return masterPriorities.map(p => p.name || p.priority_name);
-    return Array.from(new Set(tasks.map((t: any) => t.priority?.name).filter(Boolean))) as string[];
+    const seen = new Map<string, string>();
+    masterPriorities.forEach((p) => {
+      const label = String(p.name || p.priority_name || "").trim();
+      if (label && !seen.has(label.toUpperCase())) seen.set(label.toUpperCase(), label);
+    });
+    tasks.forEach((t: any) => {
+      const label = String(t.priority?.name || t.priority?.priority_name || "").trim();
+      if (label && !seen.has(label.toUpperCase())) seen.set(label.toUpperCase(), label);
+    });
+    return Array.from(seen.values());
   }, [tasks, masterPriorities]);
   const router = useRouter();
 
@@ -746,10 +732,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         return;
       }
 
-      if (key === "priority" && masterPriorities.length > 0) {
-        optionsMap[fieldId] = [...masterPriorities]
-          .sort((a, b) => (a.priority_name || a.name || "").localeCompare(b.priority_name || b.name || ""))
-          .map(p => ({ label: p.priority_name || p.name, value: p.priority_name || p.name }));
+      if (key === "priority" && uniquePriorities.length > 0) {
+        optionsMap[fieldId] = uniquePriorities.map((label) => ({ label, value: label }));
         return;
       }
 
@@ -993,7 +977,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
   const priorityFilterOptions = useMemo(() => {
     return uniquePriorities.map(p => {
-      const match = masterPriorities.find(mp => mp.name === p || mp.priority_name === p);
+      const match = masterPriorities.find(
+        mp => String(mp.name || mp.priority_name || "").trim().toUpperCase() === p.trim().toUpperCase()
+      );
       return {
         id: p,
         label: p,
@@ -1154,9 +1140,12 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       const activeStatuses = selectedStatuses.length > 0 ? selectedStatuses : (selectedStatus ? [selectedStatus] : []);
       if (activeStatuses.length > 0 && !activeStatuses.includes(t.status?.name)) return false;
 
-      // Priority multi-select matching
+      // Priority multi-select matching (case-insensitive to align Master & Task priority labels)
       const activePriorities = selectedPriorities.length > 0 ? selectedPriorities : (selectedPriority ? [selectedPriority] : []);
-      if (activePriorities.length > 0 && !activePriorities.includes(t.priority?.name || t.priority?.priority_name)) return false;
+      if (activePriorities.length > 0) {
+        const tp = String(t.priority?.name || t.priority?.priority_name || "").trim().toUpperCase();
+        if (!activePriorities.some((p) => String(p).trim().toUpperCase() === tp)) return false;
+      }
 
       // Assignee multi-select matching
       if (selectedAssigneeIds.length > 0) {
@@ -1226,6 +1215,11 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           if (!matchesDue) return false;
           continue;
         }
+        if (key === "priority") {
+          const tp = String(t.priority?.name || t.priority?.priority_name || "").trim().toUpperCase();
+          if (!filterVals.some((fv) => String(fv).trim().toUpperCase() === tp)) return false;
+          continue;
+        }
         if (key === "reviewers" || key === "watchers") {
           const watcherNames = (t.watchers || t.reviewers || t.task_watchers || []).map((u: any) => u.full_name || u.name).filter(Boolean);
           if (!filterVals.some(fv => watcherNames.includes(fv))) return false;
@@ -1261,19 +1255,23 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
       return true;
     });
-  }, [tasks, scope, hierarchyScope, selectedDepartmentName, userScope, managedDepts, query, currentUserId, selectedWorkspaceId, selectedWorkspaceIds, selectedSubWorkspaceIds, wsTree, selectedStatus, selectedStatuses, selectedPriority, selectedPriorities, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dateFrom, dateTo, columnFilters, combinedFields]);
+  }, [tasks, scope, hierarchyScope, selectedDepartmentName, userScope, managedDepts, query, currentUserId, selectedWorkspaceId, selectedWorkspaceIds, selectedSubWorkspaceIds, wsTree, selectedStatus, selectedStatuses, selectedPriority, selectedPriorities, selectedDepartmentNames, selectedAssigneeIds, showEscalatedOnly, showSubTasksOnly, dueQuickFilter, dateFrom, dateTo, columnFilters, combinedFields]);
 
   const kpis = useMemo(() => {
     const total = baseFiltered.length;
     const open = baseFiltered.filter(t => isTaskOpen(t)).length;
     const inProgress = baseFiltered.filter(t => isTaskInProgress(t)).length;
     const completed = baseFiltered.filter(t => isTaskCompleted(t)).length;
-    
+    const overdue = baseFiltered.filter(t => !isTaskCompleted(t) && dueState(t.end_date, { done: false }) === "overdue").length;
+    const extended = baseFiltered.filter(t => Boolean(extractDateExtension(t)?.isExtended)).length;
+
     return [
-      { label: "Total", value: total, icon: <LayoutList className="h-5 w-5" />, iconBgClass: "bg-info-soft", iconColorClass: "text-info-text", onClick: () => setKpiFilter(null), isActive: kpiFilter === null },
-      { label: "Open", value: open, icon: <Layers className="h-5 w-5" />, iconBgClass: "bg-theme-btn-primary/10", iconColorClass: "text-theme-icon", onClick: () => setKpiFilter(kpiFilter === 'Open' ? null : 'Open'), isActive: kpiFilter === 'Open' },
-      { label: "In progress", value: inProgress, icon: <Loader2 className="h-5 w-5" />, iconBgClass: "bg-warning/10", iconColorClass: "text-warning dark:text-warning", onClick: () => setKpiFilter(kpiFilter === 'In Progress' ? null : 'In Progress'), isActive: kpiFilter === 'In Progress' },
-      { label: "Completed", value: completed, icon: <CheckCircle2 className="h-5 w-5" />, iconBgClass: "bg-success/10", iconColorClass: "text-success dark:text-success", onClick: () => setKpiFilter(kpiFilter === 'Completed' ? null : 'Completed'), isActive: kpiFilter === 'Completed' },
+      { label: "Total", value: total, tone: "neutral" as const, icon: <LayoutList className="h-5 w-5" />, onClick: () => setKpiFilter(null), isActive: kpiFilter === null },
+      { label: "Open", value: open, tone: "info" as const, icon: <Layers className="h-5 w-5" />, onClick: () => setKpiFilter(kpiFilter === 'Open' ? null : 'Open'), isActive: kpiFilter === 'Open' },
+      { label: "In progress", value: inProgress, tone: "accent" as const, icon: <Loader2 className="h-5 w-5" />, onClick: () => setKpiFilter(kpiFilter === 'In Progress' ? null : 'In Progress'), isActive: kpiFilter === 'In Progress' },
+      { label: "Completed", value: completed, tone: "success" as const, icon: <CheckCircle2 className="h-5 w-5" />, onClick: () => setKpiFilter(kpiFilter === 'Completed' ? null : 'Completed'), isActive: kpiFilter === 'Completed' },
+      { label: "Overdue", value: overdue, tone: "danger" as const, icon: <AlertTriangle className="h-5 w-5" />, onClick: () => setKpiFilter(kpiFilter === 'Overdue' ? null : 'Overdue'), isActive: kpiFilter === 'Overdue' },
+      { label: "Extended", value: extended, tone: "warning" as const, icon: <CalendarClock className="h-5 w-5" />, onClick: () => setKpiFilter(kpiFilter === 'Extended' ? null : 'Extended'), isActive: kpiFilter === 'Extended' },
     ];
   }, [baseFiltered, kpiFilter]);
 
@@ -1283,6 +1281,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       if (kpiFilter === 'Open') return isTaskOpen(t);
       if (kpiFilter === 'In Progress') return isTaskInProgress(t);
       if (kpiFilter === 'Completed') return isTaskCompleted(t);
+      if (kpiFilter === 'Overdue') return !isTaskCompleted(t) && dueState(t.end_date, { done: false }) === "overdue";
+      if (kpiFilter === 'Extended') return Boolean(extractDateExtension(t)?.isExtended);
       return true;
     });
   }, [baseFiltered, kpiFilter]);
@@ -1508,7 +1508,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       }
 
       const stMaster = masterStatuses.find(s => s.id === inlineNewStatus);
-      const mappedStatus = stMaster ? { name: stMaster.name, code: stMaster.code, status_color: stMaster.color } : undefined;
+      const mappedStatus = stMaster ? { name: stMaster.name, code: stMaster.code, status_color: stMaster.color, is_closed: stMaster.is_closed, is_terminal: stMaster.is_terminal } : undefined;
 
       setTasks(prev => prev.map(t => t.id === inlineTask.id ? { ...t, status_id: inlineNewStatus, status: mappedStatus || t.status } : t));
       setStatusModalOpen(false);
@@ -1732,35 +1732,37 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
   return (
     <ExperienceProvider mode="operational">
-      <div className="space-y-6">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="min-w-0">
+      <div className="space-y-4">
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 min-w-0">
             <button
               type="button"
               onClick={() => {
                 const wsTarget = selectedWorkspaceId ? `?workspace=${selectedWorkspaceId}&restoreHierarchy=true` : '?restoreHierarchy=true';
                 router.push(`/workspaces${wsTarget}`);
               }}
-              className={BACK_BUTTON_CLASS}
+              className={cn(BACK_BUTTON_CLASS, "shrink-0")}
               title="Return to the workspace hierarchy at the current level"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
               Back to hierarchy
             </button>
-            <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading mt-1 leading-tight">Workspace tasks</h1>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-muted">
-              <Layers className="h-3.5 w-3.5" aria-hidden />
-              {selectedWorkspaceId ? allWorkspaces.find(w => w.id === selectedWorkspaceId)?.workspace_name || allWorkspaces.find(w => w.id === selectedWorkspaceId)?.name || 'Selected workspace' : 'All workspaces'}
-            </p>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+              <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading leading-tight">Workspace tasks</h1>
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
+                <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {selectedWorkspaceId ? allWorkspaces.find(w => w.id === selectedWorkspaceId)?.workspace_name || allWorkspaces.find(w => w.id === selectedWorkspaceId)?.name || 'Selected workspace' : 'All workspaces'}
+              </span>
+            </div>
           </div>
 
           <div className="flex flex-wrap sm:shrink-0 items-center gap-2">
             <AppButton
               type="button"
               variant="secondary"
-              size="lg"
+              size="md"
               leftIcon={<RefreshCw className="h-4 w-4" />}
-              className="w-full sm:w-auto"
+              className="flex-1 sm:flex-initial"
               onClick={() => {
                 setShowRecurringModal(true);
                 void loadRecurringRules();
@@ -1769,7 +1771,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
               Recurring schedules
             </AppButton>
             {canCreate && (
-              <AppButton size="lg" onClick={() => {
+              <AppButton size="md" onClick={() => {
                 let initialWs = selectedWorkspaceId || "";
                 let initialSubWs = "";
                 const selectedWsObj = allWorkspaces.find(w => w.id === selectedWorkspaceId);
@@ -1780,195 +1782,206 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 setCreationWorkspaceId(initialWs);
                 setCreationSubWorkspaceId(initialSubWs);
                 setShowWorkspaceSelector(true);
-              }} leftIcon={<Plus className="h-4 w-4" />} className="w-full sm:w-auto">
+              }} leftIcon={<Plus className="h-4 w-4" />} className="flex-1 sm:flex-initial">
                 New task
               </AppButton>
             )}
           </div>
         </header>
 
-        {/* Counts as clickable tabs (30 Nov 2026): their own row, so the title is never squeezed */}
-        <StatTileRow>
-              {kpis.map((k, i) => (
-                <StatTile
-                  key={k.label}
-                  label={k.label === "In Progress" ? "In progress" : k.label}
-                  value={k.value}
-                  icon={k.icon}
-                  tone={(["neutral", "info", "accent", "success"] as const)[i] ?? "neutral"}
-                  selected={k.isActive}
-                  onSelect={k.onClick}
-                />
-              ))}
-            </StatTileRow>
-
-        {/* Toolbar card: scope, view, involvement, search and actions, in one wrapping row */}
-        <div className="theme-card-structural flex flex-wrap items-center gap-2 p-3">
-          <div className="contents">
-            <span className="theme-label mr-1">Scope</span>
-            <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="Scope">
-              {(isSuperAdmin || !isManager) && (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={hierarchyScope === "all" && selectedDepartmentName === "ALL"}
-                  onClick={() => { setHierarchyScope("all"); setSelectedDepartmentName("ALL"); }}
-                  className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "all" && selectedDepartmentName === "ALL" ? SEG_ON : SEG_OFF)}
-                >
-                  <Globe className="h-3.5 w-3.5" aria-hidden /> Entire organisation
-                </button>
-              )}
-              {isManager && (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={hierarchyScope === "my_reports"}
-                  onClick={() => { setHierarchyScope("my_reports"); setSelectedDepartmentName("ALL"); }}
-                  className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "my_reports" ? SEG_ON : SEG_OFF)}
-                >
-                  <Users className="h-3.5 w-3.5" aria-hidden /> My reporting tree
-                  <span className="rounded bg-sunken px-1 text-[11.5px] text-muted tabular">{userScope?.subordinateUserIds?.length || 0}</span>
-                </button>
-              )}
-              {(managedDepts.length > 0 || userScope?.primaryDepartmentName) && (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={hierarchyScope === "my_dept"}
-                  onClick={() => { setHierarchyScope("my_dept"); setSelectedDepartmentName("ALL"); }}
-                  className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "my_dept" ? SEG_ON : SEG_OFF)}
-                >
-                  <Building2 className="h-3.5 w-3.5" aria-hidden />
-                  {managedDepts.length > 1 ? "My departments" : `My department${userScope?.primaryDepartmentName ? ` · ${userScope.primaryDepartmentName}` : ""}`}
-                </button>
-              )}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={hierarchyScope === "assigned_me"}
-                onClick={() => { setHierarchyScope("assigned_me"); setSelectedDepartmentName("ALL"); }}
-                className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "assigned_me" ? SEG_ON : SEG_OFF)}
-              >
-                <UserCheck className="h-3.5 w-3.5" aria-hidden /> Assigned to me
-              </button>
-            </div>
-
-            {managedDepts.length > 1 && hierarchyScope === "my_dept" && (
-              <label className="relative inline-flex items-center">
-                <span className="sr-only">Department</span>
-                <select
-                  value={selectedDepartmentName}
-                  onChange={(e) => { setSelectedDepartmentName(e.target.value); setHierarchyScope("my_dept"); }}
-                  className="h-8 appearance-none pl-3 pr-8 text-[13px]"
-                >
-                  <option value="ALL">All my departments ({managedDepts.length})</option>
-                  {managedDepts.map((d: any) => (
-                    <option key={d.id} value={d.name}>{d.name}</option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-muted" aria-hidden />
-              </label>
-            )}
-
-            {filtered.length !== kpis[0]?.value && (
-              <span className="ml-auto text-[12.5px] text-muted tabular">
-                {filtered.length} of {kpis[0]?.value ?? filtered.length} shown
-              </span>
-            )}
-          </div>
-
-          <div className="contents">
-          <div className="flex max-w-full items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-            {/* View Toggles */}
-            <div className="inline-flex shrink-0 gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="View">
-              <button type="button" role="radio" aria-checked={viewMode === "list"} aria-label="List view" title="List view"
-                onClick={() => setViewMode("list")}
-                className={cn("inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors", viewMode === "list" ? SEG_ON : SEG_OFF)}
-              >
-                <ListIcon className="h-4 w-4" aria-hidden />
-              </button>
-              <button type="button" role="radio" aria-checked={viewMode === "board"} aria-label="Board view" title="Board view"
-                onClick={() => setViewMode("board")}
-                className={cn("inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors", viewMode === "board" ? SEG_ON : SEG_OFF)}
-              >
-                <LayoutGrid className="h-4 w-4" aria-hidden />
-              </button>
-              <button type="button" role="radio" aria-checked={viewMode === "timeline"} aria-label="Timeline view" title="Timeline view"
-                onClick={() => setViewMode("timeline")}
-                className={cn("inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors", viewMode === "timeline" ? SEG_ON : SEG_OFF)}
-              >
-                <CalendarDays className="h-4 w-4" aria-hidden />
-              </button>
-            </div>
-
-            {/* Involvement + saved filter tabs */}
-            <div className="inline-flex shrink-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-sunken p-0.5 no-scrollbar" role="radiogroup" aria-label="Show">
-              {(["ALL","ASSIGNEE","ENROLLED"] as const).map(sc => (
-                <button
-                  key={sc}
-                  type="button"
-                  role="radio"
-                  aria-checked={!activeSavedFilterId && scope === sc}
-                  onClick={() => setScope(sc)}
-                  className={cn("inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", !activeSavedFilterId && scope === sc ? SEG_ON : SEG_OFF)}
-                >
-                  {sc === "ALL" ? "All tasks" : sc === "ASSIGNEE" ? "I'm the assignee" : "I'm enrolled"}
-                </button>
-              ))}
-              
-              {savedFilters.length > 0 && <div className="mx-1 h-4 w-px shrink-0 bg-border-active" aria-hidden></div>}
-              
-              {savedFilters.map(f => (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={activeSavedFilterId === f.id}
-                  onClick={() => applyFilter(f)}
-                  className={cn("inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", activeSavedFilterId === f.id ? "bg-accent-soft text-accent-soft-text font-semibold" : SEG_OFF)}
-                >
-                  {f.name}
-                </button>
-              ))}
-            </div>
-
-            {/* Saved Filters */}
-            <SavedFiltersDropdown
-              savedFilters={savedFilters}
-              activeSavedFilterId={activeSavedFilterId}
-              onSaveCurrent={handleSaveCurrentFilter}
-              onApplyFilter={applyFilter}
-              onDeleteFilter={deleteSavedFilter}
-              onUpdateFilter={updateSavedFilter}
-              currentPayload={{
-                scope,
-                hierarchyScope,
-                selectedDepartmentName,
-                selectedDepartmentNames,
-                query,
-                columnFilters,
-                kpiFilter,
-                selectedWorkspaceId,
-                selectedWorkspaceIds,
-                selectedSubWorkspaceIds,
-                selectedStatus,
-                selectedStatuses,
-                selectedPriority,
-                selectedPriorities,
-                selectedAssigneeIds,
-                showEscalatedOnly,
-                dueQuickFilter,
-                dateFrom,
-                dateTo
-              }}
+        {/* Full-width clickable KPI & quick-filter strip */}
+        <StatTileRow className="grid grid-cols-2 gap-2.5 sm:grid sm:grid-cols-3 lg:grid-cols-6">
+          {kpis.map((k) => (
+            <StatTile
+              key={k.label}
+              label={k.label}
+              value={k.value}
+              icon={k.icon}
+              tone={k.tone}
+              selected={k.isActive}
+              onSelect={k.onClick}
+              className="min-w-0 w-full"
             />
+          ))}
+        </StatTileRow>
 
+        {/* Toolbar card: structured 3-band layout (Scope/View, Quick Filters Grid, Tools) */}
+        <div className="theme-card-structural flex flex-col gap-3 p-3.5">
+          {/* Band 1: Scope, involvement, view & saved presets */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="text-[12px] font-medium text-muted">Scope</span>
+              <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="Scope">
+                {(isSuperAdmin || !isManager) && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={hierarchyScope === "all" && selectedDepartmentName === "ALL"}
+                    onClick={() => { setHierarchyScope("all"); setSelectedDepartmentName("ALL"); }}
+                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "all" && selectedDepartmentName === "ALL" ? SEG_ON : SEG_OFF)}
+                  >
+                    <Globe className="h-3.5 w-3.5" aria-hidden /> Entire organisation
+                  </button>
+                )}
+                {isManager && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={hierarchyScope === "my_reports"}
+                    onClick={() => { setHierarchyScope("my_reports"); setSelectedDepartmentName("ALL"); }}
+                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "my_reports" ? SEG_ON : SEG_OFF)}
+                  >
+                    <Users className="h-3.5 w-3.5" aria-hidden /> My reporting tree
+                    <span className="rounded bg-sunken px-1 text-[11.5px] text-muted tabular">{userScope?.subordinateUserIds?.length || 0}</span>
+                  </button>
+                )}
+                {(managedDepts.length > 0 || userScope?.primaryDepartmentName) && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={hierarchyScope === "my_dept"}
+                    onClick={() => { setHierarchyScope("my_dept"); setSelectedDepartmentName("ALL"); }}
+                    className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "my_dept" ? SEG_ON : SEG_OFF)}
+                  >
+                    <Building2 className="h-3.5 w-3.5" aria-hidden />
+                    {managedDepts.length > 1 ? "My departments" : `My department${userScope?.primaryDepartmentName ? ` · ${userScope.primaryDepartmentName}` : ""}`}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={hierarchyScope === "assigned_me"}
+                  onClick={() => { setHierarchyScope("assigned_me"); setSelectedDepartmentName("ALL"); }}
+                  className={cn("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", hierarchyScope === "assigned_me" ? SEG_ON : SEG_OFF)}
+                >
+                  <UserCheck className="h-3.5 w-3.5" aria-hidden /> Assigned to me
+                </button>
+              </div>
+
+              {managedDepts.length > 1 && hierarchyScope === "my_dept" && (
+                <label className="relative inline-flex items-center">
+                  <span className="sr-only">Department</span>
+                  <select
+                    value={selectedDepartmentName}
+                    onChange={(e) => { setSelectedDepartmentName(e.target.value); setHierarchyScope("my_dept"); }}
+                    className="h-9 appearance-none rounded-md border border-input bg-surface pl-3 pr-8 text-[13px]"
+                  >
+                    <option value="ALL">All my departments ({managedDepts.length})</option>
+                    {managedDepts.map((d: any) => (
+                      <option key={d.id} value={d.name}>{d.name}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-muted" aria-hidden />
+                </label>
+              )}
+
+              {/* Involvement + saved filter tabs */}
+              <div className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-sunken p-0.5 no-scrollbar" role="radiogroup" aria-label="Show">
+                {(["ALL","ASSIGNEE","ENROLLED"] as const).map(sc => (
+                  <button
+                    key={sc}
+                    type="button"
+                    role="radio"
+                    aria-checked={!activeSavedFilterId && scope === sc}
+                    onClick={() => setScope(sc)}
+                    className={cn("inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", !activeSavedFilterId && scope === sc ? SEG_ON : SEG_OFF)}
+                  >
+                    {sc === "ALL" ? "All tasks" : sc === "ASSIGNEE" ? "I'm the assignee" : "I'm enrolled"}
+                  </button>
+                ))}
+
+                {savedFilters.length > 0 && <div className="mx-1 h-4 w-px shrink-0 bg-border-active" aria-hidden />}
+
+                {savedFilters.map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={activeSavedFilterId === f.id}
+                    onClick={() => applyFilter(f)}
+                    className={cn("inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors", activeSavedFilterId === f.id ? "bg-accent-soft text-accent-soft-text font-semibold" : SEG_OFF)}
+                  >
+                    {f.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
+              {/* View Toggles */}
+              <div className="inline-flex shrink-0 gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="radiogroup" aria-label="View">
+                <button type="button" role="radio" aria-checked={viewMode === "list"} aria-label="List view" title="List view"
+                  onClick={() => setViewMode("list")}
+                  className={cn("inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors", viewMode === "list" ? SEG_ON : SEG_OFF)}
+                >
+                  <ListIcon className="h-4 w-4" aria-hidden />
+                </button>
+                <button type="button" role="radio" aria-checked={viewMode === "board"} aria-label="Board view" title="Board view"
+                  onClick={() => setViewMode("board")}
+                  className={cn("inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors", viewMode === "board" ? SEG_ON : SEG_OFF)}
+                >
+                  <LayoutGrid className="h-4 w-4" aria-hidden />
+                </button>
+                <button type="button" role="radio" aria-checked={viewMode === "timeline"} aria-label="Timeline view" title="Timeline view"
+                  onClick={() => setViewMode("timeline")}
+                  className={cn("inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors", viewMode === "timeline" ? SEG_ON : SEG_OFF)}
+                >
+                  <CalendarDays className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
+
+              {/* Saved Filters */}
+              <SavedFiltersDropdown
+                savedFilters={savedFilters}
+                activeSavedFilterId={activeSavedFilterId}
+                onSaveCurrent={handleSaveCurrentFilter}
+                onApplyFilter={applyFilter}
+                onDeleteFilter={deleteSavedFilter}
+                onUpdateFilter={updateSavedFilter}
+                currentPayload={{
+                  scope,
+                  hierarchyScope,
+                  selectedDepartmentName,
+                  selectedDepartmentNames,
+                  query,
+                  columnFilters,
+                  kpiFilter,
+                  selectedWorkspaceId,
+                  selectedWorkspaceIds,
+                  selectedSubWorkspaceIds,
+                  selectedStatus,
+                  selectedStatuses,
+                  selectedPriority,
+                  selectedPriorities,
+                  selectedAssigneeIds,
+                  showEscalatedOnly,
+                  dueQuickFilter,
+                  dateFrom,
+                  dateTo
+                }}
+              />
+            </div>
           </div>
 
-          {/* Inline desktop/laptop Workspace -> Sub-workspace & Due quick filters */}
-          <div className="hidden md:flex flex-wrap items-center gap-2 border-t border-border pt-2 w-full">
-            <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
-              <span>Workspace</span>
+          {/* Band 2: Full-width aligned quick filters grid (Search, Workspace, Sub-workspace, Due status) */}
+          <div className="grid w-full grid-cols-1 gap-2.5 border-t border-border pt-2.5 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+            <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
+              <span className="text-[11.5px] font-medium text-muted">Search</span>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Search tasks"
+                  placeholder="Title, code or assignee"
+                  value={query}
+                  onChange={(e: any) => setQuery(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-surface pl-9 pr-3 text-[13px] text-foreground focus:border-primary focus:outline-none"
+                />
+              </div>
+            </label>
+
+            <label className="flex flex-col gap-1 lg:col-span-3">
+              <span className="text-[11.5px] font-medium text-muted">Workspace</span>
               <select
                 aria-label="Filter by workspace"
                 value={selectedWorkspaceIds.length === 1 ? selectedWorkspaceIds[0] : (selectedWorkspaceIds.length > 1 ? "__MULTI__" : (selectedWorkspaceId || ""))}
@@ -1978,6 +1991,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                   if (!val) {
                     setSelectedWorkspaceIds([]);
                     setSelectedWorkspaceId(null);
+                    setSelectedSubWorkspaceIds([]);
                   } else {
                     setSelectedWorkspaceIds([val]);
                     setSelectedWorkspaceId(val);
@@ -1989,7 +2003,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                     }));
                   }
                 }}
-                className="h-8 max-w-[200px] rounded-md border border-input bg-surface px-2.5 text-[12.5px] text-foreground"
+                className="h-9 w-full rounded-md border border-input bg-surface px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none"
               >
                 <option value="">All workspaces</option>
                 {selectedWorkspaceIds.length > 1 && (
@@ -2001,8 +2015,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
-              <span>Sub-workspace</span>
+            <label className="flex flex-col gap-1 lg:col-span-3">
+              <span className="text-[11.5px] font-medium text-muted">Sub-workspace</span>
               <select
                 aria-label="Filter by sub-workspace"
                 disabled={subWorkspaceFilterOptions.length === 0}
@@ -2012,7 +2026,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                   if (val === "__MULTI__") return;
                   setSelectedSubWorkspaceIds(val ? [val] : []);
                 }}
-                className="h-8 max-w-[220px] rounded-md border border-input bg-surface px-2.5 text-[12.5px] text-foreground disabled:opacity-60"
+                className="h-9 w-full rounded-md border border-input bg-surface px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none disabled:opacity-60"
               >
                 <option value="">
                   {subWorkspaceFilterOptions.length === 0 ? "No sub-workspaces" : "All sub-workspaces"}
@@ -2026,77 +2040,54 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
-              <span>Due</span>
+            <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-2">
+              <span className="text-[11.5px] font-medium text-muted">Due status</span>
               <select
                 aria-label="Filter by due status"
                 value={dueQuickFilter}
                 onChange={(e) => setDueQuickFilter(e.target.value as DuePresetValue)}
-                className="h-8 rounded-md border border-input bg-surface px-2.5 text-[12.5px] text-foreground"
+                className="h-9 w-full rounded-md border border-input bg-surface px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none"
               >
                 <option value="">All due dates</option>
                 <option value="OVERDUE">Overdue</option>
                 <option value="TODAY">Due today</option>
-                <option value="NEXT7">Due in next 7 days</option>
+                <option value="NEXT7">Next 7 days</option>
                 <option value="EXTENDED">Extended dates</option>
                 <option value="NONE">No due date</option>
               </select>
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-            {/* Sub-tasks quick filter pill */}
-            <button
-              type="button"
-              onClick={() => setShowSubTasksOnly((prev) => !prev)}
-              aria-pressed={showSubTasksOnly}
-              className={cn(
-                "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors",
-                showSubTasksOnly
-                  ? "border-primary/40 bg-accent-soft text-accent-soft-text font-semibold"
-                  : "border-border bg-surface text-muted hover:text-foreground hover:bg-surface-hover"
-              )}
-            >
-              <GitMerge className="h-3.5 w-3.5" aria-hidden />
-              <span>Sub tasks</span>
-              {showSubTasksOnly && <X className="h-3 w-3" aria-hidden />}
-            </button>
+          {/* Band 3: Filter toggles on left, Import / Export / Columns flush right */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 w-full">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSubTasksOnly((prev) => !prev)}
+                aria-pressed={showSubTasksOnly}
+                className={cn(
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                  showSubTasksOnly
+                    ? "border-primary/40 bg-accent-soft text-accent-soft-text font-semibold"
+                    : "border-border bg-surface text-muted hover:text-foreground hover:bg-surface-hover"
+                )}
+              >
+                <GitMerge className="h-3.5 w-3.5" aria-hidden />
+                <span>Sub tasks</span>
+                {showSubTasksOnly && <X className="h-3 w-3" aria-hidden />}
+              </button>
 
-            <ResetFiltersButton
-              hasFilters={Boolean(
-                totalActiveFilterCount > 0 ||
-                query ||
-                kpiFilter ||
-                scope !== "ALL" ||
-                hierarchyScope !== "all" ||
-                selectedDepartmentName !== "ALL" ||
-                Object.values(columnFilters).some(Boolean)
-              )}
-              onReset={handleResetAllFilters}
-            />
-            <div className="relative min-w-0 flex-1 lg:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-              <input
-                type="search"
-                aria-label="Search tasks"
-                placeholder="Search by title, code or assignee"
-                value={query}
-                onChange={(e:any) => setQuery(e.target.value)}
-                className="h-9 w-full pl-9 pr-3 text-[13.5px]"
-              />
-            </div>
-            
-            <Popover.Root>
-              <Popover.Trigger asChild>
-                <AppButton variant="secondary" className="shrink-0" leftIcon={<Filter className="h-4 w-4" />}>
-                  Filters
-                  {totalActiveFilterCount > 0 ? (
-                    <span className="rounded bg-primary px-1.5 text-[11px] leading-[18px] text-primary-foreground tabular">
-                      {totalActiveFilterCount}
-                    </span>
-                  ) : null}
-                </AppButton>
-              </Popover.Trigger>
+              <Popover.Root>
+                <Popover.Trigger asChild>
+                  <AppButton variant="secondary" size="sm" className="shrink-0" leftIcon={<Filter className="h-3.5 w-3.5" />}>
+                    Filters
+                    {totalActiveFilterCount > 0 ? (
+                      <span className="rounded bg-primary px-1.5 text-[11px] leading-[18px] text-primary-foreground tabular">
+                        {totalActiveFilterCount}
+                      </span>
+                    ) : null}
+                  </AppButton>
+                </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content
                   side="bottom"
@@ -2251,47 +2242,69 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
               </Popover.Portal>
             </Popover.Root>
 
-            <AppButton
-              variant="ghost"
-              onClick={() => router.push("/migration")}
-              className="shrink-0"
-              title="Import tasks from Excel"
-              aria-label="Import tasks from Excel"
-              leftIcon={<FileSpreadsheet className="h-4 w-4" />}
-            >
-              <span className="hidden sm:inline">Import</span>
-            </AppButton>
+              <ResetFiltersButton
+                hasFilters={Boolean(
+                  totalActiveFilterCount > 0 ||
+                  query ||
+                  kpiFilter ||
+                  scope !== "ALL" ||
+                  hierarchyScope !== "all" ||
+                  selectedDepartmentName !== "ALL" ||
+                  Object.values(columnFilters).some(Boolean)
+                )}
+                onReset={handleResetAllFilters}
+              />
 
-            <Popover.Root>
-              <Popover.Trigger asChild>
-                <AppButton variant="ghost" className="shrink-0" aria-label="Export tasks" leftIcon={<Download className="h-4 w-4" />}>
-                  <span className="hidden sm:inline">Export</span>
-                  <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
-                </AppButton>
-              </Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content align="end" sideOffset={8} className="z-[var(--z-popover)] min-w-[170px] rounded-[10px] border border-border bg-elevated p-1 text-foreground shadow-lg">
-                  <button type="button" onClick={exportToExcel} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-surface-hover">
-                    <FileSpreadsheet className="h-4 w-4 text-muted" aria-hidden /> Excel (.xlsx)
-                  </button>
-                  <button type="button" onClick={exportToPDF} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-surface-hover">
-                    <FileText className="h-4 w-4 text-muted" aria-hidden /> PDF
-                  </button>
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
+              {filtered.length !== kpis[0]?.value && (
+                <span className="text-[12px] font-medium text-muted tabular">
+                  Showing {filtered.length} of {kpis[0]?.value ?? filtered.length}
+                </span>
+              )}
+            </div>
 
-            <AppButton
-              variant="ghost"
-              size="icon"
-              onClick={() => setIsConfigOpen(true)}
-              className="shrink-0"
-              title="Choose columns"
-              aria-label="Choose columns"
-            >
-              <Settings2 className="h-4 w-4" />
-            </AppButton>
-          </div>
+            <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+              <AppButton
+                variant="ghost"
+                size="sm"
+                onClick={() => router.push("/migration")}
+                className="shrink-0"
+                title="Import tasks from Excel"
+                aria-label="Import tasks from Excel"
+                leftIcon={<FileSpreadsheet className="h-4 w-4" />}
+              >
+                <span className="hidden sm:inline">Import</span>
+              </AppButton>
+
+              <Popover.Root>
+                <Popover.Trigger asChild>
+                  <AppButton variant="ghost" size="sm" className="shrink-0" aria-label="Export tasks" leftIcon={<Download className="h-4 w-4" />}>
+                    <span className="hidden sm:inline">Export</span>
+                    <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
+                  </AppButton>
+                </Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content align="end" sideOffset={8} className="z-[var(--z-popover)] min-w-[170px] rounded-[10px] border border-border bg-elevated p-1 text-foreground shadow-lg">
+                    <button type="button" onClick={exportToExcel} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-surface-hover">
+                      <FileSpreadsheet className="h-4 w-4 text-muted" aria-hidden /> Excel (.xlsx)
+                    </button>
+                    <button type="button" onClick={exportToPDF} className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-surface-hover">
+                      <FileText className="h-4 w-4 text-muted" aria-hidden /> PDF
+                    </button>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+
+              <AppButton
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsConfigOpen(true)}
+                className="h-8 w-8 shrink-0"
+                title="Choose columns"
+                aria-label="Choose columns"
+              >
+                <Settings2 className="h-4 w-4" />
+              </AppButton>
+            </div>
           </div>
         </div>
 
@@ -2774,11 +2787,69 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                             );
                             case "priority": return (
                               <AppTableCell className="overflow-hidden px-3">
-                                <PriorityIndicator priority={task.priority?.name} />
+                                <Popover.Root>
+                                  <Popover.Trigger asChild disabled={!canUpdateRow(task)}>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => { e.stopPropagation(); }}
+                                      disabled={!canUpdateRow(task)}
+                                      aria-label={canUpdateRow(task) ? `Change priority, currently ${task.priority?.name || "none"}` : undefined}
+                                      title={canUpdateRow(task) ? "Change priority" : undefined}
+                                      className="group/cell -mx-1.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left enabled:hover:bg-sunken disabled:cursor-default"
+                                    >
+                                      <PriorityIndicator priority={task.priority?.name} color={task.priority?.priority_color} />
+                                      {canUpdateRow(task) && masterPriorities.length > 0 && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted opacity-0 transition-opacity group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100" aria-hidden />}
+                                    </button>
+                                  </Popover.Trigger>
+                                  {canUpdateRow(task) && masterPriorities.length > 0 && (
+                                    <Popover.Portal>
+                                      <Popover.Content align="start" sideOffset={4} className="z-[var(--z-popover)] flex w-52 flex-col gap-1 rounded-[10px] border border-border bg-elevated p-1.5 text-foreground shadow-lg outline-none" onClick={(e) => e.stopPropagation()}>
+                                        <div className="theme-label mb-0.5 border-b border-border px-2 pb-1.5 pt-1">Change priority</div>
+                                        <div className="max-h-60 overflow-y-auto pr-1">
+                                          {masterPriorities.map((p: any) => {
+                                            const pName = p.name || p.priority_name;
+                                            const isCurr = p.id === task.priority_id;
+                                            return (
+                                              <AppButton
+                                                key={p.id}
+                                                variant="ghost"
+                                                onClick={async (e) => {
+                                                  e.stopPropagation();
+                                                  if (isCurr) return;
+                                                  try {
+                                                    const res = await updateTask(task.id, { priority_id: p.id });
+                                                    if (res?.error) {
+                                                      toast.error(res.error);
+                                                      return;
+                                                    }
+                                                    setTasks((prev) =>
+                                                      prev.map((t) =>
+                                                        t.id === task.id
+                                                          ? { ...t, priority_id: p.id, priority: { id: p.id, name: pName, code: p.code, priority_color: p.priority_color } }
+                                                          : t
+                                                      )
+                                                    );
+                                                    triggerToast("Priority updated");
+                                                  } catch (err: any) {
+                                                    toast.error(err?.message || "Failed to update priority");
+                                                  }
+                                                }}
+                                                className={cn("flex h-auto w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px]", isCurr ? "bg-accent-soft font-semibold text-accent-soft-text" : "text-foreground hover:bg-surface-hover")}
+                                              >
+                                                <PriorityIndicator priority={pName} color={p.priority_color} />
+                                                {isCurr && <CheckCircle2 className="h-3.5 w-3.5" aria-label="Current" />}
+                                              </AppButton>
+                                            );
+                                          })}
+                                        </div>
+                                      </Popover.Content>
+                                    </Popover.Portal>
+                                  )}
+                                </Popover.Root>
                               </AppTableCell>
                             );
                             case "due_date": return (
-                              <AppTableCell className="overflow-hidden px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} /></AppTableCell>
+                              <AppTableCell className="overflow-visible px-3"><DueDateCell value={task.end_date} done={isTaskCompleted(task)} extension={extractDateExtension(task)} /></AppTableCell>
                             );
                             case "status": return (
                               <AppTableCell className="px-3">

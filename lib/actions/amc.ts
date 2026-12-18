@@ -71,7 +71,7 @@ export async function saveAMCEntity(tableName: string, payload: any, editId?: st
       updatePayload.updated_at = new Date().toISOString();
     }
 
-    res = await supabase
+    res = await supabaseAdmin
       .from(tableName)
       .update(updatePayload)
       .eq("id", editId)
@@ -82,7 +82,7 @@ export async function saveAMCEntity(tableName: string, payload: any, editId?: st
       ...payload,
       ...(tableName === "amc_license_allocations" ? { allocated_by: user.id } : {}),
     };
-    res = await supabase
+    res = await supabaseAdmin
       .from(tableName)
       .insert([insertPayload])
       .select()

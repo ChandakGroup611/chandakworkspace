@@ -129,48 +129,68 @@ export async function fetchCompanies() {
 export async function fetchPriorities(scopeId?: string) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
+  const TASK_OTHERS_SCOPE_ID = "e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3";
 
-  let query = supabase
-    .from("priority_master")
-    .select("id, name:priority_name, code:priority_code, scope_id")
-    .eq('is_active', true)
-    .eq('is_deleted', false);
-
+  let results: any[] = [];
   if (scopeId) {
-    query = query.eq('scope_id', scopeId);
-  } else {
-    query = query.is('scope_id', null);
+    const { data, error } = await supabase
+      .from("priority_master")
+      .select("id, name:priority_name, code:priority_code, scope_id, scope_type, priority_color")
+      .eq("is_active", true)
+      .eq("is_deleted", false)
+      .eq("scope_id", scopeId);
+    if (error) console.error(`[fetchPriorities] Error: ${error.message}`);
+    results = data || [];
   }
 
-  const { data, error } = await query;
-  if (error) console.error(`[fetchPriorities] Error: ${error.message}`);
-
-  let results = data || [];
-
-  // If a scope was specified but no custom priorities exist for it, fallback to global
-  if (scopeId && results.length === 0) {
-    const { data: fallback } = await supabase
+  // Fallback / global TASK scope includes legacy scope_id=null, Task-created rows (scope_type='TASK'), and task-used OTHERS priorities (LOW/Medium/HIGH)
+  if (!scopeId || results.length === 0) {
+    const { data: fallback, error } = await supabase
       .from("priority_master")
-      .select("id, name:priority_name, code:priority_code, scope_id")
-      .eq('is_active', true)
-      .eq('is_deleted', false)
-      .is('scope_id', null);
+      .select("id, name:priority_name, code:priority_code, scope_id, scope_type, priority_color")
+      .eq("is_active", true)
+      .eq("is_deleted", false)
+      .or(`scope_id.is.null,scope_type.eq.TASK,scope_id.eq.${TASK_OTHERS_SCOPE_ID}`);
+    if (error) console.error(`[fetchPriorities] Fallback error: ${error.message}`);
     results = fallback || [];
   }
 
-  // Deduplicate by normalized name (preferring exact code matches like CRITICAL over legacy PRIO_CRIT_P1)
+  const scoreItem = (item: any, upperName: string) => {
+    let score = 0;
+    if (item.scope_type === "TASK") score += 100;
+    if (String(item.code || "").trim().toUpperCase() === upperName) score += 20;
+    if (!item.scope_id) score += 10;
+    return score;
+  };
+
   const dedupedByName = new Map<string, any>();
   for (const item of results) {
     const key = String(item.name || item.code || item.id).trim().toUpperCase();
     const existing = dedupedByName.get(key);
-    if (!existing) {
-      dedupedByName.set(key, item);
-    } else if (String(item.code || "").trim().toUpperCase() === key && String(existing.code || "").trim().toUpperCase() !== key) {
+    if (!existing || scoreItem(item, key) > scoreItem(existing, key)) {
       dedupedByName.set(key, item);
     }
   }
 
-  return Array.from(dedupedByName.values());
+  const ORDER: Record<string, number> = {
+    CRITICAL: 1,
+    "SHOW STOPPER": 2,
+    URGENT: 3,
+    "URGENT PRIORITY (OTHERS)": 4,
+    HIGH: 5,
+    MEDIUM: 6,
+    NORMAL: 7,
+    LOW: 8,
+  };
+
+  return Array.from(dedupedByName.values()).sort((a, b) => {
+    const ak = String(a.name || a.code || "").trim().toUpperCase();
+    const bk = String(b.name || b.code || "").trim().toUpperCase();
+    const ao = ORDER[ak] ?? 50;
+    const bo = ORDER[bk] ?? 50;
+    if (ao !== bo) return ao - bo;
+    return ak.localeCompare(bk);
+  });
 }
 
 export async function fetchStatusesByScope(scopeType: string, scopeId?: string) {
@@ -726,7 +746,7 @@ export async function fetchHierarchyChildren(parentId: string, parentType: strin
 
     let tasksQuery = supabaseAdmin
       .from('tasks')
-      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, status_color), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
+      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, code:status_code, status_color, is_closed, is_terminal), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
       .eq('workspace_id', parentId)
       .is('parent_task_id', null)
       .eq('is_deleted', false)
@@ -773,7 +793,7 @@ export async function fetchHierarchyChildren(parentId: string, parentType: strin
   if (parentType === 'TASK' || parentType === 'SUB_TASK') {
     let subTasksQuery = supabaseAdmin
       .from('tasks')
-      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, status_color), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
+      .select('id, name:subject, code:task_code, description, owner_id, assigned_to, workspace_id, parent_task_id, status_id, priority_id, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, created_at, created_by, status:status_master!tasks_status_id_fkey(name:status_name, code:status_code, status_color, is_closed, is_terminal), priority:priority_master!tasks_priority_id_fkey(name:priority_name, priority_color), subtasks:tasks!parent_task_id(count), parent:tasks!parent_task_id(name:subject, code:task_code), assignees:task_participants(user_id, participation_role)')
       .eq('parent_task_id', parentId)
       .eq('is_deleted', false)
       .order('created_at', { ascending: false })

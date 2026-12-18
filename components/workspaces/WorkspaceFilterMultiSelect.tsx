@@ -122,55 +122,57 @@ export function WorkspaceFilterMultiSelect({
       </div>
 
       {/* Trigger Button */}
-      <button
-        type="button"
-        onClick={onToggle}
-        className={`w-full flex items-center justify-between text-xs px-2.5 py-2 rounded-lg border transition-colors text-left outline-none cursor-pointer ${
-          isOpen
-            ? "border-primary ring-1 ring-primary/30 bg-surface shadow-xs"
-            : selectedIds.length > 0
-            ? "border-primary/50 bg-accent-soft text-foreground"
-            : "border-border bg-surface text-muted hover:text-foreground hover:bg-surface-hover"
-        }`}
-      >
-        <div className="flex items-center gap-2 truncate pr-2">
-          {selectedIds.length === 1 && (
-            (() => {
-              const match = options.find(o => o.id === selectedIds[0]);
-              if (match?.color) {
-                return (
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: match.color }}
-                  />
-                );
-              }
-              return null;
-            })()
-          )}
-          <span className={`truncate font-medium ${selectedIds.length > 0 ? "text-foreground font-semibold" : ""}`}>
-            {triggerLabel}
-          </span>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {selectedIds.length > 0 && (
-            <button
-              type="button"
-              aria-label="Clear selection"
-              onClick={handleClear}
-              className="p-0.5 rounded hover:bg-surface-hover text-muted hover:text-danger cursor-pointer mr-0.5 bg-transparent border-0"
-              title="Clear selection"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
+      <div className="relative flex items-center">
+        <button
+          type="button"
+          onClick={onToggle}
+          className={`w-full flex items-center justify-between text-xs px-2.5 py-2 rounded-lg border transition-colors text-left outline-none cursor-pointer ${
+            selectedIds.length > 0 ? "pr-11" : ""
+          } ${
+            isOpen
+              ? "border-primary ring-1 ring-primary/30 bg-surface shadow-xs"
+              : selectedIds.length > 0
+              ? "border-primary/50 bg-accent-soft text-foreground"
+              : "border-border bg-surface text-muted hover:text-foreground hover:bg-surface-hover"
+          }`}
+        >
+          <div className="flex items-center gap-2 truncate pr-2">
+            {selectedIds.length === 1 && (
+              (() => {
+                const match = options.find(o => o.id === selectedIds[0]);
+                if (match?.color) {
+                  return (
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: match.color }}
+                    />
+                  );
+                }
+                return null;
+              })()
+            )}
+            <span className={`truncate font-medium ${selectedIds.length > 0 ? "text-foreground font-semibold" : ""}`}>
+              {triggerLabel}
+            </span>
+          </div>
           <ChevronDown
-            className={`h-3.5 w-3.5 text-muted transition-transform duration-150 ${
+            className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 ${
               isOpen ? "rotate-180 text-primary" : ""
             }`}
           />
-        </div>
-      </button>
+        </button>
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            aria-label="Clear selection"
+            onClick={handleClear}
+            className="absolute right-7 p-0.5 rounded hover:bg-surface-hover text-muted hover:text-danger cursor-pointer bg-transparent border-0"
+            title="Clear selection"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        )}
+      </div>
 
       {/* Dropdown Menu Container */}
       {isOpen && (

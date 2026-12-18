@@ -319,7 +319,10 @@ export function SubscriptionContractModal({
           if (!entry.file) continue;
           const safeName = (entry.docName || "Document").replace(/[^a-zA-Z0-9 -]/g, "");
           const fileName = `${recordId}/[HEAD_${safeName}]_${Math.random().toString(36).substring(2, 8)}_${entry.file.name}`;
-          await supabase.storage.from("amc-attachments").upload(fileName, entry.file);
+          const { error: upErr } = await supabase.storage.from("amc-attachments").upload(fileName, entry.file);
+          if (upErr) {
+            toast.warning(`Subscription saved, but upload failed for ${entry.file.name}: ${upErr.message}`);
+          }
         }
       }
 

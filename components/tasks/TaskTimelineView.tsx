@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { format, differenceInDays, addDays, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from "date-fns";
+import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
 
 interface TaskTimelineViewProps {
   tasks: any[];
@@ -99,7 +100,7 @@ export default function TaskTimelineView({ tasks, onTaskClick }: TaskTimelineVie
               const left = 250 + (startOffset * dayWidth);
               const width = duration * dayWidth;
               
-              const isOverdue = end < new Date() && !task.status?.is_closed;
+              const isOverdue = end < new Date() && !isClosedTaskStatus(task.status);
 
               return (
                 <div key={task.id} className="flex relative border-b hover:bg-surface/50 dark:hover:theme-card-structural transition-colors group">

@@ -22,6 +22,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { AppCard } from "@/components/ui/AppCard";
 import { AppBadge } from "@/components/ui/AppBadge";
+import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
 import { Paperclip, MessageSquare, Clock, AlignLeft } from "lucide-react";
 import { formatDate } from "@/components/ui/data";
 
@@ -236,7 +237,7 @@ function SortableTaskCard({ task, onClick, canUpdateTask }: { task: any, onClick
 }
 
 function TaskCard({ task }: { task: any }) {
-  const isOverdue = task.end_date && new Date(task.end_date) < new Date() && !task.status?.is_closed;
+  const isOverdue = task.end_date && new Date(task.end_date) < new Date() && !isClosedTaskStatus(task.status);
   
   return (
     <AppCard className="hover:shadow-md hover:border-theme-btn-primary/40 transition-all group overflow-hidden">

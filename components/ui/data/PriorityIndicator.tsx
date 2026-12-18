@@ -24,7 +24,7 @@ export function priorityRank(p?: string | null) {
   return p ? LEVELS[p.trim().toLowerCase()]?.rank ?? 0 : 0;
 }
 
-export function PriorityIndicator({ priority, className }: { priority?: string | null; className?: string }) {
+export function PriorityIndicator({ priority, color, className }: { priority?: string | null; color?: string | null; className?: string }) {
   if (!priority) return <span className="text-muted">—</span>;
   const lvl = LEVELS[priority.trim().toLowerCase()];
   const label = lvl?.label ?? priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase();
@@ -36,7 +36,12 @@ export function PriorityIndicator({ priority, className }: { priority?: string |
         {[1, 2, 3].map((i) => (
           <span
             key={i}
-            className={cn("w-[3px] rounded-[1px]", i === 1 ? "h-[6px]" : i === 2 ? "h-[9px]" : "h-[12px]", lvl && rank >= i ? lvl.cls : "bg-border-active")}
+            className={cn(
+              "w-[3px] rounded-[1px]",
+              i === 1 ? "h-[6px]" : i === 2 ? "h-[9px]" : "h-[12px]",
+              lvl && rank >= i ? lvl.cls : !lvl && color ? "" : "bg-border-active"
+            )}
+            style={!lvl && color ? { backgroundColor: color } : undefined}
           />
         ))}
       </span>
