@@ -1164,9 +1164,11 @@ export async function createDailyActivity(input: {
     await supabaseAdmin.from("liaison_tasks").insert(subRows);
   }
 
-  // Create Daily Work Tracker entry
-  // Work log date is locked to today (IST); the client value is never trusted.
-  const logDate = todayIST();
+  const today = todayIST();
+  const reqLogDate = input.log_date ? String(input.log_date).trim().slice(0, 10) : today;
+  if (reqLogDate && !DATE_RE.test(reqLogDate)) return fail("Invalid work log date.");
+  if (reqLogDate > today) return fail("Work log date cannot be in the future.");
+  const logDate = reqLogDate || today;
   const firstHalf = String(input.first_half_log || "").trim().slice(0, 2000) || null;
   const secondHalf = String(input.second_half_log || "").trim().slice(0, 2000) || null;
   const { data: logRow, error: logErr } = await supabaseAdmin
@@ -1224,6 +1226,7 @@ export async function createDailyActivity(input: {
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
+  revalidatePath("/liaison/performance");
   revalidatePath("/liaison");
   return ok({ task_id: task.id, task_no: Number(task.task_no), log_id: logRow.id });
 }
@@ -2617,6 +2620,9 @@ export interface QuickOpenTaskOption {
   start_date: string;
   due_date: string;
   description: string | null;
+  already_logged?: boolean;
+  existing_first_half?: string | null;
+  existing_second_half?: string | null;
 }
 
 export interface CarryForwardLogOption {
@@ -2644,7 +2650,7 @@ export interface CarryForwardLogOption {
   notes: string | null;
 }
 
-export async function getDailyTrackerQuickOptions(): Promise<
+export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
   Result<{
     today: string;
     openTasks: QuickOpenTaskOption[];
@@ -2655,7 +2661,9 @@ export async function getDailyTrackerQuickOptions(): Promise<
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
 
-  const today = todayIST();
+  const currentDay = todayIST();
+  const validTarget = targetDate && DATE_RE.test(targetDate) && targetDate <= currentDay ? targetDate : currentDay;
+  const today = validTarget;
   const [statusesRes, tasksRes, todayLogsRes, prevLogsRes] = await Promise.all([
     supabaseAdmin.from("liaison_task_statuses").select("id, name, category").eq("is_deleted", false),
     supabaseAdmin
@@ -2669,7 +2677,7 @@ export async function getDailyTrackerQuickOptions(): Promise<
       .limit(500),
     supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("task_id, activity_title, project_id")
+      .select("id, task_id, activity_title, project_id, first_half_log, second_half_log")
       .eq("log_date", today)
       .eq("user_id", ctx.userId)
       .eq("is_deleted", false),
@@ -2690,9 +2698,11 @@ export async function getDailyTrackerQuickOptions(): Promise<
       .filter((s) => s.category === "Done" || s.name === "Done" || s.name === "Cancelled")
       .map((s) => String(s.id))
   );
-  const loggedTaskIdsToday = new Set(
-    (todayLogsRes.data || []).map((l) => (l.task_id ? String(l.task_id) : "")).filter(Boolean)
-  );
+  const existingByTaskId = new Map<string, any>();
+  for (const l of todayLogsRes.data || []) {
+    if (l.task_id) existingByTaskId.set(String(l.task_id), l);
+  }
+  const loggedTaskIdsToday = new Set(Array.from(existingByTaskId.keys()));
   const loggedTitleToday = new Set(
     (todayLogsRes.data || []).map((l) => `${l.project_id}::${String(l.activity_title || "").trim().toLowerCase()}`)
   );
@@ -2709,7 +2719,8 @@ export async function getDailyTrackerQuickOptions(): Promise<
       t.status === "Done" ||
       t.status === "Cancelled";
     if (isClosed) continue;
-    if (loggedTaskIdsToday.has(String(t.id))) continue;
+
+    const existingToday = existingByTaskId.get(String(t.id));
 
     const proj = Array.isArray(t.project) ? t.project[0] : (t.project as { name?: string } | null);
     const sub = Array.isArray(t.sub_project) ? t.sub_project[0] : (t.sub_project as { name?: string } | null);
@@ -2738,6 +2749,9 @@ export async function getDailyTrackerQuickOptions(): Promise<
       start_date: String(t.start_date || today),
       due_date: String(t.due_date || today),
       description: t.description ? String(t.description) : null,
+      already_logged: Boolean(existingToday),
+      existing_first_half: existingToday?.first_half_log ? String(existingToday.first_half_log) : null,
+      existing_second_half: existingToday?.second_half_log ? String(existingToday.second_half_log) : null,
     });
   }
 
@@ -2801,32 +2815,40 @@ export async function quickLogOpenTasksBatch(
     first_half_log?: string;
     second_half_log?: string;
     notes?: string;
-  }[]
+  }[],
+  targetDate?: string
 ): Promise<Result<{ logged: number }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) {
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) {
     return fail("Your role cannot log daily activities.");
   }
   if (!Array.isArray(items) || !items.length) return fail("Select at least one open task.");
 
-  const today = todayIST();
+  const currentDay = todayIST();
+  if (targetDate && (!DATE_RE.test(targetDate) || targetDate > currentDay)) {
+    return fail("Invalid or future work log date.");
+  }
+  const today = targetDate || currentDay;
   const [{ data: statusRows }, { data: existingToday }] = await Promise.all([
     supabaseAdmin.from("liaison_task_statuses").select("id, name, category").eq("is_deleted", false),
     supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("task_id")
+      .select("id, task_id, first_half_log, second_half_log, notes")
       .eq("log_date", today)
       .eq("user_id", ctx.userId)
       .eq("is_deleted", false),
   ]);
   const statusMap = new Map((statusRows || []).map((s) => [String(s.id), s]));
-  const alreadyLogged = new Set((existingToday || []).map((r) => String(r.task_id || "")).filter(Boolean));
+  const existingByTaskId = new Map<string, any>();
+  for (const r of existingToday || []) {
+    if (r.task_id) existingByTaskId.set(String(r.task_id), r);
+  }
   const nowIso = new Date().toISOString();
   let logged = 0;
 
   for (const item of items) {
-    if (!item.task_id || alreadyLogged.has(item.task_id)) continue;
+    if (!item.task_id) continue;
     const { data: t } = await supabaseAdmin
       .from("liaison_tasks")
       .select("*")
@@ -2840,35 +2862,62 @@ export async function quickLogOpenTasksBatch(
     const statusIdVal = statusObj?.id ? String(statusObj.id) : t.status_id ? String(t.status_id) : null;
     const isDone = statusObj?.category === "Done" || statusName === "Done";
 
-    const firstHalf = String(item.first_half_log || "").trim().slice(0, 2000) || null;
-    const secondHalf = String(item.second_half_log || "").trim().slice(0, 2000) || null;
-    const cleanNotes = String(item.notes ?? t.description ?? "").trim() || null;
+    const existingLog = existingByTaskId.get(String(item.task_id));
+    const firstHalf =
+      item.first_half_log !== undefined
+        ? String(item.first_half_log || "").trim().slice(0, 2000) || null
+        : existingLog?.first_half_log ?? null;
+    const secondHalf =
+      item.second_half_log !== undefined
+        ? String(item.second_half_log || "").trim().slice(0, 2000) || null
+        : existingLog?.second_half_log ?? null;
+    const cleanNotes =
+      item.notes !== undefined
+        ? String(item.notes || "").trim() || null
+        : existingLog?.notes ?? (String(t.description || "").trim() || null);
 
-    const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert({
-      log_date: today,
-      user_id: String(t.owner_id || ctx.userId),
-      project_id: String(t.project_id),
-      sub_project_id: t.sub_project_id || null,
-      task_id: t.id,
-      case_id: t.case_id || null,
-      stage_id: t.stage_id || null,
-      activity_title: String(t.title),
-      activity_type: String(t.task_type || "Other"),
-      status: statusName,
-      status_id: statusIdVal,
-      priority: String(t.priority || "Medium"),
-      priority_id: t.priority_id || null,
-      start_date: t.start_date || today,
-      due_date: t.due_date || today,
-      completed_at: isDone ? nowIso : null,
-      approval_status: "Draft",
-      notes: cleanNotes,
-      ...(firstHalf ? { first_half_log: firstHalf } : {}),
-      ...(secondHalf ? { second_half_log: secondHalf } : {}),
-      created_by: ctx.userId,
-      updated_by: ctx.userId,
-    });
-    if (insErr) return fail(insErr.message);
+    if (existingLog) {
+      const { error: updErr } = await supabaseAdmin
+        .from("liaison_daily_work_logs")
+        .update({
+          status: statusName,
+          status_id: statusIdVal,
+          completed_at: isDone ? nowIso : null,
+          first_half_log: firstHalf,
+          second_half_log: secondHalf,
+          notes: cleanNotes,
+          updated_by: ctx.userId,
+          updated_at: nowIso,
+        })
+        .eq("id", existingLog.id);
+      if (updErr) return fail(updErr.message);
+    } else {
+      const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert({
+        log_date: today,
+        user_id: String(t.owner_id || ctx.userId),
+        project_id: String(t.project_id),
+        sub_project_id: t.sub_project_id || null,
+        task_id: t.id,
+        case_id: t.case_id || null,
+        stage_id: t.stage_id || null,
+        activity_title: String(t.title),
+        activity_type: String(t.task_type || "Other"),
+        status: statusName,
+        status_id: statusIdVal,
+        priority: String(t.priority || "Medium"),
+        priority_id: t.priority_id || null,
+        start_date: t.start_date || today,
+        due_date: t.due_date || today,
+        completed_at: isDone ? nowIso : null,
+        approval_status: "Draft",
+        notes: cleanNotes,
+        ...(firstHalf ? { first_half_log: firstHalf } : {}),
+        ...(secondHalf ? { second_half_log: secondHalf } : {}),
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+      });
+      if (insErr) return fail(insErr.message);
+    }
 
     // Sync status back to liaison_tasks if changed
     if (statusIdVal !== (t.status_id ? String(t.status_id) : null) || statusName !== t.status) {
@@ -2913,12 +2962,12 @@ export async function quickLogOpenTasksBatch(
         }
       }
     }
-    alreadyLogged.add(String(t.id));
     logged += 1;
   }
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
+  revalidatePath("/liaison/performance");
   revalidatePath("/liaison");
   return ok({ logged });
 }
@@ -3006,11 +3055,28 @@ export async function createDailyActivitiesBatch(
 
 export async function updateDailyWorkHalfLogs(
   rowId: string,
-  input: { first_half_log?: string; second_half_log?: string; status_id?: string | null }
+  input: { first_half_log?: string; second_half_log?: string; status_id?: string | null; log_date?: string }
 ): Promise<Result<{ id: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (rowId.startsWith("task:")) return fail("Log this task for today first using Quick-update tasks.");
+
+  // Fix 2: clicking 1st/2nd half directly on an auto-surfaced open task logs today/selected date seamlessly
+  if (rowId.startsWith("task:")) {
+    const taskId = rowId.slice(5);
+    const res = await quickLogOpenTasksBatch(
+      [
+        {
+          task_id: taskId,
+          status_id: input.status_id,
+          first_half_log: input.first_half_log,
+          second_half_log: input.second_half_log,
+        },
+      ],
+      input.log_date
+    );
+    if (!res.success) return fail(res.error);
+    return ok({ id: taskId });
+  }
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -3040,6 +3106,7 @@ export async function updateDailyWorkHalfLogs(
   const { error } = await supabaseAdmin.from("liaison_daily_work_logs").update(patch).eq("id", rowId);
   if (error) return fail(error.message);
   revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/performance");
   return ok({ id: rowId });
 }
 
@@ -3055,11 +3122,29 @@ export async function updateDailyActivity(
     notes?: string | null;
     first_half_log?: string | null;
     second_half_log?: string | null;
+    log_date?: string;
   }
 ): Promise<Result<{ id: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (rowId.startsWith("task:")) return fail("Open the task record to edit tasks before logging them today.");
+
+  if (rowId.startsWith("task:")) {
+    const taskId = rowId.slice(5);
+    const res = await quickLogOpenTasksBatch(
+      [
+        {
+          task_id: taskId,
+          status_id: input.status_id,
+          first_half_log: input.first_half_log || "",
+          second_half_log: input.second_half_log || "",
+          notes: input.notes || undefined,
+        },
+      ],
+      input.log_date
+    );
+    if (!res.success) return fail(res.error);
+    return ok({ id: taskId });
+  }
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -3145,6 +3230,7 @@ export async function updateDailyActivity(
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
+  revalidatePath("/liaison/performance");
   return ok({ id: rowId });
 }
 
@@ -3173,5 +3259,116 @@ export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: s
   if (error) return fail(error.message);
 
   revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/performance");
   return ok({ id: rowId });
+}
+
+export async function getLiaisonPerformanceTimeline(filters?: {
+  month?: string;
+  projectId?: string;
+  userId?: string;
+}): Promise<
+  Result<{
+    month: string;
+    fromDate: string;
+    toDate: string;
+    days: string[];
+    logs: import("@/lib/liaison/constants").LiaisonPerformanceTimelineLog[];
+  }>
+> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW") && !hasPerm(ctx, "LIAISON_VIEW")) {
+    return fail("Your role cannot view performance.");
+  }
+
+  const today = todayIST();
+  const rawMonth = String(filters?.month || "").trim();
+  const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : today.slice(0, 7);
+  const [yr, mo] = month.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+  const fromDate = `${month}-01`;
+  const toDate = `${month}-${String(lastDay).padStart(2, "0")}`;
+  const days = Array.from({ length: lastDay }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+
+  let q = supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select(
+      "id, log_date, user_id, project_id, sub_project_id, case_id, stage_id, task_id, activity_title, activity_type, status, notes, first_half_log, second_half_log, created_at"
+    )
+    .gte("log_date", fromDate)
+    .lte("log_date", toDate)
+    .eq("is_deleted", false)
+    .order("log_date", { ascending: true })
+    .order("created_at", { ascending: true })
+    .limit(2000);
+
+  if (ctx.projectIds) {
+    q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  if (filters?.projectId) q = q.eq("project_id", filters.projectId);
+  if (filters?.userId) q = q.eq("user_id", filters.userId);
+
+  const { data: rawLogs, error } = await q;
+  if (error) return fail(error.message);
+  const rows = rawLogs || [];
+
+  const projIds = Array.from(new Set(rows.map((r) => String(r.project_id)).filter(Boolean)));
+  const subProjIds = Array.from(new Set(rows.map((r) => r.sub_project_id).filter(Boolean) as string[]));
+  const caseIds = Array.from(new Set(rows.map((r) => r.case_id).filter(Boolean) as string[]));
+  const stageIds = Array.from(new Set(rows.map((r) => r.stage_id).filter(Boolean) as string[]));
+  const taskIds = Array.from(new Set(rows.map((r) => r.task_id).filter(Boolean) as string[]));
+
+  const [scopedUsers, pRes, spRes, cRes, sgRes, tRes] = await Promise.all([
+    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
+    projIds.length
+      ? supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds)
+      : Promise.resolve({ data: [] as any[] }),
+    subProjIds.length
+      ? supabaseAdmin.from("liaison_sub_projects").select("id, name").in("id", subProjIds)
+      : Promise.resolve({ data: [] as any[] }),
+    caseIds.length
+      ? supabaseAdmin.from("liaison_cases").select("id, case_no").in("id", caseIds)
+      : Promise.resolve({ data: [] as any[] }),
+    stageIds.length
+      ? supabaseAdmin.from("liaison_case_stages").select("id, seq, name").in("id", stageIds)
+      : Promise.resolve({ data: [] as any[] }),
+    taskIds.length
+      ? supabaseAdmin.from("liaison_tasks").select("id, task_no").in("id", taskIds)
+      : Promise.resolve({ data: [] as any[] }),
+  ]);
+
+  const userMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
+  const projMap = new Map((pRes.data || []).map((p: any) => [String(p.id), String(p.name || "—")]));
+  const subProjMap = new Map((spRes.data || []).map((s: any) => [String(s.id), String(s.name)]));
+  const caseMap = new Map((cRes.data || []).map((c: any) => [String(c.id), String(c.case_no)]));
+  const stageMap = new Map((sgRes.data || []).map((g: any) => [String(g.id), { seq: g.seq, name: g.name }]));
+  const taskNoMap = new Map((tRes.data || []).map((t: any) => [String(t.id), Number(t.task_no)]));
+
+  const logs = rows.map((r: any) => {
+    const sg = r.stage_id ? stageMap.get(String(r.stage_id)) : undefined;
+    return {
+      id: String(r.id),
+      log_date: String(r.log_date),
+      user_id: String(r.user_id),
+      user_name: userMap.get(String(r.user_id)) || "Officer",
+      project_id: String(r.project_id),
+      project_name: projMap.get(String(r.project_id)) || "—",
+      sub_project_name: r.sub_project_id ? subProjMap.get(String(r.sub_project_id)) || null : null,
+      case_id: r.case_id ? String(r.case_id) : null,
+      case_no: r.case_id ? caseMap.get(String(r.case_id)) || null : null,
+      stage_seq: sg?.seq !== undefined ? Number(sg.seq) : null,
+      stage_name: sg?.name ? String(sg.name) : null,
+      task_id: r.task_id ? String(r.task_id) : null,
+      task_no: r.task_id ? taskNoMap.get(String(r.task_id)) ?? null : null,
+      activity_title: String(r.activity_title || "Untitled activity"),
+      activity_type: String(r.activity_type || "Other"),
+      status: String(r.status || "Open"),
+      notes: r.notes ? String(r.notes) : null,
+      first_half_log: r.first_half_log ? String(r.first_half_log) : null,
+      second_half_log: r.second_half_log ? String(r.second_half_log) : null,
+    };
+  });
+
+  return ok({ month, fromDate, toDate, days, logs });
 }

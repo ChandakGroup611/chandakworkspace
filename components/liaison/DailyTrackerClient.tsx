@@ -196,7 +196,7 @@ export function DailyTrackerClient({
   async function openQuickUpdate() {
     setQuickOpen(true);
     setQuickLoading(true);
-    const res = await getDailyTrackerQuickOptions();
+    const res = await getDailyTrackerQuickOptions(data.selectedDate);
     setQuickLoading(false);
     if (!res.success) return void toast.error(res.error);
     setQuickTasks(res.data.openTasks);
@@ -205,8 +205,8 @@ export function DailyTrackerClient({
       map[t.task_id] = {
         selected: false,
         status_id: t.status_id || data.statuses[0]?.id || "",
-        first_half_log: "",
-        second_half_log: "",
+        first_half_log: t.existing_first_half || "",
+        second_half_log: t.existing_second_half || "",
       };
     }
     setQuickEdits(map);
@@ -223,9 +223,9 @@ export function DailyTrackerClient({
       }));
     if (!items.length) return void toast.error("Select at least one open task.");
     start(async () => {
-      const res = await quickLogOpenTasksBatch(items);
+      const res = await quickLogOpenTasksBatch(items, data.selectedDate);
       if (!res.success) return void toast.error(res.error);
-      toast.success(`Logged ${res.data.logged} task update${res.data.logged === 1 ? "" : "s"} for today`);
+      toast.success(`Saved ${res.data.logged} task update${res.data.logged === 1 ? "" : "s"} for ${fmtDate(data.selectedDate)}`);
       setQuickOpen(false);
       router.refresh();
     });
@@ -283,6 +283,7 @@ export function DailyTrackerClient({
         notes: editNotes,
         first_half_log: noteFirst,
         second_half_log: noteSecond,
+        log_date: data.selectedDate,
       });
       if (!res.success) return void toast.error(res.error);
       toast.success("Activity updated");
@@ -555,14 +556,14 @@ export function DailyTrackerClient({
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">
                         <div className="inline-flex items-center gap-1">
-                          {r.can_edit && !r.id.startsWith("task:") && (
+                          {r.can_edit && (
                             <AppButton
                               size="sm"
                               variant="ghost"
                               onClick={() => openEditModal(r)}
                               leftIcon={<Pencil className="h-3.5 w-3.5" />}
                             >
-                              Edit
+                              {r.id.startsWith("task:") ? "Log / Edit" : "Edit"}
                             </AppButton>
                           )}
                           {r.can_delete && !r.id.startsWith("task:") && (
@@ -639,9 +640,9 @@ export function DailyTrackerClient({
                         Sub-tasks ({r.subtask_done_count}/{r.subtask_count})
                       </AppButton>
                     )}
-                    {r.can_edit && !r.id.startsWith("task:") && (
+                    {r.can_edit && (
                       <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => openEditModal(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
-                        Edit
+                        {r.id.startsWith("task:") ? "Log / Edit" : "Edit"}
                       </AppButton>
                     )}
                     {r.can_delete && !r.id.startsWith("task:") && (
@@ -774,9 +775,12 @@ export function DailyTrackerClient({
                           onChange={(e) => setQuickEdits((p) => ({ ...p, [t.task_id]: { ...ed, selected: e.target.checked } }))}
                         />
                         <div className="min-w-0">
-                          <p className="text-[13.5px] font-semibold text-heading">
-                            <span className="mr-1.5 font-mono text-[12px] text-primary">T-{t.task_no}</span>
-                            {t.title}
+                          <p className="text-[13.5px] font-semibold text-heading flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[12px] text-primary">T-{t.task_no}</span>
+                            <span>{t.title}</span>
+                            {t.already_logged && (
+                              <AppBadge variant="info" className="text-[10.5px]">Logged · merge update</AppBadge>
+                            )}
                           </p>
                           <p className="mt-0.5 text-[12px] text-muted">
                             {t.project_name}

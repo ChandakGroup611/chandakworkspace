@@ -3,13 +3,14 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BarChart3, ChevronRight } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronRight } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/feedback/States";
-import type { UserPerformanceRow, WorkloadBand } from "@/lib/liaison/constants";
+import type { LiaisonPerformanceTimelineLog, UserPerformanceRow, WorkloadBand } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
+import { PerformanceTimelineTab } from "./PerformanceTimelineTab";
 
 function workloadVariant(band: WorkloadBand): "danger" | "warning" | "success" {
   if (band === "Overloaded") return "danger";
@@ -26,10 +27,12 @@ function perfBandVariant(band: UserPerformanceRow["band"]): "success" | "info" |
 
 export function PerformanceClient({
   data,
+  timeline,
   range,
   projectId,
   userId,
   initialOpen,
+  initialTab = "scorecard",
 }: {
   data: {
     today: string;
@@ -38,21 +41,34 @@ export function PerformanceClient({
     people: { id: string; name: string }[];
     rows: UserPerformanceRow[];
   };
+  timeline?: {
+    month: string;
+    fromDate: string;
+    toDate: string;
+    days: string[];
+    logs: LiaisonPerformanceTimelineLog[];
+  } | null;
   range: "month" | "quarter";
   projectId: string;
   userId: string;
   initialOpen?: "workload" | "breakdown";
+  initialTab?: "scorecard" | "timeline";
 }) {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<"scorecard" | "timeline">(initialTab);
   const targetRow = userId ? data.rows.find((r) => r.user_id === userId) || null : data.rows.length === 1 ? data.rows[0] : null;
   const [workloadUser, setWorkloadUser] = useState<UserPerformanceRow | null>(initialOpen === "workload" ? targetRow : null);
   const [breakdownUser, setBreakdownUser] = useState<UserPerformanceRow | null>(initialOpen === "breakdown" ? targetRow : null);
 
-  function pushFilter(next: { range?: "month" | "quarter"; projectId?: string; userId?: string }) {
+  function pushFilter(next: { range?: "month" | "quarter"; projectId?: string; userId?: string; tab?: "scorecard" | "timeline"; month?: string }) {
     const p = new URLSearchParams();
     const r = next.range ?? range;
     const pid = next.projectId ?? projectId;
     const uid = next.userId ?? userId;
+    const t = next.tab ?? activeTab;
+    const m = next.month ?? timeline?.month;
+    if (t === "timeline") p.set("tab", "timeline");
+    if (m && t === "timeline") p.set("month", m);
     if (r && r !== "month") p.set("range", r);
     if (pid) p.set("projectId", pid);
     if (uid) p.set("userId", uid);
@@ -105,6 +121,52 @@ export function PerformanceClient({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="tablist" aria-label="Performance view" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "scorecard"}
+            onClick={() => {
+              setActiveTab("scorecard");
+              pushFilter({ tab: "scorecard" });
+            }}
+            className={`min-h-9 inline-flex items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${
+              activeTab === "scorecard" ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" aria-hidden />
+            SLA & workload scorecard
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "timeline"}
+            onClick={() => {
+              setActiveTab("timeline");
+              pushFilter({ tab: "timeline" });
+            }}
+            className={`min-h-9 inline-flex items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${
+              activeTab === "timeline" ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
+            }`}
+          >
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden />
+            Daily timeline (1st / 2nd half)
+          </button>
+        </div>
+      </div>
+
+      {activeTab === "timeline" && timeline ? (
+        <PerformanceTimelineTab
+          timeline={timeline}
+          projects={data.projects}
+          people={data.people}
+          projectId={projectId}
+          userId={userId}
+          onFilterChange={(next) => pushFilter({ tab: "timeline", ...next })}
+        />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           <div role="tablist" aria-label="Time window" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
@@ -284,6 +346,8 @@ export function PerformanceClient({
           </>
         )}
       </div>
+        </>
+      )}
 
       <Dialog open={workloadUser !== null} onOpenChange={(o) => !o && setWorkloadUser(null)}>
         <DialogContent className="sm:max-w-2xl">

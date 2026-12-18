@@ -458,6 +458,28 @@ export interface UserPerformanceBreakdownRow {
   avg_sla: number;
 }
 
+export interface LiaisonPerformanceTimelineLog {
+  id: string;
+  log_date: string;
+  user_id: string;
+  user_name: string;
+  project_id: string;
+  project_name: string;
+  sub_project_name: string | null;
+  case_id: string | null;
+  case_no: string | null;
+  stage_seq: number | null;
+  stage_name: string | null;
+  task_id: string | null;
+  task_no: number | null;
+  activity_title: string;
+  activity_type: string;
+  status: string;
+  notes: string | null;
+  first_half_log: string | null;
+  second_half_log: string | null;
+}
+
 export interface UserPerformanceRow {
   user_id: string;
   user_name: string;
