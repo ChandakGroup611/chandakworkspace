@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { checkServerPermission } from "@/lib/permissions";
+import { calculateAmcMonthlyBreakdown } from "@/lib/amc/cost-calc";
 
 /**
  * AMC & Subscription reports.
@@ -142,18 +143,15 @@ function dayOf(value: string | null | undefined): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 }
 
-/** Monthly cost: the stored amortised figure, else cost spread over the contract term (else 12 months). */
-function monthlyCost(cost: number, stored: unknown, start: string | null, end: string | null): number {
-  const s = num(stored);
-  if (s > 0) return s;
-  if (cost <= 0) return 0;
-  if (start && end) {
-    const [sy, sm] = start.split("-").map(Number);
-    const [ey, em] = end.split("-").map(Number);
-    const months = Math.max(1, (ey - sy) * 12 + (em - sm));
-    return cost / months;
-  }
-  return cost / 12;
+/** Monthly cost: amortized over Purchase Date -> Renewal / Expiry Date, fallback to stored/12. */
+function monthlyCost(cost: number, stored: unknown, start: string | null, end: string | null, billingFrequency?: string | null): number {
+  return calculateAmcMonthlyBreakdown({
+    cost,
+    purchaseDate: start,
+    expiryDate: end,
+    billingFrequency,
+    storedMonthly: stored as number | string | null | undefined,
+  }).monthlyCost;
 }
 
 /** Unused (not yet consumed) contract value, pro-rated by days left in the term. */
@@ -213,7 +211,7 @@ export async function generateAMCReportData(): Promise<AMCReportData> {
       .from("software_amc")
       .select(`
         id, software_name, contract_type, status, approval_status, implementation_status,
-        renewal_period_type, po_number, purchase_date, expiry_date, cost, currency,
+        renewal_period_type, billing_frequency, po_number, purchase_date, expiry_date, cost, currency,
         monthly_amortized_cost, total_licenses, used_licenses, risk_level, support_tier, created_at,
         user_master:assigned_to (full_name),
         departments:department_id (name),
@@ -256,7 +254,7 @@ export async function generateAMCReportData(): Promise<AMCReportData> {
         renewal_state: renewalState(daysToExpiry),
         currency,
         cost: round2(cost),
-        monthly_cost: round2(monthlyCost(cost, a.monthly_amortized_cost, start, end)),
+        monthly_cost: round2(monthlyCost(cost, a.monthly_amortized_cost, start, end, a.billing_frequency || a.renewal_period_type)),
         remaining_value: round2(remainingValue(cost, start, end, today)),
         total_licenses: total,
         used_licenses: used,

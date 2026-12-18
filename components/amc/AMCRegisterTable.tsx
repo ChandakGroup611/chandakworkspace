@@ -7,7 +7,8 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, RotateCcw, History, Pencil, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Search, Eye, RotateCcw, History, Pencil, Trash2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { amcRecordHref } from "./useAMCData";
 
@@ -63,6 +64,7 @@ export function AMCRegisterTable({
   canEdit: boolean;
   canDelete: boolean;
 }) {
+  const router = useRouter();
   const [type, setType] = useState<TypeFilter>(initialType);
   const [tab, setTab] = useState<Tab>("active");
   const [q, setQ] = useState("");
@@ -207,44 +209,31 @@ export function AMCRegisterTable({
               <th className="px-3 py-2.5">Ends</th>
               <th className="px-3 py-2.5">Next payment</th>
               <th className="px-3 py-2.5">Status</th>
+              <th className="px-3 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-[14px] text-muted">Loading…</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-[14px] text-muted">Loading…</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-[14px] text-muted">Nothing matches.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-[14px] text-muted">Nothing matches.</td></tr>
             ) : (
               rows.map(({ r, days, pay, payDays }) => {
                 const isSub = r.contract_type === "Subscription";
                 const st = statusOf(r);
                 const total = Number(r.total_licenses) || 0;
+                const recordUrl = amcRecordHref(r);
                 return (
-                  <tr key={r.id} data-record-id={r.id} className="group border-b border-border align-top last:border-0 hover:bg-surface-hover focus-within:bg-surface-hover">
+                  <tr
+                    key={r.id}
+                    data-record-id={r.id}
+                    onClick={() => router.push(recordUrl)}
+                    className="group cursor-pointer border-b border-border align-top last:border-0 hover:bg-surface-hover focus-within:bg-surface-hover"
+                  >
                     <td className="px-4 py-3">
-                      <Link href={amcRecordHref(r)} className="text-[14px] font-semibold text-foreground hover:text-primary">{r.software_name || "Untitled"}</Link>
+                      <Link href={recordUrl} onClick={(e) => e.stopPropagation()} className="text-[14px] font-semibold text-foreground hover:text-primary">{r.software_name || "Untitled"}</Link>
                       <div className="mt-0.5 text-[12.5px] text-muted">
                         {[vendorName.get(r.vendor_id) || r.provider_name, deptName.get(r.department_id), userName.get(r.assigned_to)].filter(Boolean).join(" · ")}
-                      </div>
-                      <div className="mt-1.5 flex gap-3 text-[12.5px] font-semibold opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-                        {canEdit && (
-                          <button type="button" onClick={() => onRenew(r)} className="inline-flex items-center gap-1 text-primary hover:underline">
-                            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Renew
-                          </button>
-                        )}
-                        {canEdit && (
-                          <Link href={amcRecordHref(r, "/edit")} className="inline-flex items-center gap-1 text-primary hover:underline">
-                            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                          </Link>
-                        )}
-                        <button type="button" onClick={() => onHistory(r.id)} className="inline-flex items-center gap-1 text-primary hover:underline">
-                          <History className="h-3.5 w-3.5" aria-hidden /> History
-                        </button>
-                        {canDelete && (
-                          <button type="button" onClick={() => onDelete(r)} className="inline-flex items-center gap-1 text-danger-text hover:underline">
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
-                          </button>
-                        )}
                       </div>
                     </td>
                     <td className="px-3 py-3">
@@ -294,6 +283,31 @@ export function AMCRegisterTable({
                         </span>
                       )}
                     </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2 text-[12.5px] font-semibold">
+                        <Link href={recordUrl} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-foreground hover:bg-surface-hover" title="View record">
+                          <Eye className="h-3.5 w-3.5" aria-hidden /> View
+                        </Link>
+                        {canEdit && (
+                          <Link href={amcRecordHref(r, "/edit")} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-primary hover:bg-surface-hover" title="Edit record">
+                            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+                          </Link>
+                        )}
+                        {canEdit && (
+                          <button type="button" onClick={() => onRenew(r)} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-primary hover:bg-surface-hover" title="Renew">
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Renew
+                          </button>
+                        )}
+                        <button type="button" onClick={() => onHistory(r.id)} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-subtle hover:bg-surface-hover" title="Audit history">
+                          <History className="h-3.5 w-3.5" aria-hidden /> History
+                        </button>
+                        {canDelete && (
+                          <button type="button" onClick={() => onDelete(r)} className="inline-flex items-center gap-1 rounded-md border border-danger-border bg-danger-soft/40 px-2 py-1 text-danger-text hover:bg-danger-soft" title="Delete record">
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })
@@ -310,11 +324,12 @@ export function AMCRegisterTable({
           rows.map(({ r, days, pay, payDays }) => {
             const isSub = r.contract_type === "Subscription";
             const st = statusOf(r);
+            const recordUrl = amcRecordHref(r);
             return (
-              <li key={r.id} data-record-id={r.id} className="rounded-xl border border-border bg-surface p-3.5 shadow-xs space-y-2.5">
+              <li key={r.id} data-record-id={r.id} onClick={() => router.push(recordUrl)} className="cursor-pointer rounded-xl border border-border bg-surface p-3.5 shadow-xs space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <Link href={amcRecordHref(r)} className="block truncate text-[15px] font-semibold text-foreground hover:text-primary">
+                    <Link href={recordUrl} onClick={(e) => e.stopPropagation()} className="block truncate text-[15px] font-semibold text-foreground hover:text-primary">
                       {r.software_name || "Untitled"}
                     </Link>
                     <p className="mt-0.5 truncate text-[12.5px] text-muted">
@@ -334,18 +349,21 @@ export function AMCRegisterTable({
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-2 text-[13px] font-semibold">
-                  {canEdit && (
-                    <button type="button" onClick={() => onRenew(r)} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Renew
-                    </button>
-                  )}
+                <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-2 text-[13px] font-semibold" onClick={(e) => e.stopPropagation()}>
+                  <Link href={recordUrl} className="inline-flex min-h-9 items-center gap-1 text-foreground hover:underline">
+                    <Eye className="h-3.5 w-3.5" aria-hidden /> View
+                  </Link>
                   {canEdit && (
                     <Link href={amcRecordHref(r, "/edit")} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
                       <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
                     </Link>
                   )}
-                  <button type="button" onClick={() => onHistory(r.id)} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
+                  {canEdit && (
+                    <button type="button" onClick={() => onRenew(r)} className="inline-flex min-h-9 items-center gap-1 text-primary hover:underline">
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Renew
+                    </button>
+                  )}
+                  <button type="button" onClick={() => onHistory(r.id)} className="inline-flex min-h-9 items-center gap-1 text-subtle hover:underline">
                     <History className="h-3.5 w-3.5" aria-hidden /> History
                   </button>
                   {canDelete && (

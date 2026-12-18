@@ -229,7 +229,7 @@ export default function DesignationsMasterPage() {
                           </AppBadge>
                         </AppTableCell>
                         <AppTableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                             <AppButton aria-label="View" title="View" variant="ghost" size="icon-sm" onClick={() => handleOpenView(d)} className="text-muted hover:text-foreground">
                               <RecordEyeIcon className="h-4 w-4" />
                             </AppButton>

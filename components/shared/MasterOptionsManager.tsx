@@ -86,7 +86,7 @@ export function MasterOptionsManager({
                       variant="ghost"
                       size="icon"
                       aria-label={`Delete option ${opt.name}`}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity h-7 w-7 p-0 text-muted hover:text-danger rounded-md"
+                      className="h-7 w-7 p-0 text-muted hover:text-danger rounded-md"
                       onClick={() => setConfirmTarget({ id: opt.id, name: opt.name })}
                       disabled={deletingId === opt.id}
                     >

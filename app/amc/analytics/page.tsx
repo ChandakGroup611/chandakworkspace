@@ -28,6 +28,7 @@ import Link from "next/link";
 import { usePermissions } from "@/hooks/usePermissions";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AccessRestricted } from "@/components/errors/AccessRestricted";
+import { calculateAmcMonthlyBreakdown } from "@/lib/amc/cost-calc";
 
 export default function AMCAnalyticsPage() {
   let isLightMode = false;
@@ -94,16 +95,14 @@ export default function AMCAnalyticsPage() {
       totalLicenses += (rec.total_licenses || 0);
       usedLicenses += (rec.used_licenses || 0);
 
-      // Monthly Burn
-      let monthly = parseFloat(rec.monthly_amortized_cost) || 0;
-      if (monthly === 0 && cost > 0 && rec.purchase_date && rec.expiry_date) {
-        const start = new Date(rec.purchase_date);
-        const end = new Date(rec.expiry_date);
-        const months = Math.max(1, (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()));
-        monthly = cost / months;
-      } else if (monthly === 0 && cost > 0) {
-        monthly = cost / 12;
-      }
+      // Monthly Burn (Purchase Date -> Renewal / Expiry Date)
+      const { monthlyCost: monthly } = calculateAmcMonthlyBreakdown({
+        cost,
+        purchaseDate: rec.purchase_date,
+        expiryDate: rec.expiry_date,
+        billingFrequency: rec.billing_frequency || rec.renewal_period_type,
+        storedMonthly: rec.monthly_amortized_cost,
+      });
       monthlyBurn += monthly;
 
       // Ratings

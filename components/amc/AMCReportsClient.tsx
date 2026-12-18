@@ -2,11 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { FileSpreadsheet, FileText, RotateCcw, Columns3, Search, X, RefreshCw } from "lucide-react";
+import { FileSpreadsheet, FileText, RotateCcw, Columns3, Search, X, RefreshCw, Eye, Pencil } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import {
@@ -355,10 +356,13 @@ export default function AMCReportsClient({
   reportIds?: ReportId[];
   defaultReport?: ReportId;
 } = {}) {
+  const router = useRouter();
   const shownReports = useMemo(() => (reportIds?.length ? REPORTS.filter((r) => reportIds.includes(r.id)) : REPORTS), [reportIds]);
   const { hasPermission, roleCode } = usePermissions();
   const canExport =
     roleCode === "SUPER_ADMIN" || hasPermission("AMC_MANAGE") || hasPermission("AMC_EXPORT") || hasPermission("REPORTS_EXPORT");
+  const canEdit =
+    roleCode === "SUPER_ADMIN" || hasPermission("AMC_EDIT") || hasPermission("AMC_UPDATE") || hasPermission("AMC_MANAGE");
 
   const [data, setData] = useState<AMCReportData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
@@ -679,11 +683,26 @@ export default function AMCReportsClient({
                     </div>
                   </AppTableHead>
                 ))}
+                <AppTableHead
+                  style={{ minWidth: 130, position: "sticky", top: 0, right: 0, zIndex: 30 }}
+                  className="bg-elevated border-b border-border px-4 py-2 text-right text-foreground whitespace-nowrap"
+                >
+                  Actions
+                </AppTableHead>
               </AppTableRow>
             </AppTableHeader>
             <AppTableBody>
-              {filtered.map((r) => (
-                <AppTableRow key={r.id} className="hover:bg-surface-hover">
+              {filtered.map((r) => {
+                const targetAmcId = r.amc_id || r.id;
+                const recordHref = targetAmcId
+                  ? (r.contract_type === "Subscription" ? `/amc/subscriptions/${targetAmcId}` : `/amc/contracts/${targetAmcId}`)
+                  : null;
+                return (
+                <AppTableRow
+                  key={r.id}
+                  onClick={() => recordHref && router.push(recordHref)}
+                  className={`hover:bg-surface-hover ${recordHref ? "cursor-pointer" : ""}`}
+                >
                   {visibleColumns.map((c, i) => {
                     const text = cellText(c, r);
                     const numeric = c.kind === "money" || c.kind === "number" || c.kind === "percent";
@@ -693,11 +712,12 @@ export default function AMCReportsClient({
                         style={i === 0 ? { position: "sticky", left: 0, zIndex: 10 } : undefined}
                         className={`px-4 py-2 text-sm ${i === 0 ? "bg-surface" : ""} ${numeric ? "text-right font-mono tabular-nums whitespace-nowrap" : ""} ${c.kind === "date" || c.kind === "datetime" ? "whitespace-nowrap" : ""}`}
                       >
-                        {c.key === "software_name" && r.software_name ? (
+                        {c.key === "software_name" && r.software_name && recordHref ? (
                           <Link
-                            href={`/amc?q=${encodeURIComponent(r.software_name)}`}
+                            href={recordHref}
+                            onClick={(e) => e.stopPropagation()}
                             className="font-medium text-primary hover:underline"
-                            title={`Open ${r.software_name} in AMC & subscriptions`}
+                            title={`Open ${r.software_name} record`}
                           >
                             {r.software_name}
                           </Link>
@@ -713,8 +733,35 @@ export default function AMCReportsClient({
                       </AppTableCell>
                     );
                   })}
+                  <AppTableCell
+                    style={{ position: "sticky", right: 0, zIndex: 10 }}
+                    className="bg-surface px-4 py-2 text-right text-xs whitespace-nowrap"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {recordHref ? (
+                      <div className="inline-flex items-center justify-end gap-2 font-semibold">
+                        <Link
+                          href={recordHref}
+                          className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-foreground hover:bg-surface-hover"
+                          title="View record"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden /> View
+                        </Link>
+                        {canEdit && (
+                          <Link
+                            href={`${recordHref}/edit`}
+                            className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-primary hover:bg-surface-hover"
+                            title="Edit record"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+                          </Link>
+                        )}
+                      </div>
+                    ) : "—"}
+                  </AppTableCell>
                 </AppTableRow>
-              ))}
+                );
+              })}
             </AppTableBody>
           </AppTable>
         </AppTableContainer>

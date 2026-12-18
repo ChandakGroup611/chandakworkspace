@@ -43,6 +43,7 @@ import {
 } from "@/lib/actions/amc-client";
 import { toast } from "react-toastify";
 import { cn } from "@/lib/utils";
+import { calculateAmcMonthlyBreakdown } from "@/lib/amc/cost-calc";
 
 const toDateStr = (val: unknown): string => {
   if (!val) return "";
@@ -549,6 +550,12 @@ export function AMCContractModal({
     }
 
     const finalCostNum = parseFloat(computedTotalCost) || 0;
+    const monthlyBreakdown = calculateAmcMonthlyBreakdown({
+      cost: finalCostNum,
+      purchaseDate,
+      expiryDate,
+      billingFrequency: renewalPeriodType,
+    });
 
     const payload = {
       software_name: softwareName.trim(),
@@ -565,6 +572,7 @@ export function AMCContractModal({
       po_number: poNumber || null,
       po_date: poDate || null,
       cost: finalCostNum,
+      monthly_amortized_cost: monthlyBreakdown.monthlyCost > 0 ? monthlyBreakdown.monthlyCost : null,
       currency: currency,
       cost_center_id: costCenterId || null,
       payment_terms: paymentTerms || null,
@@ -1338,14 +1346,22 @@ export function AMCContractModal({
             </div>
           )}
 
-          {onePage && (
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-sunken p-4 sm:grid-cols-4" aria-label="Summary">
-              <div><div className="text-[12px] text-muted">Contract value</div><div className="text-[16px] font-bold tabular-nums text-heading">{currency} {(Number(cost) || 0).toLocaleString("en-IN")}</div></div>
-              <div><div className="text-[12px] text-muted">Per month (approx.)</div><div className="text-[16px] font-bold tabular-nums text-heading">{currency} {Math.round((Number(cost) || 0) / Math.max(1, purchaseDate && expiryDate ? Math.max(1, Math.round((new Date(expiryDate).getTime() - new Date(purchaseDate).getTime()) / (30.44 * 86400000))) : 12)).toLocaleString("en-IN")}</div></div>
-              <div><div className="text-[12px] text-muted">Ends</div><div className="text-[16px] font-bold text-heading">{expiryDate ? new Date(expiryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Not set"}</div></div>
-              <div><div className="text-[12px] text-muted">Checks</div><div className="text-[13px] font-semibold">{!softwareName.trim() ? <span className="text-warning-text">Add a name</span> : !expiryDate ? <span className="text-warning-text">Add an end date</span> : purchaseDate && expiryDate && expiryDate < purchaseDate ? <span className="text-danger-text">End is before start</span> : <span className="text-success-text">Looks complete</span>}</div></div>
-            </div>
-          )}
+          {onePage && (() => {
+            const mb = calculateAmcMonthlyBreakdown({
+              cost: Number(computedTotalCost || cost) || 0,
+              purchaseDate,
+              expiryDate,
+              billingFrequency: renewalPeriodType,
+            });
+            return (
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-sunken p-4 sm:grid-cols-4" aria-label="Summary">
+                <div><div className="text-[12px] text-muted">Contract value</div><div className="text-[16px] font-bold tabular-nums text-heading">{currency} {(Number(computedTotalCost || cost) || 0).toLocaleString("en-IN")}</div></div>
+                <div><div className="text-[12px] text-muted">Per month{mb.months > 0 ? ` (${mb.months}m)` : ""}</div><div className="text-[16px] font-bold tabular-nums text-heading">{mb.monthlyCost > 0 ? `${currency} ${mb.monthlyCost.toLocaleString("en-IN")}` : "—"}</div></div>
+                <div><div className="text-[12px] text-muted">Ends</div><div className="text-[16px] font-bold text-heading">{expiryDate ? new Date(expiryDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Not set"}</div></div>
+                <div><div className="text-[12px] text-muted">Checks</div><div className="text-[13px] font-semibold">{!softwareName.trim() ? <span className="text-warning-text">Add a name</span> : !expiryDate ? <span className="text-warning-text">Add an end date</span> : purchaseDate && expiryDate && expiryDate < purchaseDate ? <span className="text-danger-text">End is before start</span> : <span className="text-success-text">Looks complete</span>}</div></div>
+              </div>
+            );
+          })()}
 
           {/* Modal Footer */}
           <div className={cn("flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border bg-surface", onePage && "sticky bottom-0 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-surface z-10 shadow-xs")}>

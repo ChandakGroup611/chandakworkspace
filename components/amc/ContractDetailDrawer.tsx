@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/AppTable";
 import { formatDate } from "@/components/ui/data";
 import { cn } from "@/lib/utils";
+import { calculateAmcMonthlyBreakdown } from "@/lib/amc/cost-calc";
 
 // Sub-tabs
 import { AMCRenewalsTab } from "@/components/amc/AMCRenewalsTab";
@@ -206,11 +207,22 @@ export function ContractDetailDrawer({
       {/* Summary: value, term, paid, next payment, seats */}
       <div className="grid grid-cols-2 gap-3 border-b border-border bg-sunken px-5 py-4 lg:grid-cols-4">
         <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
-          <div className="text-[12.5px] text-muted">Contract value</div>
+          <div className="text-[12px] text-muted">Contract value</div>
           <div className="mt-0.5 text-[19px] font-bold tabular-nums text-heading">{record.currency || "INR"} {cost.toLocaleString("en-IN")}</div>
-          {record.monthly_amortized_cost ? (
-            <div className="text-[12px] text-muted">{record.currency || "INR"} {Number(record.monthly_amortized_cost).toLocaleString("en-IN")} a month</div>
-          ) : null}
+          {(() => {
+            const mb = calculateAmcMonthlyBreakdown({
+              cost,
+              purchaseDate: record.purchase_date,
+              expiryDate: record.expiry_date,
+              billingFrequency: record.billing_frequency || record.renewal_period_type,
+              storedMonthly: record.monthly_amortized_cost,
+            });
+            return mb.monthlyCost > 0 ? (
+              <div className="text-[12px] text-muted">
+                {record.currency || "INR"} {mb.monthlyCost.toLocaleString("en-IN")} / month{mb.months > 0 ? ` (${mb.months}m)` : ""}
+              </div>
+            ) : null;
+          })()}
         </div>
         <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
           <div className="text-[12.5px] text-muted">Term</div>

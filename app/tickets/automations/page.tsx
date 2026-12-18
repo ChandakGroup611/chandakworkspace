@@ -235,7 +235,7 @@ export default function TicketAutomationsBuilder() {
                           }}
                         />
                         
-                        <AppButton aria-label="Delete" variant="ghost" size="sm" onClick={() => removeCondition(i)} className="text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity">
+                        <AppButton aria-label="Delete" variant="ghost" size="sm" onClick={() => removeCondition(i)} className="text-muted hover:text-danger">
                           <Trash2 className="w-4 h-4" />
                         </AppButton>
                       </div>
@@ -287,7 +287,7 @@ export default function TicketAutomationsBuilder() {
                           }}
                         />
                         
-                        <AppButton aria-label="Delete" variant="ghost" size="sm" onClick={() => removeAction(i)} className="text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity">
+                        <AppButton aria-label="Delete" variant="ghost" size="sm" onClick={() => removeAction(i)} className="text-muted hover:text-danger">
                           <Trash2 className="w-4 h-4" />
                         </AppButton>
                       </div>

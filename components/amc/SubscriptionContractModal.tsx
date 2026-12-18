@@ -38,6 +38,7 @@ import {
 } from "@/lib/actions/amc-client";
 import { toast } from "react-toastify";
 import { cn } from "@/lib/utils";
+import { calculateAmcMonthlyBreakdown } from "@/lib/amc/cost-calc";
 
 const toDateStr = (val: unknown): string => {
   if (!val) return "";
@@ -297,9 +298,14 @@ export function SubscriptionContractModal({
   const usedLicNum = parseInt(usedLicenses) || 0;
 
   const costPerSeat = totalLicNum > 0 && costNum > 0 ? (costNum / totalLicNum).toFixed(2) : null;
-  const monthlyBurn = costNum > 0
-    ? (billingFrequency === "Monthly" ? costNum : parseFloat((costNum / 12).toFixed(2)))
-    : null;
+  const monthlyBreakdown = calculateAmcMonthlyBreakdown({
+    cost: costNum,
+    purchaseDate,
+    expiryDate,
+    billingFrequency,
+  });
+  const monthlyBurn = monthlyBreakdown.monthlyCost > 0 ? monthlyBreakdown.monthlyCost : null;
+  const durationMonths = monthlyBreakdown.months;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -702,6 +708,11 @@ export function SubscriptionContractModal({
                       <span className="font-mono font-semibold text-foreground">
                         {currency} {Number(monthlyBurn).toLocaleString()} / month
                       </span>
+                      {durationMonths > 0 && (
+                        <span className="text-[11px] text-muted">
+                          ({durationMonths} {durationMonths === 1 ? "month" : "months"})
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -906,8 +917,9 @@ export function SubscriptionContractModal({
           )}
 
           {onePage && (
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-sunken p-4 sm:grid-cols-4" aria-label="Summary">
+            <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-sunken p-4 sm:grid-cols-5" aria-label="Summary">
               <div><div className="text-[12px] text-muted">Total cost</div><div className="text-[16px] font-bold tabular-nums text-heading">{currency} {(Number(totalCost) || 0).toLocaleString("en-IN")}</div></div>
+              <div><div className="text-[12px] text-muted">Per month{durationMonths > 0 ? ` (${durationMonths}m)` : ""}</div><div className="text-[16px] font-bold tabular-nums text-heading">{monthlyBurn ? `${currency} ${monthlyBurn.toLocaleString("en-IN")}` : "—"}</div></div>
               <div><div className="text-[12px] text-muted">Per seat</div><div className="text-[16px] font-bold tabular-nums text-heading">{Number(totalLicenses) > 0 ? `${currency} ${Math.round((Number(totalCost) || 0) / Number(totalLicenses)).toLocaleString("en-IN")}` : "—"}</div></div>
               <div><div className="text-[12px] text-muted">Owner reminded on</div><div className="text-[16px] font-bold text-heading">{expiryDate ? new Date(new Date(expiryDate).getTime() - (parseInt(notifyBeforeDays) || 30) * 86400000).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Set an end date"}</div></div>
               <div><div className="text-[12px] text-muted">Seats used</div><div className="text-[16px] font-bold text-heading">{Number(totalLicenses) > 0 ? `${Number(usedLicenses) || 0} of ${Number(totalLicenses)}` : "—"}</div></div>
