@@ -4,7 +4,7 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, CopyCheck, ListChecks, Pencil, Plus, Search, Send, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, CopyCheck, ListChecks, Pencil, Plus, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,18 +13,20 @@ import { confirmAction } from "@/components/ui/feedback/confirm";
 import {
   addDailyTaskSubtask,
   carryForwardYesterdayLogs,
+  deleteDailyActivity,
   getDailyTrackerQuickOptions,
   listDailyTaskSubtasks,
   quickLogOpenTasksBatch,
   submitDailyWorkForApproval,
   toggleDailyTaskSubtask,
+  updateDailyActivity,
   updateDailyTrackerStatus,
-  updateDailyWorkHalfLogs,
   type CarryForwardLogOption,
   type DailyTrackerData,
   type QuickOpenTaskOption,
 } from "@/lib/actions/liaison-daily";
 import {
+  TASK_TYPES,
   masterColorBadgeVariant,
   type LiaisonDailyWorkRow,
   type LiaisonSubtaskRow,
@@ -79,11 +81,17 @@ export function DailyTrackerClient({
   const [carryRows, setCarryRows] = useState<CarryForwardLogOption[]>([]);
   const [carrySelected, setCarrySelected] = useState<Record<string, boolean>>({});
 
-  // Inline half-day remark & status editor for logged rows
-  const [noteRow, setNoteRow] = useState<LiaisonDailyWorkRow | null>(null);
+  // Full daily activity editor for logged rows
+  const [editRow, setEditRow] = useState<LiaisonDailyWorkRow | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editType, setEditType] = useState("Other");
+  const [editPriorityId, setEditPriorityId] = useState("");
+  const [editStatusId, setEditStatusId] = useState("");
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editNotes, setEditNotes] = useState("");
   const [noteFirst, setNoteFirst] = useState("");
   const [noteSecond, setNoteSecond] = useState("");
-  const [noteStatusId, setNoteStatusId] = useState("");
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -248,25 +256,55 @@ export function DailyTrackerClient({
     });
   }
 
-  function openHalfNoteEditor(row: LiaisonDailyWorkRow) {
-    setNoteRow(row);
+  function openEditModal(row: LiaisonDailyWorkRow) {
+    setEditRow(row);
+    setEditTitle(row.activity_title);
+    setEditType(row.activity_type || "Other");
+    setEditPriorityId(row.priority_id || "");
+    setEditStatusId(row.status_id || "");
+    setEditStartDate(row.start_date);
+    setEditDueDate(row.due_date);
+    setEditNotes(row.notes || "");
     setNoteFirst(row.first_half_log || "");
     setNoteSecond(row.second_half_log || "");
-    setNoteStatusId(row.status_id || "");
   }
 
-  function saveHalfNotes(e: React.FormEvent) {
+  function saveEditedActivity(e: React.FormEvent) {
     e.preventDefault();
-    if (!noteRow) return;
+    if (!editRow) return;
     start(async () => {
-      const res = await updateDailyWorkHalfLogs(noteRow.id, {
+      const res = await updateDailyActivity(editRow.id, {
+        activity_title: editTitle,
+        activity_type: editType,
+        priority_id: editPriorityId || null,
+        status_id: editStatusId || null,
+        start_date: editStartDate,
+        due_date: editDueDate,
+        notes: editNotes,
         first_half_log: noteFirst,
         second_half_log: noteSecond,
-        status_id: noteStatusId || null,
       });
       if (!res.success) return void toast.error(res.error);
-      toast.success("Day notes updated");
-      setNoteRow(null);
+      toast.success("Activity updated");
+      setEditRow(null);
+      router.refresh();
+    });
+  }
+
+  async function handleDeleteRow(row: LiaisonDailyWorkRow) {
+    const ok = await confirmAction({
+      title: `Delete "${row.activity_title}"?`,
+      description: row.task_id
+        ? "Removes today's daily activity log. The linked milestone/project task stays intact."
+        : "Removes this daily work log from Daily tracker.",
+      confirmLabel: "Delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+    start(async () => {
+      const res = await deleteDailyActivity(row.id);
+      if (!res.success) return void toast.error(res.error);
+      toast.success("Activity deleted");
       router.refresh();
     });
   }
@@ -428,7 +466,13 @@ export function DailyTrackerClient({
                               T-{r.task_no}
                             </Link>
                           ) : null}
-                          <span className="font-medium text-heading">{r.activity_title}</span>
+                          {r.task_id ? (
+                            <Link href={`/liaison/tasks/${r.task_id}`} className="font-medium text-heading hover:text-primary hover:underline">
+                              {r.activity_title}
+                            </Link>
+                          ) : (
+                            <span className="font-medium text-heading">{r.activity_title}</span>
+                          )}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                           <span>{r.activity_type}</span>
@@ -515,10 +559,22 @@ export function DailyTrackerClient({
                             <AppButton
                               size="sm"
                               variant="ghost"
-                              onClick={() => openHalfNoteEditor(r)}
+                              onClick={() => openEditModal(r)}
                               leftIcon={<Pencil className="h-3.5 w-3.5" />}
                             >
-                              Day log
+                              Edit
+                            </AppButton>
+                          )}
+                          {r.can_delete && !r.id.startsWith("task:") && (
+                            <AppButton
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Delete ${r.activity_title}`}
+                              disabled={pending}
+                              onClick={() => handleDeleteRow(r)}
+                              className="text-danger-text hover:bg-danger/10"
+                            >
+                              <Trash2 className="h-4 w-4" />
                             </AppButton>
                           )}
                           {r.task_id && r.status_category !== "Done" && r.can_edit && (
@@ -584,8 +640,20 @@ export function DailyTrackerClient({
                       </AppButton>
                     )}
                     {r.can_edit && !r.id.startsWith("task:") && (
-                      <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => openHalfNoteEditor(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
-                        Day log
+                      <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => openEditModal(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
+                        Edit
+                      </AppButton>
+                    )}
+                    {r.can_delete && !r.id.startsWith("task:") && (
+                      <AppButton
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Delete ${r.activity_title}`}
+                        className="min-h-10 text-danger-text hover:bg-danger/10"
+                        disabled={pending}
+                        onClick={() => handleDeleteRow(r)}
+                      >
+                        <Trash2 className="h-4 w-4" />
                       </AppButton>
                     )}
                     {r.task_id && r.status_category !== "Done" && r.can_edit && (
@@ -823,46 +891,104 @@ export function DailyTrackerClient({
         </DialogContent>
       </Dialog>
 
-      {/* Edit 1st/2nd half log + status inline on a logged row */}
-      <Dialog open={noteRow !== null} onOpenChange={(o) => !o && setNoteRow(null)}>
-        <DialogContent className="sm:max-w-lg">
+      {/* Edit activity details + 1st/2nd half log on a logged row */}
+      <Dialog open={editRow !== null} onOpenChange={(o) => !o && setEditRow(null)}>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Update day notes · {noteRow?.task_no ? `T-${noteRow.task_no} ` : ""}{noteRow?.activity_title}</DialogTitle>
+            <DialogTitle>Edit activity · {editRow?.task_no ? `T-${editRow.task_no} ` : ""}{editRow?.activity_title}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={saveHalfNotes} className="space-y-3">
-            {data.statuses.length > 0 && (
+          <form onSubmit={saveEditedActivity} className="space-y-3">
+            <label className="block space-y-1 text-[12.5px]">
+              <span className="font-medium text-subtle">Activity title *</span>
+              <input
+                required
+                className={fieldClass}
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="Activity title"
+              />
+            </label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block space-y-1 text-[12.5px]">
-                <span className="font-medium text-subtle">Status</span>
-                <select className={fieldClass} value={noteStatusId} onChange={(e) => setNoteStatusId(e.target.value)}>
-                  {data.statuses.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
+                <span className="font-medium text-subtle">Type</span>
+                <select className={fieldClass} value={editType} onChange={(e) => setEditType(e.target.value)}>
+                  {TASK_TYPES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
               </label>
+              {data.priorities.length > 0 && (
+                <label className="block space-y-1 text-[12.5px]">
+                  <span className="font-medium text-subtle">Priority</span>
+                  <select className={fieldClass} value={editPriorityId} onChange={(e) => setEditPriorityId(e.target.value)}>
+                    {data.priorities.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {data.statuses.length > 0 && (
+                <label className="block space-y-1 text-[12.5px]">
+                  <span className="font-medium text-subtle">Status</span>
+                  <select className={fieldClass} value={editStatusId} onChange={(e) => setEditStatusId(e.target.value)}>
+                    {data.statuses.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {!editRow?.task_id ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block space-y-1 text-[12.5px]">
+                  <span className="font-medium text-subtle">Start date</span>
+                  <input type="date" className={fieldClass} value={editStartDate} onChange={(e) => setEditStartDate(e.target.value)} />
+                </label>
+                <label className="block space-y-1 text-[12.5px]">
+                  <span className="font-medium text-subtle">Due date</span>
+                  <input type="date" min={editStartDate || undefined} className={fieldClass} value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} />
+                </label>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted">
+                Schedule ({fmtDate(editStartDate)} → {fmtDate(editDueDate)}) is linked to T-{editRow.task_no}; use Extend to request a due date change.
+              </p>
             )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block space-y-1 text-[12.5px]">
+                <span className="font-medium text-subtle">1st half of the day</span>
+                <textarea
+                  className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] py-2`}
+                  value={noteFirst}
+                  maxLength={2000}
+                  onChange={(e) => setNoteFirst(e.target.value)}
+                  placeholder="Morning work done..."
+                />
+              </label>
+              <label className="block space-y-1 text-[12.5px]">
+                <span className="font-medium text-subtle">2nd half of the day</span>
+                <textarea
+                  className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] py-2`}
+                  value={noteSecond}
+                  maxLength={2000}
+                  onChange={(e) => setNoteSecond(e.target.value)}
+                  placeholder="Afternoon work done..."
+                />
+              </label>
+            </div>
             <label className="block space-y-1 text-[12.5px]">
-              <span className="font-medium text-subtle">1st half of the day</span>
+              <span className="font-medium text-subtle">Notes / remarks</span>
               <textarea
-                className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] py-2`}
-                value={noteFirst}
+                className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[60px] py-2`}
+                value={editNotes}
                 maxLength={2000}
-                onChange={(e) => setNoteFirst(e.target.value)}
-                placeholder="Morning work done..."
-              />
-            </label>
-            <label className="block space-y-1 text-[12.5px]">
-              <span className="font-medium text-subtle">2nd half of the day</span>
-              <textarea
-                className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[72px] py-2`}
-                value={noteSecond}
-                maxLength={2000}
-                onChange={(e) => setNoteSecond(e.target.value)}
-                placeholder="Afternoon work done..."
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="Additional remarks..."
               />
             </label>
             <DialogFooter className="gap-2">
-              <AppButton type="button" variant="secondary" onClick={() => setNoteRow(null)}>Cancel</AppButton>
-              <AppButton type="submit" variant="primary" isLoading={pending}>Save notes</AppButton>
+              <AppButton type="button" variant="secondary" onClick={() => setEditRow(null)}>Cancel</AppButton>
+              <AppButton type="submit" variant="primary" isLoading={pending}>Save changes</AppButton>
             </DialogFooter>
           </form>
         </DialogContent>

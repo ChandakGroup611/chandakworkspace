@@ -89,6 +89,8 @@ const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_TASK_APPROVE",
   "LIAISON_DAILY_TRACKER_VIEW",
   "LIAISON_DAILY_TRACKER_CREATE",
+  "LIAISON_DAILY_TRACKER_EDIT",
+  "LIAISON_DAILY_TRACKER_DELETE",
   "LIAISON_DAILY_TRACKER_APPROVE",
   "LIAISON_EXTENSION_APPROVE",
   "LIAISON_PERFORMANCE_VIEW",
@@ -871,6 +873,7 @@ export interface TaskListRow extends LiaisonTask {
   authority_name: string | null;
   case_no: string | null;
   can_edit: boolean;
+  can_delete: boolean;
   /** Must be approved before it can be done (the task asks for it, or settings make approval mandatory). */
   approval_required: boolean;
 }
@@ -924,6 +927,7 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
     });
   }
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+  const canDeleteTask = hasPerm(ctx, "LIAISON_TASK_DELETE");
   const rows: TaskListRow[] = data.map((r: Record<string, unknown>) => {
     const t = r as unknown as LiaisonTask;
     const needs = approvalRequired(t, settings);
@@ -935,6 +939,7 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
       authority_name: one(r.authority as { name: string } | null)?.name || null,
       case_no: one(r.kase as { case_no: string } | null)?.case_no || null,
       can_edit: mayEditTask(ctx, t),
+      can_delete: canDeleteTask,
       approval_required: needs,
       approval_status: needs ? t.approval_status || "Pending" : t.approval_status,
     };

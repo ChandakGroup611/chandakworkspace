@@ -19,6 +19,8 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
   const canCreate = ctx.data.permissions.includes("LIAISON_CASE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
+  const canEdit = ctx.data.permissions.includes("LIAISON_CASE_EDIT") || ctx.data.permissions.includes("LIAISON_MANAGE");
+  const canDelete = ctx.data.permissions.includes("LIAISON_CASE_DELETE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   // One way to start one: the full planner (saved route, stages, approvers). Old "?new=1" links go there.
   if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""));
   // Same filters the dashboard links use: status=open (not closed or dropped), a project, behind=1 (a stage past its plan).
@@ -77,7 +79,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
           <EmptyState title="No milestones yet" description={canCreate ? "Create a milestone and plan its stages, or start from a saved route." : "Milestones your manager creates show up here."} />
         </div>
       ) : (
-        <MilestoneRows rows={rows} />
+        <MilestoneRows rows={rows} canEdit={canEdit} canDelete={canDelete} />
       )}
     </div>
   );

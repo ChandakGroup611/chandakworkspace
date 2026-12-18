@@ -431,6 +431,7 @@ export interface LiaisonDailyWorkRow {
   tat_days: number;
   plan_days: number;
   can_edit: boolean;
+  can_delete: boolean;
   has_pending_extension: boolean;
 }
 

@@ -361,7 +361,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
  * Guided bottom-up milestone delete: clears child references one by one in strict sequence
  * (attached files -> registers -> dependent tasks -> dependent stages -> milestone).
  */
-export function DeleteMilestoneButton({ caseId, caseNo, title }: { caseId: string; caseNo: string; title: string }) {
+export function DeleteMilestoneButton({ caseId, caseNo, title, compact = false }: { caseId: string; caseNo: string; title: string; compact?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<CaseDeletePlan | null>(null);
@@ -423,9 +423,21 @@ export function DeleteMilestoneButton({ caseId, caseNo, title }: { caseId: strin
 
   return (
     <>
-      <MenuItem danger onClick={handleOpen}>
-        <Trash2 className="h-4 w-4" aria-hidden /> Delete milestone
-      </MenuItem>
+      {compact ? (
+        <AppButton
+          size="icon"
+          variant="ghost"
+          className="text-danger-text hover:bg-danger/10"
+          aria-label={`Delete ${caseNo}`}
+          onClick={handleOpen}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden />
+        </AppButton>
+      ) : (
+        <MenuItem danger onClick={handleOpen}>
+          <Trash2 className="h-4 w-4" aria-hidden /> Delete milestone
+        </MenuItem>
+      )}
       <Dialog open={open} onOpenChange={(o) => !o && !busyKey && setOpen(false)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>

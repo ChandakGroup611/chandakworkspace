@@ -59,6 +59,8 @@ const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_VIEW",
   "LIAISON_DAILY_TRACKER_VIEW",
   "LIAISON_DAILY_TRACKER_CREATE",
+  "LIAISON_DAILY_TRACKER_EDIT",
+  "LIAISON_DAILY_TRACKER_DELETE",
   "LIAISON_DAILY_TRACKER_APPROVE",
   "LIAISON_EXTENSION_APPROVE",
   "LIAISON_PERFORMANCE_VIEW",
@@ -828,7 +830,10 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
 
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   const canEditAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
-  const canEditOwn = hasPerm(ctx, "LIAISON_TASK_EDIT") || hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE");
+  const canEditDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
+  const canEditTaskPerm = hasPerm(ctx, "LIAISON_TASK_EDIT");
+  const canDeleteAny = hasPerm(ctx, "LIAISON_CASE_DELETE") || hasPerm(ctx, "LIAISON_MANAGE");
+  const canDeleteDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_DELETE");
 
   const loggedTaskIds = new Set<string>();
   const rows: LiaisonDailyWorkRow[] = [];
@@ -915,7 +920,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       sla_label: sla.label,
       tat_days: sla.tatDays,
       plan_days: sla.planDays,
-      can_edit: canEditAny || (canEditOwn && ownerId === ctx.userId),
+      can_edit: canEditDaily && (canEditAny || ownerId === ctx.userId || r.created_by === ctx.userId),
+      can_delete: canDeleteDaily && (canDeleteAny || ownerId === ctx.userId || r.created_by === ctx.userId),
       has_pending_extension: tid ? pendingExtTaskIds.has(tid) : false,
     });
   }
@@ -1002,7 +1008,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       sla_label: sla.label,
       tat_days: sla.tatDays,
       plan_days: sla.planDays,
-      can_edit: canEditAny || (canEditOwn && (ownerId === ctx.userId || t.created_by === ctx.userId || coOwners.includes(ctx.userId))),
+      can_edit: (canEditDaily || canEditTaskPerm) && (canEditAny || ownerId === ctx.userId || t.created_by === ctx.userId || coOwners.includes(ctx.userId)),
+      can_delete: false,
       has_pending_extension: pendingExtTaskIds.has(tid),
     });
   }
@@ -1271,7 +1278,7 @@ export async function updateDailyTrackerStatus(
 
     const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
     const isOwner = task.owner_id === ctx.userId || task.created_by === ctx.userId || ((task.co_owner_ids as string[]) || []).includes(ctx.userId);
-    if (!hasPerm(ctx, "LIAISON_TASK_EDIT") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE")) {
+    if (!hasPerm(ctx, "LIAISON_TASK_EDIT") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) {
       return fail("Your role cannot update activity status.");
     }
     if (!canAny && !isOwner) return fail("You can only update activities you own or co-own.");
@@ -1356,6 +1363,10 @@ export async function updateDailyTrackerStatus(
       });
     }
   } else if (logRow) {
+    const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+    const isOwner = logRow.user_id === ctx.userId || logRow.created_by === ctx.userId;
+    if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily logs.");
+    if (!canAny && !isOwner) return fail("You can only update your own daily logs.");
     await supabaseAdmin
       .from("liaison_daily_work_logs")
       .update({ status: statusName, status_id: statusId, completed_at: isDone ? nowIso : null, updated_by: ctx.userId, updated_at: nowIso })
@@ -3011,6 +3022,7 @@ export async function updateDailyWorkHalfLogs(
 
   const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily work logs.");
   if (!canAny && !isOwner) return fail("You can only edit your own daily logs.");
 
   const patch: Record<string, unknown> = {
@@ -3027,6 +3039,139 @@ export async function updateDailyWorkHalfLogs(
 
   const { error } = await supabaseAdmin.from("liaison_daily_work_logs").update(patch).eq("id", rowId);
   if (error) return fail(error.message);
+  revalidatePath("/liaison/daily-tracker");
+  return ok({ id: rowId });
+}
+
+export async function updateDailyActivity(
+  rowId: string,
+  input: {
+    activity_title: string;
+    activity_type?: string;
+    priority_id?: string | null;
+    status_id?: string | null;
+    start_date?: string | null;
+    due_date?: string | null;
+    notes?: string | null;
+    first_half_log?: string | null;
+    second_half_log?: string | null;
+  }
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (rowId.startsWith("task:")) return fail("Open the task record to edit tasks before logging them today.");
+
+  const { data: log } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("*")
+    .eq("id", rowId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
+
+  const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily work logs.");
+  if (!canAny && !isOwner) return fail("You can only edit your own daily logs.");
+
+  const title = String(input.activity_title || "").trim();
+  if (!title) return fail("Activity title is required.");
+
+  const actType = (TASK_TYPES as readonly string[]).includes(String(input.activity_type || ""))
+    ? String(input.activity_type)
+    : String(log.activity_type || "Other");
+
+  let prioId = log.priority_id ? String(log.priority_id) : null;
+  let prioName = String(log.priority || "Medium");
+  if (input.priority_id) {
+    const { data: pRow } = await supabaseAdmin
+      .from("liaison_task_priorities")
+      .select("id, name")
+      .eq("id", input.priority_id)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (pRow) {
+      prioId = String(pRow.id);
+      prioName = String(pRow.name);
+    }
+  }
+
+  let nextStart = String(log.start_date);
+  let nextDue = String(log.due_date);
+  if (!log.task_id) {
+    if (input.start_date && DATE_RE.test(input.start_date)) nextStart = input.start_date;
+    if (input.due_date && DATE_RE.test(input.due_date)) nextDue = input.due_date;
+    if (nextDue < nextStart) return fail("Due date cannot be before start date.");
+  }
+
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, unknown> = {
+    activity_title: title,
+    activity_type: actType,
+    priority: prioName,
+    priority_id: prioId,
+    start_date: nextStart,
+    due_date: nextDue,
+    notes: String(input.notes || "").trim().slice(0, 2000) || null,
+    first_half_log: String(input.first_half_log || "").trim().slice(0, 2000) || null,
+    second_half_log: String(input.second_half_log || "").trim().slice(0, 2000) || null,
+    updated_by: ctx.userId,
+    updated_at: nowIso,
+  };
+
+  if (input.status_id && input.status_id !== log.status_id) {
+    const stRes = await updateDailyTrackerStatus(rowId, input.status_id, String(log.log_date));
+    if (!stRes.success) return fail(stRes.error);
+  }
+
+  const { error } = await supabaseAdmin.from("liaison_daily_work_logs").update(patch).eq("id", rowId);
+  if (error) return fail(error.message);
+
+  // Sync updated title / priority to linked Liaison Task if user also holds LIAISON_TASK_EDIT
+  if (log.task_id && hasPerm(ctx, "LIAISON_TASK_EDIT")) {
+    await supabaseAdmin
+      .from("liaison_tasks")
+      .update({
+        title,
+        task_type: actType,
+        priority: prioName,
+        priority_id: prioId,
+        updated_by: ctx.userId,
+        updated_at: nowIso,
+      })
+      .eq("id", String(log.task_id))
+      .eq("is_deleted", false);
+  }
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/tasks");
+  return ok({ id: rowId });
+}
+
+export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (rowId.startsWith("task:")) return fail("Open the task record to delete a milestone/project task.");
+
+  const { data: log } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("id, project_id, user_id, created_by")
+    .eq("id", rowId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
+
+  const canDeleteAny = hasPerm(ctx, "LIAISON_CASE_DELETE") || hasPerm(ctx, "LIAISON_MANAGE");
+  const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_DELETE")) return fail("Your role cannot delete daily work logs.");
+  if (!canDeleteAny && !isOwner) return fail("You can only delete your own daily logs.");
+
+  const { error } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .update({ is_deleted: true, updated_by: ctx.userId, updated_at: new Date().toISOString() })
+    .eq("id", rowId);
+  if (error) return fail(error.message);
+
   revalidatePath("/liaison/daily-tracker");
   return ok({ id: rowId });
 }

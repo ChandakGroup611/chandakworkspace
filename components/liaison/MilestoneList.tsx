@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { Check, ChevronRight, Diamond } from "lucide-react";
+import { Check, ChevronRight, Diamond, Pencil } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
+import { DeleteMilestoneButton } from "./CaseClient";
 import { PriorityBadge, StatusBadge, fmtDate } from "./bits";
 
 function RowLink({ href, className, children }: { href: string | null; className: string; children: React.ReactNode }) {
@@ -13,24 +14,25 @@ function RowLink({ href, className, children }: { href: string | null; className
 }
 
 /** The Milestones list: journey, current step, whose move it is, finish forecast. linkable false = read-only copy. */
-export function MilestoneRows({ rows, linkable = true }: { rows: CaseRow[]; linkable?: boolean }) {
+export function MilestoneRows({ rows, linkable = true, canEdit = false, canDelete = false }: { rows: CaseRow[]; linkable?: boolean; canEdit?: boolean; canDelete?: boolean }) {
+  const showActions = linkable && (canEdit || canDelete);
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <div className="hidden gap-4 border-b border-border bg-sunken px-4 py-2.5 text-[12px] font-semibold text-subtle lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_20px]">
+      <div className="hidden gap-4 border-b border-border bg-sunken px-4 py-2.5 text-[12px] font-semibold text-subtle lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_96px]">
         <span>Milestone</span>
         <span>Journey</span>
         <span>Now</span>
         <span>Ball is with</span>
         <span>Finish</span>
-        <span />
+        <span className="text-right">{showActions ? "Actions" : ""}</span>
       </div>
       <ul className="divide-y divide-border">
         {rows.map((c) => {
           const closed = c.status === "Closed" || c.status === "Dropped";
           const late = c.slip_days > 0 && !closed;
           return (
-            <li key={c.id}>
-              <RowLink href={linkable ? `/liaison/cases/${c.id}` : null} className={`group grid gap-x-4 gap-y-2 px-4 py-3.5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_20px] lg:items-center ${linkable ? "hover:bg-surface-hover" : ""}`}>
+            <li key={c.id} className={`group flex flex-col justify-between gap-2 lg:flex-row lg:items-center ${linkable ? "hover:bg-surface-hover" : ""}`}>
+              <RowLink href={linkable ? `/liaison/cases/${c.id}` : null} className="grid flex-1 gap-x-4 gap-y-2 px-4 py-3.5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px] lg:items-center">
                 <div className="min-w-0">
                   <p className="text-[12px] text-muted">{c.case_no} · {c.project_name}{c.type_name ? ` · ${c.type_name}` : ""}</p>
                   <p className="truncate text-[15px] font-semibold text-heading">{c.title}</p>
@@ -67,8 +69,26 @@ export function MilestoneRows({ rows, linkable = true }: { rows: CaseRow[]; link
                     <span className="text-[12px] text-muted">No dates</span>
                   )}
                 </div>
-                {linkable ? <ChevronRight className="hidden h-4 w-4 text-muted group-hover:text-foreground lg:block" aria-hidden /> : <span />}
               </RowLink>
+              {linkable && (
+                <div className="flex shrink-0 items-center justify-end gap-1 px-4 pb-3 lg:w-[96px] lg:px-0 lg:pb-0 lg:pr-4">
+                  {canEdit && (
+                    <Link
+                      href={`/liaison/milestones/${c.id}/edit`}
+                      aria-label={`Edit ${c.case_no}`}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md text-subtle hover:bg-surface-hover hover:text-foreground"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden />
+                    </Link>
+                  )}
+                  {canDelete && (
+                    <DeleteMilestoneButton compact caseId={c.id} caseNo={c.case_no} title={c.title} />
+                  )}
+                  <Link href={`/liaison/cases/${c.id}`} aria-label={`Open ${c.case_no}`} className="hidden h-9 w-6 items-center justify-center text-muted group-hover:text-foreground lg:inline-flex">
+                    <ChevronRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                </div>
+              )}
             </li>
           );
         })}

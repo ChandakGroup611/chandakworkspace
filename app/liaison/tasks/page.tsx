@@ -10,7 +10,7 @@ import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listDeletedLiaisonTasks, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
 import { PRIORITIES, TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
-import { DeletedTasks, ExportButton, QuickFilters, TaskBoard, TaskCalendar, ViewSwitch } from "@/components/liaison/TaskViews";
+import { DeletedTasks, ExportButton, QuickFilters, TaskBoard, TaskCalendar, TaskRowActions, ViewSwitch } from "@/components/liaison/TaskViews";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison tasks · Chandak Workspace" };
@@ -151,7 +151,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                   <th className="px-3 py-2.5 font-semibold">Priority</th>
                   <th className="px-3 py-2.5 font-semibold">Status</th>
                   <th className="px-4 py-2.5 font-semibold">Due</th>
-                  <th className="w-8" aria-hidden />
+                  <th className="px-3 py-2.5 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -171,7 +171,14 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
                     <td className="px-3 py-2.5"><PriorityBadge priority={t.priority} /></td>
                     <td className="px-3 py-2.5"><StatusBadge status={t.status} /></td>
                     <td className="px-4 py-2.5"><DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} /></td>
-                    <td className="w-8 pr-3 text-muted" aria-hidden><ChevronRight className="h-4 w-4" /></td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <TaskRowActions taskId={t.id} taskNo={t.task_no} title={t.title} canEdit={t.can_edit} canDelete={t.can_delete} />
+                        <Link href={`/liaison/tasks/${t.id}`} aria-label={`Open T-${t.task_no}`} className="inline-flex h-9 w-6 items-center justify-center text-muted hover:text-foreground">
+                          <ChevronRight className="h-4 w-4" aria-hidden />
+                        </Link>
+                      </div>
+                    </td>
                   </RowLink>
                 ))}
               </tbody>
@@ -179,16 +186,19 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
           </div>
           <ul className="space-y-2 md:hidden">
             {rows.map((t) => (
-              <li key={t.id}>
-                <Link href={`/liaison/tasks/${t.id}`} className="block rounded-xl border border-border bg-surface p-3 shadow-sm">
-                  <p className="text-[12px] text-muted">T-{t.task_no} · {t.project_name}</p>
-                  <p className="mt-0.5 text-[14px] font-medium text-foreground">{t.title}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <StatusBadge status={t.status} />
-                    <DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} />
-                    <span className="text-[12.5px] text-subtle">{t.owner_name}</span>
-                  </div>
-                </Link>
+              <li key={t.id} className="rounded-xl border border-border bg-surface p-3 shadow-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/liaison/tasks/${t.id}`} className="min-w-0 flex-1">
+                    <p className="text-[12px] text-muted">T-{t.task_no} · {t.project_name}</p>
+                    <p className="mt-0.5 text-[14px] font-medium text-foreground">{t.title}</p>
+                  </Link>
+                  <TaskRowActions taskId={t.id} taskNo={t.task_no} title={t.title} canEdit={t.can_edit} canDelete={t.can_delete} />
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <StatusBadge status={t.status} />
+                  <DueChip due={t.due_date} done={t.status === "Done"} extension={extractDateExtension(t)} />
+                  <span className="text-[12.5px] text-subtle">{t.owner_name}</span>
+                </div>
               </li>
             ))}
           </ul>

@@ -5,12 +5,12 @@ import React, { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays, GanttChart } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, List, Columns3, CalendarDays, GanttChart, Pencil, Trash2 } from "lucide-react";
 import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
-import { restoreLiaisonTask, setLiaisonTaskStatus, type DeletedTaskRow, type TaskListRow } from "@/lib/actions/liaison";
+import { deleteLiaisonTask, restoreLiaisonTask, setLiaisonTaskStatus, type DeletedTaskRow, type TaskListRow } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { extractDateExtension } from "@/lib/utils/date-extension";
@@ -19,6 +19,56 @@ import { DueChip, PriorityBadge, fmtDate } from "./bits";
 /* ------------------------------------------------------------------ */
 /* View switch                                                         */
 /* ------------------------------------------------------------------ */
+
+export function TaskRowActions({ taskId, taskNo, title, canEdit, canDelete }: { taskId: string; taskNo: number; title: string; canEdit: boolean; canDelete: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+
+  function remove() {
+    start(async () => {
+      const why = await promptAction({
+        title: `Delete T-${taskNo}?`,
+        description: `"${title}" leaves every list. Its audit log is kept and it stays recoverable in Recycle bin.`,
+        label: "Reason",
+        tone: "danger",
+        confirmLabel: "Delete",
+      });
+      if (!why) return;
+      const res = await deleteLiaisonTask(taskId, why);
+      if (!res.success) return void showActionError(res.error);
+      toast.success(`T-${taskNo} deleted`);
+      router.refresh();
+    });
+  }
+
+  if (!canEdit && !canDelete) return null;
+
+  return (
+    <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {canEdit && (
+        <Link
+          href={`/liaison/tasks/${taskId}/edit`}
+          aria-label={`Edit T-${taskNo}`}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-subtle hover:bg-surface-hover hover:text-foreground"
+        >
+          <Pencil className="h-4 w-4" aria-hidden />
+        </Link>
+      )}
+      {canDelete && (
+        <AppButton
+          size="icon"
+          variant="ghost"
+          className="text-danger-text hover:bg-danger/10"
+          aria-label={`Delete T-${taskNo}`}
+          disabled={pending}
+          onClick={remove}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden />
+        </AppButton>
+      )}
+    </div>
+  );
+}
 
 export function ViewSwitch({ current, query }: { current: string; query: string }) {
   const href = (v: string) => {
