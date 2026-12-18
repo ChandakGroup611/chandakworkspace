@@ -54,7 +54,7 @@ export async function getAMCHome(): Promise<AMCHomeData | null> {
   const [recRes, invRes, attRes, deptRes] = await Promise.all([
     supabaseAdmin
       .from("software_amc")
-      .select("id, software_name, provider_name, contract_type, status, expiry_date, cost, currency, po_number, total_licenses, used_licenses, department_id, assigned_to, vendor_id")
+      .select("id, software_name, contract_type, status, expiry_date, cost, currency, po_number, total_licenses, used_licenses, department_id, assigned_to, vendor_id")
       .eq("is_deleted", false)
       .limit(2000),
     supabaseAdmin
@@ -84,7 +84,7 @@ export async function getAMCHome(): Promise<AMCHomeData | null> {
   const toRow = (r: any, amount?: number, date?: string | null): AMCHomeRow => ({
     id: r.id,
     name: r.software_name || "Untitled",
-    vendor: (vendorName.get(r.vendor_id) as string) || r.provider_name || "",
+    vendor: (vendorName.get(r.vendor_id) as string) || "",
     type: r.contract_type === "Subscription" ? "Subscription" : "AMC",
     owner: (userName.get(r.assigned_to) as string) || "",
     department: depts.get(r.department_id) || "",

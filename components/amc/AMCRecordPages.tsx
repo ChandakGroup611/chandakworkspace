@@ -27,6 +27,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 type Kind = "amc" | "subscription";
 const sectionOf = (kind: Kind) => (kind === "subscription" ? "/amc/subscriptions" : "/amc/contracts");
 const labelOf = (kind: Kind) => (kind === "subscription" ? "Subscriptions" : "AMC contracts");
+const backLabelOf = (kind: Kind) => (kind === "subscription" ? "subscriptions" : "AMC contracts");
 
 function Loading() {
   return (
@@ -43,7 +44,7 @@ function NotFound({ kind }: { kind: Kind }) {
         kind="no-results"
         title="Record not found"
         description="It may have been deleted, or you may not have access to it."
-        action={<Link href={sectionOf(kind)} onClick={() => markReturningBack(sectionOf(kind))} className={BACK_BUTTON_CLASS}><ArrowLeft className="h-4 w-4" aria-hidden /> Back to {labelOf(kind).toLowerCase()}</Link>}
+        action={<Link href={sectionOf(kind)} onClick={() => markReturningBack(sectionOf(kind))} className={BACK_BUTTON_CLASS}><ArrowLeft className="h-4 w-4" aria-hidden /> Back to {backLabelOf(kind)}</Link>}
       />
     </div>
   );
@@ -122,7 +123,7 @@ export function AMCRecordViewPage({ kind, id }: { kind: Kind; id: string }) {
       strict={false}
       actions={
         <Link href={section} onClick={() => markReturningBack(section)} className={BACK_BUTTON_CLASS}>
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to {labelOf(kind).toLowerCase()}
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to {backLabelOf(kind)}
         </Link>
       }
     >

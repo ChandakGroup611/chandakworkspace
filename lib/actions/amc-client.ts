@@ -42,7 +42,7 @@ export interface AMCExistingAttachment {
 
 export async function fetchAMCData() {
   try {
-    const res = await fetch("/api/amc", { cache: "no-store" });
+    const res = await fetch("/api/amc/records", { cache: "no-store" });
     return await res.json();
   } catch (err: any) {
     console.error("[AMC Client Fetch Error]:", err);

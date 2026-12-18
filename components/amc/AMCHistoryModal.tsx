@@ -14,49 +14,13 @@ import {
 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { formatDateTime } from "@/components/ui/data";
+import { extractAmcAuditDiffs } from "@/lib/amc/audit-diff";
 
 interface AMCHistoryModalProps {
   amcId: string;
   onClose: () => void;
   isLightMode?: boolean;
 }
-
-const IGNORED_KEYS = new Set([
-  'id', 'created_at', 'updated_at', 'is_deleted', 'metadata', 'search_vector', 'fts'
-]);
-
-const AMC_FIELD_LABELS: Record<string, string> = {
-  software_name: "Software / Subscription Name",
-  contract_type: "Contract Type",
-  contract_status: "Status",
-  vendor_id: "Vendor",
-  vendor_name: "Vendor Name",
-  department_id: "Department",
-  department_name: "Department Name",
-  cost: "Cost",
-  total_cost: "Total Cost",
-  currency: "Currency",
-  billing_frequency: "Billing Frequency",
-  start_date: "Start Date",
-  expiry_date: "Expiry Date",
-  auto_renewal: "Auto Renewal",
-  total_licenses: "Total Licenses",
-  used_licenses: "Used Licenses",
-  license_type: "License Type",
-  support_level: "Support Level",
-  is_active: "Active Status",
-  payment_terms: "Payment Terms",
-  notes: "Notes / Remarks",
-  implementation_status: "Implementation Status",
-  sla_terms: "SLA Terms",
-  escalation_contact: "Escalation Contact",
-  procurement_po_number: "PO Number",
-  invoice_number: "Invoice Number",
-  business_criticality: "Business Criticality",
-  category: "Category",
-  owner_id: "Owner",
-  line_item_calculation: "Line-Item Calculation"
-};
 
 export function AMCHistoryModal({
   amcId,
@@ -118,26 +82,7 @@ export function AMCHistoryModal({
     fetchHistory();
   }, [amcId, supabase]);
 
-  const extractDiffs = (before: any, after: any) => {
-    if (!before || !after) return [];
-    const diffs: Array<{ field: string; old_value: any; new_value: any }> = [];
-    const allKeys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]));
-
-    for (const key of allKeys) {
-      if (IGNORED_KEYS.has(key)) continue;
-      const bVal = before[key];
-      const aVal = after[key];
-
-      if (JSON.stringify(bVal) !== JSON.stringify(aVal)) {
-        diffs.push({
-          field: AMC_FIELD_LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          old_value: bVal === null || bVal === undefined ? "None" : String(bVal),
-          new_value: aVal === null || aVal === undefined ? "None" : String(aVal)
-        });
-      }
-    }
-    return diffs;
-  };
+  const extractDiffs = extractAmcAuditDiffs;
 
   const getOperationBadge = (op: string) => {
     switch (op) {

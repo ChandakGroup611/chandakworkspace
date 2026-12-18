@@ -25,6 +25,7 @@ export function AMCAllocationsTab({ amcId, isLightMode, onUpdate }: AMCAllocatio
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [transferringId, setTransferringId] = useState<string | null>(null);
   const [totalLicenses, setTotalLicenses] = useState(0);
+  const [reportedUsedLicenses, setReportedUsedLicenses] = useState(0);
 
   useEffect(() => {
     fetchData();
@@ -35,12 +36,13 @@ export function AMCAllocationsTab({ amcId, isLightMode, onUpdate }: AMCAllocatio
     try {
       const { data: amcData } = await supabase
         .from('software_amc')
-        .select('total_licenses')
+        .select('total_licenses, used_licenses')
         .eq('id', amcId)
         .single();
       
       if (amcData) {
         setTotalLicenses(amcData.total_licenses || 0);
+        setReportedUsedLicenses(amcData.used_licenses || 0);
       }
 
       const { data: allocData } = await supabase
@@ -157,7 +159,10 @@ export function AMCAllocationsTab({ amcId, isLightMode, onUpdate }: AMCAllocatio
           </div>
         <div className="text-right">
           <div className="text-2xl font-semibold">{allocations.length} / {totalLicenses > 0 ? totalLicenses : 'Unlimited'}</div>
-          <div className="text-xs font-semibold opacity-70">Licenses assigned</div>
+          <div className="text-xs font-semibold opacity-70">
+            Named seats assigned
+            {reportedUsedLicenses > allocations.length ? ` (${reportedUsedLicenses} active in contract)` : ""}
+          </div>
         </div>
       </div>
 
