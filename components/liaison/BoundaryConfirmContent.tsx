@@ -1,0 +1,130 @@
+import React from "react";
+import { ArrowRight, CalendarClock } from "lucide-react";
+import type { ConfirmOptions } from "@/components/ui/feedback/confirm";
+import { fmtDate } from "./bits";
+
+export interface BoundaryConfirmInput {
+  exceedsStart: boolean;
+  exceedsEnd: boolean;
+  stageLabel: string;
+  stageStart?: string | null;
+  stageEnd?: string | null;
+  milestoneStart?: string | null;
+  milestoneEnd?: string | null;
+  nextMilestoneStart?: string | null;
+  nextMilestoneEnd?: string | null;
+  requiresWorkflow: boolean;
+  reasonSummary: string;
+}
+
+/** Builds a theme-aware, unclipped Rule 1 confirmation dialog highlighting exact Milestone date impacts. */
+export function buildBoundaryConfirmOptions(input: BoundaryConfirmInput): ConfirmOptions {
+  const {
+    exceedsStart,
+    exceedsEnd,
+    stageLabel,
+    stageStart,
+    stageEnd,
+    milestoneStart,
+    milestoneEnd,
+    nextMilestoneStart,
+    nextMilestoneEnd,
+    requiresWorkflow,
+    reasonSummary,
+  } = input;
+
+  const title =
+    exceedsStart && exceedsEnd
+      ? "Stage dates fall outside the Milestone schedule. Do you want to continue?"
+      : exceedsStart
+        ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
+        : "End date is going to be greater than the Milestone end date. Do you want to continue?";
+
+  const targetStart = nextMilestoneStart || stageStart || milestoneStart;
+  const targetEnd = nextMilestoneEnd || stageEnd || milestoneEnd;
+
+  return {
+    tone: "warning",
+    widthClass: "max-w-lg",
+    title,
+    confirmLabel: "Yes, continue",
+    cancelLabel: "No, revert",
+    content: (
+      <div className="space-y-3 text-[13px] text-foreground">
+        <div className="rounded-lg border border-warning-border bg-warning-soft/55 p-3 space-y-2">
+          {exceedsStart && (
+            <p className="leading-snug">
+              <span className="font-semibold text-warning-text">{stageLabel} start date</span>{" "}
+              (<span className="font-semibold tabular-nums text-heading">{fmtDate(stageStart)}</span>) is earlier than the current{" "}
+              <span className="font-semibold text-heading">Milestone start date</span>{" "}
+              (<span className="font-semibold tabular-nums text-heading">{fmtDate(milestoneStart)}</span>).
+            </p>
+          )}
+          {exceedsEnd && (
+            <p className="leading-snug">
+              <span className="font-semibold text-warning-text">{stageLabel} due date</span>{" "}
+              (<span className="font-semibold tabular-nums text-heading">{fmtDate(stageEnd)}</span>) is greater than the current{" "}
+              <span className="font-semibold text-heading">Milestone end date</span>{" "}
+              (<span className="font-semibold tabular-nums text-heading">{fmtDate(milestoneEnd)}</span>).
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-lg border border-border bg-surface p-3 space-y-2">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-warning-text">
+            <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            {requiresWorkflow ? "Milestone dates will update after approval" : "Milestone dates will update automatically"}
+          </p>
+
+          {exceedsStart && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning-border/70 bg-warning-soft/30 px-2.5 py-2">
+              <span className="text-[12.5px] font-medium text-subtle">Milestone start date:</span>
+              <span className="tabular-nums text-muted line-through">{fmtDate(milestoneStart)}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-warning-text" aria-hidden />
+              <span className="font-semibold tabular-nums text-warning-text">{fmtDate(targetStart)}</span>
+            </div>
+          )}
+
+          {exceedsEnd && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning-border/70 bg-warning-soft/30 px-2.5 py-2">
+              <span className="text-[12.5px] font-medium text-subtle">Milestone end date:</span>
+              <span className="tabular-nums text-muted line-through">{fmtDate(milestoneEnd)}</span>
+              <ArrowRight className="h-3.5 w-3.5 text-warning-text" aria-hidden />
+              <span className="font-semibold tabular-nums text-warning-text">{fmtDate(targetEnd)}</span>
+            </div>
+          )}
+
+          <p className="text-[12.5px] leading-relaxed text-subtle">
+            {requiresWorkflow
+              ? `${reasonSummary} Current Milestone dates remain locked until approved; once approved, the Milestone schedule updates automatically and logs this change in remarks.`
+              : `Based on the selected ${stageLabel.toLowerCase()} schedule, the Milestone date will adjust automatically and be noted in remarks.`}
+          </p>
+        </div>
+      </div>
+    ),
+  };
+}
+
+/** Builds a standardized audit remark noting automatic Milestone date adjustment from Stage dates. */
+export function buildBoundaryRemarkText(input: {
+  exceedsStart: boolean;
+  exceedsEnd: boolean;
+  stageLabel: string;
+  milestoneStart?: string | null;
+  milestoneEnd?: string | null;
+  nextMilestoneStart?: string | null;
+  nextMilestoneEnd?: string | null;
+}): string {
+  const parts: string[] = [];
+  if (input.exceedsStart && input.nextMilestoneStart) {
+    parts.push(
+      `Milestone start date updated (${fmtDate(input.milestoneStart)} → ${fmtDate(input.nextMilestoneStart)}) based on ${input.stageLabel} start date`
+    );
+  }
+  if (input.exceedsEnd && input.nextMilestoneEnd) {
+    parts.push(
+      `Milestone end date extended (${fmtDate(input.milestoneEnd)} → ${fmtDate(input.nextMilestoneEnd)}) based on ${input.stageLabel} due date`
+    );
+  }
+  return parts.join("; ");
+}

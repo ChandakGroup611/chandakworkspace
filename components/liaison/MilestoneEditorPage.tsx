@@ -24,6 +24,7 @@ import {
 } from "@/lib/liaison/schedule-rules";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
+import { buildBoundaryConfirmOptions, buildBoundaryRemarkText } from "./BoundaryConfirmContent";
 
 type Opt = { id: string; name: string };
 type ParentMilestoneOpt = { id: string; case_no: string; title: string; project_id: string; start_date: string | null; end_date: string | null };
@@ -284,8 +285,8 @@ export function MilestoneEditorPage({
     return d.stages.some((x) => {
       const o = x.id ? byId.get(x.id) : null;
       return o && !x.locked && ((o.planned_start && o.planned_start !== x.planned_start && x.planned_start) || (o.planned_end && o.planned_end !== x.planned_end));
-    }) || Boolean(milestone.end_date && milestone.end_date !== d.end_date);
-  }, [d.stages, d.end_date, milestone]);
+    }) || Boolean((milestone.start_date && milestone.start_date !== d.start_date) || (milestone.end_date && milestone.end_date !== d.end_date));
+  }, [d.stages, d.start_date, d.end_date, milestone]);
 
   const summary = useMemo(() => {
     const live = d.stages.filter((x) => !x.locked);
@@ -348,25 +349,44 @@ export function MilestoneEditorPage({
 
     if (check.exceedsStart || check.exceedsEnd) {
       const gov = resolveLiaisonExtensionGovernance(check.maxExtensionDays, extSettings, hasCustomExtFlow);
-      const promptMsg = check.exceedsStart
-        ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
-        : "End date is going to be greater than the Milestone end date. Do you want to continue?";
-      const ok = await confirmAction({
-        title: promptMsg,
-        description: gov.requiresWorkflow
-          ? `${gov.reasonSummary} Milestone dates stay locked until the boundary change is approved.`
-          : "Confirming will sync the milestone boundary automatically based on all stage schedules.",
-        confirmLabel: "Yes",
-        cancelLabel: "No",
+      const env = recalculateMilestoneEnvelope({
+        stages: nextStages,
+        baselineStart: baselineBounds.start || prevDraft.start_date,
+        baselineEnd: baselineBounds.end || prevDraft.end_date,
       });
+      const editedIdx = nextStages.findIndex((st) => st.key === key);
+      const editedStage = editedIdx >= 0 ? nextStages[editedIdx] : null;
+      const stageLabel = editedIdx >= 0 ? `Stage ${editedIdx + 1}${editedStage?.name ? ` (${editedStage.name})` : ""}` : "Stage";
+      const ok = await confirmAction(
+        buildBoundaryConfirmOptions({
+          exceedsStart: check.exceedsStart,
+          exceedsEnd: check.exceedsEnd,
+          stageLabel,
+          stageStart: check.minStageStart || editedStage?.planned_start,
+          stageEnd: check.maxStageEnd || editedStage?.planned_end,
+          milestoneStart: prevDraft.start_date,
+          milestoneEnd: prevDraft.end_date,
+          nextMilestoneStart: env.start_date || check.minStageStart,
+          nextMilestoneEnd: env.end_date || check.maxStageEnd,
+          requiresWorkflow: gov.requiresWorkflow,
+          reasonSummary: gov.reasonSummary,
+        })
+      );
       if (!ok) return;
       setConfirmBoundaryExt(true);
+      const autoRemark = buildBoundaryRemarkText({
+        exceedsStart: check.exceedsStart,
+        exceedsEnd: check.exceedsEnd,
+        stageLabel,
+        milestoneStart: prevDraft.start_date,
+        milestoneEnd: prevDraft.end_date,
+        nextMilestoneStart: env.start_date || check.minStageStart,
+        nextMilestoneEnd: env.end_date || check.maxStageEnd,
+      });
+      if (autoRemark) {
+        setReason((prev) => (prev.trim() ? prev : autoRemark));
+      }
       if (!gov.requiresWorkflow && (mode === "manual" || mode === "auto")) {
-        const env = recalculateMilestoneEnvelope({
-          stages: nextStages,
-          baselineStart: baselineBounds.start || prevDraft.start_date,
-          baselineEnd: baselineBounds.end || prevDraft.end_date,
-        });
         setD((p) => ({
           ...p,
           start_date: env.start_date || p.start_date,
@@ -433,13 +453,21 @@ export function MilestoneEditorPage({
     }
     let confirmed = confirmBoundaryExt;
     if ((boundarySummary.exceedsStart || boundarySummary.exceedsEnd) && !confirmed) {
-      const ok = await confirmAction({
-        title: boundarySummary.exceedsStart
-          ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
-          : "End date is going to be greater than the Milestone end date. Do you want to continue?",
-        confirmLabel: "Yes",
-        cancelLabel: "No",
-      });
+      const ok = await confirmAction(
+        buildBoundaryConfirmOptions({
+          exceedsStart: boundarySummary.exceedsStart,
+          exceedsEnd: boundarySummary.exceedsEnd,
+          stageLabel: "Stage",
+          stageStart: boundarySummary.minStageStart,
+          stageEnd: boundarySummary.maxStageEnd,
+          milestoneStart: d.start_date,
+          milestoneEnd: d.end_date,
+          nextMilestoneStart: boundarySummary.minStageStart,
+          nextMilestoneEnd: boundarySummary.maxStageEnd,
+          requiresWorkflow: boundaryGovernance.requiresWorkflow,
+          reasonSummary: boundaryGovernance.reasonSummary,
+        })
+      );
       if (!ok) return;
       confirmed = true;
       setConfirmBoundaryExt(true);
@@ -950,7 +978,7 @@ export function MilestoneEditorPage({
                             </select>
                           </Field>
                           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
-                            <Field label="Start date" hint={x.depends_on.length ? "Auto-chained (predecessor end + 1d)" : i === 0 ? "Pre-filled from milestone start" : undefined}>
+                              <Field label="Start date" hint={x.depends_on.length ? "Auto-chained (predecessor end + 1d)" : i === 0 ? "Pre-filled from milestone start" : undefined}>
                               <input
                                 type="date"
                                 className={fieldClass}
@@ -961,19 +989,19 @@ export function MilestoneEditorPage({
                                   void applyStageScheduleUpdate(x.key, (stages) =>
                                     stages.map((st) => {
                                       if (st.key !== x.key) return st;
-                                      const dur = st.duration_days ? Math.floor(Number(st.duration_days)) : null;
-                                      const nextEnd = nextStart && dur && dur >= 1 ? computeInclusiveEndDate(nextStart, dur) : st.planned_end;
-                                      const nextDur = nextStart && nextEnd && nextEnd >= nextStart ? String(computeInclusiveDurationDays(nextStart, nextEnd) || st.duration_days) : st.duration_days;
-                                      return { ...st, planned_start: nextStart, planned_end: nextEnd, duration_days: nextDur };
+                                      const dur = st.duration_days !== "" ? Math.floor(Number(st.duration_days)) : null;
+                                      const nextEnd = nextStart && dur !== null && dur >= 0 ? computeInclusiveEndDate(nextStart, dur) : st.planned_end;
+                                      const calcDur = nextStart && nextEnd && nextEnd >= nextStart ? computeInclusiveDurationDays(nextStart, nextEnd) : null;
+                                      return { ...st, planned_start: nextStart, planned_end: nextEnd, duration_days: calcDur !== null ? String(calcDur) : st.duration_days };
                                     })
                                   );
                                 }}
                               />
                             </Field>
-                            <Field label="Duration (days)" hint="End = Start + (Days - 1)">
+                            <Field label="Duration (days)" hint="End = Start + Days (next-day count)">
                               <input
                                 type="number"
-                                min={1}
+                                min={0}
                                 step={1}
                                 className={fieldClass}
                                 value={x.duration_days}
@@ -981,12 +1009,12 @@ export function MilestoneEditorPage({
                                 placeholder="e.g. 15"
                                 onChange={(e) => {
                                   const raw = e.target.value;
-                                  const dur = raw ? Math.floor(Number(raw)) : 0;
+                                  const dur = raw !== "" ? Math.floor(Number(raw)) : -1;
                                   void applyStageScheduleUpdate(x.key, (stages) =>
                                     stages.map((st) => {
                                       if (st.key !== x.key) return st;
                                       const baseStart = st.planned_start || (i === 0 ? d.start_date : "") || todayIST();
-                                      if (dur >= 1) {
+                                      if (dur >= 0) {
                                         return {
                                           ...st,
                                           planned_start: baseStart,
@@ -1014,8 +1042,8 @@ export function MilestoneEditorPage({
                                     stages.map((st) => {
                                       if (st.key !== x.key) return st;
                                       const baseStart = st.planned_start || (i === 0 ? d.start_date : "");
-                                      const computedDur = baseStart && nextEnd && nextEnd >= baseStart ? String(computeInclusiveDurationDays(baseStart, nextEnd) || "") : st.duration_days;
-                                      return { ...st, planned_start: baseStart || st.planned_start, planned_end: nextEnd, duration_days: computedDur };
+                                      const computedDur = baseStart && nextEnd && nextEnd >= baseStart ? computeInclusiveDurationDays(baseStart, nextEnd) : null;
+                                      return { ...st, planned_start: baseStart || st.planned_start, planned_end: nextEnd, duration_days: computedDur !== null ? String(computedDur) : st.duration_days };
                                     })
                                   );
                                 }}
@@ -1025,9 +1053,28 @@ export function MilestoneEditorPage({
                           {((x.planned_start && d.start_date && x.planned_start < d.start_date) || (x.planned_end && d.end_date && x.planned_end > d.end_date)) && (
                             <div className="sm:col-span-2">
                               <InlineAlert tone="warning">
-                                {boundaryGovernance.requiresWorkflow
-                                  ? `Outside milestone dates — saves with Pending Approval (${boundaryGovernance.reasonSummary}) while milestone bounds stay unchanged until approved.`
-                                  : "Outside milestone dates — confirmed to extend the milestone bounds on save."}
+                                {boundaryGovernance.requiresWorkflow ? (
+                                  <>
+                                    <strong>Milestone date change awaits approval:</strong>{" "}
+                                    {x.planned_start && d.start_date && x.planned_start < d.start_date
+                                      ? `Milestone Start requested ${fmtDate(d.start_date)} → ${fmtDate(x.planned_start)}. `
+                                      : ""}
+                                    {x.planned_end && d.end_date && x.planned_end > d.end_date
+                                      ? `Milestone End will extend ${fmtDate(d.end_date)} → ${fmtDate(x.planned_end)} after approval. `
+                                      : ""}
+                                    ({boundaryGovernance.reasonSummary})
+                                  </>
+                                ) : (
+                                  <>
+                                    <strong>Milestone boundary will sync automatically:</strong>{" "}
+                                    {x.planned_start && d.start_date && x.planned_start < d.start_date
+                                      ? `Milestone Start ${fmtDate(d.start_date)} → ${fmtDate(x.planned_start)}. `
+                                      : ""}
+                                    {x.planned_end && d.end_date && x.planned_end > d.end_date
+                                      ? `Milestone End ${fmtDate(d.end_date)} → ${fmtDate(x.planned_end)}.`
+                                      : ""}
+                                  </>
+                                )}
                               </InlineAlert>
                             </div>
                           )}
@@ -1222,10 +1269,20 @@ export function MilestoneEditorPage({
           </section>
           )}
 
-          {datesMoved && (
-            <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-              <Field label="Reason for moving dates" required hint="Saved dates have changed. The reason goes in the milestone's history.">
-                <input className={bad(!reason.trim())} aria-invalid={tried && !reason.trim()} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="BMC asked for a revised drawing" />
+          {(datesMoved || confirmBoundaryExt) && (
+            <section className="rounded-xl border border-warning-border/70 bg-surface p-4 shadow-sm sm:p-5">
+              <Field
+                label={datesMoved ? "Reason / remark for moving dates" : "Milestone date adjustment remark"}
+                required={datesMoved}
+                hint="Recorded in the milestone's history remarks (pre-filled automatically when stage dates change the milestone boundary)."
+              >
+                <input
+                  className={bad(datesMoved && !reason.trim())}
+                  aria-invalid={tried && datesMoved && !reason.trim()}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Milestone date updated based on selected stage schedule"
+                />
               </Field>
             </section>
           )}
@@ -1239,6 +1296,7 @@ export function MilestoneEditorPage({
               {(
                 [
                   ["Stages", summary.stages],
+                  ["Start date", d.start_date ? fmtDate(d.start_date) : "—"],
                   ["End date", d.end_date ? fmtDate(d.end_date) : "—"],
                   ["Last stage due", summary.target ? fmtDate(summary.target) : "—"],
                   ["Tasks made now", summary.tasksNow],
@@ -1254,6 +1312,26 @@ export function MilestoneEditorPage({
                 </div>
               ))}
             </dl>
+            {(boundarySummary.exceedsStart || boundarySummary.exceedsEnd || (baselineBounds.start && d.start_date && d.start_date !== baselineBounds.start) || (baselineBounds.end && d.end_date && d.end_date !== baselineBounds.end)) && (
+              <div className="rounded-lg border border-warning-border bg-warning-soft/50 p-2.5 text-[12px] text-foreground space-y-1">
+                <p className="font-semibold text-warning-text">
+                  {boundarySummary.exceedsStart || boundarySummary.exceedsEnd
+                    ? boundaryGovernance.requiresWorkflow
+                      ? "Milestone change pending approval"
+                      : "Milestone boundary adjusted"
+                    : "Milestone dates updated from stage"}
+                </p>
+                {baselineBounds.start && d.start_date && d.start_date !== baselineBounds.start && (
+                  <p className="tabular-nums">Start: {fmtDate(baselineBounds.start)} → <strong>{fmtDate(d.start_date)}</strong></p>
+                )}
+                {baselineBounds.end && d.end_date && d.end_date !== baselineBounds.end && (
+                  <p className="tabular-nums">End: {fmtDate(baselineBounds.end)} → <strong>{fmtDate(d.end_date)}</strong></p>
+                )}
+                {boundarySummary.exceedsEnd && boundarySummary.maxStageEnd && (
+                  <p className="tabular-nums">Requested end: <strong>{fmtDate(boundarySummary.maxStageEnd)}</strong> (locks until approved)</p>
+                )}
+              </div>
+            )}
             {milestone && (
               <div className="flex items-center gap-2 text-[12.5px] text-muted">
                 Status <StatusBadge status={milestone.status} />

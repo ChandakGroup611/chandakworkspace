@@ -39,8 +39,10 @@ import {
   computeStartAfterDate,
   evaluateMilestoneBoundary,
   getDownstreamStageKeys,
+  resolveLiaisonExtensionGovernance,
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
+import { buildBoundaryConfirmOptions, buildBoundaryRemarkText } from "./BoundaryConfirmContent";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
@@ -691,6 +693,7 @@ function StageDialog({
   caseId,
   caseStart,
   caseEnd,
+  extPolicy,
   stage,
   stages,
   lookups,
@@ -768,19 +771,33 @@ function StageDialog({
     e.preventDefault();
     setError(null);
     let confirmBoundary = false;
+    let boundaryRemark = reason.trim();
     if (canPlan && !isStageExtended) {
       const check = evaluateMilestoneBoundary(caseStart, caseEnd, [
         { planned_start: f.planned_start || null, planned_end: f.planned_end || null, status: stage?.status || "Not started" },
       ]);
       if (check.exceedsStart || check.exceedsEnd) {
-        const msg = check.exceedsStart
-          ? "Start date is going to be less than the Milestone start date. Do you want to continue?"
-          : "End date is going to be greater than the Milestone end date. Do you want to continue?";
-        const ok = await confirmAction({
-          title: msg,
-          confirmLabel: "Yes",
-          cancelLabel: "No",
-        });
+        const gov = resolveLiaisonExtensionGovernance(
+          check.maxExtensionDays,
+          extPolicy?.settings || DEFAULT_EXTENDED_SETTINGS,
+          Boolean(extPolicy?.hasCustomWorkflow)
+        );
+        const stageLabel = stage ? `Stage ${stage.seq}${f.name ? ` (${f.name})` : ""}` : f.name || "New stage";
+        const ok = await confirmAction(
+          buildBoundaryConfirmOptions({
+            exceedsStart: check.exceedsStart,
+            exceedsEnd: check.exceedsEnd,
+            stageLabel,
+            stageStart: f.planned_start,
+            stageEnd: f.planned_end,
+            milestoneStart: caseStart,
+            milestoneEnd: caseEnd,
+            nextMilestoneStart: check.minStageStart,
+            nextMilestoneEnd: check.maxStageEnd,
+            requiresWorkflow: gov.requiresWorkflow,
+            reasonSummary: gov.reasonSummary,
+          })
+        );
         if (!ok) {
           setF((p) => ({
             ...p,
@@ -791,6 +808,17 @@ function StageDialog({
           return;
         }
         confirmBoundary = true;
+        if (!boundaryRemark) {
+          boundaryRemark = buildBoundaryRemarkText({
+            exceedsStart: check.exceedsStart,
+            exceedsEnd: check.exceedsEnd,
+            stageLabel,
+            milestoneStart: caseStart,
+            milestoneEnd: caseEnd,
+            nextMilestoneStart: check.minStageStart,
+            nextMilestoneEnd: check.maxStageEnd,
+          });
+        }
       }
     }
 
@@ -808,12 +836,12 @@ function StageDialog({
         owner_id: f.owner_id,
         depends_on_stage_ids: f.depends_on_stage_ids,
         confirm_boundary_extension: confirmBoundary,
-        boundary_reason: reason || null,
+        boundary_reason: boundaryRemark || null,
       });
     }
     if (canRecord && stage) Object.assign(payload, { actual_start: f.actual_start, actual_end: f.actual_end, remarks: f.remarks });
     start(async () => {
-      const res = stage ? await editLiaisonStage(stage.id, payload, reason) : await addLiaisonStage(caseId, payload);
+      const res = stage ? await editLiaisonStage(stage.id, payload, boundaryRemark || reason) : await addLiaisonStage(caseId, payload);
       if (!res.success) return setError(res.error);
       const moved = stage && "moved" in res.data ? Number(res.data.moved) : 0;
       const pendingApr = "pending_approval" in res.data && Boolean(res.data.pending_approval);
@@ -865,18 +893,18 @@ function StageDialog({
                   onChange={(e) => {
                     const nextStart = e.target.value;
                     setF((p) => {
-                      const dur = p.duration_days ? Math.floor(Number(p.duration_days)) : null;
-                      const nextEnd = nextStart && dur && dur >= 1 ? computeInclusiveEndDate(nextStart, dur) : p.planned_end;
-                      const nextDur = nextStart && nextEnd && nextEnd >= nextStart ? String(computeInclusiveDurationDays(nextStart, nextEnd) || p.duration_days) : p.duration_days;
-                      return { ...p, planned_start: nextStart, planned_end: nextEnd, duration_days: nextDur };
+                      const dur = p.duration_days !== "" ? Math.floor(Number(p.duration_days)) : null;
+                      const nextEnd = nextStart && dur !== null && dur >= 0 ? computeInclusiveEndDate(nextStart, dur) : p.planned_end;
+                      const calcDur = nextStart && nextEnd && nextEnd >= nextStart ? computeInclusiveDurationDays(nextStart, nextEnd) : null;
+                      return { ...p, planned_start: nextStart, planned_end: nextEnd, duration_days: calcDur !== null ? String(calcDur) : p.duration_days };
                     });
                   }}
                 />
               </Field>
-              <Field label="Duration (days)" hint="End = Start + (Days - 1)">
+              <Field label="Duration (days)" hint="End = Start + Days (next-day count)">
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   step={1}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={f.duration_days}
@@ -884,10 +912,10 @@ function StageDialog({
                   placeholder="e.g. 15"
                   onChange={(e) => {
                     const raw = e.target.value;
-                    const dur = raw ? Math.floor(Number(raw)) : 0;
+                    const dur = raw !== "" ? Math.floor(Number(raw)) : -1;
                     setF((p) => {
                       const baseStart = p.planned_start || str(caseStart) || todayIST();
-                      if (dur >= 1) {
+                      if (dur >= 0) {
                         return {
                           ...p,
                           planned_start: baseStart,
@@ -911,8 +939,8 @@ function StageDialog({
                     const nextEnd = e.target.value;
                     setF((p) => {
                       const baseStart = p.planned_start || str(caseStart);
-                      const nextDur = baseStart && nextEnd && nextEnd >= baseStart ? String(computeInclusiveDurationDays(baseStart, nextEnd) || p.duration_days) : p.duration_days;
-                      return { ...p, planned_start: baseStart || p.planned_start, planned_end: nextEnd, duration_days: nextDur };
+                      const calcDur = baseStart && nextEnd && nextEnd >= baseStart ? computeInclusiveDurationDays(baseStart, nextEnd) : null;
+                      return { ...p, planned_start: baseStart || p.planned_start, planned_end: nextEnd, duration_days: calcDur !== null ? String(calcDur) : p.duration_days };
                     });
                   }}
                 />

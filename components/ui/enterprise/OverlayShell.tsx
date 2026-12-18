@@ -13,7 +13,7 @@
  */
 import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface OverlayShellProps {
@@ -27,6 +27,7 @@ export interface OverlayShellProps {
   headerExtra?: React.ReactNode;
   variant: "modal" | "drawer";
   widthClass: string;
+  tone?: "default" | "warning" | "danger";
   className?: string;
   bodyClassName?: string;
   footerAlign?: "end" | "between";
@@ -45,6 +46,7 @@ export function OverlayShell({
   headerExtra,
   variant,
   widthClass,
+  tone = "default",
   className,
   bodyClassName,
   footerAlign = "end",
@@ -61,27 +63,62 @@ export function OverlayShell({
         <Dialog.Content
           onPointerDownOutside={(e) => { if (!dismissOnOutsideClick) e.preventDefault(); }}
           className={cn(
-            "fixed z-[var(--z-modal)] flex flex-col bg-elevated text-foreground shadow-lg outline-none",
+            "fixed z-[var(--z-modal)] flex flex-col bg-elevated text-foreground shadow-lg outline-none overflow-hidden",
             isDrawer
               ? "inset-y-0 right-0 h-full w-full border-l border-border data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right duration-200"
               : "app-sheet-sm left-1/2 top-1/2 max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-modal)] border border-border data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] duration-150",
+            tone === "warning" && !isDrawer && "border-warning-border",
+            tone === "danger" && !isDrawer && "border-danger-border",
             widthClass,
             className
           )}
         >
+          {tone !== "default" && !isDrawer && (
+            <div
+              aria-hidden
+              className={cn(
+                "h-1 w-full shrink-0",
+                tone === "warning" ? "bg-warning" : "bg-danger"
+              )}
+            />
+          )}
           {(title || subtitle || !hideCloseButton) && (
-            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6">
-              <div className="min-w-0">
-                {title ? (
-                  <Dialog.Title className="truncate text-[16px] font-semibold leading-tight text-heading">{title}</Dialog.Title>
-                ) : (
-                  <Dialog.Title className="sr-only">Dialog</Dialog.Title>
+            <header
+              className={cn(
+                "flex shrink-0 items-start justify-between gap-4 border-b px-5 py-4 sm:px-6",
+                tone === "warning"
+                  ? "border-warning-border/60 bg-warning-soft/35"
+                  : tone === "danger"
+                    ? "border-danger-border/60 bg-danger-soft/35"
+                    : "border-border"
+              )}
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                {tone !== "default" && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border",
+                      tone === "warning"
+                        ? "border-warning-border bg-warning-soft text-warning-text"
+                        : "border-danger-border bg-danger-soft text-danger-text"
+                    )}
+                  >
+                    <AlertTriangle className="h-4 w-4" />
+                  </span>
                 )}
-                {subtitle ? (
-                  <Dialog.Description className="mt-1 text-[13px] text-muted">{subtitle}</Dialog.Description>
-                ) : (
-                  <Dialog.Description className="sr-only">{typeof title === "string" ? title : "Dialog"}</Dialog.Description>
-                )}
+                <div className="min-w-0 flex-1">
+                  {title ? (
+                    <Dialog.Title className="text-[16px] font-semibold leading-snug text-heading break-words">{title}</Dialog.Title>
+                  ) : (
+                    <Dialog.Title className="sr-only">Dialog</Dialog.Title>
+                  )}
+                  {subtitle ? (
+                    <Dialog.Description className="mt-1 text-[13px] leading-relaxed text-subtle">{subtitle}</Dialog.Description>
+                  ) : (
+                    <Dialog.Description className="sr-only">{typeof title === "string" ? title : "Dialog"}</Dialog.Description>
+                  )}
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {headerExtra}

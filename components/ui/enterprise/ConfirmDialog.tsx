@@ -20,6 +20,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   tone = "default",
+  widthClass = "max-w-lg",
   onConfirm,
   children,
 }: {
@@ -29,7 +30,8 @@ export function ConfirmDialog({
   description?: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
-  tone?: "default" | "danger";
+  tone?: "default" | "warning" | "danger";
+  widthClass?: string;
   /** Return false to keep the dialog open, e.g. while a required field is empty. */
   onConfirm: () => void | boolean | Promise<void | boolean>;
   /** Optional extra content, e.g. a "Reason" textarea for rejections. */
@@ -45,7 +47,8 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       variant="modal"
-      widthClass="max-w-md"
+      widthClass={widthClass}
+      tone={tone}
       title={title}
       subtitle={description}
       footer={

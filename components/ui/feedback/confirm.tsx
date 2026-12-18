@@ -18,9 +18,11 @@ import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 export type ConfirmOptions = {
   title?: string;
   description?: string;
+  content?: React.ReactNode;
+  widthClass?: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  tone?: "default" | "danger";
+  tone?: "default" | "warning" | "danger";
 };
 export type PromptOptions = ConfirmOptions & {
   label: string;
@@ -115,7 +117,9 @@ export function ConfirmHost() {
       confirmLabel={current?.confirmLabel}
       cancelLabel={current?.cancelLabel}
       tone={current?.tone}
+      widthClass={current?.widthClass || "max-w-lg"}
     >
+      {current?.content ? <div className="mb-3">{current.content}</div> : null}
       {current?.input ? (
         <div className="space-y-1.5">
           <label htmlFor="confirm-host-input" className="block text-[13px] font-medium text-subtle">{current.input.label}</label>

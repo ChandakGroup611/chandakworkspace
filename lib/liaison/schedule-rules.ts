@@ -22,22 +22,25 @@ export function addCalendarDays(iso: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Inclusive stage end date: Start Date + (durationDays - 1). Example: 01 Dec + 15 => 15 Dec. */
+/**
+ * Stage end date calculated from the next calendar day of Start Date: `Start Date + durationDays`.
+ * Example: 17 Dec + 15 days => 01 Jan (Dec 18..Jan 1 = 15 days); 01 Dec + 15 days => 16 Dec.
+ */
 export function computeInclusiveEndDate(startDate: string, durationDays: number | null | undefined): string {
   if (!ISO_DAY_RE.test(String(startDate || "").slice(0, 10))) return "";
   const days = Number(durationDays);
-  if (!Number.isFinite(days) || days < 1) return "";
-  return addCalendarDays(startDate, Math.floor(days) - 1);
+  if (!Number.isFinite(days) || days < 0) return "";
+  return addCalendarDays(startDate, Math.floor(days));
 }
 
-/** Inclusive calendar day count from start to end (e.g. same day = 1, 01..15 Dec = 15). */
+/** Calendar day duration counted from the day after startDate (`endDate - startDate`). Example: 17 Dec..01 Jan = 15. */
 export function computeInclusiveDurationDays(startDate: string | null | undefined, endDate: string | null | undefined): number | null {
   if (!startDate || !endDate || !ISO_DAY_RE.test(startDate.slice(0, 10)) || !ISO_DAY_RE.test(endDate.slice(0, 10))) {
     return null;
   }
   const diff = diffCalendarDays(startDate, endDate);
   if (diff < 0) return null;
-  return diff + 1;
+  return diff;
 }
 
 /** Auto-chaining Start Date when "Start After" is selected: Predecessor.endDate + 1 calendar day. */
@@ -107,8 +110,8 @@ export function getDownstreamStageKeys(
 /**
  * Re-computes dependent stage dates in topological passes whenever a predecessor end date changes:
  * - Stages with `depends_on_keys` get `planned_start = MAX(predecessor.end) + 1 day`
- * - If `duration_days >= 1` (or preserving existing inclusive span when previously scheduled),
- *   `planned_end = planned_start + (durationDays - 1)`.
+ * - If `duration_days >= 0` (or preserving existing span when previously scheduled),
+ *   `planned_end = planned_start + durationDays`.
  */
 export function cascadeStageSchedules<T extends StageDateNode>(
   stages: T[]
@@ -133,12 +136,15 @@ export function cascadeStageSchedules<T extends StageDateNode>(
       const nextStart = computeStartAfterDate(predEnds);
       if (!nextStart) continue;
 
-      const effectiveDuration =
-        st.duration_days && Number(st.duration_days) >= 1
-          ? Math.floor(Number(st.duration_days))
-          : computeInclusiveDurationDays(st.planned_start, st.planned_end);
+      const hasExplicitDur = st.duration_days !== null && st.duration_days !== undefined && Number(st.duration_days) >= 0;
+      const effectiveDuration = hasExplicitDur
+        ? Math.floor(Number(st.duration_days))
+        : computeInclusiveDurationDays(st.planned_start, st.planned_end);
 
-      const nextEnd = effectiveDuration ? computeInclusiveEndDate(nextStart, effectiveDuration) : st.planned_end;
+      const nextEnd =
+        effectiveDuration !== null && effectiveDuration !== undefined && effectiveDuration >= 0
+          ? computeInclusiveEndDate(nextStart, effectiveDuration)
+          : st.planned_end;
 
       if (st.planned_start !== nextStart || (nextEnd && st.planned_end !== nextEnd)) {
         st.planned_start = nextStart;

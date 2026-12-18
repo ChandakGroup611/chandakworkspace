@@ -2392,8 +2392,8 @@ function cleanStageInput(input: StageInput): { v: Record<string, unknown>; error
         v[k] = null;
       } else {
         const d = Math.floor(Number(raw));
-        if (!Number.isFinite(d) || d < 1) return { v, error: "Duration (days) must be 1 or more." };
-        v[k] = d;
+        if (!Number.isFinite(d) || d < 0) return { v, error: "Duration (days) must be 0 or more." };
+        v[k] = d >= 1 ? d : null;
       }
       continue;
     }
@@ -2491,11 +2491,11 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   }
 
   const reqDuration = typeof v.duration_days === "number" ? v.duration_days : null;
-  if (v.planned_start && reqDuration && reqDuration >= 1) {
+  if (v.planned_start && reqDuration !== null && reqDuration >= 0) {
     v.planned_end = computeInclusiveEndDate(String(v.planned_start), reqDuration);
   } else if (v.planned_start && v.planned_end && !reqDuration) {
     const calcDur = computeInclusiveDurationDays(String(v.planned_start), String(v.planned_end));
-    if (calcDur) v.duration_days = calcDur;
+    v.duration_days = calcDur && calcDur >= 1 ? calcDur : null;
   }
 
   if (v.planned_start && v.planned_end && String(v.planned_end) < String(v.planned_start)) {
@@ -2598,6 +2598,30 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   }
 
   const audit: AuditInput[] = [{ entity_type: "stage", entity_id: data.id, case_id: caseId, action: "Stage added", field_label: `Stage ${seq}`, new_display: String(v.name) }];
+  if (!needsPendingApproval && boundary.exceedsStart && boundary.minStageStart) {
+    audit.push({
+      entity_type: "case",
+      entity_id: caseId,
+      case_id: caseId,
+      action: "Milestone start adjusted",
+      field_label: "Start date",
+      old_display: kaseStart ? formatTenantDate(kaseStart) : "—",
+      new_display: formatTenantDate(boundary.minStageStart),
+      reason: (input.boundary_reason || "").trim() || `Milestone start date changed automatically based on Stage ${seq} start date.`,
+    });
+  }
+  if (!needsPendingApproval && boundary.exceedsEnd && boundary.maxStageEnd) {
+    audit.push({
+      entity_type: "case",
+      entity_id: caseId,
+      case_id: caseId,
+      action: "Milestone end extended",
+      field_label: "End date",
+      old_display: kaseEnd ? formatTenantDate(kaseEnd) : "—",
+      new_display: formatTenantDate(boundary.maxStageEnd),
+      reason: (input.boundary_reason || "").trim() || `Milestone end date extended automatically based on Stage ${seq} due date.`,
+    });
+  }
   const row = data as StageRow;
   if (row.owner_id) {
     if (row.needs_approval && row.approver_id) {
@@ -2660,11 +2684,11 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
 
   const effStart = ("planned_start" in v ? v.planned_start : s.planned_start) as string | null;
   const effDur = ("duration_days" in v ? v.duration_days : s.duration_days) as number | null;
-  if (effStart && effDur && effDur >= 1 && ("duration_days" in v || "planned_start" in v || effDeps.length > 0)) {
+  if (effStart && effDur !== null && effDur >= 0 && ("duration_days" in v || "planned_start" in v || effDeps.length > 0)) {
     v.planned_end = computeInclusiveEndDate(effStart, effDur);
   } else if (effStart && ("planned_end" in v ? v.planned_end : s.planned_end) && !("duration_days" in v)) {
     const calcDur = computeInclusiveDurationDays(effStart, ("planned_end" in v ? v.planned_end : s.planned_end) as string | null);
-    if (calcDur) v.duration_days = calcDur;
+    v.duration_days = calcDur && calcDur >= 1 ? calcDur : null;
   }
 
   const current = (k: string) => (k === "depends_on_stage_ids" ? [...((s.depends_on_stage_ids as string[]) || [])].sort() : s[k]);
@@ -2746,8 +2770,19 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   if (error) return fail(error.message);
 
   if (!heldForApproval && (changed.includes("planned_start") || changed.includes("planned_end") || changed.includes("duration_days"))) {
+    const boundaryAudit: AuditInput[] = [];
     if (boundary.exceedsStart && boundary.minStageStart) {
       await supabaseAdmin.from("liaison_cases").update({ start_date: boundary.minStageStart, updated_at: new Date().toISOString() }).eq("id", s.case_id);
+      boundaryAudit.push({
+        entity_type: "case",
+        entity_id: s.case_id,
+        case_id: s.case_id,
+        action: "Milestone start adjusted",
+        field_label: "Start date",
+        old_display: kaseStart ? formatTenantDate(kaseStart) : "—",
+        new_display: formatTenantDate(boundary.minStageStart),
+        reason: why || `Milestone start date changed automatically based on Stage ${s.seq} start date.`,
+      });
     }
     if (boundary.exceedsEnd && boundary.maxStageEnd) {
       const endPatch: Record<string, unknown> = { end_date: boundary.maxStageEnd, target_date: boundary.maxStageEnd, updated_at: new Date().toISOString() };
@@ -2755,7 +2790,18 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
       if (up.error && /end_date/.test(up.error.message)) {
         await supabaseAdmin.from("liaison_cases").update({ target_date: boundary.maxStageEnd, updated_at: new Date().toISOString() }).eq("id", s.case_id);
       }
+      boundaryAudit.push({
+        entity_type: "case",
+        entity_id: s.case_id,
+        case_id: s.case_id,
+        action: "Milestone end extended",
+        field_label: "End date",
+        old_display: kaseEnd ? formatTenantDate(kaseEnd) : "—",
+        new_display: formatTenantDate(boundary.maxStageEnd),
+        reason: why || `Milestone end date extended automatically based on Stage ${s.seq} due date.`,
+      });
     }
+    if (boundaryAudit.length) await writeAudit(ctx, boundaryAudit);
     await syncCaseTarget(s.case_id);
     // Sync updated stage schedule directly onto linked non-extended task
     if (s.task_id && merged.planned_end) {
@@ -5443,15 +5489,17 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     }
 
     let durDays = st.duration_days !== null && st.duration_days !== undefined ? Math.floor(Number(st.duration_days)) : null;
-    if (durDays !== null && (!Number.isFinite(durDays) || durDays < 1)) {
-      return fail(`Stage ${n}: duration must be 1 day or more.`);
+    if (durDays !== null && (!Number.isFinite(durDays) || durDays < 0)) {
+      return fail(`Stage ${n}: duration must be 0 days or more.`);
     }
 
     let end = st.planned_end && DAY_RE.test(st.planned_end) ? st.planned_end : "";
-    if (ps && durDays && durDays >= 1) {
+    if (ps && durDays !== null && durDays >= 0) {
       end = computeInclusiveEndDate(ps, durDays);
-    } else if (ps && end && !durDays) {
-      durDays = computeInclusiveDurationDays(ps, end);
+      if (durDays === 0) durDays = null;
+    } else if (ps && end && durDays === null) {
+      const calcDur = computeInclusiveDurationDays(ps, end);
+      durDays = calcDur && calcDur >= 1 ? calcDur : null;
     }
 
     if (!DAY_RE.test(end)) return fail(`Stage ${n}: choose a due date (or enter duration days).`);
@@ -5614,7 +5662,19 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     if (error || !data) return fail(error?.message || "The milestone was not saved.");
     caseId = data.id;
     caseNo = data.case_no;
-    caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone created", field_label: "Milestone", new_display: `${caseNo} ${title} · ${clean.length} stage${clean.length === 1 ? "" : "s"}, target ${target ? formatTenantDate(target) : "—"}` });
+    caseAudit.push({
+      entity_type: "case",
+      entity_id: caseId,
+      case_id: caseId,
+      action: "Milestone created",
+      field_label: "Milestone",
+      new_display: `${caseNo} ${title} · ${clean.length} stage${clean.length === 1 ? "" : "s"}, ${boundaryAutoApproved && effectiveStart !== start ? `start ${formatTenantDate(effectiveStart)}, ` : ""}target ${target ? formatTenantDate(target) : "—"}`,
+      reason:
+        why ||
+        (boundaryAutoApproved && (effectiveStart !== start || effectiveEnd !== endDate)
+          ? "Milestone dates updated automatically based on selected stage schedule."
+          : null),
+    });
   } else {
     caseId = existing.id;
     caseNo = existing.case_no;
@@ -5654,7 +5714,13 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       for (const k of Object.keys(patch)) {
         if (k === "original_end_date") continue;
         const show = (v: unknown) => (k === "start_date" || k === "end_date" ? (v ? formatTenantDate(String(v)) : "—") : k === "project_id" || k === "sub_project_id" || k === "owner_id" ? resolve(k, v) : v ? String(v) : "—");
-        caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone updated", field_label: labels[k] || k, old_display: show(k === "end_date" ? savedEnd : existing[k]), new_display: show(patch[k]), reason: k === "end_date" || k === "start_date" ? why || null : null });
+        const autoNote =
+          k === "start_date"
+            ? why || "Milestone start date updated automatically based on stage start date."
+            : k === "end_date"
+              ? why || "Milestone end date updated automatically based on stage due date."
+              : null;
+        caseAudit.push({ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Milestone updated", field_label: labels[k] || k, old_display: show(k === "end_date" ? savedEnd : existing[k]), new_display: show(patch[k]), reason: autoNote });
       }
     }
   }
