@@ -127,7 +127,10 @@ interface AppUserItem {
   department_id?: string;
   designation_id?: string;
   role_id?: string;
+  reporting_level?: string;
   manager_id?: string;
+  level2_manager_id?: string;
+  level3_manager_id?: string;
   profile_photo?: string;
   job_title?: string | null;
   department_name?: string | null;
@@ -446,7 +449,7 @@ export default function UserMasterPage() {
         const { data: { user: clientAuth } } = await supabase.auth.getUser();
         if (clientAuth) {
           const [dbUsersRes, deptsRes, desigsRes, rolesRes] = await Promise.all([
-            supabase.from("user_master").select("id, user_code, full_name, email, profile_photo, is_active, manager_id, department_id, designation_id, role_id, is_deleted").eq("is_deleted", false),
+            supabase.from("user_master").select("id, user_code, full_name, email, profile_photo, is_active, reporting_level, manager_id, level2_manager_id, level3_manager_id, department_id, designation_id, role_id, is_deleted").eq("is_deleted", false),
             supabase.from("departments").select("id, code, name").eq("is_deleted", false),
             supabase.from("designations").select("id, code, name, department_id").eq("is_deleted", false),
             supabase.from("roles").select("id, code, name").eq("is_deleted", false)
@@ -1062,8 +1065,11 @@ export default function UserMasterPage() {
                             </AppTableCell>
 
                             <AppTableCell>
-                              <span className="text-[13px] text-foreground whitespace-nowrap">
+                              <span className="text-[13px] text-foreground whitespace-nowrap block">
                                 {usr.managerObj?.full_name || "Self / Root"}
+                              </span>
+                              <span className="text-[11px] font-medium text-muted">
+                                {usr.reporting_level || "L1"}
                               </span>
                             </AppTableCell>
 

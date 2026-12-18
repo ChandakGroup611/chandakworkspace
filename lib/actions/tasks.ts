@@ -4052,57 +4052,24 @@ export async function extendTaskDueDate({
       return { error: ext.error };
     }
 
-    const [{ getTaskExtensionPolicy }, { resolveExtensionApprovalTier }] = await Promise.all([
+    const [{ getTaskExtensionPolicy }, { resolveExtensionApprovalTier }, { resolveUserReportingChain, pickApproverForTier }] = await Promise.all([
       import("@/lib/actions/task-governance"),
       import("@/lib/tasks/extension-policy"),
+      import("@/lib/tasks/reporting-hierarchy"),
     ]);
     const policy = await getTaskExtensionPolicy();
     const tier = resolveExtensionApprovalTier(ext.added_days, policy);
 
-    // If extension exceeds self-extend limit (and isn't bypassed by Super Admin setting), create an Approval Request
+    // If extension exceeds self-extend limit (and isn't bypassed by Super Admin or User Reporting Level), create an Approval Request
     if (tier !== "SELF" && !(isSuperAdmin && policy.super_admin_can_direct_extend)) {
-      const [{ data: requesterRow }, { data: deptRow }, { data: wsRow }] = await Promise.all([
-        supabaseAdmin.from("user_master").select("id, full_name, manager_id, department_id").eq("id", user.id).maybeSingle(),
-        (task as any).department_id
-          ? supabaseAdmin.from("departments").select("id, manager_id").eq("id", (task as any).department_id).maybeSingle()
-          : Promise.resolve({ data: null as any }),
-        task.workspace_id
-          ? supabaseAdmin.from("workspaces").select("id, workspace_owner_id").eq("id", task.workspace_id).maybeSingle()
-          : Promise.resolve({ data: null as any }),
+      const [chain, { data: requesterRow }] = await Promise.all([
+        resolveUserReportingChain(user.id, task.workspace_id || null, (task as any).department_id || null),
+        supabaseAdmin.from("user_master").select("id, full_name").eq("id", user.id).maybeSingle(),
       ]);
 
-      let approverId: string | null = requesterRow?.manager_id || null;
-      if (tier === "MANAGER") {
-        let headId: string | null = deptRow?.manager_id || null;
-        if (!headId && requesterRow?.department_id) {
-          const { data: uDept } = await supabaseAdmin
-            .from("departments")
-            .select("manager_id")
-            .eq("id", requesterRow.department_id)
-            .maybeSingle();
-          headId = uDept?.manager_id || null;
-        }
-        if (!headId && requesterRow?.manager_id) {
-          const { data: tlRow } = await supabaseAdmin
-            .from("user_master")
-            .select("manager_id")
-            .eq("id", requesterRow.manager_id)
-            .maybeSingle();
-          headId = tlRow?.manager_id || null;
-        }
-        approverId = headId || wsRow?.workspace_owner_id || requesterRow?.manager_id || null;
-      } else {
-        approverId = requesterRow?.manager_id || deptRow?.manager_id || wsRow?.workspace_owner_id || null;
-      }
-
-      if (!approverId) {
-        return {
-          error: "No Reporting Manager (TL) or Department Head is configured to approve this extension.",
-        };
-      }
-
-      // If requester IS the resolved approver (e.g. manager extending own task), auto-approve below? No: if approverId === user.id, self-apply!
-      if (approverId !== user.id) {
+      const routed = pickApproverForTier(tier, chain, user.id);
+      if (routed.requiresApproval && routed.approver) {
+        const approverId = routed.approver.id;
         const cleanReason = reason?.trim() || null;
         const nowIsoReq = new Date().toISOString();
 
@@ -4132,11 +4099,8 @@ export async function extendTaskDueDate({
           return { error: reqErr?.message || "Failed to submit extension approval request." };
         }
 
-        const [{ data: approverRow }] = await Promise.all([
-          supabaseAdmin.from("user_master").select("full_name").eq("id", approverId).maybeSingle(),
-        ]);
         const actorName = requesterRow?.full_name || "User";
-        const approverName = approverRow?.full_name || (tier === "MANAGER" ? "Manager" : "TL");
+        const approverName = routed.approver.full_name || (tier === "MANAGER" ? "Manager" : "TL");
 
         await Promise.all([
           supabaseAdmin.from("task_activity_logs").insert({
@@ -4149,6 +4113,7 @@ export async function extendTaskDueDate({
               requested_end_date: ext.extended_end_date,
               extension_days: ext.added_days,
               tier,
+              reporting_level: chain.reportingLevel,
               approver_id: approverId,
               approver_name: approverName,
               reason: cleanReason,
@@ -4162,10 +4127,10 @@ export async function extendTaskDueDate({
             actor: actorName,
             target_user_id: approverId,
             payload: {
-              message: `${actorName} requested +${ext.added_days}d due date extension (${tier} approval) on ${task.task_code || task.subject} → ${ext.extended_end_date}`,
+              message: `${actorName} (${chain.reportingLevel}) requested +${ext.added_days}d due date extension (${tier} approval) on ${task.task_code || task.subject} → ${ext.extended_end_date}`,
               task_id: taskId,
             },
-            redirect_url: `/tasks/${taskId}`,
+            redirect_url: `/approvals`,
             priority_level: "HIGH",
             is_read: false,
           }),
@@ -4173,6 +4138,7 @@ export async function extendTaskDueDate({
 
         revalidatePath(`/tasks/${taskId}`);
         revalidatePath("/workspaces/tasks");
+        revalidatePath("/approvals");
         return {
           success: true,
           pendingApproval: true,
@@ -4180,6 +4146,10 @@ export async function extendTaskDueDate({
           approverName,
           request: { ...reqRow, requester_name: actorName, approver_name: approverName },
         } as any;
+      } else if (tier === "MANAGER" && chain.reportingLevel === "L1" && !routed.approver) {
+        return {
+          error: "No Reporting Manager (TL) or Level 2 Manager is configured in User Master to approve this extension.",
+        };
       }
     }
 
@@ -4311,15 +4281,18 @@ export async function decideTaskDueExtensionAction(params: {
       (await hasPermission(user.id, "SUPER_ADMIN")) ||
       (await hasPermission(user.id, "TASKS_MANAGE"));
 
-    // Also allow requester's direct reporting manager if approver shifted
+    // Also allow requester's direct/higher reporting managers if approver shifted
     let isRequesterManager = false;
     if (reqRow.requested_by) {
       const { data: rqUser } = await supabaseAdmin
         .from("user_master")
-        .select("manager_id")
+        .select("manager_id, level2_manager_id, level3_manager_id")
         .eq("id", reqRow.requested_by)
         .maybeSingle();
-      isRequesterManager = rqUser?.manager_id === user.id;
+      isRequesterManager =
+        rqUser?.manager_id === user.id ||
+        (rqUser as any)?.level2_manager_id === user.id ||
+        (rqUser as any)?.level3_manager_id === user.id;
     }
 
     const { data: task } = await supabaseAdmin
@@ -4455,6 +4428,7 @@ export async function decideTaskDueExtensionAction(params: {
     revalidatePath(`/tasks/${task.id}`);
     revalidatePath("/workspaces/tasks");
     revalidatePath("/workspaces");
+    revalidatePath("/approvals");
     return { success: true, task: updatedTask, request: updatedReq };
   } catch (err: any) {
     return { error: err?.message || "Failed to process extension decision." };

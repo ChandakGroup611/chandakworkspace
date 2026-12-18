@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 
 import { PRESET_AVATARS, getInitialsAvatarUrl } from "@/lib/utils/preset-avatars";
+import { REPORTING_LEVEL_OPTIONS, type ReportingLevel } from "@/lib/tasks/reporting-level-meta";
 
 const getModuleMeta = (code: string) => {
   switch (code) {
@@ -165,7 +166,10 @@ export default function UserFormPage() {
   const [formDeptId, setFormDeptId] = useState("");
   const [formDesigId, setFormDesigId] = useState("");
   const [formRoleId, setFormRoleId] = useState("");
+  const [formReportingLevel, setFormReportingLevel] = useState<ReportingLevel>("L1");
   const [formManagerId, setFormManagerId] = useState("");
+  const [formLevel2ManagerId, setFormLevel2ManagerId] = useState("");
+  const [formLevel3ManagerId, setFormLevel3ManagerId] = useState("");
   const [formPassword, setFormPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [formConfirmPassword, setFormConfirmPassword] = useState("");
@@ -235,7 +239,10 @@ export default function UserFormPage() {
           setFormDeptId(userToEdit.department_id || "");
           setFormDesigId(userToEdit.designation_id || "");
           setFormRoleId(userToEdit.role_id || "");
+          setFormReportingLevel(((userToEdit as any).reporting_level as ReportingLevel) || "L1");
           setFormManagerId(userToEdit.manager_id || "");
+          setFormLevel2ManagerId((userToEdit as any).level2_manager_id || "");
+          setFormLevel3ManagerId((userToEdit as any).level3_manager_id || "");
           setFormPhoto(userToEdit.profile_photo || PRESET_AVATARS[0]);
           setFormIsActive(userToEdit.is_active ?? true);
           setMsDirectoryProfile(userToEdit);
@@ -360,7 +367,10 @@ export default function UserFormPage() {
       role_id: formRoleId || null,
       department_id: formDeptId || null,
       designation_id: formDesigId || null,
+      reporting_level: formReportingLevel,
       manager_id: formManagerId || null,
+      level2_manager_id: formLevel2ManagerId || null,
+      level3_manager_id: formLevel3ManagerId || null,
       assigned_assets: formAssignedAssets.split(",").map(a => a.trim()).filter(Boolean),
       module_codes: selectedModuleCodes,
       default_module_code: defaultModuleCode || selectedModuleCodes[0] || "TASK_WORKFLOW",
@@ -843,8 +853,28 @@ export default function UserFormPage() {
                     </div>
                   </div>
 
-                  <div className="sm:col-span-2">
-                    <label className={labelStyle}>Reporting manager</label>
+                  <div>
+                    <label className={labelStyle}>Reporting level</label>
+                    <div className="relative">
+                      <select
+                        value={formReportingLevel}
+                        onChange={(e) => setFormReportingLevel(e.target.value as ReportingLevel)}
+                        disabled={!isSuperAdmin}
+                        className={`${inputStyle} appearance-none pr-10`}
+                      >
+                        {REPORTING_LEVEL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                      <ChevronDown className="absolute right-4 top-3 h-5 w-5 pointer-events-none text-muted-foreground" />
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1.5">
+                      {REPORTING_LEVEL_OPTIONS.find((o) => o.value === formReportingLevel)?.hint}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className={labelStyle}>Level 1 reporting manager (TL)</label>
                     <div className="relative">
                       <select
                         value={formManagerId}
@@ -852,14 +882,43 @@ export default function UserFormPage() {
                         disabled={!isSuperAdmin}
                         className={`${inputStyle} appearance-none pr-10`}
                       >
-                        <option value="">Select a Manager…</option>
+                        <option value="">Select Level 1 Manager…</option>
                         {availableManagers.map(mgr => <option key={mgr.id} value={mgr.id}>{mgr.full_name} ({mgr.user_code})</option>)}
                       </select>
                       <ChevronDown className="absolute right-4 top-3 h-5 w-5 pointer-events-none text-muted-foreground" />
                     </div>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      Used for organizational hierarchy charts and automated workflow approvals.
-                    </p>
+                  </div>
+
+                  <div>
+                    <label className={labelStyle}>Level 2 reporting manager (Manager / HOD)</label>
+                    <div className="relative">
+                      <select
+                        value={formLevel2ManagerId}
+                        onChange={(e) => setFormLevel2ManagerId(e.target.value)}
+                        disabled={!isSuperAdmin}
+                        className={`${inputStyle} appearance-none pr-10`}
+                      >
+                        <option value="">Same as L1 supervisor / Dept Head…</option>
+                        {availableManagers.map(mgr => <option key={mgr.id} value={mgr.id}>{mgr.full_name} ({mgr.user_code})</option>)}
+                      </select>
+                      <ChevronDown className="absolute right-4 top-3 h-5 w-5 pointer-events-none text-muted-foreground" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={labelStyle}>Level 3 reporting manager (Management)</label>
+                    <div className="relative">
+                      <select
+                        value={formLevel3ManagerId}
+                        onChange={(e) => setFormLevel3ManagerId(e.target.value)}
+                        disabled={!isSuperAdmin}
+                        className={`${inputStyle} appearance-none pr-10`}
+                      >
+                        <option value="">Optional executive approver…</option>
+                        {availableManagers.map(mgr => <option key={mgr.id} value={mgr.id}>{mgr.full_name} ({mgr.user_code})</option>)}
+                      </select>
+                      <ChevronDown className="absolute right-4 top-3 h-5 w-5 pointer-events-none text-muted-foreground" />
+                    </div>
                   </div>
                 </div>
               </AppCardContent>

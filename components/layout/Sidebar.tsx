@@ -78,6 +78,7 @@ const taskNavGroups: NavGroup[] = [
         ]
       },
       { label: "My support portal", href: "/support", icon: LifeBuoy, permission: "SUPPORT_PORTAL_VIEW" },
+      { label: "Approval inbox", href: "/approvals", icon: CheckCircle2, permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "REQUIREMENTS_VIEW", "TRIPS_APPROVE", "SUPER_ADMIN"] },
       {
         label: "Ticket tracking",
         href: "/tickets",
@@ -162,7 +163,7 @@ const taskNavGroups: NavGroup[] = [
         subItems: [
           { label: "Design gallery", href: "/settings", permission: "SETTINGS_THEME_VIEW" },
           { label: "Organization & API", href: "/settings/organization", permission: "SETTINGS_MANAGE" },
-          { label: "Due-date extension policy", href: "/settings/rbac/tasks", permission: ["WORKSPACES_SHARE", "USERS_MANAGE", "SUPER_ADMIN"] },
+          { label: "Task due-date extension approval policy", href: "/settings/task-extension-policy", permission: ["SETTINGS_MANAGE", "WORKSPACES_SHARE", "USERS_MANAGE", "SUPER_ADMIN"] },
           { label: "Microsoft, SSO & SAML", href: "/settings/identity", permission: "SETTINGS_IDENTITY_VIEW" },
           { label: "Communication centre", href: "/settings/communication", permission: "SETTINGS_COMMUNICATION_VIEW" },
           { label: "Notifications", href: "/settings/notifications", permission: "SETTINGS_NOTIFICATIONS_VIEW" },

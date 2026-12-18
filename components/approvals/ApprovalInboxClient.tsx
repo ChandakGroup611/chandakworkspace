@@ -2,11 +2,15 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppBadge } from "@/components/ui/AppBadge";
+import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
 import { ApprovalItem } from "@/lib/actions/approvals";
+import { decideTaskDueExtensionAction } from "@/lib/actions/tasks";
 import { 
   Inbox, 
   Search, 
@@ -14,7 +18,8 @@ import {
   FileText, 
   Car, 
   Clock, 
-  ArrowUpRight
+  Check,
+  X
 } from "lucide-react";
 
 interface ApprovalInboxClientProps {
@@ -28,28 +33,57 @@ const MODULE_ICONS: Record<string, any> = {
 };
 
 export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClientProps) {
+  const router = useRouter();
+  const [items, setItems] = useState<ApprovalItem[]>(initialItems);
   const [selectedModule, setSelectedModule] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [decidingId, setDecidingId] = useState<string | null>(null);
+
+  const handleExtensionDecision = async (item: ApprovalItem, decision: "Approved" | "Rejected") => {
+    if (!item.requestId) return;
+    setDecidingId(item.id);
+    try {
+      const res = await decideTaskDueExtensionAction({
+        requestId: item.requestId,
+        decision,
+      });
+      if (res?.error) {
+        toast.error(res.error);
+        return;
+      }
+      setItems((prev) => prev.filter((x) => x.id !== item.id));
+      toast.success(`Due-date extension ${decision.toLowerCase()}.`);
+      router.refresh();
+    } finally {
+      setDecidingId(null);
+    }
+  };
 
   const filteredItems = useMemo(() => {
-    return initialItems.filter((item) => {
-      const matchMod = selectedModule === "ALL" || item.module === selectedModule;
+    return items.filter((item) => {
+      const matchMod =
+        selectedModule === "ALL" ||
+        (selectedModule === "DUE_EXTENSION"
+          ? item.kind === "DUE_EXTENSION"
+          : item.module === selectedModule);
       const matchSearch =
         searchQuery === "" ||
         item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.code || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.submittedBy.toLowerCase().includes(searchQuery.toLowerCase());
+        item.submittedBy.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.approverName || "").toLowerCase().includes(searchQuery.toLowerCase());
       return matchMod && matchSearch;
     });
-  }, [initialItems, selectedModule, searchQuery]);
+  }, [items, selectedModule, searchQuery]);
 
   const moduleCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: initialItems.length };
-    for (const it of initialItems) {
+    const counts: Record<string, number> = { ALL: items.length, DUE_EXTENSION: 0 };
+    for (const it of items) {
       counts[it.module] = (counts[it.module] || 0) + 1;
+      if (it.kind === "DUE_EXTENSION") counts.DUE_EXTENSION += 1;
     }
     return counts;
-  }, [initialItems]);
+  }, [items]);
 
   return (
     <div className="space-y-6">
@@ -77,13 +111,15 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
 
       {/* Module Filter Pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-        {["ALL", "TASK_WORKFLOW", "REQUIREMENTS", "VEHICLE_DESK"].map((mod) => {
+        {["ALL", "DUE_EXTENSION", "TASK_WORKFLOW", "REQUIREMENTS", "VEHICLE_DESK"].map((mod) => {
           const count = moduleCounts[mod] || 0;
           const label =
             mod === "ALL"
               ? "All Approvals"
+              : mod === "DUE_EXTENSION"
+              ? "Due-Date Extensions"
               : mod === "TASK_WORKFLOW"
-              ? "Task Reviews"
+              ? "Tasks & Extensions"
               : mod === "REQUIREMENTS"
               ? "UAT Sign-offs"
               : "Vehicle Dispatches";
@@ -128,7 +164,7 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
                 <AppTableHead className="w-36">Submitted By</AppTableHead>
                 <AppTableHead className="w-32">Status</AppTableHead>
                 <AppTableHead className="w-32">Submitted</AppTableHead>
-                <AppTableHead className="w-20 text-right">Review</AppTableHead>
+                <AppTableHead className="w-48 text-right">Actions</AppTableHead>
               </AppTableRow>
             </AppTableHeader>
             <AppTableBody>
@@ -155,6 +191,13 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
                       >
                         {item.title}
                       </Link>
+                      {(item.approverName || item.reason) && (
+                        <div className="mt-0.5 text-[11.5px] text-muted-foreground line-clamp-1">
+                          {item.approverName ? `Approver: ${item.approverName}` : ""}
+                          {item.approverName && item.reason ? " · " : ""}
+                          {item.reason ? `Reason: "${item.reason}"` : ""}
+                        </div>
+                      )}
                     </AppTableCell>
                     <AppTableCell className="text-xs text-muted-foreground">
                       {item.submittedBy}
@@ -171,12 +214,40 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
                       </div>
                     </AppTableCell>
                     <AppTableCell className="text-right">
-                      <Link
-                        href={item.href}
-                        className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-medium bg-theme-btn-primary text-theme-btn-primary-text hover:opacity-90 transition-opacity"
-                      >
-                        Review
-                      </Link>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {item.kind === "DUE_EXTENSION" && item.canDecide && (
+                          <>
+                            <AppButton
+                              type="button"
+                              size="sm"
+                              variant="primary"
+                              disabled={decidingId === item.id}
+                              onClick={() => handleExtensionDecision(item, "Approved")}
+                              className="h-7 px-2 text-xs"
+                              leftIcon={<Check className="h-3.5 w-3.5" />}
+                            >
+                              Approve
+                            </AppButton>
+                            <AppButton
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={decidingId === item.id}
+                              onClick={() => handleExtensionDecision(item, "Rejected")}
+                              className="h-7 px-2 text-xs text-danger-text border-danger-border hover:bg-danger-soft"
+                              leftIcon={<X className="h-3.5 w-3.5" />}
+                            >
+                              Reject
+                            </AppButton>
+                          </>
+                        )}
+                        <Link
+                          href={item.href}
+                          className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-surface text-foreground hover:bg-surface-hover"
+                        >
+                          Review
+                        </Link>
+                      </div>
                     </AppTableCell>
                   </AppTableRow>
                 );

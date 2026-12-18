@@ -10,6 +10,7 @@ import {
   DEFAULT_TASK_EXTENSION_POLICY,
   type TaskExtensionPolicy,
 } from "@/lib/tasks/extension-policy";
+import { resolveUserReportingChain } from "@/lib/tasks/reporting-hierarchy";
 
 export type { TaskExtensionPolicy };
 
@@ -91,70 +92,10 @@ export async function saveTaskExtensionPolicyAction(input: {
 
   if (error) return { ok: false, error: error.message };
 
+  revalidatePath("/settings/task-extension-policy");
   revalidatePath("/settings/rbac/tasks");
   revalidatePath("/workspaces/tasks");
   return { ok: true, policy: data };
-}
-
-async function resolveHierarchyLeaders(userId: string, workspaceId: string | null, departmentId: string | null) {
-  const [userRes, deptRes, wsRes] = await Promise.all([
-    supabaseAdmin.from("user_master").select("id, full_name, manager_id, department_id").eq("id", userId).maybeSingle(),
-    departmentId
-      ? supabaseAdmin.from("departments").select("id, name, manager_id").eq("id", departmentId).maybeSingle()
-      : Promise.resolve({ data: null as any }),
-    workspaceId
-      ? supabaseAdmin.from("workspaces").select("id, workspace_name, workspace_owner_id").eq("id", workspaceId).maybeSingle()
-      : Promise.resolve({ data: null as any }),
-  ]);
-
-  const requester = userRes.data;
-  let tlId: string | null = requester?.manager_id || null;
-  let headId: string | null = deptRes.data?.manager_id || null;
-
-  // Fallback to requester's primary department head if task has no explicit department head
-  if (!headId && requester?.department_id) {
-    const { data: uDept } = await supabaseAdmin
-      .from("departments")
-      .select("manager_id")
-      .eq("id", requester.department_id)
-      .maybeSingle();
-    headId = uDept?.manager_id || null;
-  }
-
-  // If TL has a manager above them, treat them as escalation Head fallback
-  if (!headId && tlId) {
-    const { data: tlRow } = await supabaseAdmin
-      .from("user_master")
-      .select("manager_id")
-      .eq("id", tlId)
-      .maybeSingle();
-    headId = tlRow?.manager_id || null;
-  }
-
-  const wsOwnerId: string | null = wsRes.data?.workspace_owner_id || null;
-  if (!tlId) tlId = wsOwnerId || headId;
-  if (!headId) headId = wsOwnerId || tlId;
-
-  const leaderIds = Array.from(new Set([tlId, headId, wsOwnerId].filter(Boolean) as string[]));
-  let leadersMap = new Map<string, { id: string; full_name: string }>();
-  if (leaderIds.length > 0) {
-    const { data: users } = await supabaseAdmin
-      .from("user_master")
-      .select("id, full_name, is_active, is_deleted")
-      .in("id", leaderIds)
-      .eq("is_deleted", false);
-    for (const u of users || []) {
-      if (u.is_active !== false) {
-        leadersMap.set(u.id, { id: u.id, full_name: u.full_name });
-      }
-    }
-  }
-
-  return {
-    tlUser: tlId && leadersMap.has(tlId) ? leadersMap.get(tlId)! : null,
-    headUser: headId && leadersMap.has(headId) ? leadersMap.get(headId)! : null,
-    wsOwnerUser: wsOwnerId && leadersMap.has(wsOwnerId) ? leadersMap.get(wsOwnerId)! : null,
-  };
 }
 
 export async function getTaskGovernanceStateAction(taskId: string) {
@@ -172,7 +113,7 @@ export async function getTaskGovernanceStateAction(taskId: string) {
 
   const [policy, leaders, extRes, escRes] = await Promise.all([
     getTaskExtensionPolicy(),
-    resolveHierarchyLeaders(user.id, taskRow.workspace_id, taskRow.department_id),
+    resolveUserReportingChain(user.id, taskRow.workspace_id, taskRow.department_id),
     supabaseAdmin
       .from("task_due_extension_requests")
       .select("*")
@@ -213,8 +154,11 @@ export async function getTaskGovernanceStateAction(taskId: string) {
   return {
     ok: true,
     policy,
+    reportingLevel: leaders.reportingLevel,
     tlUser: leaders.tlUser,
     headUser: leaders.headUser,
+    execUser: leaders.execUser,
+    wsOwnerUser: leaders.wsOwnerUser,
     extensionRequests: (extRes.data || []).map((r: any) => ({
       ...r,
       requester_name: namesMap[r.requested_by] || "User",
@@ -254,7 +198,7 @@ export async function escalateTaskToLeaderAction(params: {
 
   if (!taskRow) return { ok: false, error: "Task not found." };
 
-  const leaders = await resolveHierarchyLeaders(user.id, taskRow.workspace_id, taskRow.department_id);
+  const leaders = await resolveUserReportingChain(user.id, taskRow.workspace_id, taskRow.department_id);
   let targetId: string | null = params.level === "HEAD"
     ? (leaders.headUser?.id || leaders.wsOwnerUser?.id || leaders.tlUser?.id || null)
     : (leaders.tlUser?.id || leaders.wsOwnerUser?.id || leaders.headUser?.id || null);

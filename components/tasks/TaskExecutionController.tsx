@@ -30,6 +30,7 @@ import {
   resolveTaskEscalationAction,
 } from "@/lib/actions/task-governance";
 import { resolveExtensionApprovalTier, type TaskExtensionPolicy } from "@/lib/tasks/extension-policy";
+import { pickApproverForTier, type ReportingLevel } from "@/lib/tasks/reporting-level-meta";
 import { validateFileSecurity } from "@/lib/security/file-guard";
 import { createClient as createBrowserClient } from "@/utils/supabase/client";
 import { toggleChecklistItem } from "@/lib/actions/workspaces";
@@ -199,8 +200,11 @@ export default function TaskExecutionController({
 
   const [govState, setGovState] = useState<{
     policy: TaskExtensionPolicy;
+    reportingLevel: ReportingLevel;
     tlUser: { id: string; full_name: string } | null;
     headUser: { id: string; full_name: string } | null;
+    execUser: { id: string; full_name: string } | null;
+    wsOwnerUser: { id: string; full_name: string } | null;
     extensionRequests: any[];
     escalations: any[];
   } | null>(null);
@@ -217,8 +221,11 @@ export default function TaskExecutionController({
         if (res && res.ok) {
           setGovState({
             policy: res.policy!,
+            reportingLevel: (res.reportingLevel as ReportingLevel) || "L1",
             tlUser: res.tlUser || null,
             headUser: res.headUser || null,
+            execUser: res.execUser || null,
+            wsOwnerUser: res.wsOwnerUser || null,
             extensionRequests: res.extensionRequests || [],
             escalations: res.escalations || [],
           });
@@ -3195,14 +3202,27 @@ export default function TaskExecutionController({
                               };
                               const deltaDays = Math.max(0, diffDaysCalendar(toISTDateString(task.end_date) || todayStr, extendDueDateValue) ?? previewDaysAdded);
                               const tier = resolveExtensionApprovalTier(deltaDays, pol);
-                              const tlLabel = `TL approval (${govState?.tlUser?.full_name || "Reporting Manager"})`;
-                              const mgrLabel = `Manager approval (${govState?.headUser?.full_name || "Dept Head"})`;
+                              const routed = pickApproverForTier(
+                                tier,
+                                {
+                                  reportingLevel: govState?.reportingLevel || "L1",
+                                  tlUser: govState?.tlUser || null,
+                                  headUser: govState?.headUser || null,
+                                  execUser: govState?.execUser || null,
+                                  wsOwnerUser: govState?.wsOwnerUser || null,
+                                },
+                                currentUid
+                              );
                               let routeText = `≤ ${pol.self_extend_max_days}d: Self-extends immediately`;
                               if (tier !== "SELF") {
-                                const standardLabel = tier === "TL" ? tlLabel : mgrLabel;
-                                routeText = isSuperAdmin && pol.super_admin_can_direct_extend
-                                  ? `+${deltaDays}d: Super Admin bypass (policy tier: ${standardLabel})`
-                                  : `+${deltaDays}d: Routes to ${standardLabel}`;
+                                if (!routed.requiresApproval) {
+                                  routeText = `+${deltaDays}d (${govState?.reportingLevel || "L1"}): Auto-approved directly`;
+                                } else {
+                                  const standardLabel = `${tier === "TL" ? "TL" : "Manager"} approval (${routed.approver?.full_name || "Approver"})`;
+                                  routeText = isSuperAdmin && pol.super_admin_can_direct_extend
+                                    ? `+${deltaDays}d: Super Admin bypass (policy tier: ${standardLabel})`
+                                    : `+${deltaDays}d (${govState?.reportingLevel || "L1"}): Routes to ${standardLabel}`;
+                                }
                               }
                               return (
                                 <div className="space-y-0.5 text-[11px] font-medium text-warning-text tabular-nums">

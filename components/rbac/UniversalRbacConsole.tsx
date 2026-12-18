@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  CalendarClock,
   CheckCircle2,
   History,
   Loader2,
@@ -12,7 +11,6 @@ import {
   Users,
   AlertCircle,
 } from "lucide-react";
-import { TaskExtensionPolicySettingsCard } from "@/components/tasks/TaskExtensionPolicySettingsCard";
 import {
   getAllModulesRbacSummaryAction,
   getUniversalModuleRbacAction,
@@ -236,9 +234,6 @@ export function UniversalRbacConsole({
       if (!ok) return;
     }
     setStatusMsg(null);
-    if (nextCode !== "TASK_WORKFLOW" && activeTab === "extension-policy") {
-      setActiveTab("matrix");
-    }
     setActiveModule(nextCode);
   };
 
@@ -478,21 +473,6 @@ export function UniversalRbacConsole({
           Audit log ({auditLogs.length})
         </button>
 
-        {!lockModule && activeModule === "TASK_WORKFLOW" && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("extension-policy")}
-            className={`inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-              activeTab === "extension-policy"
-                ? "bg-theme-btn-primary text-theme-btn-primary-text"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <CalendarClock className="h-3.5 w-3.5" />
-            Due-date extension policy
-          </button>
-        )}
-
         {extraTab && (
           <button
             type="button"
@@ -642,8 +622,6 @@ export function UniversalRbacConsole({
             </tbody>
           </table>
         </div>
-      ) : !lockModule && activeModule === "TASK_WORKFLOW" && activeTab === "extension-policy" ? (
-        <TaskExtensionPolicySettingsCard />
       ) : extraTab && activeTab === extraTab.id ? (
         <>{extraTab.content}</>
       ) : null}

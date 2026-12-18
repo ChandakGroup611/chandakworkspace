@@ -17,6 +17,10 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     payload.department_id = (payload.department_id && payload.department_id.trim()) ? payload.department_id : null;
     payload.designation_id = (payload.designation_id && payload.designation_id.trim()) ? payload.designation_id : null;
     payload.manager_id = (payload.manager_id && payload.manager_id.trim()) ? payload.manager_id : null;
+    payload.level2_manager_id = (payload.level2_manager_id && payload.level2_manager_id.trim()) ? payload.level2_manager_id : null;
+    payload.level3_manager_id = (payload.level3_manager_id && payload.level3_manager_id.trim()) ? payload.level3_manager_id : null;
+    const lvl = String(payload.reporting_level || "L1").trim().toUpperCase();
+    payload.reporting_level = (lvl === "L2" || lvl === "L3" || lvl === "L4") ? lvl : "L1";
   }
 
   const cookieStore = await cookies();
@@ -133,6 +137,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
         department_id: payload.department_id,
         designation_id: payload.designation_id,
         manager_id: payload.manager_id,
+        reporting_level: payload.reporting_level,
+        level2_manager_id: payload.level2_manager_id,
+        level3_manager_id: payload.level3_manager_id,
         updated_at: new Date().toISOString()
       };
 
@@ -249,6 +256,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
           department_id: payload.department_id || null,
           designation_id: payload.designation_id || null,
           manager_id: payload.manager_id || null,
+          reporting_level: payload.reporting_level || "L1",
+          level2_manager_id: payload.level2_manager_id || null,
+          level3_manager_id: payload.level3_manager_id || null,
           updated_at: new Date().toISOString()
         })
         .eq("id", existingSoftDeleted.id);
@@ -306,6 +316,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
           department_id: payload.department_id,
           designation_id: payload.designation_id,
           manager_id: payload.manager_id,
+          reporting_level: payload.reporting_level,
+          level2_manager_id: payload.level2_manager_id,
+          level3_manager_id: payload.level3_manager_id,
           updated_at: new Date().toISOString()
         });
 
@@ -354,6 +367,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
           department_id: payload.department_id,
           designation_id: payload.designation_id,
           manager_id: payload.manager_id,
+          reporting_level: payload.reporting_level,
+          level2_manager_id: payload.level2_manager_id,
+          level3_manager_id: payload.level3_manager_id,
           updated_at: new Date().toISOString()
         });
 

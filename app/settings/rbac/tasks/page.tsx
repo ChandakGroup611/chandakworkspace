@@ -1,7 +1,6 @@
 import React from "react";
 import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import { UniversalRbacConsole } from "@/components/rbac/UniversalRbacConsole";
-import { TaskExtensionPolicySettingsCard } from "@/components/tasks/TaskExtensionPolicySettingsCard";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +23,6 @@ export default async function TasksRbacSettingsPage() {
         lockModule={true}
         title="Task & Workspace Management — Access & Permissions"
       />
-      <TaskExtensionPolicySettingsCard />
     </div>
   );
 }
