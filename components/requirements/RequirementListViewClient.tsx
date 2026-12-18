@@ -1417,7 +1417,11 @@ export default function RequirementListViewClient({ initialReqs }: { initialReqs
                             const isClosedRow =
                               stLower.includes("closed") ||
                               stLower.includes("rejected") ||
-                              stLower.includes("cancelled");
+                              stLower.includes("cancelled") ||
+                              stLower.includes("completed") ||
+                              stLower.includes("action not required") ||
+                              stLower.includes("action cannot be done") ||
+                              stLower.includes("not applicable");
                             return (
                               <AppTableCell key={col.key} className="whitespace-nowrap">
                                 <DueDateCell

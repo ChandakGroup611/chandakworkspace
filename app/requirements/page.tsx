@@ -1509,7 +1509,11 @@ function RequirementsPageContent() {
                                 const isClosedReq =
                                   stLower.includes("closed") ||
                                   stLower.includes("rejected") ||
-                                  stLower.includes("cancelled");
+                                  stLower.includes("cancelled") ||
+                                  stLower.includes("completed") ||
+                                  stLower.includes("action not required") ||
+                                  stLower.includes("action cannot be done") ||
+                                  stLower.includes("not applicable");
                                 return (
                                   <AppTableCell key={fieldKey} className="whitespace-nowrap">
                                     <DueDateCell

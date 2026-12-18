@@ -168,10 +168,10 @@ export default function SLAPage() {
         }
       />
 
-      <StatTileRow>
-        <StatTile label="All timers" value={loading ? '—' : totalRecords} tone="neutral" icon={<Clock className="h-4 w-4" />} selected={filter === 'ALL'} onSelect={() => setFilter('ALL')} />
-        <StatTile label="Due soon" value={loading ? '—' : upcomingRecords} tone="warning" icon={<AlertTriangle className="h-4 w-4" />} selected={filter === 'UPCOMING'} onSelect={() => setFilter('UPCOMING')} />
-        <StatTile label="Breached" value={loading ? '—' : escalatedRecords} tone="danger" icon={<Flame className="h-4 w-4" />} selected={filter === 'ESCALATED'} onSelect={() => setFilter('ESCALATED')} />
+      <StatTileRow className="grid grid-cols-1 gap-3 sm:grid sm:grid-cols-3">
+        <StatTile label="All timers" value={loading ? '—' : totalRecords} tone="neutral" icon={<Clock className="h-4 w-4" />} selected={filter === 'ALL'} onSelect={() => setFilter('ALL')} className="min-w-0 w-full" />
+        <StatTile label="Due soon" value={loading ? '—' : upcomingRecords} tone="warning" icon={<AlertTriangle className="h-4 w-4" />} selected={filter === 'UPCOMING'} onSelect={() => setFilter('UPCOMING')} className="min-w-0 w-full" />
+        <StatTile label="Breached" value={loading ? '—' : escalatedRecords} tone="danger" icon={<Flame className="h-4 w-4" />} selected={filter === 'ESCALATED'} onSelect={() => setFilter('ESCALATED')} className="min-w-0 w-full" />
       </StatTileRow>
 
       {/* The list gets the full width; the escalation explainer opens on demand (30 Nov 2026) */}
@@ -233,7 +233,7 @@ export default function SLAPage() {
                               <span className="block text-[12.5px] text-muted">{item.type}</span>
                             </div>
                           </AppTableCell>
-                          <AppTableCell>
+                          <AppTableCell className="overflow-visible">
                             <div className="space-y-0.5">
                               {item.isExtended ? (
                                 <DueDateCell

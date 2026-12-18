@@ -43,6 +43,7 @@ import {
 import { AppBadge } from "@/components/ui/AppBadge";
 import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, statusTone } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
+import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { cn } from "@/lib/utils";
@@ -665,133 +666,153 @@ function TicketsPageContent() {
           </button>
         </div>
 
-        {/* Compact, Organized Filter Toolbar */}
-        <div className="theme-card-structural flex flex-col gap-2.5 p-3 rounded-lg border border-border">
-          {/* Top Filter Row: Search & Multi-Selects */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-              <input
-                type="search"
-                aria-label="Search tickets"
-                placeholder="Search code, title, details…"
-                className="h-8 w-full pl-8 pr-3 text-xs rounded-md border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-primary"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+        {/* Aligned Grid Filter Toolbar */}
+        <div className="theme-card-structural flex flex-col gap-3 p-3.5 rounded-lg border border-border">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+            <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-3">
+              <span className="text-[11.5px] font-medium text-muted">Search</span>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Search tickets"
+                  placeholder="Code, title, details…"
+                  className="h-9 w-full pl-8 pr-3 text-xs rounded-md border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-primary"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            </label>
+
+            <div className="flex flex-col gap-1 lg:col-span-1">
+              <span className="text-[11.5px] font-medium text-muted">Scope</span>
+              <MultiSelectFilter placeholder="All" options={scopeOptions} selectedValues={selectedScopes} onChange={setSelectedScopes} />
             </div>
-
-            <MultiSelectFilter placeholder="Scope" options={scopeOptions} selectedValues={selectedScopes} onChange={setSelectedScopes} />
-            <MultiSelectFilter placeholder="Status" options={statusOptions} selectedValues={selectedStatuses} onChange={setSelectedStatuses} />
-            <MultiSelectFilter placeholder="Priority" options={priorityOptions} selectedValues={selectedPriorities} onChange={setSelectedPriorities} />
-            <MultiSelectFilter placeholder="Department" options={departmentOptions} selectedValues={selectedDepartments} onChange={setSelectedDepartments} />
-            <MultiSelectFilter placeholder="Assignee" options={assigneeOptions} selectedValues={selectedAssignees} onChange={setSelectedAssignees} />
-            <MultiSelectFilter placeholder="Category" options={categoryOptions} selectedValues={selectedCategories} onChange={setSelectedCategories} />
-
-            <ResetFiltersButton hasFilters={hasActiveFilters} onReset={handleClearAllFilters} />
-
-            <ResultCount
-              showing={filteredTickets.length}
-              total={tickets.length}
-              label="tickets"
-              className="sm:ml-auto"
-            />
+            <div className="flex flex-col gap-1 lg:col-span-2">
+              <span className="text-[11.5px] font-medium text-muted">Status</span>
+              <MultiSelectFilter placeholder="All statuses" options={statusOptions} selectedValues={selectedStatuses} onChange={setSelectedStatuses} />
+            </div>
+            <div className="flex flex-col gap-1 lg:col-span-1">
+              <span className="text-[11.5px] font-medium text-muted">Priority</span>
+              <MultiSelectFilter placeholder="All" options={priorityOptions} selectedValues={selectedPriorities} onChange={setSelectedPriorities} />
+            </div>
+            <div className="flex flex-col gap-1 lg:col-span-2">
+              <span className="text-[11.5px] font-medium text-muted">Department</span>
+              <MultiSelectFilter placeholder="All depts" options={departmentOptions} selectedValues={selectedDepartments} onChange={setSelectedDepartments} />
+            </div>
+            <div className="flex flex-col gap-1 lg:col-span-2">
+              <span className="text-[11.5px] font-medium text-muted">Assignee</span>
+              <MultiSelectFilter placeholder="All assignees" options={assigneeOptions} selectedValues={selectedAssignees} onChange={setSelectedAssignees} />
+            </div>
+            <div className="flex flex-col gap-1 lg:col-span-1">
+              <span className="text-[11.5px] font-medium text-muted">Category</span>
+              <MultiSelectFilter placeholder="All" options={categoryOptions} selectedValues={selectedCategories} onChange={setSelectedCategories} />
+            </div>
           </div>
 
-          {/* Date Filtering Section */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-border/50 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-              <Calendar className="h-3.5 w-3.5 text-muted" aria-hidden />
-              <span className="font-semibold text-subtle text-[11px]">Date Filter:</span>
-              <select
-                value={dateMode}
-                onChange={(e: any) => setDateMode(e.target.value)}
-                className="h-7 text-xs px-2 rounded border border-border bg-surface text-foreground focus:outline-none focus:border-primary"
-              >
-                <option value="CREATED">Created Date</option>
-                <option value="DUE">Due Date</option>
-                <option value="BOTH">Both (Created & Due)</option>
-              </select>
+          {/* Date Filtering & Result Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-border/60 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:shrink-0">
+                <Calendar className="h-3.5 w-3.5 text-muted" aria-hidden />
+                <span className="font-medium text-muted text-[12px]">Date filter</span>
+                <select
+                  value={dateMode}
+                  onChange={(e: any) => setDateMode(e.target.value)}
+                  className="h-8 text-xs px-2.5 rounded-md border border-border bg-surface text-foreground focus:outline-none focus:border-primary"
+                >
+                  <option value="CREATED">Created Date</option>
+                  <option value="DUE">Due Date</option>
+                  <option value="BOTH">Both (Created & Due)</option>
+                </select>
+              </div>
+
+              {(dateMode === "CREATED" || dateMode === "BOTH") && (
+                <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-1 rounded-md border border-border/50">
+                  <span className="text-[11.5px] text-muted">Created:</span>
+                  <input
+                    type="date"
+                    value={createdFrom}
+                    onChange={(e) => setCreatedFrom(e.target.value)}
+                    aria-label="Created from"
+                    className="h-7 px-2 text-xs rounded border border-border bg-surface text-foreground"
+                  />
+                  <span className="text-[11.5px] text-muted">to</span>
+                  <input
+                    type="date"
+                    value={createdTo}
+                    onChange={(e) => setCreatedTo(e.target.value)}
+                    aria-label="Created to"
+                    className="h-7 px-2 text-xs rounded border border-border bg-surface text-foreground"
+                  />
+                  {(createdFrom || createdTo) && (
+                    <button
+                      type="button"
+                      aria-label="Clear created dates"
+                      onClick={() => {
+                        setCreatedFrom("");
+                        setCreatedTo("");
+                      }}
+                      className="text-muted hover:text-danger"
+                      title="Clear created dates"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {(dateMode === "DUE" || dateMode === "BOTH") && (
+                <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-1 rounded-md border border-border/50">
+                  <span className="text-[11.5px] text-muted">Due:</span>
+                  <input
+                    type="date"
+                    value={dueFrom}
+                    onChange={(e) => setDueFrom(e.target.value)}
+                    aria-label="Due from"
+                    className="h-7 px-2 text-xs rounded border border-border bg-surface text-foreground"
+                  />
+                  <span className="text-[11.5px] text-muted">to</span>
+                  <input
+                    type="date"
+                    value={dueTo}
+                    onChange={(e) => setDueTo(e.target.value)}
+                    aria-label="Due to"
+                    className="h-7 px-2 text-xs rounded border border-border bg-surface text-foreground"
+                  />
+                  {(dueFrom || dueTo) && (
+                    <button
+                      type="button"
+                      aria-label="Clear due dates"
+                      onClick={() => {
+                        setDueFrom("");
+                        setDueTo("");
+                      }}
+                      className="text-muted hover:text-danger"
+                      title="Clear due dates"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {dateError && (
+                <div className="flex items-center gap-1 text-[11.5px] text-danger font-medium">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  <span>{dateError}</span>
+                </div>
+              )}
             </div>
 
-            {/* Created Date Inputs */}
-            {(dateMode === "CREATED" || dateMode === "BOTH") && (
-              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
-                <span className="text-[11px] text-muted">Created:</span>
-                <input
-                  type="date"
-                  value={createdFrom}
-                  onChange={(e) => setCreatedFrom(e.target.value)}
-                  aria-label="Created from"
-                  className="h-6 px-1.5 text-xs rounded border border-border bg-surface text-foreground"
-                />
-                <span className="text-[11px] text-muted">to</span>
-                <input
-                  type="date"
-                  value={createdTo}
-                  onChange={(e) => setCreatedTo(e.target.value)}
-                  aria-label="Created to"
-                  className="h-6 px-1.5 text-xs rounded border border-border bg-surface text-foreground"
-                />
-                {(createdFrom || createdTo) && (
-                  <button
-                    type="button"
-                    aria-label="Clear created dates"
-                    onClick={() => {
-                      setCreatedFrom("");
-                      setCreatedTo("");
-                    }}
-                    className="text-muted hover:text-danger"
-                    title="Clear created dates"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Due Date Inputs */}
-            {(dateMode === "DUE" || dateMode === "BOTH") && (
-              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0 bg-sunken/40 px-2 py-0.5 rounded border border-border/40">
-                <span className="text-[11px] text-muted">Due:</span>
-                <input
-                  type="date"
-                  value={dueFrom}
-                  onChange={(e) => setDueFrom(e.target.value)}
-                  aria-label="Due from"
-                  className="h-6 px-1.5 text-xs rounded border border-border bg-surface text-foreground"
-                />
-                <span className="text-[11px] text-muted">to</span>
-                <input
-                  type="date"
-                  value={dueTo}
-                  onChange={(e) => setDueTo(e.target.value)}
-                  aria-label="Due to"
-                  className="h-6 px-1.5 text-xs rounded border border-border bg-surface text-foreground"
-                />
-                {(dueFrom || dueTo) && (
-                  <button
-                    type="button"
-                    aria-label="Clear due dates"
-                    onClick={() => {
-                      setDueFrom("");
-                      setDueTo("");
-                    }}
-                    className="text-muted hover:text-danger"
-                    title="Clear due dates"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            )}
-
-            {dateError && (
-              <div className="flex items-center gap-1 text-[11px] text-danger font-medium">
-                <AlertCircle className="h-3 w-3" />
-                <span>{dateError}</span>
-              </div>
-            )}
+            <div className="flex items-center gap-2.5 ml-auto">
+              <ResetFiltersButton hasFilters={hasActiveFilters} onReset={handleClearAllFilters} />
+              <ResultCount
+                showing={filteredTickets.length}
+                total={tickets.length}
+                label="tickets"
+              />
+            </div>
           </div>
         </div>
 
@@ -987,7 +1008,7 @@ function TicketsPageContent() {
                               <span className="text-[11px] text-muted">Due:</span>
                               <DueDateCell
                                 value={ticket.due_date}
-                                done={Boolean(ticket.statusObj?.is_terminal || ticket.statusObj?.code === "ST_RESOLVED" || ticket.statusObj?.code === "ST_CLOSED")}
+                                done={isClosedTaskStatus(ticket.statusObj)}
                                 extension={extractDateExtension(ticket)}
                               />
                             </span>
@@ -1098,7 +1119,7 @@ function TicketsPageContent() {
                             <AppTableCell className="whitespace-nowrap text-xs">
                               <DueDateCell
                                 value={ticket.due_date}
-                                done={Boolean(ticket.statusObj?.is_terminal || ticket.statusObj?.code === "ST_RESOLVED" || ticket.statusObj?.code === "ST_CLOSED")}
+                                done={isClosedTaskStatus(ticket.statusObj)}
                                 extension={extractDateExtension(ticket)}
                               />
                             </AppTableCell>

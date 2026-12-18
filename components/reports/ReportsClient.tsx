@@ -36,6 +36,7 @@ import { EmptyState } from "@/components/ui/feedback/States";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
+import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
 
 const getSafeExternalUrl = (url: string | undefined | null) => {
   if (!url) return '#';
@@ -560,7 +561,7 @@ export default function ReportsClient() {
       {/* Top Row: Entity Selection & Scope Toggle */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-border pb-3">
         {/* Entity Selection Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar flex-nowrap sm:flex-wrap">
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
           <AppButton variant="secondary" onClick={() => setEntityType("WORKSPACE")} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${entityType === "WORKSPACE" ? "bg-accent-soft text-accent-soft-text" : "text-muted hover:bg-elevated"}`}>
             <Briefcase className="h-3.5 w-3.5" /> Workspaces
           </AppButton>
@@ -592,13 +593,13 @@ export default function ReportsClient() {
       {/* Second Row: Date Filters, Export, Search, Refresh */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         
-        {/* Date Range & Clear Filters */}
-        <div className="flex items-center flex-wrap gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-subtle theme-card-structural p-2 rounded-lg">
-            <span>Date Range:</span>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className={`text-xs px-2 py-1.5 rounded-lg theme-card-structural focus:outline-none focus:ring-2 focus:ring-ring`} />
+        {/* Date Range & Multi-Selects aligned evenly */}
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-subtle bg-surface border border-border px-2.5 py-1.5 rounded-lg">
+            <span>Date range:</span>
+            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="h-8 text-xs px-2 rounded-md border border-border bg-surface focus:outline-none focus:ring-2 focus:ring-ring" />
             <span>to</span>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={`text-xs px-2 py-1.5 rounded-lg theme-card-structural focus:outline-none focus:ring-2 focus:ring-ring`} />
+            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="h-8 text-xs px-2 rounded-md border border-border bg-surface focus:outline-none focus:ring-2 focus:ring-ring" />
             
             <ResetFiltersButton hasFilters={totalActiveFilterCount > 0} onReset={handleClearAllFilters} />
           </div>
@@ -835,7 +836,7 @@ export default function ReportsClient() {
                   {item.end_date ? (
                     <DueDateCell
                       value={item.end_date}
-                      done={item.status === "Closed" || item.status === "Completed"}
+                      done={isClosedTaskStatus({ name: item.status })}
                       extension={extractDateExtension(item)}
                     />
                   ) : (item.created_at ? formatDate(item.created_at) : '')}
@@ -916,7 +917,7 @@ export default function ReportsClient() {
                             <AppTableCell key={col.field_id} className="text-subtle whitespace-nowrap">
                               <DueDateCell
                                 value={item.end_date}
-                                done={item.status === "Closed" || item.status === "Completed"}
+                                done={isClosedTaskStatus({ name: item.status })}
                                 extension={extractDateExtension(item)}
                               />
                             </AppTableCell>
