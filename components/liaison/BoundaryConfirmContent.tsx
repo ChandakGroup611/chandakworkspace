@@ -128,3 +128,47 @@ export function buildBoundaryRemarkText(input: {
   }
   return parts.join("; ");
 }
+
+/** Blocking alert shown whenever a Sub-milestone stage attempts a date earlier than Parent milestone end date. */
+export function buildParentFloorAlertOptions(input: {
+  stageLabel: string;
+  stageDate?: string | null;
+  parentLabel: string;
+  parentEnd: string;
+}): ConfirmOptions {
+  return {
+    tone: "danger",
+    widthClass: "max-w-lg",
+    title: "Stage date cannot be before Parent milestone end date",
+    confirmLabel: "OK, revert date",
+    hideCancel: true,
+    content: (
+      <div className="space-y-3 text-[13px] text-foreground">
+        <div className="rounded-lg border border-danger-border bg-danger-soft/60 p-3 space-y-1.5">
+          <p className="leading-snug">
+            <span className="font-semibold text-danger-text">{input.stageLabel}</span>{" "}
+            date (<span className="font-semibold tabular-nums text-heading">{fmtDate(input.stageDate)}</span>) is earlier than its{" "}
+            <span className="font-semibold text-heading">Parent milestone</span> end date.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-border bg-surface p-3 space-y-2">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-danger-text">
+            <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Parent milestone rule enforced
+          </p>
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-danger-border/70 bg-danger-soft/30 px-2.5 py-2">
+            <span className="text-[12.5px] font-medium text-subtle">Parent milestone:</span>
+            <span className="font-semibold text-heading">{input.parentLabel}</span>
+            <span className="text-[12.5px] text-muted">· Ends</span>
+            <span className="font-semibold tabular-nums text-danger-text">{fmtDate(input.parentEnd)}</span>
+          </div>
+          <p className="text-[12.5px] leading-relaxed text-subtle">
+            Parent milestone dates always take precedence. Sub-milestones and their stages can start only on or after{" "}
+            <strong className="text-heading">{fmtDate(input.parentEnd)}</strong>. Update the Parent milestone&apos;s end date first if an earlier start is needed.
+          </p>
+        </div>
+      </div>
+    ),
+  };
+}

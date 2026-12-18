@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "react-toastify";
-import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { createLiaisonTask, updateLiaisonTask, type LiaisonLookups, type TaskInput } from "@/lib/actions/liaison";
@@ -12,28 +12,6 @@ import { PRIORITIES, REMINDERS, REPEAT_RULES, TASK_STATUSES, TASK_TYPES, type Ch
 import { todayIST, addDaysYYYYMMDD } from "@/lib/utils/date-utils";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Field, fieldClass, fmtDate } from "./bits";
-
-type SectionId = "basic" | "where" | "people" | "schedule" | "details";
-const SECTIONS: { id: SectionId; label: string }[] = [
-  { id: "basic", label: "Basic information" },
-  { id: "where", label: "Location" },
-  { id: "people", label: "People" },
-  { id: "schedule", label: "Schedule" },
-  { id: "details", label: "Checklist & files" },
-];
-
-function Panel({ children }: { children: React.ReactNode }) {
-  return <div className="animate-in fade-in duration-150">{children}</div>;
-}
-
-function SummaryRow({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
-  return (
-    <div className="text-[13px]">
-      <div className="text-[12px] text-muted">{label}</div>
-      <div className={`mt-0.5 break-words font-medium ${muted ? "text-muted" : "text-foreground"}`}>{value}</div>
-    </div>
-  );
-}
 
 type FormState = Required<Omit<TaskInput, "estimated_hours" | "expected_cost">> & { estimated_hours: string; expected_cost: string };
 
@@ -99,7 +77,6 @@ export function TaskForm({
   const [newItem, setNewItem] = useState("");
   const [newTag, setNewTag] = useState("");
   const [newDoc, setNewDoc] = useState("");
-  const [section, setSection] = useState<SectionId>("basic");
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((p) => ({ ...p, [k]: v }));
 
@@ -122,29 +99,24 @@ export function TaskForm({
   const toggleIn = (k: "co_owner_ids" | "watcher_ids", id: string) =>
     set(k, f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id]);
 
-  function sectionProblems(): { section: SectionId; message: string }[] {
-    const out: { section: SectionId; message: string }[] = [];
-    if (!f.title.trim()) out.push({ section: "basic", message: "Add a title." });
-    if (!f.project_id) out.push({ section: "where", message: "Choose a project." });
-    if (!f.owner_id) out.push({ section: "people", message: "Choose an owner." });
-    if (approvalOn && !f.reviewer_id) out.push({ section: "people", message: "Choose a reviewer. This task needs approval before it is done." });
-    if (!f.due_date) out.push({ section: "schedule", message: "Choose a due date." });
-    if (f.start_date && f.due_date && f.due_date < f.start_date) out.push({ section: "schedule", message: "The due date cannot be before the start date." });
-    if ((dueMoved || reopening) && !reason.trim()) out.push({ section: "schedule", message: dueMoved ? "Give a reason for changing the due date." : "Give a reason for reopening this task." });
-    return out;
+  function firstProblem(): string | null {
+    if (!f.title.trim()) return "Add a title.";
+    if (!f.project_id) return "Choose a project.";
+    if (!f.owner_id) return "Choose an owner.";
+    if (approvalOn && !f.reviewer_id) return "Choose a reviewer. This task needs approval before it is done.";
+    if (!f.due_date) return "Choose a due date.";
+    if (f.start_date && f.due_date && f.due_date < f.start_date) return "The due date cannot be before the start date.";
+    if ((dueMoved || reopening) && !reason.trim()) {
+      return dueMoved ? "Give a reason for changing the due date." : "Give a reason for reopening this task.";
+    }
+    return null;
   }
-  const firstProblem = () => sectionProblems()[0] || null;
-  const problemSections = new Set(sectionProblems().map((x) => x.section));
-  const sectionIndex = SECTIONS.findIndex((x) => x.id === section);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     const problem = firstProblem();
-    if (problem) {
-      setSection(problem.section);
-      return setError(problem.message);
-    }
+    if (problem) return setError(problem);
 
     const payload: TaskInput = {
       ...f,
@@ -180,42 +152,25 @@ export function TaskForm({
   const plain = (list: readonly string[]) => list.map((x) => ({ id: x, label: x }));
   const personOpts = people.map((p) => ({ id: p.id, label: p.department ? `${p.name} · ${p.department}` : p.name }));
 
-  const projectName = lookups.projects.find((p) => p.id === f.project_id)?.name;
-  const ownerName = people.find((p) => p.id === f.owner_id)?.name;
-  const authorityName = lookups.authorities.find((a) => a.id === f.authority_id)?.name;
-
   return (
-    <form onSubmit={save} className="pb-24 lg:pb-0" noValidate>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-          <div role="tablist" aria-label="Task sections" className="flex flex-wrap gap-1 border-b border-border px-2 sm:px-3">
-            {SECTIONS.map((sec) => {
-              const active = sec.id === section;
-              const bad = problemSections.has(sec.id) && error;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSection(sec.id)}
-                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13.5px] font-medium ${active ? "border-primary text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
-                >
-                  {bad && <span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden />}
-                  {sec.label}
-                </button>
-              );
-            })}
-          </div>
+    <form onSubmit={save} noValidate className="w-full space-y-6 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-          <div className="p-4 sm:p-5">
-      {error && <div className="mb-4"><InlineAlert tone="danger">{error}</InlineAlert></div>}
-
-      {section === "basic" && (
-      <Panel>
-        <div className="grid gap-3 sm:grid-cols-2">
+      {/* 1. Basic information */}
+      <section className="space-y-4">
+        <div className="border-b border-border pb-3">
+          <h2 className="text-[15px] font-semibold text-heading">1. Basic information</h2>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Title" required className="sm:col-span-2">
-            <input className={fieldClass} value={f.title} maxLength={200} onChange={(e) => set("title", e.target.value)} placeholder="Visit MTNL Corporate for the rent fixation letter" autoFocus={!task} />
+            <input
+              className={fieldClass}
+              value={f.title}
+              maxLength={200}
+              onChange={(e) => set("title", e.target.value)}
+              placeholder="Visit MTNL Corporate for the rent fixation letter"
+              autoFocus={!task}
+            />
           </Field>
           <Field label="Task type" required>
             {select(f.task_type, (v) => set("task_type", v), plain(TASK_TYPES))}
@@ -228,48 +183,82 @@ export function TaskForm({
               {select(f.status, (v) => set("status", v), plain(statusOpts))}
             </Field>
           )}
-          <Field label="Description" className="sm:col-span-2">
-            <textarea className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[88px] py-2`} value={f.description || ""} onChange={(e) => set("description", e.target.value)} placeholder="What needs to happen, and anything the person visiting should know" />
+          <Field label="Description" className={task ? "sm:col-span-2 lg:col-span-3" : "sm:col-span-2"}>
+            <textarea
+              className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[76px] py-2`}
+              value={f.description || ""}
+              onChange={(e) => set("description", e.target.value)}
+              placeholder="What needs to happen, and anything the person visiting should know"
+            />
           </Field>
-          <Field label="Expected outcome" className="sm:col-span-2" hint="What counts as done, such as 'Signed acknowledgement of the request letter'">
+          <Field label="Expected outcome" className="sm:col-span-2" hint="What counts as done, e.g. signed acknowledgement of request letter">
             <input className={fieldClass} value={f.expected_outcome || ""} onChange={(e) => set("expected_outcome", e.target.value)} />
           </Field>
         </div>
-      </Panel>
-      )}
+      </section>
 
-      {section === "where" && (
-      <Panel>
-        <div className="grid gap-3 sm:grid-cols-2">
+      {/* 2. Location, project & milestone */}
+      <section className="space-y-4 border-t border-border pt-5">
+        <h2 className="text-[15px] font-semibold text-heading">2. Project, milestone &amp; authority</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Project" required>
-            {select(f.project_id, (v) => setF((p) => ({ ...p, project_id: v, sub_project_id: "", case_id: "", stage_id: "", depends_on_task_id: "" })), lookups.projects.map((p) => ({ id: p.id, label: `${p.code} · ${p.name}` })), "Choose a project")}
+            {select(
+              f.project_id,
+              (v) => setF((p) => ({ ...p, project_id: v, sub_project_id: "", case_id: "", stage_id: "", depends_on_task_id: "" })),
+              lookups.projects.map((p) => ({ id: p.id, label: `${p.code} · ${p.name}` })),
+              "Choose a project"
+            )}
           </Field>
           <Field label="Sub-project">
-            {select(f.sub_project_id || "", (v) => set("sub_project_id", v), subProjects.map((s) => ({ id: s.id, label: s.name })), subProjects.length ? "None" : "No sub-projects", !subProjects.length)}
+            {select(
+              f.sub_project_id || "",
+              (v) => set("sub_project_id", v),
+              subProjects.map((s) => ({ id: s.id, label: s.name })),
+              subProjects.length ? "None" : "No sub-projects",
+              !subProjects.length
+            )}
           </Field>
           <Field label="Linked milestone">
-            {select(f.case_id || "", (v) => setF((p) => ({ ...p, case_id: v, stage_id: "" })), cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` })), cases.length ? "Not linked" : "No milestones in this project", !cases.length)}
+            {select(
+              f.case_id || "",
+              (v) => setF((p) => ({ ...p, case_id: v, stage_id: "" })),
+              cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` })),
+              cases.length ? "Not linked" : "No milestones in this project",
+              !cases.length
+            )}
           </Field>
           <Field label="Linked stage">
-            {select(f.stage_id || "", (v) => set("stage_id", v), stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })), f.case_id ? "Not linked" : "Choose a milestone first", !stages.length)}
+            {select(
+              f.stage_id || "",
+              (v) => set("stage_id", v),
+              stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })),
+              f.case_id ? "Not linked" : "Choose a milestone first",
+              !stages.length
+            )}
           </Field>
           <Field label="Authority">
             {select(f.authority_id || "", (v) => setF((p) => ({ ...p, authority_id: v, contact_id: "" })), lookups.authorities.map((a) => ({ id: a.id, label: a.name })), "None")}
           </Field>
           <Field label="Authority contact">
-            {select(f.contact_id || "", (v) => set("contact_id", v), contacts.map((c) => ({ id: c.id, label: c.designation ? `${c.name} · ${c.designation}` : c.name })), f.authority_id ? (contacts.length ? "None" : "No contacts saved") : "Choose an authority first", !contacts.length)}
+            {select(
+              f.contact_id || "",
+              (v) => set("contact_id", v),
+              contacts.map((c) => ({ id: c.id, label: c.designation ? `${c.name} · ${c.designation}` : c.name })),
+              f.authority_id ? (contacts.length ? "None" : "No contacts saved") : "Choose an authority first",
+              !contacts.length
+            )}
           </Field>
           <Field label="Location" className="sm:col-span-2" hint="Office, floor or address for a visit">
             <input className={fieldClass} value={f.location || ""} onChange={(e) => set("location", e.target.value)} />
           </Field>
         </div>
-      </Panel>
-      )}
+      </section>
 
-      {section === "people" && (
-      <Panel>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Owner" required hint="Only people with Liaison Tracker access are listed">
+      {/* 3. People */}
+      <section className="space-y-4 border-t border-border pt-5">
+        <h2 className="text-[15px] font-semibold text-heading">3. People &amp; approval</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Owner" required hint="Only Liaison Tracker users are listed">
             {select(f.owner_id, (v) => set("owner_id", v), personOpts, "Choose an owner")}
           </Field>
           <Field label="Reviewer" required={approvalOn} hint={approvalOn ? "Approves the task before it can be done" : undefined}>
@@ -278,12 +267,25 @@ export function TaskForm({
           <PeoplePicker label="Co-owners" ids={f.co_owner_ids} people={people.filter((p) => p.id !== f.owner_id)} onToggle={(id) => toggleIn("co_owner_ids", id)} />
           <PeoplePicker label="Watchers" ids={f.watcher_ids} people={people} onToggle={(id) => toggleIn("watcher_ids", id)} />
         </div>
-      </Panel>
-      )}
+        <div className="space-y-1">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-[13.5px] text-foreground">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              checked={approvalOn}
+              disabled={approvalMandatory || (!!task?.needs_approval && !canRemoveApproval)}
+              onChange={(e) => set("needs_approval", e.target.checked)}
+            />
+            Needs internal approval before it is done
+          </label>
+          {approvalMandatory && <p className="text-[12.5px] text-muted">Approval is required for every task in Liaison settings.</p>}
+        </div>
+      </section>
 
-      {section === "schedule" && (
-      <Panel>
-        <div className="grid gap-3 sm:grid-cols-2">
+      {/* 4. Schedule & cost */}
+      <section className="space-y-4 border-t border-border pt-5">
+        <h2 className="text-[15px] font-semibold text-heading">4. Schedule, dependencies &amp; cost</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
             <input
               type="date"
@@ -311,44 +313,45 @@ export function TaskForm({
           <Field label="Estimated hours">
             <input type="number" min={0} step={0.5} inputMode="decimal" className={fieldClass} value={f.estimated_hours} onChange={(e) => set("estimated_hours", e.target.value)} />
           </Field>
-          <Field label="Depends on" className="sm:col-span-2" hint="This task waits until that one is done">
-            {select(f.depends_on_task_id || "", (v) => set("depends_on_task_id", v), deps.map((d) => ({ id: d.id, label: d.label })), "Nothing")}
-          </Field>
           <Field label="Expected cost (₹)" hint="Fees, stamp duty or deposits">
             <input type="number" min={0} step={1} inputMode="numeric" className={fieldClass} value={f.expected_cost} onChange={(e) => set("expected_cost", e.target.value)} />
           </Field>
+          <Field label="Depends on" hint="This task waits until that one is done">
+            {select(f.depends_on_task_id || "", (v) => set("depends_on_task_id", v), deps.map((d) => ({ id: d.id, label: d.label })), "Nothing")}
+          </Field>
         </div>
-        <label className="mt-3 flex items-center gap-2 text-[13.5px] text-foreground">
-          <input type="checkbox" className="h-4 w-4" checked={approvalOn} disabled={approvalMandatory || (!!task?.needs_approval && !canRemoveApproval)} onChange={(e) => set("needs_approval", e.target.checked)} />
-          Needs internal approval before it is done
-        </label>
-        {approvalMandatory && <p className="mt-1 text-[12.5px] text-muted">Approval is required for every task in Liaison settings.</p>}
+
         {isAlreadyExtended && extInfo && (
-          <div className="mt-3 rounded-lg border border-warning-border bg-warning-soft/35 px-3 py-2 text-xs text-warning-text">
+          <div className="rounded-lg border border-warning-border bg-warning-soft/35 px-3 py-2 text-xs text-warning-text">
             Extended by +{extInfo.extendedDays} {extInfo.extendedDays === 1 ? "day" : "days"} to{" "}
-            <strong>{extInfo.extendedEndDate ? fmtDate(extInfo.extendedEndDate) : "—"}</strong>.
-            Use <strong>Extend due date</strong> on the task page.
+            <strong>{extInfo.extendedEndDate ? fmtDate(extInfo.extendedEndDate) : "—"}</strong>. Use <strong>Extend due date</strong> on the task page.
           </div>
         )}
         {(dueMoved || reopening) && (
-          <div className="mt-4 rounded-lg border border-warning-border bg-warning-soft p-3">
+          <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
             <Field label={dueMoved ? "Why is the due date moving?" : "Why is this task reopening?"} required hint="Saved in this task's audit log">
               <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Authority asked us to come back after the board meeting" />
             </Field>
           </div>
         )}
-      </Panel>
-      )}
+      </section>
 
-      {section === "details" && (
-      <Panel>
-        <div className="space-y-4">
+      {/* 5. Checklist, tags & documents */}
+      <section className="space-y-4 border-t border-border pt-5">
+        <h2 className="text-[15px] font-semibold text-heading">5. Checklist, tags &amp; linked documents</h2>
+        <div className="grid gap-4 lg:grid-cols-3">
           <div>
             <p className="mb-1 text-[12px] font-medium text-subtle">Checklist</p>
             <ul className="space-y-1.5">
               {f.checklist.map((c: ChecklistItem, i: number) => (
                 <li key={i} className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-[13.5px]">
-                  <input type="checkbox" className="h-4 w-4" checked={c.done} onChange={() => set("checklist", f.checklist.map((x, j) => (j === i ? { ...x, done: !x.done } : x)))} aria-label={`Mark ${c.text}`} />
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={c.done}
+                    onChange={() => set("checklist", f.checklist.map((x, j) => (j === i ? { ...x, done: !x.done } : x)))}
+                    aria-label={`Mark ${c.text}`}
+                  />
                   <span className={`flex-1 ${c.done ? "text-muted line-through" : ""}`}>{c.text}</span>
                   <button type="button" className="text-muted hover:text-danger-text" onClick={() => set("checklist", f.checklist.filter((_, j) => j !== i))} aria-label={`Remove ${c.text}`}>
                     <X className="h-4 w-4" />
@@ -356,63 +359,61 @@ export function TaskForm({
                 </li>
               ))}
             </ul>
-            <AddRow value={newItem} setValue={setNewItem} placeholder="Carry the original request letter and 2 copies" onAdd={() => { if (newItem.trim()) { set("checklist", [...f.checklist, { text: newItem.trim(), done: false }]); setNewItem(""); } }} label="Add item" />
+            <AddRow
+              value={newItem}
+              setValue={setNewItem}
+              placeholder="Carry the original request letter and 2 copies"
+              onAdd={() => {
+                if (newItem.trim()) {
+                  set("checklist", [...f.checklist, { text: newItem.trim(), done: false }]);
+                  setNewItem("");
+                }
+              }}
+              label="Add item"
+            />
           </div>
           <div>
             <p className="mb-1 text-[12px] font-medium text-subtle">Tags</p>
             <Chips items={f.tags} onRemove={(t) => set("tags", f.tags.filter((x) => x !== t))} />
-            <AddRow value={newTag} setValue={setNewTag} placeholder="Rent, Deposit, Follow-up" onAdd={() => { const t = newTag.trim(); if (t && !f.tags.includes(t)) set("tags", [...f.tags, t]); setNewTag(""); }} label="Add tag" />
+            <AddRow
+              value={newTag}
+              setValue={setNewTag}
+              placeholder="Rent, Deposit, Follow-up"
+              onAdd={() => {
+                const t = newTag.trim();
+                if (t && !f.tags.includes(t)) set("tags", [...f.tags, t]);
+                setNewTag("");
+              }}
+              label="Add tag"
+            />
           </div>
           <div>
             <p className="mb-1 text-[12px] font-medium text-subtle">Linked documents</p>
             <Chips items={f.linked_documents} onRemove={(t) => set("linked_documents", f.linked_documents.filter((x) => x !== t))} />
-            <AddRow value={newDoc} setValue={setNewDoc} placeholder="Request letter to MHADA, inward no. 4471" onAdd={() => { const t = newDoc.trim(); if (t && !f.linked_documents.includes(t)) set("linked_documents", [...f.linked_documents, t]); setNewDoc(""); }} label="Add document" />
+            <AddRow
+              value={newDoc}
+              setValue={setNewDoc}
+              placeholder="Request letter to MHADA, inward no. 4471"
+              onAdd={() => {
+                const t = newDoc.trim();
+                if (t && !f.linked_documents.includes(t)) set("linked_documents", [...f.linked_documents, t]);
+                setNewDoc("");
+              }}
+              label="Add document"
+            />
           </div>
         </div>
-      </Panel>
-      )}
-          </div>
+      </section>
 
-          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-border bg-surface p-3 lg:static lg:rounded-b-xl lg:px-5 lg:!pb-3" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
-            <AppButton type="button" variant="outline" className="h-10" disabled={sectionIndex === 0} onClick={() => setSection(SECTIONS[Math.max(0, sectionIndex - 1)].id)} leftIcon={<ArrowLeft className="h-4 w-4" />}>
-              <span className="hidden sm:inline">Back</span>
-            </AppButton>
-            <div className="flex-1" />
-            <Link href={task ? `/liaison/tasks/${task.id}` : "/liaison/tasks"} className="inline-flex h-10 items-center justify-center rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-semibold text-foreground sm:px-4">
-              Cancel
-            </Link>
-            {sectionIndex < SECTIONS.length - 1 && (
-              <AppButton type="button" variant="outline" className="h-10" onClick={() => setSection(SECTIONS[sectionIndex + 1].id)} rightIcon={<ArrowRight className="h-4 w-4" />}>
-                Next
-              </AppButton>
-            )}
-            <AppButton type="submit" isLoading={saving} className="h-10">
-              {task ? "Save changes" : "Add task"}
-            </AppButton>
-          </div>
-        </div>
-
-        <aside className="hidden lg:block">
-          <div className="sticky top-4 space-y-3 rounded-xl border border-border bg-surface p-4 shadow-sm">
-            <h2 className="text-[15px] font-semibold text-heading">Summary</h2>
-            <SummaryRow label="Title" value={f.title.trim() || "Not added yet"} muted={!f.title.trim()} />
-            <SummaryRow label="Type and priority" value={`${f.task_type} · ${f.priority}`} />
-            <SummaryRow label="Project" value={projectName || "Not chosen"} muted={!projectName} />
-            <SummaryRow label="Authority" value={authorityName || "—"} />
-            <SummaryRow label="Owner" value={ownerName || "Not chosen"} muted={!ownerName} />
-            <SummaryRow label="Due" value={f.due_date ? `${fmtDate(f.due_date)}${f.due_time ? `, ${f.due_time}` : ""}` : "Not set"} muted={!f.due_date} />
-            <SummaryRow label="Checklist" value={f.checklist.length ? `${f.checklist.length} item${f.checklist.length > 1 ? "s" : ""}` : "—"} />
-            <div className="border-t border-border pt-3 text-[13px]">
-              {problemSections.size ? (
-                <button type="button" className="text-left text-warning-text hover:underline" onClick={() => { const pr = firstProblem(); if (pr) setSection(pr.section); }}>
-                  {firstProblem()?.message}
-                </button>
-              ) : (
-                <span className="text-success-text">Ready to save</span>
-              )}
-            </div>
-          </div>
-        </aside>
+      <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-4">
+        <Link href={task ? `/liaison/tasks/${task.id}` : "/liaison/tasks"}>
+          <AppButton type="button" variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+            Cancel
+          </AppButton>
+        </Link>
+        <AppButton type="submit" variant="primary" isLoading={saving}>
+          {task ? "Save changes" : "Add task"}
+        </AppButton>
       </div>
     </form>
   );

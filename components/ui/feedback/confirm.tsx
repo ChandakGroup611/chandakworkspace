@@ -22,6 +22,7 @@ export type ConfirmOptions = {
   widthClass?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  hideCancel?: boolean;
   tone?: "default" | "warning" | "danger";
 };
 export type PromptOptions = ConfirmOptions & {
@@ -116,6 +117,7 @@ export function ConfirmHost() {
       description={current?.description}
       confirmLabel={current?.confirmLabel}
       cancelLabel={current?.cancelLabel}
+      hideCancel={current?.hideCancel}
       tone={current?.tone}
       widthClass={current?.widthClass || "max-w-lg"}
     >

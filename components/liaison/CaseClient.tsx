@@ -42,7 +42,7 @@ import {
   resolveLiaisonExtensionGovernance,
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
-import { buildBoundaryConfirmOptions, buildBoundaryRemarkText } from "./BoundaryConfirmContent";
+import { buildBoundaryConfirmOptions, buildBoundaryRemarkText, buildParentFloorAlertOptions } from "./BoundaryConfirmContent";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
@@ -693,6 +693,8 @@ function StageDialog({
   caseId,
   caseStart,
   caseEnd,
+  parentEnd,
+  parentLabel,
   extPolicy,
   stage,
   stages,
@@ -704,6 +706,8 @@ function StageDialog({
   caseId: string;
   caseStart?: string;
   caseEnd?: string;
+  parentEnd?: string;
+  parentLabel?: string;
   extPolicy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
   stage: StageRow | null;
   stages: StageRow[];
@@ -773,6 +777,24 @@ function StageDialog({
     let confirmBoundary = false;
     let boundaryRemark = reason.trim();
     if (canPlan && !isStageExtended) {
+      const stageLabel = stage ? `Stage ${stage.seq}${f.name ? ` (${f.name})` : ""}` : f.name || "New stage";
+      if (parentEnd && ((f.planned_start && f.planned_start < parentEnd) || (f.planned_end && f.planned_end < parentEnd))) {
+        await confirmAction(
+          buildParentFloorAlertOptions({
+            stageLabel,
+            stageDate: f.planned_start && f.planned_start < parentEnd ? f.planned_start : f.planned_end,
+            parentLabel: parentLabel || "Parent milestone",
+            parentEnd,
+          })
+        );
+        setF((p) => ({
+          ...p,
+          planned_start: initial.planned_start,
+          planned_end: initial.planned_end,
+          duration_days: initial.duration_days,
+        }));
+        return;
+      }
       const check = evaluateMilestoneBoundary(caseStart, caseEnd, [
         { planned_start: f.planned_start || null, planned_end: f.planned_end || null, status: stage?.status || "Not started" },
       ]);
@@ -782,7 +804,6 @@ function StageDialog({
           extPolicy?.settings || DEFAULT_EXTENDED_SETTINGS,
           Boolean(extPolicy?.hasCustomWorkflow)
         );
-        const stageLabel = stage ? `Stage ${stage.seq}${f.name ? ` (${f.name})` : ""}` : f.name || "New stage";
         const ok = await confirmAction(
           buildBoundaryConfirmOptions({
             exceedsStart: check.exceedsStart,
@@ -887,6 +908,7 @@ function StageDialog({
               <Field label={isStageExtended ? "Original start" : "Planned start"} hint={f.depends_on_stage_ids.length ? "Chained from predecessor" : undefined}>
                 <input
                   type="date"
+                  min={parentEnd || undefined}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isStageExtended ? (stageExtInfo?.originalStartDate || f.planned_start) : f.planned_start}
                   disabled={!canPlan || isStageExtended || f.depends_on_stage_ids.length > 0}
@@ -933,7 +955,7 @@ function StageDialog({
                   type="date"
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isStageExtended ? (stageExtInfo?.originalEndDate || f.planned_end) : f.planned_end}
-                  min={f.planned_start || undefined}
+                  min={f.planned_start || parentEnd || undefined}
                   disabled={!canPlan || isStageExtended}
                   onChange={(e) => {
                     const nextEnd = e.target.value;
@@ -1349,6 +1371,8 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           caseId={caseId}
           caseStart={typeof detail.case.start_date === "string" ? detail.case.start_date : ""}
           caseEnd={typeof detail.case.end_date === "string" ? detail.case.end_date : typeof detail.case.target_date === "string" ? detail.case.target_date : ""}
+          parentEnd={detail.parent_case?.end_date || undefined}
+          parentLabel={detail.parent_case ? `${detail.parent_case.case_no} · ${detail.parent_case.title}` : undefined}
           extPolicy={detail.extension_policy}
           stage={editing === "new" ? null : editing}
           stages={detail.stages}

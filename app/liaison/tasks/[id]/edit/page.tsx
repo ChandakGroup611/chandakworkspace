@@ -22,7 +22,7 @@ export default async function EditLiaisonTaskPage({ params }: { params: Promise<
   if (!res.data.can_edit) return <ErrorState title="You cannot edit this task" message="Only its owner, co-owners, creator or a liaison manager can edit it." />;
   const t = res.data.task;
   return (
-    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+    <div className="w-full space-y-4 pb-8">
       <PageHeader
         title="Edit task"
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Tasks", href: "/liaison/tasks" }, { label: `T-${t.task_no}`, href: `/liaison/tasks/${t.id}` }, { label: "Edit" }]}

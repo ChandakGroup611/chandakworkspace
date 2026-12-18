@@ -19,6 +19,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
+  hideCancel = false,
   tone = "default",
   widthClass = "max-w-lg",
   onConfirm,
@@ -30,6 +31,7 @@ export function ConfirmDialog({
   description?: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  hideCancel?: boolean;
   tone?: "default" | "warning" | "danger";
   widthClass?: string;
   /** Return false to keep the dialog open, e.g. while a required field is empty. */
@@ -53,7 +55,7 @@ export function ConfirmDialog({
       subtitle={description}
       footer={
         <>
-          <AppButton variant="ghost" onClick={onClose} disabled={busy}>{cancelLabel}</AppButton>
+          {!hideCancel && <AppButton variant="ghost" onClick={onClose} disabled={busy}>{cancelLabel}</AppButton>}
           <AppButton variant={tone === "danger" ? "destructive" : "primary"} onClick={run} isLoading={busy}>{confirmLabel}</AppButton>
         </>
       }

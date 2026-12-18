@@ -245,11 +245,11 @@ export function LogActivityForm(props: LogActivityFormProps) {
 
   if (entryMode === "sheet") {
     return (
-      <form onSubmit={submitSheet} noValidate className="w-full space-y-4 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+      <form onSubmit={submitSheet} noValidate className="w-full space-y-5 rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div>
-            <h2 className="text-[15px] font-semibold text-heading">Multi-row quick sheet · {fmtDate(logDate)}</h2>
-            <p className="text-[12.5px] text-muted">Log multiple general or project activities at once across projects. All existing columns are preserved.</p>
+            <h2 className="text-[16px] font-semibold text-heading">Multi-row quick sheet · {fmtDate(logDate)}</h2>
+            <p className="text-[13px] text-muted">Add multiple project or milestone activities in one submission with full details for every field.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <AppButton type="button" size="sm" variant="outline" onClick={() => setEntryMode("single")}>
@@ -268,65 +268,101 @@ export function LogActivityForm(props: LogActivityFormProps) {
         </div>
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="min-w-[1400px] w-full text-[12.5px]">
-            <thead className="border-b border-border bg-sunken text-left text-[11.5px] font-semibold uppercase tracking-wide text-muted">
-              <tr>
-                <th className="px-2.5 py-2">#</th>
-                <th className="px-2.5 py-2">Link</th>
-                <th className="px-2.5 py-2">Activity title *</th>
-                <th className="px-2.5 py-2">Type *</th>
-                <th className="px-2.5 py-2">Project *</th>
-                <th className="px-2.5 py-2">Sub-project</th>
-                <th className="px-2.5 py-2">Milestone / Stage</th>
-                <th className="px-2.5 py-2">Authority</th>
-                <th className="px-2.5 py-2">Priority</th>
-                <th className="px-2.5 py-2">Status</th>
-                <th className="px-2.5 py-2">Owner / Co-owner</th>
-                <th className="px-2.5 py-2">Start → Due</th>
-                <th className="px-2.5 py-2">1st / 2nd Half Log &amp; Notes</th>
-                <th className="px-2.5 py-2 text-right">Row</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {sheetRows.map((row, idx) => {
-                const rowSubs = props.subProjects.filter((sp) => sp.project_id === row.projectId);
-                const rowCases = props.cases.filter((c) => c.project_id === row.projectId);
-                const rowStages = props.stages.filter((s) => s.case_id === row.caseId);
-                const rowPeople = props.people.filter((p) => !p.projectIds || !row.projectId || p.projectIds.includes(row.projectId));
-                const upd = (patch: Partial<BatchDraftRow>) =>
-                  setSheetRows((p) => p.map((x) => (x.key === row.key ? { ...x, ...patch } : x)));
-                return (
-                  <tr key={row.key} className="align-top">
-                    <td className="px-2.5 py-2.5 font-mono text-muted">{idx + 1}</td>
-                    <td className="px-2 py-2">
-                      <select
-                        className={`${fieldClass} w-28`}
-                        value={row.workLink}
-                        onChange={(e) => upd({ workLink: e.target.value as "milestone" | "project", caseId: "", stageId: "" })}
-                      >
-                        <option value="project">Project</option>
-                        <option value="milestone">Milestone</option>
-                      </select>
-                    </td>
-                    <td className="px-2 py-2">
+        <div className="space-y-4">
+          {sheetRows.map((row, idx) => {
+            const rowSubs = props.subProjects.filter((sp) => sp.project_id === row.projectId);
+            const rowCases = props.cases.filter((c) => c.project_id === row.projectId);
+            const rowStages = props.stages.filter((s) => s.case_id === row.caseId);
+            const rowPeople = props.people.filter((p) => !p.projectIds || !row.projectId || p.projectIds.includes(row.projectId));
+            const upd = (patch: Partial<BatchDraftRow>) =>
+              setSheetRows((p) => p.map((x) => (x.key === row.key ? { ...x, ...patch } : x)));
+            return (
+              <div key={row.key} className="overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/70 px-4 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary/10 px-2 text-[12px] font-semibold tabular-nums text-primary">
+                      #{idx + 1}
+                    </span>
+                    <span className="text-[13px] font-semibold text-heading">
+                      {row.title.trim() || `Activity entry ${idx + 1}`}
+                    </span>
+                    <div role="radiogroup" aria-label={`Row ${idx + 1} work link`} className="inline-flex rounded-md border border-border bg-surface p-0.5">
+                      {(["project", "milestone"] as const).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          role="radio"
+                          aria-checked={row.workLink === kind}
+                          onClick={() => upd({ workLink: kind, caseId: "", stageId: "" })}
+                          className={`rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                            row.workLink === kind ? "bg-primary text-primary-foreground" : "text-subtle hover:text-foreground"
+                          }`}
+                        >
+                          {kind === "milestone" ? "Milestone task" : "Project task"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <AppButton
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setSheetRows((p) => [...p, { ...makeBatchRow(row), title: row.title }])}
+                      leftIcon={<Copy className="h-3.5 w-3.5" />}
+                    >
+                      Duplicate
+                    </AppButton>
+                    <AppButton
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={sheetRows.length <= 1}
+                      onClick={() => setSheetRows((p) => p.filter((x) => x.key !== row.key))}
+                      leftIcon={<Trash2 className="h-3.5 w-3.5 text-danger-text" />}
+                    >
+                      Remove
+                    </AppButton>
+                  </div>
+                </div>
+
+                <div className="space-y-4 p-4">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
+                    <Field label="Activity title" required className="sm:col-span-2 lg:col-span-5">
                       <input
-                        className={`${fieldClass} min-w-[200px]`}
+                        className={fieldClass}
                         value={row.title}
                         onChange={(e) => upd({ title: e.target.value })}
-                        placeholder="General coordination / docket check..."
+                        placeholder="Follow up with authority / general project coordination..."
                       />
-                    </td>
-                    <td className="px-2 py-2">
-                      <select className={`${fieldClass} w-32`} value={row.taskType} onChange={(e) => upd({ taskType: e.target.value })}>
+                    </Field>
+                    <Field label="Activity type" required className="lg:col-span-3">
+                      <select className={fieldClass} value={row.taskType} onChange={(e) => upd({ taskType: e.target.value })}>
                         {TASK_TYPES.map((t) => (
                           <option key={t} value={t}>{t}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="px-2 py-2">
+                    </Field>
+                    <Field label="Priority" className="lg:col-span-2">
+                      <select className={fieldClass} value={row.priorityId} onChange={(e) => upd({ priorityId: e.target.value })}>
+                        {props.priorities.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Status" className="lg:col-span-2">
+                      <select className={fieldClass} value={row.statusId} onChange={(e) => upd({ statusId: e.target.value })}>
+                        {props.statuses.map((s) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <Field label="Project" required>
                       <select
-                        className={`${fieldClass} w-36`}
+                        className={fieldClass}
                         value={row.projectId}
                         onChange={(e) => {
                           const pid = e.target.value;
@@ -345,123 +381,112 @@ export function LogActivityForm(props: LogActivityFormProps) {
                           <option key={p.id} value={p.id}>{p.name}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="px-2 py-2">
-                      <select className={`${fieldClass} w-32`} value={row.subProjectId} onChange={(e) => upd({ subProjectId: e.target.value })}>
+                    </Field>
+                    <Field label="Sub-project">
+                      <select className={fieldClass} value={row.subProjectId} onChange={(e) => upd({ subProjectId: e.target.value })}>
                         <option value="">None</option>
                         {rowSubs.map((sp) => (
                           <option key={sp.id} value={sp.id}>{sp.name}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="px-2 py-2 space-y-1">
+                    </Field>
+                    <Field label="Milestone">
                       <select
-                        className={`${fieldClass} w-36`}
+                        className={fieldClass}
                         disabled={row.workLink !== "milestone"}
                         value={row.caseId}
                         onChange={(e) => upd({ caseId: e.target.value, stageId: "" })}
                       >
-                        <option value="">None</option>
+                        <option value="">{row.workLink === "milestone" ? "None" : "Project task"}</option>
                         {rowCases.map((c) => (
                           <option key={c.id} value={c.id}>{c.case_no} · {c.title}</option>
                         ))}
                       </select>
+                    </Field>
+                    <Field label="Stage">
                       <select
-                        className={`${fieldClass} w-36`}
+                        className={fieldClass}
                         disabled={row.workLink !== "milestone" || !row.caseId}
                         value={row.stageId}
                         onChange={(e) => upd({ stageId: e.target.value })}
                       >
-                        <option value="">Whole milestone</option>
+                        <option value="">{row.caseId ? "Whole milestone" : "Select milestone"}</option>
                         {rowStages.map((s) => (
                           <option key={s.id} value={s.id}>Step {s.seq} · {s.name}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="px-2 py-2">
-                      <select className={`${fieldClass} w-32`} value={row.authorityId} onChange={(e) => upd({ authorityId: e.target.value })}>
+                    </Field>
+                    <Field label="Authority">
+                      <select className={fieldClass} value={row.authorityId} onChange={(e) => upd({ authorityId: e.target.value })}>
                         <option value="">None</option>
                         {props.authorities.map((a) => (
                           <option key={a.id} value={a.id}>{a.name}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="px-2 py-2">
-                      <select className={`${fieldClass} w-28`} value={row.priorityId} onChange={(e) => upd({ priorityId: e.target.value })}>
-                        {props.priorities.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2 py-2">
-                      <select className={`${fieldClass} w-28`} value={row.statusId} onChange={(e) => upd({ statusId: e.target.value })}>
-                        {props.statuses.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2 py-2 space-y-1">
-                      <select className={`${fieldClass} w-36`} value={row.ownerId} onChange={(e) => upd({ ownerId: e.target.value })}>
+                    </Field>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Field label="Primary owner" required>
+                      <select className={fieldClass} value={row.ownerId} onChange={(e) => upd({ ownerId: e.target.value })}>
                         {rowPeople.map((u) => (
                           <option key={u.id} value={u.id}>{u.name}</option>
                         ))}
                       </select>
-                      <select className={`${fieldClass} w-36`} value={row.coOwnerId} onChange={(e) => upd({ coOwnerId: e.target.value })}>
-                        <option value="">No co-owner</option>
+                    </Field>
+                    <Field label="Co-owner">
+                      <select className={fieldClass} value={row.coOwnerId} onChange={(e) => upd({ coOwnerId: e.target.value })}>
+                        <option value="">None</option>
                         {rowPeople.filter((u) => u.id !== row.ownerId).map((u) => (
                           <option key={u.id} value={u.id}>{u.name}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="px-2 py-2 space-y-1">
-                      <input type="date" className={`${fieldClass} w-36`} value={row.startDate} onChange={(e) => upd({ startDate: e.target.value })} />
-                      <input type="date" className={`${fieldClass} w-36`} min={row.startDate} value={row.dueDate} onChange={(e) => upd({ dueDate: e.target.value })} />
-                    </td>
-                    <td className="px-2 py-2 space-y-1">
-                      <input className={`${fieldClass} min-w-[180px]`} value={row.firstHalfLog} onChange={(e) => upd({ firstHalfLog: e.target.value })} placeholder="1st half..." />
-                      <input className={`${fieldClass} min-w-[180px]`} value={row.secondHalfLog} onChange={(e) => upd({ secondHalfLog: e.target.value })} placeholder="2nd half..." />
-                      <input className={`${fieldClass} min-w-[180px]`} value={row.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Description / notes..." />
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <AppButton
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          title="Duplicate row"
-                          onClick={() => setSheetRows((p) => [...p, { ...makeBatchRow(row), title: row.title }])}
-                          aria-label="Duplicate row"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </AppButton>
-                        <AppButton
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          disabled={sheetRows.length <= 1}
-                          onClick={() => setSheetRows((p) => p.filter((x) => x.key !== row.key))}
-                          aria-label="Remove row"
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-danger-text" />
-                        </AppButton>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    </Field>
+                    <Field label="Start date" required>
+                      <input type="date" className={fieldClass} value={row.startDate} onChange={(e) => upd({ startDate: e.target.value })} />
+                    </Field>
+                    <Field label="Due date" required>
+                      <input type="date" className={fieldClass} min={row.startDate} value={row.dueDate} onChange={(e) => upd({ dueDate: e.target.value })} />
+                    </Field>
+                  </div>
+
+                  <div className="grid gap-3 lg:grid-cols-3">
+                    <Field label="1st half of the day">
+                      <input className={fieldClass} value={row.firstHalfLog} onChange={(e) => upd({ firstHalfLog: e.target.value })} placeholder="Morning work done..." />
+                    </Field>
+                    <Field label="2nd half of the day">
+                      <input className={fieldClass} value={row.secondHalfLog} onChange={(e) => upd({ secondHalfLog: e.target.value })} placeholder="Afternoon work done..." />
+                    </Field>
+                    <Field label="Description / notes">
+                      <input className={fieldClass} value={row.description} onChange={(e) => upd({ description: e.target.value })} placeholder="Docket reference or notes..." />
+                    </Field>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-4">
-          <Link href="/liaison/daily-tracker">
-            <AppButton type="button" variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
-              Cancel
-            </AppButton>
-          </Link>
-          <AppButton type="submit" variant="primary" isLoading={pending}>
-            Save all activities ({sheetRows.filter((r) => r.title.trim()).length})
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border pt-4">
+          <AppButton
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setSheetRows((p) => [...p, makeBatchRow(p[p.length - 1])])}
+            leftIcon={<Plus className="h-3.5 w-3.5" />}
+          >
+            Add another row
           </AppButton>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/liaison/daily-tracker">
+              <AppButton type="button" variant="secondary" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+                Cancel
+              </AppButton>
+            </Link>
+            <AppButton type="submit" variant="primary" isLoading={pending}>
+              Save all activities ({sheetRows.filter((r) => r.title.trim()).length})
+            </AppButton>
+          </div>
         </div>
       </form>
     );

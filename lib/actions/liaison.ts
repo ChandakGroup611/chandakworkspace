@@ -1585,6 +1585,24 @@ async function validateParentMilestoneLink(
   };
 }
 
+/** Enforces parent milestone floor on Sub-milestone child stages: no stage can start/end before Parent.end_date. */
+function checkStageAgainstParentFloor(
+  parent: { case_no: string; end_date: string | null } | undefined,
+  stageLabel: string,
+  plannedStart: string | null | undefined,
+  plannedEnd: string | null | undefined
+): string | null {
+  const pEnd = parent?.end_date;
+  if (!pEnd) return null;
+  if (plannedStart && plannedStart < pEnd) {
+    return `${stageLabel}: start date (${formatTenantDate(plannedStart)}) cannot be before Parent milestone ${parent.case_no}'s end date (${formatTenantDate(pEnd)}).`;
+  }
+  if (plannedEnd && plannedEnd < pEnd) {
+    return `${stageLabel}: due date (${formatTenantDate(plannedEnd)}) cannot be before Parent milestone ${parent.case_no}'s end date (${formatTenantDate(pEnd)}).`;
+  }
+  return null;
+}
+
 /** Reads policy + whether an active DUE_DATE_EXTENSION workflow exists for a project. */
 export async function getLiaisonExtensionPolicyInfo(projectId?: string | null): Promise<{
   settings: LiaisonExtendedSettings;
@@ -2462,7 +2480,7 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   const [{ data: kase }, { data: existingStages }] = await Promise.all([
     supabaseAdmin
       .from("liaison_cases")
-      .select("id, case_no, title, project_id, sub_project_id, owner_id, priority, start_date, end_date, target_date, original_start_date, original_end_date")
+      .select("id, case_no, title, project_id, sub_project_id, parent_case_id, owner_id, priority, start_date, end_date, target_date, original_start_date, original_end_date")
       .eq("id", caseId)
       .maybeSingle(),
     supabaseAdmin
@@ -2504,6 +2522,17 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
 
   const requestedStart = (v.planned_start as string | null) || null;
   const requestedEnd = (v.planned_end as string | null) || null;
+  if ((kase as Record<string, unknown>).parent_case_id) {
+    const pCheck = await validateParentMilestoneLink(
+      String(kase.project_id),
+      String((kase as Record<string, unknown>).parent_case_id),
+      undefined,
+      caseId
+    );
+    if (pCheck.error) return fail(pCheck.error);
+    const floorErr = checkStageAgainstParentFloor(pCheck.parent, String(v.name || "New stage"), requestedStart, requestedEnd);
+    if (floorErr) return fail(floorErr);
+  }
   const boundary = evaluateMilestoneBoundary(kaseStart, kaseEnd, [
     { planned_start: requestedStart, planned_end: requestedEnd, status: "Not started" },
   ]);
@@ -2660,7 +2689,7 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   const [{ data: kase }, { data: allStages }] = await Promise.all([
     supabaseAdmin
       .from("liaison_cases")
-      .select("id, case_no, title, project_id, start_date, end_date, target_date, original_start_date, original_end_date")
+      .select("id, case_no, title, project_id, parent_case_id, start_date, end_date, target_date, original_start_date, original_end_date")
       .eq("id", s.case_id)
       .maybeSingle(),
     supabaseAdmin
@@ -2709,6 +2738,22 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
 
   const kaseStart = kase.start_date ? String(kase.start_date) : null;
   const kaseEnd = (kase.end_date || kase.target_date || null) as string | null;
+  if ((kase as Record<string, unknown>).parent_case_id) {
+    const pCheck = await validateParentMilestoneLink(
+      String(kase.project_id),
+      String((kase as Record<string, unknown>).parent_case_id),
+      undefined,
+      String(s.case_id)
+    );
+    if (pCheck.error) return fail(pCheck.error);
+    const floorErr = checkStageAgainstParentFloor(
+      pCheck.parent,
+      `Stage ${s.seq}`,
+      merged.planned_start ? String(merged.planned_start) : null,
+      merged.planned_end ? String(merged.planned_end) : null
+    );
+    if (floorErr) return fail(floorErr);
+  }
   const boundary = evaluateMilestoneBoundary(kaseStart, kaseEnd, [
     { planned_start: merged.planned_start, planned_end: merged.planned_end, status: merged.status },
   ]);
@@ -5505,6 +5550,9 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     if (!DAY_RE.test(end)) return fail(`Stage ${n}: choose a due date (or enter duration days).`);
     const resolvedStart = ps || String(start);
     if (end < resolvedStart) return fail(`Stage ${n}: the due date cannot be before its start date.`);
+
+    const parentFloorErr = checkStageAgainstParentFloor(parentCheck.parent, `Stage ${n}`, resolvedStart, end);
+    if (parentFloorErr) return fail(parentFloorErr);
 
     const boundary = evaluateMilestoneBoundary(start, endDate, [{ planned_start: resolvedStart, planned_end: end, status: "Not started" }]);
     if ((boundary.exceedsStart || boundary.exceedsEnd) && !input.confirm_boundary_extension) {

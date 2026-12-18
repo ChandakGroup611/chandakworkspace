@@ -2128,8 +2128,19 @@ export async function decideWorkflowApprovalRequest(
           .select("id, seq, status, planned_start, planned_end, duration_days, depends_on_stage_ids, task_id")
           .eq("case_id", targetCaseId)
           .order("seq"),
-        supabaseAdmin.from("liaison_cases").select("start_date, end_date, target_date").eq("id", targetCaseId).maybeSingle(),
+        supabaseAdmin.from("liaison_cases").select("parent_case_id, start_date, end_date, target_date").eq("id", targetCaseId).maybeSingle(),
       ]);
+
+      let parentFloorEnd: string | null = null;
+      if ((caseRow as { parent_case_id?: string | null } | null)?.parent_case_id) {
+        const { data: parentRow } = await supabaseAdmin
+          .from("liaison_cases")
+          .select("end_date, target_date")
+          .eq("id", String((caseRow as { parent_case_id: string }).parent_case_id))
+          .eq("is_deleted", false)
+          .maybeSingle();
+        parentFloorEnd = (parentRow?.end_date || parentRow?.target_date || null) as string | null;
+      }
 
       const { stages: cascaded, changedKeys } = cascadeStageSchedules(
         (allStages || []).map((st) => ({
@@ -2155,7 +2166,8 @@ export async function decideWorkflowApprovalRequest(
       const env = evaluateMilestoneBoundary(caseRow?.start_date, caseRow?.end_date || caseRow?.target_date, cascaded);
       const nextCasePatch: Record<string, unknown> = { updated_at: nowIso };
       if (env.minStageStart && (!caseRow?.start_date || env.minStageStart < caseRow.start_date)) {
-        nextCasePatch.start_date = env.minStageStart;
+        nextCasePatch.start_date =
+          parentFloorEnd && env.minStageStart < parentFloorEnd ? parentFloorEnd : env.minStageStart;
       }
       if (env.maxStageEnd && (!caseRow?.end_date || env.maxStageEnd > caseRow.end_date)) {
         nextCasePatch.end_date = env.maxStageEnd;
