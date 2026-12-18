@@ -1978,7 +1978,8 @@ export async function listWorkflowApprovalRequests(
 export async function decideWorkflowApprovalRequest(
   requestId: string,
   decision: "Approved" | "Rejected",
-  note?: string
+  note?: string,
+  approvedEndDate?: string | null
 ): Promise<Result<{ status: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
@@ -2092,6 +2093,49 @@ export async function decideWorkflowApprovalRequest(
     return ok({ status: "Rejected" });
   }
 
+  // Track optional approver end-date override for DUE_DATE_EXTENSION requests
+  let effectivePayload = { ...((reqRow.payload_json || {}) as Record<string, unknown>) };
+  const cleanApprovedEnd =
+    typeof approvedEndDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(approvedEndDate.trim())
+      ? approvedEndDate.trim()
+      : null;
+
+  if (decision === "Approved" && reqType === "DUE_DATE_EXTENSION" && cleanApprovedEnd) {
+    if (effectivePayload.kind === "STAGE_BOUNDARY_EXTENSION") {
+      const origReqEnd = String(effectivePayload.original_requested_end_date || effectivePayload.requested_end || "");
+      const reqStart = typeof effectivePayload.requested_start === "string" ? effectivePayload.requested_start : null;
+      if (reqStart && cleanApprovedEnd < reqStart) {
+        return fail("Approved end date cannot be earlier than the stage start date.");
+      }
+      effectivePayload.original_requested_end_date = origReqEnd;
+      effectivePayload.requested_end = cleanApprovedEnd;
+      effectivePayload.approved_end_date = cleanApprovedEnd;
+      effectivePayload.date_modified_by_approver = Boolean(origReqEnd && cleanApprovedEnd !== origReqEnd);
+      effectivePayload.approved_by_name = ctx.name;
+      effectivePayload.approver_decision_note = cleanNote || null;
+      if (reqStart) {
+        effectivePayload.requested_duration_days = Math.max(1, diffCalendarDays(reqStart, cleanApprovedEnd));
+      }
+    } else if (reqRow.task_id && effectivePayload.extended_end_date) {
+      const origReqEnd = String(
+        effectivePayload.original_requested_end_date || effectivePayload.requested_due_date || effectivePayload.extended_end_date
+      );
+      const curDue = String(effectivePayload.current_due_date || effectivePayload.original_end_date || "");
+      if (curDue && cleanApprovedEnd <= curDue) {
+        return fail(`Approved due date must be later than ${formatTenantDate(curDue)}.`);
+      }
+      const origEnd = String(effectivePayload.original_end_date || curDue || cleanApprovedEnd);
+      effectivePayload.original_requested_end_date = origReqEnd;
+      effectivePayload.requested_due_date = cleanApprovedEnd;
+      effectivePayload.extended_end_date = cleanApprovedEnd;
+      effectivePayload.approved_end_date = cleanApprovedEnd;
+      effectivePayload.extended_days = Math.max(0, diffCalendarDays(origEnd, cleanApprovedEnd));
+      effectivePayload.date_modified_by_approver = Boolean(origReqEnd && cleanApprovedEnd !== origReqEnd);
+      effectivePayload.approved_by_name = ctx.name;
+      effectivePayload.approver_decision_note = cleanNote || null;
+    }
+  }
+
   // Approved current step — check if next step exists
   const nextStep = (steps || []).find((s) => Number(s.step_seq) === curSeq + 1);
   if (nextStep) {
@@ -2105,6 +2149,7 @@ export async function decideWorkflowApprovalRequest(
       .update({
         current_step_seq: curSeq + 1,
         current_approver_id: nextStep.approver_id || null,
+        payload_json: effectivePayload,
         updated_at: nowIso,
       })
       .eq("id", requestId);
@@ -2120,16 +2165,24 @@ export async function decideWorkflowApprovalRequest(
       );
     }
     revalidatePath("/liaison/approvals");
+    revalidatePath("/approvals/extensions");
     return ok({ status: `Pending L${curSeq + 1}` });
   }
 
   // Final step approved! Execute side effects atomically
   await supabaseAdmin
     .from("liaison_approval_requests")
-    .update({ status: "Approved", decision_note: cleanNote || "Approved", decided_by: ctx.userId, decided_at: nowIso, updated_at: nowIso })
+    .update({
+      status: "Approved",
+      decision_note: cleanNote || "Approved",
+      decided_by: ctx.userId,
+      decided_at: nowIso,
+      payload_json: effectivePayload,
+      updated_at: nowIso,
+    })
     .eq("id", requestId);
 
-  const payload = (reqRow.payload_json || {}) as Record<string, unknown>;
+  const payload = effectivePayload;
   if (reqType === "DUE_DATE_EXTENSION" && payload.kind === "STAGE_BOUNDARY_EXTENSION") {
     const targetStageId = (reqRow.stage_id || payload.stage_id) as string | null;
     const targetCaseId = (reqRow.case_id || payload.case_id) as string | null;
@@ -2285,8 +2338,11 @@ export async function decideWorkflowApprovalRequest(
       field_name: "due_date",
       field_label: "Due date",
       old_display: formatTenantDate(origEnd),
-      new_display: `${formatTenantDate(extEnd)} (+${extDays}d approved)`,
-      reason: reqRow.reason || cleanNote || null,
+      new_display:
+        payload.date_modified_by_approver && typeof payload.original_requested_end_date === "string"
+          ? `${formatTenantDate(extEnd)} (+${extDays}d approved · Revised by ${ctx.name} from ${formatTenantDate(payload.original_requested_end_date)})`
+          : `${formatTenantDate(extEnd)} (+${extDays}d approved)`,
+      reason: cleanNote || reqRow.reason || null,
       actor_id: ctx.userId,
       actor_name: ctx.name,
       actor_email: ctx.email,
@@ -2324,12 +2380,20 @@ export async function decideWorkflowApprovalRequest(
   const appHref =
     payload.kind === "STAGE_BOUNDARY_EXTENSION" && (reqRow.case_id || payload.case_id)
       ? `/liaison/cases/${String(reqRow.case_id || payload.case_id)}`
-      : `/liaison/daily-tracker`;
+      : reqRow.task_id
+        ? `/liaison/tasks/${String(reqRow.task_id)}`
+        : `/liaison/daily-tracker`;
+  const revisedByApprover = Boolean(payload.date_modified_by_approver && payload.approved_end_date);
+  const origReqEndStr = typeof payload.original_requested_end_date === "string" ? payload.original_requested_end_date : null;
+  const approvedEndStr = typeof payload.approved_end_date === "string" ? payload.approved_end_date : null;
+  const approvalBody = revisedByApprover && approvedEndStr
+    ? `${ctx.name} revised & approved "${reqRow.title}" up to ${formatTenantDate(approvedEndStr)}${origReqEndStr ? ` (changed from requested ${formatTenantDate(origReqEndStr)})` : ""}.`
+    : `${ctx.name} gave final approval for "${reqRow.title}".`;
   await notifyDaily(
     [String(reqRow.requester_id)],
     ctx.userId,
-    `Approved: ${reqRow.request_no}`,
-    `${ctx.name} gave final approval for "${reqRow.title}".`,
+    revisedByApprover ? `Revised & Approved: ${reqRow.request_no}` : `Approved: ${reqRow.request_no}`,
+    approvalBody,
     appHref,
     "LIAISON_WORKFLOW_APPROVED"
   );
@@ -2338,6 +2402,8 @@ export async function decideWorkflowApprovalRequest(
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
   revalidatePath("/liaison/performance");
+  revalidatePath("/approvals");
+  revalidatePath("/approvals/extensions");
   return ok({ status: "Approved" });
 }
 

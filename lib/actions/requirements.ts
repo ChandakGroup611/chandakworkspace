@@ -2379,14 +2379,24 @@ export async function extendRequirementDueDate({
   reqId: string;
   extendedEndDate: string;
   reason?: string;
-}): Promise<{ success?: boolean; error?: string; requirement?: any }> {
+}): Promise<{
+  success?: boolean;
+  error?: string;
+  requirement?: any;
+  pendingApproval?: boolean;
+  tier?: "TL" | "MANAGER";
+  approverName?: string;
+  request?: any;
+}> {
   const userId = await signedInUserId();
   if (!userId) return { error: 'Please sign in again.' };
 
   const { hasPermission } = await import('@/lib/permissions');
+  const isSuperAdmin = await hasPermission(userId, 'SUPER_ADMIN');
+  const isReqManager = await hasPermission(userId, 'REQUIREMENTS_MANAGE');
   const isAuthorized =
-    (await hasPermission(userId, 'SUPER_ADMIN')) ||
-    (await hasPermission(userId, 'REQUIREMENTS_MANAGE')) ||
+    isSuperAdmin ||
+    isReqManager ||
     (await hasPermission(userId, 'REQUIREMENTS_UPDATE')) ||
     (await canModifyRequirement(reqId, userId));
   if (!isAuthorized) return { error: 'Unauthorized to extend due date on this requirement.' };
@@ -2394,7 +2404,7 @@ export async function extendRequirementDueDate({
   const { data: req, error: readErr } = await supabaseAdmin
     .from('requirements')
     .select(`
-      id, code, title, approval_status, start_date, due_date, expected_completion_date,
+      id, code, title, department_id, approval_status, start_date, due_date, expected_completion_date,
       original_start_date, original_end_date, extended_start_date, extended_end_date,
       extended_days, extension_count,
       status:status_master(is_closed)
@@ -2425,6 +2435,41 @@ export async function extendRequirementDueDate({
     return { error: computed.error };
   }
   const ext = computed as Exclude<typeof computed, { error: string }>;
+
+  const { data: actorPre } = await supabaseAdmin
+    .from('user_master')
+    .select('full_name')
+    .eq('id', userId)
+    .maybeSingle();
+  const preActorName = actorPre?.full_name || 'User';
+
+  const { maybeRouteExtensionForApproval } = await import('@/lib/tasks/extension-routing');
+  const routeRes = await maybeRouteExtensionForApproval({
+    entityType: 'REQUIREMENT',
+    entityId: reqId,
+    entityCode: req.code || '',
+    entityTitle: req.title || 'Requirement',
+    userId,
+    isSuperAdmin: isSuperAdmin || isReqManager,
+    workspaceId: null,
+    departmentId: (req as any).department_id || null,
+    currentEndDate: previousEndDateStr,
+    originalEndDate: ext.original_end_date,
+    requestedEndDate: ext.extended_end_date,
+    addedDays: ext.added_days,
+    reason,
+    actorName: preActorName,
+  });
+  if (routeRes.handled) {
+    if ('error' in routeRes) return { error: routeRes.error };
+    return {
+      success: true,
+      pendingApproval: true,
+      tier: routeRes.tier,
+      approverName: routeRes.approverName,
+      request: routeRes.request,
+    };
+  }
 
   const newDueTs = toISTNoonTimestamp(ext.extended_end_date);
   const remainingDays = Math.max(0, diffDaysCalendar(todayStr, ext.extended_end_date));

@@ -37,6 +37,7 @@ import { toggleChecklistItem } from "@/lib/actions/workspaces";
 import { useRouter } from "next/navigation";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { usePermissions } from "@/hooks/usePermissions";
+import { EntityExtensionBanners } from "@/components/approvals/EntityExtensionBanners";
 
 
 import dynamic from 'next/dynamic';
@@ -1845,83 +1846,53 @@ export default function TaskExecutionController({
                 );
               })}
 
-              {/* Pending Due-Date Extension Approval Banner (Point 8) */}
-              {govState?.extensionRequests?.filter((r) => r.status === "Pending").map((req) => {
-                const canDecide = isSuperAdmin || req.approver_id === currentUid;
-                return (
-                  <div key={req.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-soft/50 px-3.5 py-2.5 text-xs">
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="font-semibold text-warning-text flex flex-wrap items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                          Due-date extension pending {req.approval_tier === "MANAGER" ? "Manager" : "TL"} approval ({req.approver_name || "Approver"})
-                        </span>
-                      </div>
-                      <p className="text-foreground">
-                        {req.requester_name} requested <strong>+{req.extension_days}d</strong> → <strong>{formatDate(req.requested_end_date)}</strong>
-                        {req.reason ? <span className="text-muted"> · “{req.reason}”</span> : null}
-                      </p>
-                    </div>
-                    {canDecide && (
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                        <AppButton
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={decidingExtId === req.id}
-                          onClick={async () => {
-                            setDecidingExtId(req.id);
-                            try {
-                              const res = await decideTaskDueExtensionAction({ requestId: req.id, decision: "Rejected" });
-                              if (res.error) toast.error(res.error);
-                              else {
-                                toast.success("Extension request rejected");
-                                loadGovState();
-                                setTimelineRefreshKey((k) => k + 1);
-                              }
-                            } finally {
-                              setDecidingExtId(null);
-                            }
-                          }}
-                        >
-                          Reject
-                        </AppButton>
-                        <AppButton
-                          type="button"
-                          size="sm"
-                          variant="primary"
-                          disabled={decidingExtId === req.id}
-                          onClick={async () => {
-                            setDecidingExtId(req.id);
-                            try {
-                              const res = await decideTaskDueExtensionAction({ requestId: req.id, decision: "Approved" });
-                              if (res.error) toast.error(res.error);
-                              else {
-                                if (res.task) {
-                                  setTask((prev: any) => ({ ...prev, ...res.task }));
-                                  savedDatesRef.current = {
-                                    start_date: res.task.start_date ?? null,
-                                    end_date: res.task.end_date ?? null,
-                                  };
-                                }
-                                toast.success("Due-date extension approved");
-                                loadGovState();
-                                setTimelineRefreshKey((k) => k + 1);
-                                router.refresh();
-                                if (onUpdate) onUpdate();
-                              }
-                            } finally {
-                              setDecidingExtId(null);
-                            }
-                          }}
-                        >
-                          Approve
-                        </AppButton>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {/* Due-Date Extension Approval & Revision Banners */}
+              <EntityExtensionBanners
+                requests={govState?.extensionRequests}
+                currentUid={currentUid}
+                isAdmin={isSuperAdmin}
+                todayStr={todayIST()}
+                decidingId={decidingExtId}
+                queueHref="/workspaces/approvals"
+                onDecide={async ({ requestId, decision, decisionNote, approvedEndDate }) => {
+                  setDecidingExtId(requestId);
+                  try {
+                    const res = await decideTaskDueExtensionAction({
+                      requestId,
+                      decision,
+                      decisionNote,
+                      approvedEndDate,
+                    });
+                    if (res.error) {
+                      toast.error(res.error);
+                      return;
+                    }
+                    if (res.task) {
+                      setTask((prev: any) => ({ ...prev, ...res.task }));
+                      savedDatesRef.current = {
+                        start_date: res.task.start_date ?? null,
+                        end_date: res.task.end_date ?? null,
+                      };
+                    }
+                    const revised =
+                      decision === "Approved" &&
+                      res.request?.date_modified_by_approver;
+                    toast.success(
+                      decision === "Approved"
+                        ? revised
+                          ? "Approved with revised due date"
+                          : "Due-date extension approved"
+                        : "Extension request rejected"
+                    );
+                    loadGovState();
+                    setTimelineRefreshKey((k) => k + 1);
+                    router.refresh();
+                    if (onUpdate) onUpdate();
+                  } finally {
+                    setDecidingExtId(null);
+                  }
+                }}
+              />
 
               {readOnly || !canEditCore ? (
                 <h1 className="w-full whitespace-normal break-words text-[21px] font-bold leading-snug tracking-[-0.015em] text-heading sm:text-[26px]">{task.title || task.subject}</h1>

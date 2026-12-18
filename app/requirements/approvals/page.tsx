@@ -18,6 +18,10 @@ import ChandakLoader from "@/components/ui/ChandakLoader";
 import { formatDate, StatusBadge, PriorityIndicator, UserCell } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { UniversalFilterBar } from "@/components/ui/UniversalFilterBar";
+import ModuleExtensionApprovalsView from "@/components/approvals/ModuleExtensionApprovalsView";
+import { fetchModuleExtensionApprovalsAction } from "@/lib/actions/extension-approvals";
+import type { ExtensionRequestItem } from "@/lib/tasks/extension-approvals-shared";
+import { todayIST } from "@/lib/utils/date-utils";
 
 interface RequirementItem {
   id: string;
@@ -95,10 +99,17 @@ export default function RequirementsPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserDepartmentId, setCurrentUserDepartmentId] = useState<string | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [approvalTab, setApprovalTab] = useState<"workflow" | "extensions">("workflow");
+  const [extItems, setExtItems] = useState<ExtensionRequestItem[]>([]);
+  const [loadingExt, setLoadingExt] = useState(false);
   const [filter, setFilter] = useState({ search: "", system: "", priority: "", department: "", status: "" });
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("tab") === "extensions") setApprovalTab("extensions");
+    }
     const fetchUserRole = async () => {
        const { data: { user } } = await supabase.auth.getUser();
        if (!user) return;
@@ -212,6 +223,15 @@ export default function RequirementsPage() {
     } finally {
       setLoadingReqs(false);
     }
+    if (!options?.silent) setLoadingExt(true);
+    try {
+      const extRes = await fetchModuleExtensionApprovalsAction("REQUIREMENT", "All");
+      if (extRes?.ok) setExtItems(extRes.items || []);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoadingExt(false);
+    }
   };
 
 
@@ -264,7 +284,7 @@ export default function RequirementsPage() {
     );
   }
 
-  if (!hasPermission("REQUIREMENTS_APPROVALS_VIEW")) {
+  if (!hasPermission("REQUIREMENTS_APPROVALS_VIEW") && !hasPermission("REQUIREMENTS_APPROVE") && !hasPermission("REQUIREMENTS_MANAGE")) {
     return (
       <div className="flex h-[60vh] flex-col items-center justify-center space-y-3 text-center text-foreground">
         <div className="rounded-full bg-warning-soft p-3 text-warning-text">
@@ -276,11 +296,17 @@ export default function RequirementsPage() {
     );
   }
 
+  const pendingExtCount = extItems.filter((x) => x.status === "Pending").length;
+
   return (
     <PageContainer>
       <PageHeader
         title="Requirement approvals"
-        description={`${visibleReqs.length} ${visibleReqs.length === 1 ? "requirement" : "requirements"} · ${waitingOnMe > 0 ? `${waitingOnMe} waiting for your decision` : "none waiting for you"}`}
+        description={
+          approvalTab === "extensions"
+            ? `${extItems.length} extension ${extItems.length === 1 ? "request" : "requests"} · ${pendingExtCount > 0 ? `${pendingExtCount} pending approval` : "none pending"}`
+            : `${visibleReqs.length} ${visibleReqs.length === 1 ? "requirement" : "requirements"} · ${waitingOnMe > 0 ? `${waitingOnMe} waiting for your decision` : "none waiting for you"}`
+        }
         breadcrumbs={[{ label: "Requirements", href: "/requirements" }, { label: "Approvals" }]}
         actions={
           <AppButton
@@ -291,11 +317,42 @@ export default function RequirementsPage() {
             title="Refresh"
             onClick={() => loadRequirements()}
           >
-            <RefreshCw className={`h-4 w-4 ${loadingReqs ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${loadingReqs || loadingExt ? 'animate-spin' : ''}`} />
           </AppButton>
         }
       />
 
+      <div role="tablist" aria-label="Requirement approval views" className="mb-4 flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <AppButton
+          type="button"
+          size="sm"
+          variant={approvalTab === "workflow" ? "primary" : "outline"}
+          role="tab"
+          aria-selected={approvalTab === "workflow"}
+          onClick={() => setApprovalTab("workflow")}
+        >
+          Workflow approvals ({visibleReqs.length})
+        </AppButton>
+        <AppButton
+          type="button"
+          size="sm"
+          variant={approvalTab === "extensions" ? "primary" : "outline"}
+          role="tab"
+          aria-selected={approvalTab === "extensions"}
+          onClick={() => setApprovalTab("extensions")}
+        >
+          Due-date extensions ({pendingExtCount} pending)
+        </AppButton>
+      </div>
+
+      {approvalTab === "extensions" ? (
+        <ModuleExtensionApprovalsView
+          module="REQUIREMENT"
+          embedded
+          initialItems={extItems}
+          todayStr={todayIST()}
+        />
+      ) : (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         <UniversalFilterBar
           searchValue={filter.search}
@@ -430,6 +487,7 @@ export default function RequirementsPage() {
           )}
         </div>
       </div>
+      )}
     </PageContainer>
   );
 }

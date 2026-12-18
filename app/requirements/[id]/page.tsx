@@ -35,6 +35,8 @@ import { RequirementPrintModal } from "@/components/requirements/RequirementPrin
 import { IntakeRecordForm, requirementToFormData, scopeCodeOf } from "@/components/tickets/TicketRecordForm";
 import { buildWorkspaceTreeIndex } from "@/lib/utils/workspace-tree";
 import { fetchModuleScopedUsersAction } from "@/lib/actions/module-users";
+import { EntityExtensionBanners, ExtensionRoutingHint } from "@/components/approvals/EntityExtensionBanners";
+import { fetchEntityExtensionGovernanceAction, decideModuleExtensionAction } from "@/lib/actions/extension-approvals";
 
 const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: string }> }) => {
   const [reqId, setReqId] = useState<string>("");
@@ -73,6 +75,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const [extendDueDateValue, setExtendDueDateValue] = useState("");
   const [extendReason, setExtendReason] = useState("");
   const [extendingSubmitting, setExtendingSubmitting] = useState(false);
+  const [extGov, setExtGov] = useState<any>(null);
+  const [decidingExtId, setDecidingExtId] = useState<string | null>(null);
   const { hasPermission } = usePermissions();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || "details");
@@ -300,7 +304,11 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
         }
         
         const { fetchRequirementApprovalFlow } = await import("@/lib/actions/requirements");
-        const flowData = await fetchRequirementApprovalFlow(data.id);
+        const [flowData, govRes] = await Promise.all([
+          fetchRequirementApprovalFlow(data.id),
+          fetchEntityExtensionGovernanceAction("REQUIREMENT", data.id),
+        ]);
+        if (govRes?.ok) setExtGov(govRes);
         setApprovalFlow(flowData || []);
         setAttachments(allAttachments);
         lastSyncRef.current = {
@@ -1455,6 +1463,44 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
            </div>
         )}
 
+        <div className="mb-5">
+          <EntityExtensionBanners
+            requests={extGov?.requests}
+            currentUid={extGov?.currentUid || currentUserId || ""}
+            isAdmin={isSuperAdmin || hasPermission("REQUIREMENTS_MANAGE")}
+            todayStr={todayIST()}
+            decidingId={decidingExtId}
+            queueHref="/requirements/approvals?tab=extensions"
+            onDecide={async ({ requestId, decision, decisionNote, approvedEndDate }) => {
+              setDecidingExtId(requestId);
+              try {
+                const res = await decideModuleExtensionAction({
+                  requestId,
+                  decision,
+                  decisionNote,
+                  approvedEndDate,
+                });
+                if (res.error) {
+                  toast.error(res.error);
+                  return;
+                }
+                const revised = decision === "Approved" && res.request?.date_modified_by_approver;
+                toast.success(
+                  decision === "Approved"
+                    ? revised
+                      ? "Approved with revised due date"
+                      : "Due-date extension approved"
+                    : "Extension request rejected"
+                );
+                await loadData({ silent: true });
+                router.refresh();
+              } finally {
+                setDecidingExtId(null);
+              }
+            }}
+          />
+        </div>
+
         {/* Navigation Tabs - Accessible Active State per Theme */}
         <div
           role="tablist"
@@ -2531,11 +2577,26 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                                 </div>
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <span className="text-[12px] font-medium text-warning-text tabular-nums">
-                                  {previewDaysAdded !== null
-                                    ? `Will extend by +${previewDaysAdded} ${previewDaysAdded === 1 ? "day" : "days"} vs original (${displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})`
-                                    : "Select the new extended due date"}
-                                </span>
+                                <div className="space-y-0.5">
+                                  <span className="block text-[12px] font-medium text-warning-text tabular-nums">
+                                    {previewDaysAdded !== null
+                                      ? `Will extend by +${previewDaysAdded} ${previewDaysAdded === 1 ? "day" : "days"} vs original (${displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})`
+                                      : "Select the new extended due date"}
+                                  </span>
+                                  <ExtensionRoutingHint
+                                    currentDueStr={currentActiveDueStr}
+                                    extendDueDateValue={extendDueDateValue}
+                                    todayStr={todayStr}
+                                    policy={extGov?.policy}
+                                    reportingLevel={extGov?.reportingLevel}
+                                    tlUser={extGov?.tlUser}
+                                    headUser={extGov?.headUser}
+                                    execUser={extGov?.execUser}
+                                    wsOwnerUser={extGov?.wsOwnerUser}
+                                    currentUid={extGov?.currentUid || currentUserId || ""}
+                                    canBypassPolicy={Boolean(extGov?.canBypassPolicy)}
+                                  />
+                                </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <AppButton
                                     type="button"
@@ -2568,6 +2629,14 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                                           toast.error(res.error);
                                           return;
                                         }
+                                        setIsExtendingDate(false);
+                                        setExtendDueDateValue("");
+                                        setExtendReason("");
+                                        if (res?.pendingApproval) {
+                                          toast.info(`Extension request sent for ${res.tier === "MANAGER" ? "Manager" : "TL"} approval (${res.approverName || "Approver"}).`);
+                                          await loadData({ silent: true });
+                                          return;
+                                        }
                                         if (res?.requirement) {
                                           setRequirement((prev: any) => ({ ...prev, ...res.requirement }));
                                           const newDueStr = toISTDateString(res.requirement.due_date || res.requirement.extended_end_date) || "";
@@ -2579,10 +2648,8 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                                         }
                                         const updatedLogs = await fetchRequirementAuditLogs(requirement.id);
                                         if (Array.isArray(updatedLogs)) setAuditLogs(updatedLogs);
-                                        setIsExtendingDate(false);
-                                        setExtendDueDateValue("");
-                                        setExtendReason("");
                                         toast.success("Due date extended");
+                                        await loadData({ silent: true });
                                         router.refresh();
                                       } catch (err: any) {
                                         toast.error(sanitizeErrorMessage(err) || "Failed to extend due date");

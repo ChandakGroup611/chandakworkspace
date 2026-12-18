@@ -29,6 +29,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
       : "pending";
   const [filter, setFilter] = useState<FilterKind>(validInitial);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [approveDates, setApproveDates] = useState<Record<string, string>>({});
 
   const pendingCount = useMemo(() => requests.filter((r) => r.status === "Pending").length, [requests]);
 
@@ -38,7 +39,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
     return requests.filter((r) => r.request_type === filter);
   }, [requests, filter]);
 
-  async function act(req: LiaisonApprovalRequest, decision: "Approved" | "Rejected") {
+  async function act(req: LiaisonApprovalRequest, decision: "Approved" | "Rejected", chosenEnd?: string) {
     const note = (notes[req.id] || "").trim();
     if (decision === "Rejected" && !note) {
       toast.error("Write what needs to change before sending back.");
@@ -49,14 +50,21 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
         title: `Approve ${req.request_no}?`,
         description:
           req.request_type === "DUE_DATE_EXTENSION"
-            ? "Once final workflow step approves, the task due date updates automatically."
+            ? chosenEnd
+              ? `Approving will set the due date to ${fmtDate(chosenEnd)}.`
+              : "Once final workflow step approves, the task due date updates automatically."
             : "Approve the current workflow step.",
         confirmLabel: "Approve",
       });
       if (!ok) return;
     }
     start(async () => {
-      const res = await decideWorkflowApprovalRequest(req.id, decision, note || undefined);
+      const res = await decideWorkflowApprovalRequest(
+        req.id,
+        decision,
+        note || undefined,
+        decision === "Approved" && req.request_type === "DUE_DATE_EXTENSION" ? chosenEnd : undefined
+      );
       if (!res.success) return void toast.error(res.error);
       toast.success(decision === "Approved" ? (res.data.status === "Approved" ? "Final approval completed" : "Step approved") : "Sent back");
       router.refresh();
@@ -161,8 +169,16 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                     <CalendarClock className="h-4 w-4 text-primary" />
                     <span className="text-muted">Stage boundary requested:</span>
                     <span className="font-semibold tabular-nums text-heading">
-                      {fmtDate(reqStart)} → {fmtDate(reqEnd)}
+                      {fmtDate(reqStart)} → {fmtDate(typeof p.original_requested_end_date === "string" ? p.original_requested_end_date : reqEnd)}
                     </span>
+                    {Boolean(p.date_modified_by_approver && typeof p.approved_end_date === "string") && (
+                      <>
+                        <ArrowRight className="h-3.5 w-3.5 text-muted" />
+                        <AppBadge variant="info">
+                          Approved: {fmtDate(String(p.approved_end_date))} (Revised)
+                        </AppBadge>
+                      </>
+                    )}
                     {addDays !== null && <AppBadge variant="warning">+{addDays}d</AppBadge>}
                     {tier && <AppBadge variant="neutral">{tier}</AppBadge>}
                   </div>
@@ -175,7 +191,14 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                     <span className="font-medium tabular-nums text-foreground">{fmtDate(curDue)}</span>
                     <ArrowRight className="h-3.5 w-3.5 text-muted" />
                     <span className="text-muted">Requested:</span>
-                    <span className="font-semibold tabular-nums text-heading">{fmtDate(reqDue)}</span>
+                    <span className="font-semibold tabular-nums text-heading">
+                      {fmtDate(typeof p.original_requested_end_date === "string" ? p.original_requested_end_date : reqDue)}
+                    </span>
+                    {Boolean(p.date_modified_by_approver && typeof p.approved_end_date === "string") && (
+                      <AppBadge variant="info">
+                        Approved: {fmtDate(String(p.approved_end_date))} (Revised)
+                      </AppBadge>
+                    )}
                     {addDays !== null && <AppBadge variant="warning">+{addDays}d</AppBadge>}
                   </div>
                 )}
@@ -220,37 +243,60 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                   ))}
                 </div>
 
-                {req.status === "Pending" && req.can_act && (
-                  <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
-                    <input
-                      type="text"
-                      value={notes[req.id] || ""}
-                      onChange={(e) => setNotes((p) => ({ ...p, [req.id]: e.target.value }))}
-                      placeholder="Review note (required if sending back)..."
-                      className={`${fieldClass} flex-1`}
-                    />
-                    <div className="flex shrink-0 items-center gap-2">
-                      <AppButton
-                        size="sm"
-                        variant="outline"
-                        disabled={pending}
-                        onClick={() => act(req, "Rejected")}
-                        leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                      >
-                        Send back
-                      </AppButton>
-                      <AppButton
-                        size="sm"
-                        variant="primary"
-                        isLoading={pending}
-                        onClick={() => act(req, "Approved")}
-                        leftIcon={<Check className="h-3.5 w-3.5" />}
-                      >
-                        Approve
-                      </AppButton>
+                {req.status === "Pending" && req.can_act && (() => {
+                  const defaultTarget = isBoundary ? reqEnd : reqDue;
+                  const chosenEnd = approveDates[req.id] || defaultTarget || "";
+                  const minTarget = isBoundary ? (reqStart || undefined) : (curDue || undefined);
+                  const isRevised = Boolean(defaultTarget && chosenEnd && chosenEnd !== defaultTarget);
+                  return (
+                    <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
+                      {req.request_type === "DUE_DATE_EXTENSION" && defaultTarget && (
+                        <div className="flex items-center gap-1.5">
+                          <label className="text-[11.5px] font-medium text-subtle">Approve until:</label>
+                          <input
+                            type="date"
+                            value={chosenEnd}
+                            min={minTarget}
+                            onChange={(e) => setApproveDates((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                            className={`h-9 rounded-md border px-2 text-xs tabular-nums ${
+                              isRevised
+                                ? "border-info-border bg-info-soft/50 font-semibold text-info-text"
+                                : "border-border bg-surface text-foreground"
+                            }`}
+                          />
+                          {isRevised && <AppBadge variant="info">Revised</AppBadge>}
+                        </div>
+                      )}
+                      <input
+                        type="text"
+                        value={notes[req.id] || ""}
+                        onChange={(e) => setNotes((p) => ({ ...p, [req.id]: e.target.value }))}
+                        placeholder="Review note (required if sending back)..."
+                        className={`${fieldClass} flex-1`}
+                      />
+                      <div className="flex shrink-0 items-center gap-2">
+                        <AppButton
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => act(req, "Rejected")}
+                          leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                        >
+                          Send back
+                        </AppButton>
+                        <AppButton
+                          size="sm"
+                          variant="primary"
+                          isLoading={pending}
+                          onClick={() => act(req, "Approved", chosenEnd || undefined)}
+                          leftIcon={<Check className="h-3.5 w-3.5" />}
+                        >
+                          Approve
+                        </AppButton>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })}

@@ -1643,7 +1643,15 @@ export async function extendTicketDueDate({
   ticketId: string;
   extendedEndDate: string;
   reason?: string;
-}): Promise<{ success: boolean; ticket?: any; error?: string }> {
+}): Promise<{
+  success: boolean;
+  ticket?: any;
+  pendingApproval?: boolean;
+  tier?: "TL" | "MANAGER";
+  approverName?: string;
+  request?: any;
+  error?: string;
+}> {
   try {
     const cookieStore = await cookies();
     const supabase = createServerClient(cookieStore);
@@ -1656,7 +1664,7 @@ export async function extendTicketDueDate({
     const { data: existingTicket, error: fetchErr } = await supabaseAdmin
       .from("tickets")
       .select(`
-        id, code, title, creator_id, assignee_id, queue_owner_id,
+        id, code, title, department_id, creator_id, assignee_id, queue_owner_id,
         created_at, due_date,
         original_start_date, original_end_date,
         extended_start_date, extended_end_date,
@@ -1707,6 +1715,41 @@ export async function extendTicketDueDate({
       return { success: false, error: computed.error };
     }
     const ext = computed as Exclude<typeof computed, { error: string }>;
+
+    const { data: actorPreRow } = await supabaseAdmin
+      .from("user_master")
+      .select("full_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    const preActorName = actorPreRow?.full_name || user.email || "System User";
+
+    const { maybeRouteExtensionForApproval } = await import("@/lib/tasks/extension-routing");
+    const routeRes = await maybeRouteExtensionForApproval({
+      entityType: "TICKET",
+      entityId: ticketId,
+      entityCode: existingTicket.code || "",
+      entityTitle: existingTicket.title || "Ticket",
+      userId: user.id,
+      isSuperAdmin: isSuperAdmin || (await hasPermission(user.id, "TICKETS_MANAGE")),
+      workspaceId: null,
+      departmentId: (existingTicket as any).department_id || null,
+      currentEndDate: prevDueStr,
+      originalEndDate: ext.original_end_date,
+      requestedEndDate: ext.extended_end_date,
+      addedDays: ext.added_days,
+      reason,
+      actorName: preActorName,
+    });
+    if (routeRes.handled) {
+      if ("error" in routeRes) return { success: false, error: routeRes.error };
+      return {
+        success: true,
+        pendingApproval: true,
+        tier: routeRes.tier,
+        approverName: routeRes.approverName,
+        request: routeRes.request,
+      };
+    }
 
     const newDueTs = toISTNoonTimestamp(ext.extended_end_date);
     const nowIso = new Date().toISOString();

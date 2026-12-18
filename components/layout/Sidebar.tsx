@@ -86,6 +86,7 @@ const taskNavGroups: NavGroup[] = [
         permission: "TICKETS_VIEW",
         subItems: [
           { label: "All tickets", href: "/tickets", permission: "TICKETS_VIEW" },
+          { label: "Extension approvals", href: "/tickets/approvals", permission: "TICKETS_VIEW" },
           { label: "Reports and analytics", href: "/tickets/reports", permission: "TICKETS_VIEW" }
         ]
       },
@@ -109,6 +110,7 @@ const taskNavGroups: NavGroup[] = [
           { label: "All workspaces", href: "/workspaces", permission: "WORKSPACES_VIEW" },
           { label: "Enrolled workspaces", href: "/workspaces/enrolled", permission: "ENROLLED_WORKSPACES_VIEW" },
           { label: "Workspace tasks", href: "/workspaces/tasks", permission: "TASKS_VIEW" },
+          { label: "Extension approvals", href: "/workspaces/approvals", permission: ["WORKSPACES_VIEW", "TASKS_VIEW", "TASKS_APPROVE", "TASKS_MANAGE"] },
           { label: "Transfer tasks", href: "/workspaces/transfer-tasks", permission: "TASKS_TRANSFER_VIEW" },
           { label: "Bulk update members", href: "/workspaces/bulk-members", permission: ["TASKS_TRANSFER_VIEW", "WORKSPACES_UPDATE", "WORKSPACES_MANAGE", "TASKS_ASSIGN", "TASKS_MANAGE"] },
           { label: "Data migration", href: "/migration", permission: "DATA_MIGRATION_VIEW" },

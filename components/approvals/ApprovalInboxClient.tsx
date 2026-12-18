@@ -10,7 +10,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
 import { ApprovalItem } from "@/lib/actions/approvals";
-import { decideTaskDueExtensionAction } from "@/lib/actions/tasks";
+import { decideModuleExtensionAction } from "@/lib/actions/extension-approvals";
 import { 
   Inbox, 
   Search, 
@@ -38,21 +38,28 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
   const [selectedModule, setSelectedModule] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [approveDates, setApproveDates] = useState<Record<string, string>>({});
 
   const handleExtensionDecision = async (item: ApprovalItem, decision: "Approved" | "Rejected") => {
     if (!item.requestId) return;
     setDecidingId(item.id);
     try {
-      const res = await decideTaskDueExtensionAction({
+      const chosenDate = approveDates[item.id] || item.requestedEndDate;
+      const res = await decideModuleExtensionAction({
         requestId: item.requestId,
         decision,
+        approvedEndDate: decision === "Approved" ? chosenDate : undefined,
       });
       if (res?.error) {
         toast.error(res.error);
         return;
       }
       setItems((prev) => prev.filter((x) => x.id !== item.id));
-      toast.success(`Due-date extension ${decision.toLowerCase()}.`);
+      toast.success(
+        decision === "Approved" && chosenDate && chosenDate !== item.requestedEndDate
+          ? `Due-date extension approved (${chosenDate}, revised).`
+          : `Due-date extension ${decision.toLowerCase()}.`
+      );
       router.refresh();
     } finally {
       setDecidingId(null);
@@ -217,6 +224,16 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                         {item.kind === "DUE_EXTENSION" && item.canDecide && (
                           <>
+                            <input
+                              type="date"
+                              aria-label={`Approve until date for ${item.code || item.title}`}
+                              value={approveDates[item.id] || item.requestedEndDate || ""}
+                              min={item.currentEndDate || undefined}
+                              onChange={(e) =>
+                                setApproveDates((prev) => ({ ...prev, [item.id]: e.target.value }))
+                              }
+                              className="h-7 rounded border border-border bg-surface px-1.5 text-[11px] tabular-nums text-foreground"
+                            />
                             <AppButton
                               type="button"
                               size="sm"

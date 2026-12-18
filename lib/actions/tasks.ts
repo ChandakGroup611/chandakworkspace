@@ -9,6 +9,7 @@ import { createClient } from '@/utils/supabase/server';
 import { fetchWorkspaceStakeholders } from '@/lib/actions/workspaces';
 import { todayIST, toISTDateString, isOverdue } from '@/lib/utils/date-utils';
 import { computeDateExtensionPayload } from '@/lib/utils/date-extension';
+import { isUserWorkspaceOrAncestorLeader, WS_LEADER_ROLES } from '@/lib/tasks/workspace-leader';
 import {
   addDaysToDateStr,
   computeNextDateOnOrBeforeEnd,
@@ -2862,47 +2863,7 @@ export async function executeTaskBatchOperation(payload: {
   };
 }
 
-const WS_LEADER_ROLES = new Set(['manager', 'owner', 'WORKSPACE_MANAGER', 'WORKSPACE_OWNER']);
-
-/**
- * Checks whether `userId` is the owner or manager/leader of `workspaceId`
- * or any of its non-deleted ancestor workspaces.
- */
-async function isUserWorkspaceOrAncestorLeader(userId: string, workspaceId: string): Promise<boolean> {
-  if (!userId || !workspaceId) return false;
-  let cursor: string | null = workspaceId;
-  const visited = new Set<string>();
-
-  while (cursor && !visited.has(cursor) && visited.size < 50) {
-    visited.add(cursor);
-    const { data: wsData } = await supabaseAdmin
-      .from('workspaces')
-      .select('workspace_owner_id, parent_workspace_id')
-      .eq('id', cursor)
-      .eq('is_deleted', false)
-      .maybeSingle();
-
-    const ws = wsData as { workspace_owner_id: string | null; parent_workspace_id: string | null } | null;
-    if (!ws) break;
-    if (ws.workspace_owner_id === userId) return true;
-
-    const { data: member } = await supabaseAdmin
-      .from('workspace_members')
-      .select('role')
-      .eq('workspace_id', cursor)
-      .eq('user_id', userId)
-      .eq('is_deleted', false)
-      .maybeSingle();
-
-    if (member?.role && WS_LEADER_ROLES.has(member.role)) {
-      return true;
-    }
-
-    cursor = ws.parent_workspace_id || null;
-  }
-
-  return false;
-}
+// Workspace leadership helper moved to '@/lib/tasks/workspace-leader' for reuse across modules.
 
 export async function updateTaskAssignees(taskId: string, workspaceId: string, assignees: string[], primaryAssigneeId?: string) {
   const cookieStore = await cookies();
@@ -4040,105 +4001,39 @@ export async function extendTaskDueDate({
       return { error: ext.error };
     }
 
-    const [{ getTaskExtensionPolicy }, { resolveExtensionApprovalTier }, { resolveUserReportingChain, pickApproverForTier }] = await Promise.all([
-      import("@/lib/actions/task-governance"),
-      import("@/lib/tasks/extension-policy"),
-      import("@/lib/tasks/reporting-hierarchy"),
-    ]);
-    const policy = await getTaskExtensionPolicy();
-    const tier = resolveExtensionApprovalTier(ext.added_days, policy);
+    const { data: requesterRow } = await supabaseAdmin
+      .from("user_master")
+      .select("full_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    const preActorName = requesterRow?.full_name || "User";
 
-    // If extension exceeds self-extend limit (and isn't bypassed by Super Admin or User Reporting Level), create an Approval Request
-    if (tier !== "SELF" && !(isSuperAdmin && policy.super_admin_can_direct_extend)) {
-      const [chain, { data: requesterRow }] = await Promise.all([
-        resolveUserReportingChain(user.id, task.workspace_id || null, (task as any).department_id || null),
-        supabaseAdmin.from("user_master").select("id, full_name").eq("id", user.id).maybeSingle(),
-      ]);
-
-      const routed = pickApproverForTier(tier, chain, user.id);
-      if (routed.requiresApproval && routed.approver) {
-        const approverId = routed.approver.id;
-        const cleanReason = reason?.trim() || null;
-        const nowIsoReq = new Date().toISOString();
-
-        await supabaseAdmin
-          .from("task_due_extension_requests")
-          .update({ status: "Cancelled", updated_at: nowIsoReq })
-          .eq("task_id", taskId)
-          .eq("status", "Pending");
-
-        const { data: reqRow, error: reqErr } = await supabaseAdmin
-          .from("task_due_extension_requests")
-          .insert({
-            task_id: taskId,
-            requested_by: user.id,
-            current_end_date: toISTDateString(task.end_date),
-            requested_end_date: ext.extended_end_date,
-            extension_days: ext.added_days,
-            reason: cleanReason,
-            approval_tier: tier,
-            approver_id: approverId,
-            status: "Pending",
-          })
-          .select()
-          .single();
-
-        if (reqErr || !reqRow) {
-          return { error: reqErr?.message || "Failed to submit extension approval request." };
-        }
-
-        const actorName = requesterRow?.full_name || "User";
-        const approverName = routed.approver.full_name || (tier === "MANAGER" ? "Manager" : "TL");
-
-        await Promise.all([
-          supabaseAdmin.from("task_activity_logs").insert({
-            task_id: taskId,
-            actor_id: user.id,
-            action: "DATE_EXTENSION_REQUESTED",
-            old_state: { end_date: toISTDateString(task.end_date) },
-            new_state: {
-              request_id: reqRow.id,
-              requested_end_date: ext.extended_end_date,
-              extension_days: ext.added_days,
-              tier,
-              reporting_level: chain.reportingLevel,
-              approver_id: approverId,
-              approver_name: approverName,
-              reason: cleanReason,
-            },
-          }),
-          supabaseAdmin.from("notification_queue").insert({
-            entity_type: "tasks",
-            entity_id: taskId,
-            module: "workspaces",
-            action_type: "DATE_EXTENSION_REQUESTED",
-            actor: actorName,
-            target_user_id: approverId,
-            payload: {
-              message: `${actorName} (${chain.reportingLevel}) requested +${ext.added_days}d due date extension (${tier} approval) on ${task.task_code || task.subject} → ${ext.extended_end_date}`,
-              task_id: taskId,
-            },
-            redirect_url: `/approvals`,
-            priority_level: "HIGH",
-            is_read: false,
-          }),
-        ]);
-
-        revalidatePath(`/tasks/${taskId}`);
-        revalidatePath("/workspaces/tasks");
-        revalidatePath("/approvals");
-        return {
-          success: true,
-          pendingApproval: true,
-          tier,
-          approverName,
-          request: { ...reqRow, requester_name: actorName, approver_name: approverName },
-        } as any;
-      } else if (tier === "MANAGER" && chain.reportingLevel === "L1" && !routed.approver) {
-        return {
-          error: "No Reporting Manager (TL) or Level 2 Manager is configured in User Master to approve this extension.",
-        };
-      }
+    const { maybeRouteExtensionForApproval } = await import("@/lib/tasks/extension-routing");
+    const routeRes = await maybeRouteExtensionForApproval({
+      entityType: "TASK",
+      entityId: taskId,
+      entityCode: task.task_code || "",
+      entityTitle: task.subject || "Task",
+      userId: user.id,
+      isSuperAdmin,
+      workspaceId: task.workspace_id || null,
+      departmentId: (task as any).department_id || null,
+      currentEndDate: toISTDateString(task.end_date),
+      originalEndDate: ext.original_end_date,
+      requestedEndDate: ext.extended_end_date,
+      addedDays: ext.added_days,
+      reason,
+      actorName: preActorName,
+    });
+    if (routeRes.handled) {
+      if ("error" in routeRes) return { error: routeRes.error };
+      return {
+        success: true,
+        pendingApproval: true,
+        tier: routeRes.tier,
+        approverName: routeRes.approverName,
+        request: routeRes.request,
+      } as any;
     }
 
     const nowIso = new Date().toISOString();
@@ -4245,6 +4140,7 @@ export async function decideTaskDueExtensionAction(params: {
   requestId: string;
   decision: "Approved" | "Rejected";
   decisionNote?: string;
+  approvedEndDate?: string | null;
 }): Promise<{ success?: boolean; error?: string; task?: any; request?: any }> {
   try {
     const cookieStore = await cookies();
@@ -4253,171 +4149,16 @@ export async function decideTaskDueExtensionAction(params: {
     } = await createClient(cookieStore).auth.getUser();
     if (!user?.id) return { error: "Unauthenticated" };
 
-    const { data: reqRow, error: reqErr } = await supabaseAdmin
-      .from("task_due_extension_requests")
-      .select("*")
-      .eq("id", params.requestId)
-      .maybeSingle();
-
-    if (reqErr || !reqRow) return { error: "Extension request not found." };
-    if (reqRow.status !== "Pending") {
-      return { error: `This extension request was already ${reqRow.status.toLowerCase()}.` };
-    }
-
-    const { hasPermission } = await import("@/lib/permissions");
-    const isSuperAdmin =
-      (await hasPermission(user.id, "SUPER_ADMIN")) ||
-      (await hasPermission(user.id, "TASKS_MANAGE"));
-
-    // Also allow requester's direct/higher reporting managers if approver shifted
-    let isRequesterManager = false;
-    if (reqRow.requested_by) {
-      const { data: rqUser } = await supabaseAdmin
-        .from("user_master")
-        .select("manager_id, level2_manager_id, level3_manager_id")
-        .eq("id", reqRow.requested_by)
-        .maybeSingle();
-      isRequesterManager =
-        rqUser?.manager_id === user.id ||
-        (rqUser as any)?.level2_manager_id === user.id ||
-        (rqUser as any)?.level3_manager_id === user.id;
-    }
-
-    const { data: task } = await supabaseAdmin
-      .from("tasks")
-      .select(
-        `
-        id, subject, task_code, workspace_id, parent_task_id,
-        assigned_to, created_by, owner_id,
-        start_date, end_date,
-        original_start_date, original_end_date,
-        extended_start_date, extended_end_date,
-        extended_days, extension_count
-      `
-      )
-      .eq("id", reqRow.task_id)
-      .eq("is_deleted", false)
-      .maybeSingle();
-
-    if (!task) return { error: "Task not found." };
-
-    const isWsLeader = task.workspace_id
-      ? await isUserWorkspaceOrAncestorLeader(user.id, task.workspace_id)
-      : false;
-
-    const canDecide =
-      isSuperAdmin ||
-      reqRow.approver_id === user.id ||
-      (reqRow.approval_tier === "TL" && isRequesterManager) ||
-      isWsLeader;
-
-    if (!canDecide) {
-      return { error: "Only the assigned TL/Manager approver or Super Admin can decide this request." };
-    }
-
-    const nowIso = new Date().toISOString();
-    const cleanNote = params.decisionNote?.trim() || null;
-    const { data: actorRow } = await supabaseAdmin
-      .from("user_master")
-      .select("full_name")
-      .eq("id", user.id)
-      .maybeSingle();
-    const actorName = actorRow?.full_name || "Approver";
-
-    let updatedTask: any = null;
-    if (params.decision === "Approved") {
-      const ext = computeDateExtensionPayload({
-        todayStr: todayIST(),
-        newExtendedEndDate: toISTDateString(reqRow.requested_end_date) || String(reqRow.requested_end_date),
-        currentStartDate: toISTDateString(task.start_date),
-        currentEndDate: toISTDateString(task.end_date),
-        existingOriginalStart: toISTDateString((task as any).original_start_date),
-        existingOriginalEnd: toISTDateString((task as any).original_end_date),
-        existingExtensionCount: (task as any).extension_count,
-      });
-      if ("error" in ext) return { error: ext.error };
-
-      const { data: upd, error: updErr } = await supabaseAdmin
-        .from("tasks")
-        .update({
-          end_date: ext.extended_end_date,
-          original_start_date: ext.original_start_date,
-          original_end_date: ext.original_end_date,
-          extended_start_date: ext.extended_start_date,
-          extended_end_date: ext.extended_end_date,
-          extended_days: ext.extended_days,
-          extension_count: ext.extension_count,
-          last_extended_at: nowIso,
-          last_extended_by: reqRow.requested_by,
-          updated_at: nowIso,
-        })
-        .eq("id", task.id)
-        .select()
-        .single();
-
-      if (updErr || !upd) return { error: updErr?.message || "Failed to apply due-date extension." };
-      updatedTask = { ...upd, last_extended_by_name: actorName };
-
-      try {
-        await supabaseAdmin
-          .from("ticket_sla_trackers")
-          .update({ resolution_breached: false, escalation_triggered: false, updated_at: nowIso })
-          .eq("task_id", task.id);
-      } catch {
-        // non-blocking
-      }
-    }
-
-    const { data: updatedReq, error: decErr } = await supabaseAdmin
-      .from("task_due_extension_requests")
-      .update({
-        status: params.decision,
-        decision_note: cleanNote,
-        decided_by: user.id,
-        decided_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", reqRow.id)
-      .select()
-      .single();
-
-    if (decErr) return { error: decErr.message };
-
-    await Promise.all([
-      supabaseAdmin.from("task_activity_logs").insert({
-        task_id: task.id,
-        actor_id: user.id,
-        action: params.decision === "Approved" ? "DATE_EXTENDED" : "DATE_EXTENSION_REJECTED",
-        old_state: { end_date: toISTDateString(task.end_date) },
-        new_state: {
-          to_end_date: reqRow.requested_end_date,
-          decision: params.decision,
-          approved_by_name: actorName,
-          reason: cleanNote || reqRow.reason,
-        },
-      }),
-      supabaseAdmin.from("notification_queue").insert({
-        entity_type: "tasks",
-        entity_id: task.id,
-        module: "workspaces",
-        action_type: params.decision === "Approved" ? "DATE_EXTENSION_APPROVED" : "DATE_EXTENSION_REJECTED",
-        actor: actorName,
-        target_user_id: reqRow.requested_by,
-        payload: {
-          message: `${actorName} ${params.decision.toLowerCase()} your due-date extension request on ${task.task_code || task.subject}`,
-          task_id: task.id,
-        },
-        redirect_url: `/tasks/${task.id}`,
-        priority_level: "MEDIUM",
-        is_read: false,
-      }),
-    ]);
-
-    revalidatePath(`/tasks/${task.id}`);
-    revalidatePath("/workspaces/tasks");
-    revalidatePath("/workspaces");
-    revalidatePath("/approvals");
-    return { success: true, task: updatedTask, request: updatedReq };
+    const { decideTaskTicketRequirementExtension } = await import("@/lib/tasks/extension-routing");
+    const res = await decideTaskTicketRequirementExtension({
+      userId: user.id,
+      requestId: params.requestId,
+      decision: params.decision,
+      decisionNote: params.decisionNote,
+      approvedEndDate: params.approvedEndDate,
+    });
+    if (res.error) return { error: res.error };
+    return { success: true, task: res.entity, request: res.request };
   } catch (err: any) {
     return { error: err?.message || "Failed to process extension decision." };
   }

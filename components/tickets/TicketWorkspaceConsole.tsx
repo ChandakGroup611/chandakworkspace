@@ -18,6 +18,8 @@ import { formatDate, formatDateTime } from "@/components/ui/data";
 import { toISTDateString, todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { EntityExtensionBanners, ExtensionRoutingHint } from "@/components/approvals/EntityExtensionBanners";
+import { fetchEntityExtensionGovernanceAction, decideModuleExtensionAction } from "@/lib/actions/extension-approvals";
 
 export function TicketWorkspaceConsole({
   ticket,
@@ -41,6 +43,14 @@ export function TicketWorkspaceConsole({
   const [extendDueDateValue, setExtendDueDateValue] = useState("");
   const [extendReason, setExtendReason] = useState("");
   const [extendingSubmitting, setExtendingSubmitting] = useState(false);
+  const [extGov, setExtGov] = useState<any>(null);
+  const [decidingExtId, setDecidingExtId] = useState<string | null>(null);
+
+  const loadExtGov = React.useCallback(async () => {
+    if (!ticket?.dbId) return;
+    const res = await fetchEntityExtensionGovernanceAction("TICKET", ticket.dbId);
+    if (res?.ok) setExtGov(res);
+  }, [ticket?.dbId]);
 
   // Pending Changes & Remarks
   const [pendingChanges, setPendingChanges] = useState<any>({});
@@ -116,9 +126,10 @@ export function TicketWorkspaceConsole({
       } catch (err) {
         console.error(err);
       }
+      loadExtGov();
     }
     loadInitialData();
-  }, [ticket]);
+  }, [ticket, loadExtGov]);
 
   useEffect(() => {
     // Only search if actively typing or if empty (to show recent tickets)
@@ -452,6 +463,42 @@ export function TicketWorkspaceConsole({
         </div>
         {factStrip}
       </section>
+
+      <EntityExtensionBanners
+        requests={extGov?.requests}
+        currentUid={extGov?.currentUid || currentUserId || ""}
+        isAdmin={roleCode === "SUPER_ADMIN" || hasPermission("TICKETS_MANAGE")}
+        todayStr={todayIST()}
+        decidingId={decidingExtId}
+        queueHref="/tickets/approvals"
+        onDecide={async ({ requestId, decision, decisionNote, approvedEndDate }) => {
+          setDecidingExtId(requestId);
+          try {
+            const res = await decideModuleExtensionAction({
+              requestId,
+              decision,
+              decisionNote,
+              approvedEndDate,
+            });
+            if (res.error) {
+              toast.error(res.error);
+              return;
+            }
+            const revised = decision === "Approved" && res.request?.date_modified_by_approver;
+            toast.success(
+              decision === "Approved"
+                ? revised
+                  ? "Approved with revised due date"
+                  : "Due-date extension approved"
+                : "Extension request rejected"
+            );
+            loadExtGov();
+            onUpdate();
+          } finally {
+            setDecidingExtId(null);
+          }
+        }}
+      />
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5">
       <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
@@ -1080,8 +1127,23 @@ export function TicketWorkspaceConsole({
                           />
                         </div>
                         {previewDaysAdded !== null && (
-                          <div className="text-[11px] font-medium text-warning-text tabular-nums">
-                            Will extend by +{previewDaysAdded} {previewDaysAdded === 1 ? "day" : "days"} vs original ({displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})
+                          <div className="space-y-0.5">
+                            <div className="text-[11px] font-medium text-warning-text tabular-nums">
+                              Will extend by +{previewDaysAdded} {previewDaysAdded === 1 ? "day" : "days"} vs original ({displayOrigEndDate ? formatDate(displayOrigEndDate) : "today"})
+                            </div>
+                            <ExtensionRoutingHint
+                              currentDueStr={currentActiveDueStr}
+                              extendDueDateValue={extendDueDateValue}
+                              todayStr={todayStr}
+                              policy={extGov?.policy}
+                              reportingLevel={extGov?.reportingLevel}
+                              tlUser={extGov?.tlUser}
+                              headUser={extGov?.headUser}
+                              execUser={extGov?.execUser}
+                              wsOwnerUser={extGov?.wsOwnerUser}
+                              currentUid={extGov?.currentUid || currentUserId || ""}
+                              canBypassPolicy={Boolean(extGov?.canBypassPolicy)}
+                            />
                           </div>
                         )}
                         <div className="flex items-center justify-end gap-1.5 pt-1">
@@ -1118,7 +1180,13 @@ export function TicketWorkspaceConsole({
                                 setIsExtendingDate(false);
                                 setExtendDueDateValue("");
                                 setExtendReason("");
+                                if (res.pendingApproval) {
+                                  toast.info(`Extension request sent for ${res.tier === "MANAGER" ? "Manager" : "TL"} approval (${res.approverName || "Approver"}).`);
+                                  loadExtGov();
+                                  return;
+                                }
                                 toast.success("Due date extended");
+                                loadExtGov();
                                 onUpdate();
                               } finally {
                                 setExtendingSubmitting(false);

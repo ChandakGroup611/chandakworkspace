@@ -359,6 +359,17 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
                 {extInfo.lastExtendedByName && (
                   <div className="text-[11px] text-muted text-right">By {extInfo.lastExtendedByName}</div>
                 )}
+                {(() => {
+                  const revLog = detail.audit.find(
+                    (a) => a.action === "Due date extended" && a.new_display?.includes("Revised by")
+                  );
+                  return revLog ? (
+                    <div className="mt-1.5 rounded-md border border-info-border bg-info-soft/55 px-2.5 py-1.5 text-[11.5px] font-medium text-info-text">
+                      {revLog.new_display}
+                      {revLog.reason ? <span className="block text-[11px] text-muted">Note: “{revLog.reason}”</span> : null}
+                    </div>
+                  ) : null;
+                })()}
               </div>
             )}
             {detail.can_edit && !done && (
