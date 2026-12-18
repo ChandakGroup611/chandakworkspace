@@ -194,6 +194,22 @@ export async function fetchPriorities(scopeId?: string) {
 }
 
 export async function fetchStatusesByScope(scopeType: string, scopeId?: string) {
+  if (scopeType === "TASK") {
+    const { resolveTaskStatusesForWorkspace } = await import("@/lib/tasks/workspace-statuses");
+    const resolved = await resolveTaskStatusesForWorkspace(scopeId || null);
+    return resolved.statuses.map((s) => ({
+      id: s.id,
+      name: s.name,
+      code: s.code,
+      color: s.color,
+      scope_id: s.scope_id,
+      status_order: s.status_order,
+      is_closed: s.is_closed,
+      is_terminal: s.is_terminal,
+      status_category: s.status_category,
+    }));
+  }
+
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
 

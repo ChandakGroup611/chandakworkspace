@@ -687,7 +687,7 @@ export default function TaskExecutionController({
       // Initialize editable custom fields
       setLocalCustomFields(details.custom_fields || {});
 
-      const st = await getTaskStatuses();
+      const st = await getTaskStatuses(details?.workspace_id || null);
       setStatuses(st);
 
       // Default to collapsed for progressive load

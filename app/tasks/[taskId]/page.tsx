@@ -21,12 +21,14 @@ export default async function TaskDetailsPage({ params, searchParams }: TaskPage
 
   try {
     const { fetchPriorities } = await import("@/lib/actions/workspaces");
-    [task, statuses, departments, priorities] = await Promise.all([
-      getTaskDetails(taskId),
-      getTaskStatuses(),
-      getDepartments(),
-      fetchPriorities()
-    ]);
+    task = await getTaskDetails(taskId);
+    if (task && !task.error) {
+      [statuses, departments, priorities] = await Promise.all([
+        getTaskStatuses(task.workspace_id || null),
+        getDepartments(),
+        fetchPriorities(),
+      ]);
+    }
   } catch (error) {
     task = null;
   }

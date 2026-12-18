@@ -221,17 +221,14 @@ export async function createTask(payload: {
     let finalStatusId = payload.status_id;
 
     if (!finalStatusId) {
-      // Find the single active non-closed default status for scope TASK (Decision D5 / Item 2.7)
-      const { data: defaultStatus } = await supabaseAdmin
-        .from('status_master')
-        .select('id, is_closed, is_terminal')
-        .eq('is_default', true)
-        .eq('scope_type', 'TASK')
-        .eq('is_active', true)
-        .eq('is_deleted', false)
-        .maybeSingle();
+      const { resolveTaskStatusesForWorkspace } = await import("@/lib/tasks/workspace-statuses");
+      const resolved = await resolveTaskStatusesForWorkspace(payload.workspace_id || null);
+      const defaultStatus =
+        resolved.statuses.find((s) => s.is_default && !s.is_closed && !s.is_terminal) ||
+        resolved.statuses.find((s) => s.status_category === "not_started" && !s.is_closed && !s.is_terminal) ||
+        resolved.statuses.find((s) => !s.is_closed && !s.is_terminal);
 
-      if (!defaultStatus || defaultStatus.is_closed || defaultStatus.is_terminal) {
+      if (!defaultStatus) {
         return { error: 'No active non-closed default status configured for TASK scope.' };
       }
       finalStatusId = defaultStatus.id;
@@ -2358,20 +2355,11 @@ export async function addTaskRemark(taskId: string, content: string) {
   }
 }
 
-export async function getTaskStatuses() {
+export async function getTaskStatuses(workspaceId?: string | null) {
   try {
-    const { data, error } = await supabaseAdmin
-      .from('status_master')
-      .select('id, name:status_name, code:status_code, color:status_color, is_closed, is_terminal, is_reopen, is_default, status_order')
-      .eq('scope_type', 'TASK')
-      .eq('is_active', true)
-      .eq('is_deleted', false)
-      .order('status_order', { ascending: true });
-    if (error) {
-      console.warn("[getTaskStatuses] Query error:", error);
-      return [];
-    }
-    return data || [];
+    const { resolveTaskStatusesForWorkspace } = await import("@/lib/tasks/workspace-statuses");
+    const resolved = await resolveTaskStatusesForWorkspace(workspaceId || null);
+    return resolved.statuses;
   } catch (err: any) {
     console.error("[getTaskStatuses] Error:", err);
     return [];

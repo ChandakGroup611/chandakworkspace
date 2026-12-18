@@ -644,6 +644,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const [deleteLoadingId, setDeleteLoadingId] = useState<string | null>(null);
 
   const [masterStatuses, setMasterStatuses] = useState<any[]>([]);
+  const [inlineStatuses, setInlineStatuses] = useState<any[]>([]);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [inlineTask, setInlineTask] = useState<Task | null>(null);
   const [inlineNewStatus, setInlineNewStatus] = useState<string>("");
@@ -663,8 +664,18 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const [masterAssignees, setMasterAssignees] = useState<any[]>([]);
 
 
+  const activeStatusScopeId = useMemo(() => {
+    if (selectedSubWorkspaceIds.length === 1) return selectedSubWorkspaceIds[0];
+    if (selectedWorkspaceIds.length === 1) return selectedWorkspaceIds[0];
+    if (selectedWorkspaceId) return selectedWorkspaceId;
+    return null;
+  }, [selectedSubWorkspaceIds, selectedWorkspaceIds, selectedWorkspaceId]);
+
   useEffect(() => {
-    getTaskStatuses().then(setMasterStatuses).catch(console.error);
+    getTaskStatuses(activeStatusScopeId).then(setMasterStatuses).catch(console.error);
+  }, [activeStatusScopeId]);
+
+  useEffect(() => {
     getDepartments().then(setDepartments).catch(console.error);
     getAllReportCustomFields().then(setDynamicFields).catch(console.error);
     fetchPriorities().then(setMasterPriorities).catch(console.error);
@@ -1468,7 +1479,13 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     setInlineTask(task);
     setInlineNewStatus("");
     setInlineRemark("");
+    setInlineStatuses(masterStatuses);
     setStatusModalOpen(true);
+    if (task?.workspace_id) {
+      getTaskStatuses(task.workspace_id).then((list) => {
+        if (list && list.length > 0) setInlineStatuses(list);
+      }).catch(console.error);
+    }
   };
 
   const handleDepartmentClick = (e: React.MouseEvent, task: any) => {
@@ -1507,7 +1524,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         return;
       }
 
-      const stMaster = masterStatuses.find(s => s.id === inlineNewStatus);
+      const statusPool = inlineStatuses.length > 0 ? inlineStatuses : masterStatuses;
+      const stMaster = statusPool.find(s => s.id === inlineNewStatus);
       const mappedStatus = stMaster ? { name: stMaster.name, code: stMaster.code, status_color: stMaster.color, is_closed: stMaster.is_closed, is_terminal: stMaster.is_terminal } : undefined;
 
       setTasks(prev => prev.map(t => t.id === inlineTask.id ? { ...t, status_id: inlineNewStatus, status: mappedStatus || t.status } : t));
@@ -3296,7 +3314,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                   className="h-9 w-full px-3 text-[13.5px]"
                 >
                   <option value="">Any status</option>
-                  {masterStatuses.map((st) => (
+                  {(inlineStatuses.length > 0 ? inlineStatuses : masterStatuses).map((st) => (
                     <option key={st.id} value={st.id}>{st.name}</option>
                   ))}
                 </select>
@@ -3310,7 +3328,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                   className="h-9 w-full px-3 text-[13.5px]"
                 >
                   <option value="">Leave unchanged</option>
-                  {masterStatuses.map((st) => (
+                  {(inlineStatuses.length > 0 ? inlineStatuses : masterStatuses).map((st) => (
                     <option key={st.id} value={st.id}>{st.name}</option>
                   ))}
                 </select>
@@ -3392,7 +3410,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                   className="h-9 w-full px-3 text-[13.5px]"
                 >
                   <option value="" disabled>Select a status</option>
-                  {masterStatuses.map((st) => (
+                  {(inlineStatuses.length > 0 ? inlineStatuses : masterStatuses).map((st) => (
                     <option key={st.id} value={st.id}>{st.name}</option>
                   ))}
                 </select>

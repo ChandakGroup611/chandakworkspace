@@ -12,7 +12,7 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import {
   FolderKanban, Users, Activity, Plus, Send,
   Layers, GitMerge, ChevronDown, Building2, Calendar, Target,
-  Loader2, ShieldAlert, Sparkles, ShieldCheck, Search, Filter,
+  Loader2, ShieldAlert, Sparkles, ShieldCheck, Search, Filter, SlidersHorizontal,
   X, Check, ChevronsDownUp, ChevronsUpDown, UserCheck, RefreshCw, Globe, FileSpreadsheet
 } from "lucide-react";
 import {
@@ -36,6 +36,7 @@ import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
 import { SavedFiltersDropdown } from "@/components/ui/SavedFiltersDropdown";
 import { WorkspaceFilterMultiSelect } from "@/components/workspaces/WorkspaceFilterMultiSelect";
 import { formatHierarchicalWorkspaceName } from "@/lib/utils/workspace-naming";
+import { WorkspaceStatusesModal } from "@/components/workspaces/WorkspaceStatusesModal";
 import dynamic from "next/dynamic";
 
 const TaskCreationWizard = dynamic(() => import("@/components/tasks/TaskCreationWizard"), {
@@ -889,6 +890,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [isCreatingTask, setIsCreatingTask] = useState(false);
   const [drawerTask, setDrawerTask] = useState<any>(null);
   const [editWSId, setEditWSId] = useState<string | null>(null);
+  const [statusModalTarget, setStatusModalTarget] = useState<{ id: string; name: string } | null>(null);
   const [loadingEditMembers, setLoadingEditMembers] = useState(false);
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState(false);
@@ -2619,14 +2621,39 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-border px-6 py-3">
-            <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }} disabled={isSubmitting}>Cancel</AppButton>
-            <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers || loadingParentMembers} isLoading={isSubmitting}>
-              {isSubmitting ? "Saving…" : (loadingEditMembers || loadingParentMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
-            </AppButton>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-6 py-3">
+            <div>
+              {wsModalMode === 'EDIT' && editWSId && (
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStatusModalTarget({ id: editWSId, name: newWS.name || "Workspace" })}
+                  leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                  disabled={isSubmitting}
+                >
+                  Edit statuses
+                </AppButton>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }} disabled={isSubmitting}>Cancel</AppButton>
+              <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers || loadingParentMembers} isLoading={isSubmitting}>
+                {isSubmitting ? "Saving…" : (loadingEditMembers || loadingParentMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
+              </AppButton>
+            </div>
           </div>
         </div>
       </SidePeekDrawer>
+
+      <WorkspaceStatusesModal
+        open={Boolean(statusModalTarget)}
+        workspaceId={statusModalTarget?.id || null}
+        workspaceName={statusModalTarget?.name}
+        onClose={() => setStatusModalTarget(null)}
+        onApplied={() => {
+          router.refresh?.();
+        }}
+      />
 
       {isCreatingTask && (activeWorkspace || workspaces.length > 0) && (
         <TaskCreationWizard
