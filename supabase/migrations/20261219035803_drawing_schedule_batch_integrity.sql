@@ -1,4 +1,5 @@
 -- Monthly Drawing Track: atomic schedule batches and idempotent duplicate prevention
+-- Production-approved targeted rollout; do not batch-apply unrelated migration history.
 
 CREATE TABLE IF NOT EXISTS public.dmac_drawing_schedule_batches (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
