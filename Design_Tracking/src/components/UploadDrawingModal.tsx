@@ -168,10 +168,20 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const [pendingDrawings, setPendingDrawings] = useState<PendingScheduledDrawingItem[]>([]);
   const [selectedPendingDrawingId, setSelectedPendingDrawingId] = useState<string>("");
   const [activeSection, setActiveSection] = useState<1 | 2 | 3>(1);
+  const scheduleBatchKeyRef = useRef<string>("");
 
   useEffect(() => {
-    if (isOpen) setActiveSection(1);
+    if (isOpen) {
+      setActiveSection(1);
+      scheduleBatchKeyRef.current = "";
+    }
   }, [isOpen, d?.id]);
+
+  useEffect(() => {
+    if (creationMode === "RECURRING_FLOORS" && floorIds.length === 0) {
+      setCreationMode("SINGLE_SHEET");
+    }
+  }, [creationMode, floorIds.length]);
 
   // Sync defaults when projects finish hydrating or when launched with prefill
   useEffect(() => {
@@ -279,9 +289,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
     const orderedSelected = allFloors.filter((f) => floorIds.includes(f.id));
     const targetFloors =
       creationMode === "RECURRING_FLOORS"
-        ? orderedSelected.length > 0
-          ? orderedSelected
-          : allFloors
+        ? orderedSelected
         : creationMode === "PER_FLOOR"
         ? orderedSelected
         : [];
@@ -726,6 +734,11 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (recordMode === "view") { onEdit?.(); return; }
+    if (isCreate && uploadTargetMode === "NEW_DRAWING" && creationMode === "RECURRING_FLOORS" && floorIds.length === 0) {
+      setActiveSection(1);
+      setUploadError("Select at least one floor before creating a monthly drawing track.");
+      return;
+    }
     if (!title.trim() || (!isCreate && !code.trim())) {
       setActiveSection(2);
       setUploadError(!title.trim() ? "Drawing title is required." : "Drawing number is required.");
@@ -818,13 +831,18 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
     setSubmitting(true);
     setUploadError(null);
     try {
+      if (!scheduleBatchKeyRef.current) {
+        scheduleBatchKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `schedule-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
       const orderedFloors = (building?.floors || [])
         .filter((f) => floorIds.includes(f.id))
         .sort((a, b) => a.floorOrder - b.floorOrder);
 
       if (creationMode === "RECURRING_FLOORS") {
-        const allBuildingFloors = [...(building?.floors || [])].sort((a, b) => a.floorOrder - b.floorOrder);
-        const targetFloors = orderedFloors.length > 0 ? orderedFloors : allBuildingFloors;
+        const targetFloors = orderedFloors;
         const baseDate = plannedSubmission || drawingDate || todayIST();
 
         let lastDrawingRef = "";
@@ -911,6 +929,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
               drawingType: drawingType || null,
               consultantName: consultant.trim() || null,
               referenceNumber: referenceNumber.trim() || null,
+              scheduleBatchKey: scheduleBatchKeyRef.current,
               floors: missingFloors,
             });
             if (!schedRes.success) throw new Error(schedRes.error);
@@ -1002,6 +1021,7 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
           drawingType: drawingType || null,
           consultantName: consultant.trim() || null,
           referenceNumber: referenceNumber.trim() || null,
+          scheduleBatchKey: scheduleBatchKeyRef.current,
           floors: perFloorMissing,
         });
         if (!schedRes.success) throw new Error(schedRes.error);
@@ -1491,12 +1511,14 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                           />
                           <span>Separate drawing per floor (now)</span>
                         </label>
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <label className={`inline-flex items-center gap-1.5 ${floorIds.length === 0 ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
                           <input
                             type="radio"
                             name="creationMode"
                             checked={creationMode === "RECURRING_FLOORS"}
+                            disabled={floorIds.length === 0}
                             onChange={() => {
+                              if (floorIds.length === 0) return;
                               setCreationMode("RECURRING_FLOORS");
                               if (!plannedSubmission) setPlannedSubmission(todayIST());
                             }}
@@ -1506,10 +1528,18 @@ export const UploadDrawingModal: React.FC<UploadDrawingModalProps> = ({
                       </div>
                       <span className="font-semibold text-primary">
                         {creationMode === "RECURRING_FLOORS"
-                          ? `Will generate ${Math.max(1, seriesScheduleRows.length)} monthly approval${seriesScheduleRows.length === 1 ? "" : "s"} (Design Task on Approval)`
+                          ? seriesScheduleRows.length > 0
+                            ? `Will generate ${seriesScheduleRows.length} monthly approval${seriesScheduleRows.length === 1 ? "" : "s"} (Design Task on Approval)`
+                            : "Select at least one floor above to create a monthly track."
                           : `Will create: ${creationMode === "PER_FLOOR" && floorIds.length > 1 ? `${floorIds.length} drawings for approval` : "1 drawing for approval"}`}
                       </span>
                     </div>
+
+                    {floorIds.length === 0 && (
+                      <p className="text-muted-foreground">
+                        Select at least one floor above to enable the monthly drawing track.
+                      </p>
+                    )}
 
                     {seriesScheduleRows.length > 1 && (
                       <div className="rounded-lg border border-border bg-surface p-3 space-y-2.5">

@@ -3,6 +3,8 @@
 **Master Programme Governance:** Section 4 Live Data Changes Protocol  
 **Safety Mandate:** Every update must create a timestamped backup table, maintain additive/reversible migrations with down-migrations, and record explicit undo procedures.
 
+**Rollback scripts:** Stored in `supabase/rollback-scripts/`, outside the active migration directory so the Supabase CLI cannot apply them as forward migrations. Review their data effects before running one manually.
+
 ---
 
 ## 2026-11-19: Master Programme WP2 (Items 2.6, 2.7, 2.8 & Decisions D4, D5)
@@ -18,7 +20,7 @@
 - **Backup Table:** `public.backup_status_master_20261119` (12 rows).
 - **Migration Script:** `supabase/migrations/20261119100000_wp2_task_status_integrity.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119100000_wp2_task_status_integrity_down.sql` section 2:
+  Run `supabase/rollback-scripts/20261119100000_wp2_task_status_integrity_down.sql` section 2:
   ```sql
   UPDATE public.status_master s
   SET scope_id = b.scope_id,
@@ -39,7 +41,7 @@
 - **Backup Table:** `public.backup_tasks_20261119` (3 rows).
 - **Migration Script:** `supabase/migrations/20261119100000_wp2_task_status_integrity.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119100000_wp2_task_status_integrity_down.sql` section 1:
+  Run `supabase/rollback-scripts/20261119100000_wp2_task_status_integrity_down.sql` section 1:
   ```sql
   UPDATE public.tasks t
   SET status_id = b.status_id, updated_at = NOW()
@@ -77,7 +79,7 @@
 - **Backup Table:** `public.backup_tickets_wp3_20261119` (3 rows).
 - **Migration Script:** `supabase/migrations/20261119110000_wp3_tickets_requirements_integrity.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119110000_wp3_tickets_requirements_integrity_down.sql` section 2:
+  Run `supabase/rollback-scripts/20261119110000_wp3_tickets_requirements_integrity_down.sql` section 2:
   ```sql
   UPDATE public.tickets t
   SET status_id = b.status_id, updated_at = NOW()
@@ -96,7 +98,7 @@
 - **Backup Table:** `public.backup_requirements_wp3_20261119` (4 rows).
 - **Migration Script:** `supabase/migrations/20261119110000_wp3_tickets_requirements_integrity.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119110000_wp3_tickets_requirements_integrity_down.sql` section 1:
+  Run `supabase/rollback-scripts/20261119110000_wp3_tickets_requirements_integrity_down.sql` section 1:
   ```sql
   UPDATE public.requirements r
   SET status_id = b.status_id, updated_at = NOW()
@@ -119,7 +121,7 @@
 - **Backup Table:** `public.backup_email_queue_20261119` (866 rows).
 - **Migration Script:** `supabase/migrations/20261119120000_wp4_reliability_and_concurrency.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119120000_wp4_reliability_and_concurrency_down.sql`.
+  Run `supabase/rollback-scripts/20261119120000_wp4_reliability_and_concurrency_down.sql`.
 
 ---
 
@@ -142,7 +144,7 @@
   - `public.backup_status_master_trash_20261119` (2 rows)
 - **Migration Script:** `supabase/migrations/20261119130000_wp5_trash_orphan_repair.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119130000_wp5_trash_orphan_repair_down.sql`.
+  Run `supabase/rollback-scripts/20261119130000_wp5_trash_orphan_repair_down.sql`.
 
 
 
@@ -161,7 +163,7 @@
 - **Backup Table:** `public.backup_email_templates_20261119` (14 rows).
 - **Migration Script:** `supabase/migrations/20261119140000_wp7_email_templates_module_code.sql`
 - **How to Undo:**
-  Run `supabase/migrations/20261119140000_wp7_email_templates_module_code_down.sql`:
+  Run `supabase/rollback-scripts/20261119140000_wp7_email_templates_module_code_down.sql`:
   ```sql
   DROP INDEX IF EXISTS idx_email_templates_module_code;
   ALTER TABLE email_templates DROP COLUMN IF EXISTS module_code;

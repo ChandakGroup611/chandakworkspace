@@ -9,7 +9,7 @@
  * Actions run as the service role and check the person's Design access first.
  */
 
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getAllowedDmacProjectIds, requireDesign, safeStorageSegment } from "@/lib/permissions/design-guard";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
@@ -1088,6 +1088,7 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
   drawingType?: string | null;
   consultantName?: string | null;
   referenceNumber?: string | null;
+  scheduleBatchKey?: string | null;
   floors: Array<{ id: string; code: string; monthOffset?: number }>;
 }): Promise<ActionResult<{ createdCount: number; items: Array<{ floorCode: string; drawingNumber: string; drawingId: string; scheduledDate: string; taskId?: string }> }>> {
   try {
@@ -1096,72 +1097,80 @@ export async function scheduleRecurringFloorDrawingsAction(params: {
     const building = await resolveBuilding(project.id, params.buildingId);
     if (!building) throw new Error("Building/tower not found.");
     if (!UUID_RE.test(params.departmentId)) throw new Error("Invalid discipline.");
-    if (!params.floors || params.floors.length === 0) {
-      return { success: true, data: { createdCount: 0, items: [] } };
+    if (!Array.isArray(params.floors) || params.floors.length === 0) {
+      throw new Error("Select at least one floor to create a monthly schedule.");
     }
 
-    const items: Array<{ floorCode: string; drawingNumber: string; drawingId: string; scheduledDate: string; taskId?: string }> = [];
-
-    for (let idx = 0; idx < params.floors.length; idx++) {
-      const fl = params.floors[idx];
+    const floorPayload = params.floors.map((fl, idx) => {
       const monthOffset = typeof fl.monthOffset === "number" ? fl.monthOffset : idx + 1;
       const scheduledSub = addMonthsIsoDate(params.baseSubmissionDate, monthOffset);
       const scheduledApp = params.baseApprovalDate
         ? addMonthsIsoDate(params.baseApprovalDate, monthOffset)
         : addDaysYYYYMMDD(scheduledSub, 7);
-      const floorTitle = `${params.title.trim()} (${fl.code})`;
+      return {
+        id: fl.id,
+        code: fl.code,
+        scheduledSubmission: scheduledSub,
+        plannedApproval: scheduledApp,
+      };
+    });
 
-      const { data: drawingId, error: regErr } = await supabaseAdmin.rpc("fn_dmac_register_drawing", {
-        p_actor: user.id,
-        p_actor_email: user.email || null,
-        p_project_id: project.id,
-        p_building_id: building.id,
-        p_department_id: params.departmentId,
-        p_title: floorTitle,
-        p_drawing_number: null,
-        p_floor_ids: [fl.id],
-        p_primary_floor_id: fl.id,
-        p_planned_submission: scheduledSub,
-        p_planned_approval: scheduledApp,
-        p_design_owner: user.id,
-        p_reviewer: null,
-        p_consultant_name: params.consultantName || null,
-        p_sub_package: params.subPackage || null,
-        p_reference_number: params.referenceNumber || null,
-        p_drawing_date: scheduledSub,
-        p_drawing_type: params.drawingType || null,
-      });
-      if (regErr) throw regErr;
+    const batchKey = params.scheduleBatchKey || randomUUID();
+    const payload = {
+      title: params.title.trim(),
+      consultantName: params.consultantName || null,
+      subPackage: params.subPackage || null,
+      referenceNumber: params.referenceNumber || null,
+      drawingType: params.drawingType || null,
+      floors: floorPayload,
+    };
 
-      const { data: created } = await supabaseAdmin
-        .from("dmac_drawings")
-        .select("drawing_number")
-        .eq("id", drawingId as string)
-        .single();
-      const drawingNumber = String(created?.drawing_number || "");
+    const { data: result, error } = await supabaseAdmin.rpc("fn_dmac_schedule_recurring_drawings", {
+      p_actor: user.id,
+      p_actor_email: user.email || null,
+      p_batch_key: batchKey,
+      p_project_id: project.id,
+      p_building_id: building.id,
+      p_department_id: params.departmentId,
+      p_payload: payload,
+    });
+    if (error) throw error;
 
-      await recordDesignFieldAudit([
-        {
-          drawingId: drawingId as string,
-          drawingNumber,
-          revisionNo: 0,
-          entityType: "APPROVAL",
-          action: "MONTHLY_APPROVAL_SCHEDULED",
-          fieldName: "planned_submission_date",
-          fieldLabel: "Scheduled Approval Track Date",
-          oldValue: null,
-          newValue: scheduledSub,
-          oldDisplay: "Not scheduled",
-          newDisplay: `Scheduled for ${scheduledSub} (Drawing Missing until uploaded)`,
-          actorId: user.id,
-          actorEmail: user.email || null,
-        },
-      ]).catch(() => {});
+    const scheduled = result as {
+      createdCount?: number;
+      idempotent?: boolean;
+      items?: Array<{ floorCode: string; drawingNumber: string; drawingId: string; scheduledDate: string }>;
+    };
+    const items = (scheduled.items || []).map((item) => ({
+      floorCode: item.floorCode,
+      drawingNumber: item.drawingNumber,
+      drawingId: item.drawingId,
+      scheduledDate: item.scheduledDate,
+    }));
 
-      items.push({ floorCode: fl.code, drawingNumber, drawingId: drawingId as string, scheduledDate: scheduledSub });
+    if (!scheduled.idempotent) {
+      for (const item of items) {
+        await recordDesignFieldAudit([
+          {
+            drawingId: item.drawingId,
+            drawingNumber: item.drawingNumber,
+            revisionNo: 0,
+            entityType: "APPROVAL",
+            action: "MONTHLY_APPROVAL_SCHEDULED",
+            fieldName: "planned_submission_date",
+            fieldLabel: "Scheduled Approval Track Date",
+            oldValue: null,
+            newValue: item.scheduledDate,
+            oldDisplay: "Not scheduled",
+            newDisplay: `Scheduled for ${item.scheduledDate} (Drawing Missing until uploaded)`,
+            actorId: user.id,
+            actorEmail: user.email || null,
+          },
+        ]).catch(() => {});
+      }
     }
 
-    return { success: true, data: { createdCount: items.length, items } };
+    return { success: true, data: { createdCount: Number(scheduled.createdCount || items.length), items } };
   } catch (err) {
     return fail(err, "Failed to schedule recurring floor drawings");
   }
