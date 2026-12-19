@@ -25,7 +25,8 @@ export async function runDesignAccessTest() {
     assert(fnMatch, 'requireDesign function not found');
     const fnCode = fnMatch[0];
     assert(fnCode.includes('can(user.id, "DESIGN_TRACKING"'), 'requireDesign does not call module-access can()');
-    assert(fnCode.includes('SUPER_ADMIN'), 'requireDesign missing SUPER_ADMIN override check');
+    assert(fnCode.includes('isSuperAdminCached(user.id)'), 'requireDesign missing cached SUPER_ADMIN override check');
+    assert(guardContent.includes('hasPermission(userId, "SUPER_ADMIN")'), 'cached override is not based on the authoritative SUPER_ADMIN permission');
     assert(fnCode.includes('throw new Error'), 'requireDesign does not throw on unauthorized access');
     logPass('DESIGN_REQUIRE_DESIGN_STRICT', 'requireDesign strictly enforces module-wise permissions via central authority');
   } catch (err) {

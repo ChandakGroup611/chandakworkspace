@@ -122,6 +122,7 @@ export async function requireDesign(
   const { getCachedUser } = await import("@/lib/auth/cached-user");
   const { user } = await getCachedUser();
   if (!user) throw new Error("Please sign in again.");
+  if (await isSuperAdminCached(user.id)) return user;
 
   const ids = (Array.isArray(projectIds) ? projectIds : [projectIds]).filter((x): x is string => !!x && x !== "ALL");
   const subIds = (Array.isArray(subProjectIds) ? subProjectIds : [subProjectIds]).filter((x): x is string => !!x && x !== "ALL");
