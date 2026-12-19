@@ -6,6 +6,7 @@ import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { hasPermission } from "@/lib/permissions";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { processDueDrawingCoordinationTasksAndSlaAction } from "@/lib/dmac/coordination-internal";
+import { classifyConsultantScore, type ConsultantScorecardTier } from "@/lib/design/audit-metrics";
 
 async function getUserScope(userId: string): Promise<{ unrestricted: boolean; projectIds: string[] }> {
   const scope = await resolveDesignProjectScope(userId);
@@ -93,7 +94,7 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
     const [trmRes, itemRes, projRes, deptRes, drawRes, revRes, trackerRes] = await Promise.all([
       supabaseAdmin.from("dmac_transmittals").select("*").eq("is_deleted", false).order("issued_at", { ascending: false }).limit(200),
       fetchAllRows(() => supabaseAdmin.from("dmac_transmittal_items").select("*").order("id")),
-      supabaseAdmin.from("dmac_projects").select("id, name"),
+      supabaseAdmin.from("dmac_projects").select("id, name, deleted_at"),
       supabaseAdmin.from("design_departments").select("id, name").eq("is_deleted", false).eq("is_active", true).order("sort_order").order("name"),
       supabaseAdmin.from("dmac_drawings").select("id, drawing_number, title, project_id, latest_rev_no, current_status").is("deleted_at", null).order("created_at", { ascending: false }).limit(400),
       fetchAllRows(() => supabaseAdmin.from("dmac_drawing_revisions").select("id, drawing_id, rev_no").order("rev_no", { ascending: false }).order("id")),
@@ -178,7 +179,7 @@ export async function fetchLiveTransmittalsAction(projectIdFilter?: string): Pro
       .filter((d: TransmittalDrawingOption) => Boolean(d.latestRevisionId));
 
     const projects = (projRes.data || [])
-      .filter((p: any) => scope.unrestricted || dmacAllowedSet.has(p.id))
+      .filter((p: any) => !p.deleted_at && (scope.unrestricted || dmacAllowedSet.has(p.id)))
       .map((p: any) => ({ id: p.id, name: p.name }));
 
     const departments = (deptRes.data || []).map((d: any) => ({ id: d.id, name: d.name }));
@@ -1039,7 +1040,7 @@ export interface ConsultantScorecardRow {
   slaBreachedCount: number;
   openRfisCount: number;
   performanceScore: number;
-  tier: "EXEMPLARY" | "ON_TRACK" | "NEEDS_ATTENTION" | "CRITICAL";
+  tier: ConsultantScorecardTier;
 }
 
 export async function fetchConsultantPerformanceAction(projectIdFilter?: string): Promise<{
@@ -1166,14 +1167,7 @@ export async function fetchConsultantPerformanceAction(projectIdFilter?: string)
         Math.max(0, 100 - slaBreachedCount * 15 - openRfisCount * 5) * 0.15;
       const performanceScore = submittedCount === 0 && expectedCount === 0 ? 0 : Math.min(100, Math.max(0, Math.round(baseScore)));
 
-      const tier: ConsultantScorecardRow["tier"] =
-        performanceScore >= 85
-          ? "EXEMPLARY"
-          : performanceScore >= 65
-          ? "ON_TRACK"
-          : performanceScore >= 45
-          ? "NEEDS_ATTENTION"
-          : "CRITICAL";
+      const tier = classifyConsultantScore(performanceScore, submittedCount > 0 || expectedCount > 0);
 
       return {
         consultantId: c.id,

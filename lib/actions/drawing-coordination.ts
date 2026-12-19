@@ -5,6 +5,7 @@ import { formatTenantDate } from "@/lib/utils/date-utils";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireDesign, requireDesignAny, getAllowedDmacProjectIds, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
+import { can } from "@/lib/permissions/module-access";
 import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getDesignModuleUsers, resolveUserDesignDepartmentId } from "@/lib/dmac/design-users-internal";
@@ -22,6 +23,14 @@ import {
 } from "@/lib/design/field-audit";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function uniqueUserIds(ids: string[] | undefined, label: string): string[] | undefined {
+  if (ids === undefined) return undefined;
+  if (ids.some((id) => typeof id !== "string" || !UUID_RE.test(id))) {
+    throw new Error(`Choose valid ${label}.`);
+  }
+  return Array.from(new Set(ids));
+}
 
 export interface DrawingTrackerRow {
   id: string;
@@ -135,10 +144,8 @@ export async function retryDrawingTaskSyncAction(trackerId: string): Promise<{ s
   }
 }
 
-async function assertDepartmentOrAdmin(userId: string, departmentId: string | null) {
-  if (await hasPermission(userId, "SUPER_ADMIN")) return;
-  const { data: da } = await supabaseAdmin.from("design_user_access").select("design_role").eq("user_id", userId).maybeSingle();
-  if (da?.design_role === "DESIGN_ADMIN") return;
+async function assertDepartmentOrAdmin(userId: string, departmentId: string | null, projectScopeId: string | null) {
+  if (await can(userId, "DESIGN_TRACKING", "DESIGN_SETTINGS", { project_id: projectScopeId })) return;
   if (!departmentId) {
     throw new Error("No receiving department is set for this drawing. Ask a Design administrator to set it on the coordination schedule.");
   }
@@ -207,7 +214,7 @@ export async function confirmDrawingReceivedAction(params: {
   try {
     const { t, user } = await loadTrackerForStep(params.trackerId, params.revNo);
     assertTransition("RECEIPT", t.coordination_status_code);
-    await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
+    await assertDepartmentOrAdmin(user.id, t.receiving_department_id, await designScopeIdForDmacProject(t.project_id));
 
     const nowIso = new Date().toISOString();
     const prev = t.coordination_status_code;
@@ -392,14 +399,19 @@ export async function assignCoordinationTeamsAction(params: {
     const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
     if (!t) throw new Error("Tracker not found.");
     if (t.is_closed) throw new Error("Cannot edit teams on an accepted/closed Design Task.");
-    const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
+    const projectScopeId = await designScopeIdForDmacProject(t.project_id);
+    const user = await requireDesign("any", projectScopeId);
 
     const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
-    const { data: da } = await supabaseAdmin.from("design_user_access").select("design_role").eq("user_id", user.id).maybeSingle();
-    const isAdmin = isSuper || da?.design_role === "DESIGN_ADMIN";
+    const isAdmin = isSuper || (await can(user.id, "DESIGN_TRACKING", "DESIGN_SETTINGS", { project_id: projectScopeId }));
     const userDeptId = await resolveUserDesignDepartmentId(user.id);
     const existingSenderTeam: string[] = Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [];
     const existingReceiverTeam: string[] = Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [];
+    const senderTeamIds = uniqueUserIds(params.senderTeamIds, "Sender team members");
+    const receiverTeamIds = uniqueUserIds(params.receiverTeamIds, "Receiver team members");
+    if (params.receiverLeadUserId && !UUID_RE.test(params.receiverLeadUserId)) {
+      throw new Error("Choose a valid Receiver team lead.");
+    }
 
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
 
@@ -411,10 +423,13 @@ export async function assignCoordinationTeamsAction(params: {
         (t.sender_department_id && userDeptId === t.sender_department_id);
       if (!canEditSender) throw new Error("Only the Sender Team, Sender Department, or Design Admin can update Sender Team.");
       if (params.senderDepartmentId !== undefined) {
+        if (params.senderDepartmentId && !UUID_RE.test(params.senderDepartmentId)) {
+          throw new Error("Choose a valid Sender department.");
+        }
         updates.sender_department_id = params.senderDepartmentId && UUID_RE.test(params.senderDepartmentId) ? params.senderDepartmentId : null;
       }
-      if (params.senderTeamIds !== undefined) {
-        updates.sender_team_ids = Array.from(new Set(params.senderTeamIds.filter((id) => UUID_RE.test(id))));
+      if (senderTeamIds !== undefined) {
+        updates.sender_team_ids = senderTeamIds;
       }
     }
 
@@ -428,8 +443,8 @@ export async function assignCoordinationTeamsAction(params: {
         throw new Error("Only the Receiving Department or Design Admin can select the Receiver Team.");
       }
       const nextReceiverTeam =
-        params.receiverTeamIds !== undefined
-          ? Array.from(new Set(params.receiverTeamIds.filter((id) => UUID_RE.test(id))))
+        receiverTeamIds !== undefined
+          ? receiverTeamIds
           : existingReceiverTeam;
       const nextLead =
         params.receiverLeadUserId !== undefined
@@ -453,6 +468,28 @@ export async function assignCoordinationTeamsAction(params: {
     const finalSenderSet = new Set(finalSenderCheck);
     if (finalReceiverCheck.some((id) => finalSenderSet.has(id))) {
       throw new Error("A user cannot be in both Sender team and Receiver team on the same Design Task.");
+    }
+
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    if (updates.sender_team_ids !== undefined) {
+      const senderCheck = await assertUsersHaveModuleAccess("DESIGN_TRACKING", updates.sender_team_ids, {
+        entityScope: { projectId: projectScopeId },
+        existingAllowedIds: existingSenderTeam,
+        label: "Sender team member(s)",
+      });
+      if (!senderCheck.ok) throw new Error(senderCheck.error);
+    }
+    if (updates.receiver_team_ids !== undefined || updates.current_responsible_user_id !== undefined) {
+      const receiverTargets = [
+        ...(updates.receiver_team_ids ?? existingReceiverTeam),
+        updates.current_responsible_user_id ?? t.current_responsible_user_id,
+      ];
+      const receiverCheck = await assertUsersHaveModuleAccess("DESIGN_TRACKING", receiverTargets, {
+        entityScope: { projectId: projectScopeId },
+        existingAllowedIds: [...existingReceiverTeam, t.current_responsible_user_id],
+        label: "Receiver team member(s)",
+      });
+      if (!receiverCheck.ok) throw new Error(receiverCheck.error);
     }
 
     const { error } = await supabaseAdmin.from("drawing_coordination_tracker").update(updates).eq("id", t.id);
@@ -551,7 +588,12 @@ export async function transferDesignTaskDepartmentAction(params: {
     const { data: t } = await supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("id", params.trackerId).single();
     if (!t) throw new Error("Tracker not found.");
     if (t.is_closed) throw new Error("Cannot transfer an already accepted/closed Design Task.");
-    const user = await requireDesignAny(["dept_transfer", "gfc"], await designScopeIdForDmacProject(t.project_id));
+    const projectScopeId = await designScopeIdForDmacProject(t.project_id);
+    const user = await requireDesignAny(["dept_transfer", "gfc"], projectScopeId);
+    const receiverTeamIds = uniqueUserIds(params.receiverTeamIds, "Receiver team members");
+    if (params.receiverLeadUserId && !UUID_RE.test(params.receiverLeadUserId)) {
+      throw new Error("Choose a valid Receiver team lead.");
+    }
 
     const { data: deptRows } = await supabaseAdmin
       .from("design_departments")
@@ -564,8 +606,8 @@ export async function transferDesignTaskDepartmentAction(params: {
     const nowIso = new Date().toISOString();
     const deptChanged = t.receiving_department_id !== params.receivingDepartmentId;
     const nextReceiverTeam =
-      params.receiverTeamIds !== undefined
-        ? Array.from(new Set(params.receiverTeamIds.filter((id) => UUID_RE.test(id))))
+      receiverTeamIds !== undefined
+        ? receiverTeamIds
         : deptChanged
         ? []
         : Array.isArray(t.receiver_team_ids)
@@ -575,6 +617,13 @@ export async function transferDesignTaskDepartmentAction(params: {
       params.receiverLeadUserId && UUID_RE.test(params.receiverLeadUserId)
         ? params.receiverLeadUserId
         : nextReceiverTeam[0] || null;
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    const receiverCheck = await assertUsersHaveModuleAccess("DESIGN_TRACKING", [...nextReceiverTeam, nextLead], {
+      entityScope: { projectId: projectScopeId },
+      existingAllowedIds: deptChanged ? [] : [...(Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : []), t.current_responsible_user_id],
+      label: "Receiver team member(s)",
+    });
+    if (!receiverCheck.ok) throw new Error(receiverCheck.error);
 
     const nextNote = params.transferScopeNote !== undefined ? params.transferScopeNote : t.transfer_scope_note;
     const nextStatus = deptChanged && !["AWAITING_APPROVAL", "RETURNED_FOR_REVISION"].includes(t.coordination_status_code)
@@ -684,7 +733,7 @@ export async function confirmDesignReceivedAction(params: {
   try {
     const { t, user } = await loadTrackerForStep(params.trackerId, params.revNo);
     assertTransition("DESIGN_RECEIVED", t.coordination_status_code);
-    await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
+    await assertDepartmentOrAdmin(user.id, t.receiving_department_id, await designScopeIdForDmacProject(t.project_id));
 
     const nowIso = new Date().toISOString();
     const prev = t.coordination_status_code;
@@ -766,15 +815,10 @@ export async function updateDesignTaskTrackingStatusAction(params: {
     if (!t) throw new Error("Design Task not found.");
     if (t.is_closed) throw new Error("This Design Task is already closed.");
 
-    const user = await requireDesign("any", await designScopeIdForDmacProject(t.project_id));
+    const projectScopeId = await designScopeIdForDmacProject(t.project_id);
+    const user = await requireDesign("any", projectScopeId);
     const userDeptId = await resolveUserDesignDepartmentId(user.id);
-    const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
-    const { data: da } = await supabaseAdmin
-      .from("design_user_access")
-      .select("design_role")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    const isAdmin = isSuper || da?.design_role === "DESIGN_ADMIN";
+    const isAdmin = await can(user.id, "DESIGN_TRACKING", "DESIGN_SETTINGS", { project_id: projectScopeId });
     const senderTeam: string[] = Array.isArray(t.sender_team_ids) ? t.sender_team_ids : [];
     const receiverTeam: string[] = Array.isArray(t.receiver_team_ids) ? t.receiver_team_ids : [];
     const canAct =
@@ -884,7 +928,7 @@ export async function submitCoordinationReviewOutcomeAction(params: {
   try {
     const { t, user } = await loadTrackerForStep(params.trackerId, params.revNo);
     assertTransition("OUTCOME", t.coordination_status_code);
-    await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
+    await assertDepartmentOrAdmin(user.id, t.receiving_department_id, await designScopeIdForDmacProject(t.project_id));
 
     const { data: outcome } = await supabaseAdmin
       .from("drawing_review_outcomes")
@@ -911,7 +955,7 @@ export async function submitCoordinationReviewOutcomeAction(params: {
       try {
         await requireDesignAny(["design_accept", "gfc"], await designScopeIdForDmacProject(t.project_id));
       } catch {
-        await assertDepartmentOrAdmin(user.id, t.receiving_department_id);
+        await assertDepartmentOrAdmin(user.id, t.receiving_department_id, await designScopeIdForDmacProject(t.project_id));
       }
     }
 
@@ -1231,16 +1275,6 @@ export async function deleteDesignTaskTrackerAction(params: {
   try {
     if (!UUID_RE.test(params.trackerId)) return { success: false, error: "Invalid design task ID." };
     const viewer = await requireDesignAny(["design_tasks", "any"]);
-    const [isSuper, daRow, allowedProjects] = await Promise.all([
-      hasPermission(viewer.id, "SUPER_ADMIN"),
-      supabaseAdmin.from("design_user_access").select("design_role").eq("user_id", viewer.id).maybeSingle(),
-      getAllowedDmacProjectIds(viewer.id),
-    ]);
-    const isAdmin = Boolean(isSuper || daRow.data?.design_role === "DESIGN_ADMIN");
-    if (!isAdmin) {
-      return { success: false, error: "Only Super Admin or Design Admin can delete a design task." };
-    }
-
     const { data: tracker, error: trErr } = await supabaseAdmin
       .from("drawing_coordination_tracker")
       .select("id, drawing_id, drawing_number, drawing_title, project_id, active_task_id, current_rev_no")
@@ -1249,10 +1283,7 @@ export async function deleteDesignTaskTrackerAction(params: {
       .maybeSingle();
     if (trErr) throw trErr;
     if (!tracker) return { success: false, error: "Design task not found or already deleted." };
-
-    if (allowedProjects && !allowedProjects.has(tracker.project_id)) {
-      return { success: false, error: "You do not have access to this project." };
-    }
+    await requireDesign("admin", await designScopeIdForDmacProject(tracker.project_id));
 
     const now = new Date().toISOString();
     const deleteReason = (params.reason || "").trim() || "Deleted from Design tasks";
@@ -1298,15 +1329,6 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
   success: boolean;
   trackers?: DrawingTrackerRow[];
   departments?: { id: string; code: string; name: string }[];
-  teamCandidates?: {
-    id: string;
-    fullName: string;
-    email: string;
-    designDepartmentId: string | null;
-    designDepartmentName: string | null;
-    coreDepartmentName?: string | null;
-    displayDepartmentName?: string;
-  }[];
   currentUser?: {
     id: string;
     fullName: string;
@@ -1321,7 +1343,7 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
   try {
     const viewer = await requireDesignAny(["design_tasks", "any"]);
     const allowedProjects = await getAllowedDmacProjectIds(viewer.id);
-    const [trRes, projRes, bldRes, drwRes, revRes, depRes, deptRes, stRes, slaRes, usersList, isSuper, daRow, viewerDeptId] = await Promise.all([
+    const [trRes, projRes, bldRes, drwRes, revRes, depRes, deptRes, stRes, slaRes, usersList, isSuper, canAdmin, canTransfer, canAccept, viewerDeptId] = await Promise.all([
       fetchAllRows(() => supabaseAdmin.from("drawing_coordination_tracker").select("*").eq("is_deleted", false).order("updated_at", { ascending: false }).order("id")),
       supabaseAdmin.from("dmac_projects").select("id, name"),
       supabaseAdmin.from("dmac_buildings").select("id, name"),
@@ -1333,7 +1355,9 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
       supabaseAdmin.from("drawing_sla_statuses").select("code, name"),
       getDesignModuleUsers({ includeInactive: true }),
       hasPermission(viewer.id, "SUPER_ADMIN"),
-      supabaseAdmin.from("design_user_access").select("design_role, can_drawings_approve_gfc").eq("user_id", viewer.id).maybeSingle(),
+      can(viewer.id, "DESIGN_TRACKING", "DESIGN_SETTINGS"),
+      can(viewer.id, "DESIGN_TRACKING", "DESIGN_DEPT_TRANSFER"),
+      can(viewer.id, "DESIGN_TRACKING", "DESIGN_ACCEPT"),
       resolveUserDesignDepartmentId(viewer.id),
     ]);
     if (trRes.error) throw trRes.error;
@@ -1367,23 +1391,12 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
     const slaMap = new Map((slaRes.data || []).map((s: any) => [s.code, s.name]));
     const uMap = new Map(usersList.map((u) => [u.id, u.fullName || u.email]));
 
-    const isAdmin = Boolean(isSuper || daRow.data?.design_role === "DESIGN_ADMIN");
-    const isLeadOrApprover = Boolean(isAdmin || daRow.data?.design_role === "DESIGN_LEAD" || daRow.data?.can_drawings_approve_gfc);
+    const isAdmin = Boolean(isSuper || canAdmin);
+    const isLeadOrApprover = Boolean(isAdmin || canTransfer || canAccept);
 
     return {
       success: true,
       departments: (deptRes.data || []).map((d: any) => ({ id: d.id, code: d.code || "", name: d.name })),
-      teamCandidates: usersList
-        .filter((u) => u.isActive)
-        .map((u) => ({
-          id: u.id,
-          fullName: u.fullName || u.email,
-          email: u.email,
-          designDepartmentId: u.designDepartmentId || null,
-          designDepartmentName: u.designDepartmentName || null,
-          coreDepartmentName: u.coreDepartmentName || null,
-          displayDepartmentName: u.displayDepartmentName || u.designDepartmentName || u.coreDepartmentName || "Unassigned",
-        })),
       currentUser: {
         id: viewer.id,
         fullName: uMap.get(viewer.id) || viewer.email || "User",
@@ -1469,6 +1482,51 @@ export async function fetchDrawingCoordinationTrackersAction(): Promise<{
     };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to load Drawing Coordination Tracker." };
+  }
+}
+
+export async function fetchCoordinationTeamCandidatesAction(trackerId: string): Promise<{
+  success: boolean;
+  teamCandidates?: {
+    id: string;
+    fullName: string;
+    email: string;
+    designDepartmentId: string | null;
+    designDepartmentName: string | null;
+    coreDepartmentName?: string | null;
+    displayDepartmentName?: string;
+  }[];
+  error?: string;
+}> {
+  try {
+    if (!UUID_RE.test(trackerId)) throw new Error("Invalid Design task.");
+    const { data: tracker, error } = await supabaseAdmin
+      .from("drawing_coordination_tracker")
+      .select("project_id")
+      .eq("id", trackerId)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (error) throw error;
+    if (!tracker) throw new Error("Design task not found.");
+    const projectScopeId = await designScopeIdForDmacProject(tracker.project_id);
+    await requireDesignAny(["design_tasks", "any"], projectScopeId);
+    const users = await getDesignModuleUsers({ projectId: projectScopeId });
+    return {
+      success: true,
+      teamCandidates: users
+        .filter((user) => user.isActive)
+        .map((user) => ({
+          id: user.id,
+          fullName: user.fullName || user.email,
+          email: user.email,
+          designDepartmentId: user.designDepartmentId,
+          designDepartmentName: user.designDepartmentName,
+          coreDepartmentName: user.coreDepartmentName,
+          displayDepartmentName: user.displayDepartmentName,
+        })),
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Could not load team members for this Design task." };
   }
 }
 

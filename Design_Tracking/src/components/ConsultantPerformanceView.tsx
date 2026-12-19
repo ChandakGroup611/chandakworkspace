@@ -17,6 +17,7 @@ const TIER_BADGE: Record<ConsultantScorecardRow["tier"], string> = {
   ON_TRACK: "bg-info-soft text-info-text border border-info-border",
   NEEDS_ATTENTION: "bg-warning-soft text-warning-text border border-warning-border",
   CRITICAL: "bg-danger-soft text-danger-text border border-danger-border",
+  NO_DATA: "bg-surface text-muted-foreground border border-border",
 };
 
 export function ConsultantPerformanceView() {
@@ -163,16 +164,16 @@ export function ConsultantPerformanceView() {
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.expectedCount}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.submittedCount}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.onTimeRatePct}%</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.firstTimeApprovalPct}%</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.avgRevisionsPerDrawing}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.avgTurnaroundDays}d</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.tier === "NO_DATA" ? "—" : `${c.onTimeRatePct}%`}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.tier === "NO_DATA" ? "—" : `${c.firstTimeApprovalPct}%`}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.tier === "NO_DATA" ? "—" : c.avgRevisionsPerDrawing}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{c.tier === "NO_DATA" ? "—" : `${c.avgTurnaroundDays}d`}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-danger-text">{c.slaBreachedCount}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{c.openRfisCount}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">{c.performanceScore}</td>
+                      <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">{c.tier === "NO_DATA" ? "—" : c.performanceScore}</td>
                       <td className="py-2.5 whitespace-nowrap">
                         <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${TIER_BADGE[c.tier]}`}>
-                          {c.tier.replace(/_/g, " ")}
+                          {c.tier === "NO_DATA" ? "No activity" : c.tier.replace(/_/g, " ")}
                         </span>
                       </td>
                     </tr>

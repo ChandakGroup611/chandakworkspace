@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { dmsActor, dmsError, documentRights, folderRights, isUuid, resolveWorkspaceId, type DmsRights } from "@/lib/dms/access";
 import { namesFor } from "@/lib/dms/documents";
 import { notifyDmsEvent } from "@/lib/dms/notify";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 type Result<T = {}> = ({ success: true } & T) | { success: false; error: string };
 
@@ -496,11 +497,15 @@ export async function fetchFolderInfoAndAuditAction(
 
     if (fErr || !f) return { success: false, error: "Folder not found." };
 
-    const { data: wsFolders } = await supabaseAdmin
-      .from("dms_folders")
-      .select("id, parent_id, path")
-      .eq("workspace_id", f.workspace_id)
-      .is("deleted_at", null);
+    const { data: wsFolders, error: wsFoldersError } = await fetchAllRows(() =>
+      supabaseAdmin
+        .from("dms_folders")
+        .select("id, parent_id, path")
+        .eq("workspace_id", f.workspace_id)
+        .is("deleted_at", null)
+        .order("id")
+    );
+    if (wsFoldersError) throw wsFoldersError;
 
     const rootPath = String(f.path || "");
     const subtreeFolders = (wsFolders || []).filter((x: any) => {
@@ -512,10 +517,13 @@ export async function fetchFolderInfoAndAuditAction(
     const totalSubfolders = Math.max(0, subtreeIds.length - 1);
 
     const [docsRes, permsRes, docTypesRes] = await Promise.all([
-      supabaseAdmin
-        .from("dms_documents")
-        .select("id, folder_id, title, approval_status, file_size_bytes, deleted_at, purged_at")
-        .in("folder_id", subtreeIds.length > 0 ? subtreeIds : [folderId]),
+      fetchAllRows(() =>
+        supabaseAdmin
+          .from("dms_documents")
+          .select("id, folder_id, approval_status, file_size_bytes, deleted_at, purged_at")
+          .in("folder_id", subtreeIds.length > 0 ? subtreeIds : [folderId])
+          .order("id")
+      ),
       supabaseAdmin
         .from("dms_folder_permissions")
         .select("id", { count: "exact", head: true })
@@ -525,6 +533,9 @@ export async function fetchFolderInfoAndAuditAction(
         .select("dms_doc_types(name, code)")
         .eq("folder_id", folderId),
     ]);
+    if (docsRes.error) throw docsRes.error;
+    if (permsRes.error) throw permsRes.error;
+    if (docTypesRes.error) throw docTypesRes.error;
 
     const allDocs = docsRes.data || [];
     const liveDocs = allDocs.filter((d: any) => !d.deleted_at);

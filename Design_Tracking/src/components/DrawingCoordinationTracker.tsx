@@ -32,6 +32,7 @@ import { toast } from "react-toastify";
 import {
   assignCoordinationTeamsAction,
   confirmDrawingReceivedAction,
+  fetchCoordinationTeamCandidatesAction,
   deleteDesignTaskTrackerAction,
   fetchDrawingCoordinationDetailAction,
   fetchDrawingCoordinationTrackersAction,
@@ -159,6 +160,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       displayDepartmentName?: string;
     }[]
   >([]);
+  const teamCandidatesRequestRef = useRef(0);
   const [currentUser, setCurrentUser] = useState<{
     id: string;
     fullName: string;
@@ -257,6 +259,18 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
   const autoViewedRef = useRef<Set<string>>(new Set());
 
+  const loadTeamCandidates = useCallback(async (trackerId: string) => {
+    const requestId = ++teamCandidatesRequestRef.current;
+    const res = await fetchCoordinationTeamCandidatesAction(trackerId);
+    if (requestId !== teamCandidatesRequestRef.current) return;
+    if (!res.success) {
+      setTeamCandidates([]);
+      toast.error(res.error || "Could not load team members for this Design task.");
+      return;
+    }
+    setTeamCandidates(res.teamCandidates || []);
+  }, []);
+
   const load = useCallback(async (): Promise<DrawingTrackerRow[] | null> => {
     setLoading(true);
     setError("");
@@ -272,7 +286,6 @@ export const DrawingCoordinationTracker: React.FC = () => {
     const list = trRes.trackers || [];
     setTrackers(list);
     setDepartments(trRes.departments || []);
-    setTeamCandidates(trRes.teamCandidates || []);
     setCurrentUser(trRes.currentUser || null);
     if (mRes.success && mRes.data) {
       setMasters(mRes.data);
@@ -280,6 +293,11 @@ export const DrawingCoordinationTracker: React.FC = () => {
     if (selected) {
       const updated = list.find((x) => x.id === selected.id) || null;
       setSelected(updated);
+      if (updated) void loadTeamCandidates(updated.id);
+      else {
+        teamCandidatesRequestRef.current++;
+        setTeamCandidates([]);
+      }
     } else if (typeof window !== "undefined") {
       const qs = new URLSearchParams(window.location.search);
       const qDrawing = qs.get("drawing");
@@ -289,6 +307,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
       );
       if (deepMatch) {
         setSelected(deepMatch);
+        void loadTeamCandidates(deepMatch.id);
         setReceivingDeptId(deepMatch.receivingDepartmentId || "");
         setTransferScopeNote(deepMatch.transferScopeNote || "");
         setDraftSenderTeam(deepMatch.senderTeamIds || []);
@@ -306,13 +325,15 @@ export const DrawingCoordinationTracker: React.FC = () => {
       }
     }
     return list;
-  }, [selected?.id]);
+  }, [loadTeamCandidates, selected?.id]);
 
   useEffect(() => {
     void load();
   }, []);
 
   const closeRecord = useCallback(() => {
+    teamCandidatesRequestRef.current++;
+    setTeamCandidates([]);
     if (typeof window !== "undefined" && window.history.state?.designTask) {
       window.history.back();
       return;
@@ -364,6 +385,8 @@ export const DrawingCoordinationTracker: React.FC = () => {
 
   const loadDetail = useCallback(async (t: DrawingTrackerRow, openTab?: CenterTab, push = true) => {
     setSelected(t);
+    setTeamCandidates([]);
+    void loadTeamCandidates(t.id);
     // A design task has its own address (shared standard §1.1): Back, Refresh and sharing a link work.
     if (push && typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -401,7 +424,7 @@ export const DrawingCoordinationTracker: React.FC = () => {
     if (openTab === "PREVIEW") {
       await triggerReceiverViewReceipt(t);
     }
-  }, [triggerReceiverViewReceipt]);
+  }, [loadTeamCandidates, triggerReceiverViewReceipt]);
 
   const metrics: MetricItem[] = useMemo(() => {
     const myDeptId = currentUser?.designDepartmentId;
