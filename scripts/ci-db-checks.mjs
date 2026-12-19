@@ -30,6 +30,7 @@ if (supaUrl && srKey) {
   const requiredTables = [
     "dmac_drawings",
     "dmac_drawing_revisions",
+    "dmac_approval_delegations",
     "dms_documents",
     "dms_folders",
     "dms_shares",
@@ -46,7 +47,37 @@ if (supaUrl && srKey) {
       process.exit(1);
     }
   }
-  console.log(`Live Supabase schema check passed (${requiredTables.length} DMAC/DMS tables healthy).`);
+
+  const projectColumn = await fetch(
+    `${supaUrl}/rest/v1/dmac_approval_delegations?select=project_id&limit=0`,
+    { headers: { apikey: srKey, Authorization: `Bearer ${srKey}` } }
+  );
+  if (!projectColumn.ok) {
+    console.error(`DB migration check failed for dmac_approval_delegations.project_id: HTTP ${projectColumn.status}`);
+    process.exit(1);
+  }
+
+  const probeUserId = "00000000-0000-0000-0000-000000000001";
+  const actingFor = await fetch(`${supaUrl}/rest/v1/rpc/fn_dmac_acting_for`, {
+    method: "POST",
+    headers: {
+      apikey: srKey,
+      Authorization: `Bearer ${srKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_user: probeUserId, p_project_id: probeUserId }),
+  });
+  if (!actingFor.ok) {
+    console.error(`DB migration check failed for fn_dmac_acting_for(uuid, uuid): HTTP ${actingFor.status}`);
+    process.exit(1);
+  }
+  const actingForResult = await actingFor.json();
+  if (!Array.isArray(actingForResult) || actingForResult.length !== 1 || actingForResult[0] !== probeUserId) {
+    console.error("DB migration check returned an unexpected result for fn_dmac_acting_for(uuid, uuid).");
+    process.exit(1);
+  }
+
+  console.log(`Live Supabase schema check passed (${requiredTables.length} DMAC/DMS tables, project-scoped delegation column and RPC healthy).`);
 } else {
   console.log("Skipping live Supabase REST check (env secrets not provided).");
 }
