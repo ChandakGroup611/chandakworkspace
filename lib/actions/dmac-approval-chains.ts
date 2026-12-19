@@ -1,7 +1,11 @@
 "use server";
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { requireDesign, designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
+import {
+  requireDesign,
+  designScopeIdForDmacProject,
+  getAllowedDmacProjectIds,
+} from "@/lib/permissions/design-guard";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { getDesignModuleUsers } from "@/lib/dmac/design-users-internal";
 
@@ -29,6 +33,8 @@ export interface ApprovalChainRow {
 
 export interface DelegationRow {
   id: string;
+  projectId: string;
+  projectName: string;
   delegatorId: string;
   delegatorName: string;
   delegateId: string;
@@ -44,20 +50,20 @@ export interface ChainSetupData {
   delegations: DelegationRow[];
   projects: { id: string; name: string }[];
   departments: { id: string; name: string }[];
-  users: { id: string; name: string }[];
-  isAdmin: boolean;
+  adminProjectIds: string[];
   currentUserId: string;
 }
 
-async function isDesignAdmin() {
-  return requireDesign("admin").then(() => true, () => false);
+async function isDesignAdmin(projectScopeId?: string | null) {
+  return requireDesign("admin", projectScopeId).then(() => true, () => false);
 }
 
 export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetupData>> {
   try {
     const user = await requireDesign("any");
     const admin = await isDesignAdmin();
-    const [chains, steps, delegs, projects, depts, users] = await Promise.all([
+    const allowedProjectIds = await getAllowedDmacProjectIds(user.id);
+    const [chains, steps, delegs, projects, depts] = await Promise.all([
       supabaseAdmin.from("dmac_approval_chains").select("*").order("created_at"),
       supabaseAdmin.from("dmac_approval_chain_steps").select("*").order("step_order"),
       admin
@@ -69,25 +75,56 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
             .order("start_date", { ascending: false }),
       supabaseAdmin.from("dmac_projects").select("id, name").is("deleted_at", null).order("name"),
       supabaseAdmin.from("dmac_departments").select("id, name").order("name"),
-      getDesignModuleUsers(),
     ]);
     if (chains.error) throw chains.error;
     if (steps.error) throw steps.error;
     if (delegs.error) throw delegs.error;
     if (projects.error) throw projects.error;
     if (depts.error) throw depts.error;
-    const uName = new Map(users.map((u) => [u.id, u.fullName || u.email]));
-    const pName = new Map((projects.data || []).map((p: any) => [p.id, p.name]));
+    const visibleProjects = (projects.data || []).filter(
+      (project: any) => allowedProjectIds === null || allowedProjectIds.has(project.id)
+    );
+    const adminProjectIds = (
+      await Promise.all(
+        visibleProjects.map(async (project: any) => {
+          const projectScopeId = await designScopeIdForDmacProject(project.id);
+          return (await isDesignAdmin(projectScopeId)) ? project.id : null;
+        })
+      )
+    ).filter((projectId): projectId is string => Boolean(projectId));
+    const visibleProjectIds = new Set(visibleProjects.map((project: any) => project.id));
+    const visibleChains = (chains.data || []).filter((chain: any) => visibleProjectIds.has(chain.project_id));
+    const visibleChainIds = new Set(visibleChains.map((chain: any) => chain.id));
+    const visibleDelegations = (delegs.data || []).filter(
+      (delegation: any) =>
+        delegation.project_id &&
+        visibleProjectIds.has(delegation.project_id) &&
+        (adminProjectIds.includes(delegation.project_id) ||
+          delegation.delegator_id === user.id ||
+          delegation.delegate_id === user.id)
+    );
+    const relatedUserIds = Array.from(new Set([
+      ...(steps.data || [])
+        .filter((step: any) => visibleChainIds.has(step.chain_id))
+        .map((step: any) => step.reviewer_user_id),
+      ...visibleDelegations.flatMap((delegation: any) => [delegation.delegator_id, delegation.delegate_id]),
+    ].filter(Boolean)));
+    const { data: relatedUsers, error: relatedUsersError } =
+      relatedUserIds.length > 0
+        ? await supabaseAdmin.from("user_master").select("id, full_name, email").in("id", relatedUserIds)
+        : { data: [], error: null };
+    if (relatedUsersError) throw relatedUsersError;
+    const uName = new Map((relatedUsers || []).map((u: any) => [u.id, u.full_name || u.email || "—"]));
+    const pName = new Map(visibleProjects.map((p: any) => [p.id, p.name]));
     const dName = new Map((depts.data || []).map((d: any) => [d.id, d.name]));
     return {
       success: true,
       data: {
-        isAdmin: admin,
+        adminProjectIds,
         currentUserId: user.id,
-        projects: (projects.data || []).map((p: any) => ({ id: p.id, name: p.name })),
+        projects: visibleProjects.map((p: any) => ({ id: p.id, name: p.name })),
         departments: (depts.data || []).map((d: any) => ({ id: d.id, name: d.name })),
-        users: users.filter((u) => u.isActive).map((u) => ({ id: u.id, name: u.fullName || u.email })),
-        chains: (chains.data || []).map((c: any) => ({
+        chains: visibleChains.map((c: any) => ({
           id: c.id,
           projectId: c.project_id,
           projectName: pName.get(c.project_id) || "—",
@@ -96,7 +133,7 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
           name: c.name,
           isActive: c.is_active !== false,
           steps: (steps.data || [])
-            .filter((s: any) => s.chain_id === c.id)
+            .filter((s: any) => visibleChainIds.has(s.chain_id) && s.chain_id === c.id)
             .map((s: any) => ({
               id: s.id,
               stage: s.step_order,
@@ -105,8 +142,10 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
               reviewerName: uName.get(s.reviewer_user_id) || "—",
             })),
         })),
-        delegations: (delegs.data || []).map((d: any) => ({
+        delegations: visibleDelegations.map((d: any) => ({
           id: d.id,
+          projectId: d.project_id,
+          projectName: pName.get(d.project_id) || "—",
           delegatorId: d.delegator_id,
           delegatorName: uName.get(d.delegator_id) || "—",
           delegateId: d.delegate_id,
@@ -123,6 +162,23 @@ export async function fetchApprovalChainSetupAction(): Promise<Result<ChainSetup
   }
 }
 
+export async function fetchApprovalChainReviewersAction(input: {
+  projectId: string;
+}): Promise<Result<{ reviewers: { id: string; name: string }[] }>> {
+  try {
+    if (!UUID_RE.test(input.projectId)) throw new Error("Choose a project.");
+    const projectScopeId = await designScopeIdForDmacProject(input.projectId);
+    await requireDesign("any", projectScopeId);
+    const users = await getDesignModuleUsers({ projectId: projectScopeId });
+    const reviewers = users
+      .filter((user) => user.isActive)
+      .map((user) => ({ id: user.id, name: user.fullName || user.email }));
+    return { success: true, data: { reviewers } };
+  } catch (err) {
+    return fail(err, "Could not load reviewers for this project.");
+  }
+}
+
 /** Create or replace a chain. Steps: stage number, a short role label and the reviewer. */
 export async function saveApprovalChainAction(input: {
   id?: string | null;
@@ -133,20 +189,68 @@ export async function saveApprovalChainAction(input: {
 }): Promise<Result<{ id: string }>> {
   try {
     if (!UUID_RE.test(input.projectId)) throw new Error("Choose a project.");
-    await requireDesign("admin", await designScopeIdForDmacProject(input.projectId));
+    if (input.id && !UUID_RE.test(input.id)) throw new Error("Invalid approval chain.");
+    const projectScopeId = await designScopeIdForDmacProject(input.projectId);
+    await requireDesign("admin", projectScopeId);
     const name = String(input.name || "").trim();
     if (!name) throw new Error("Give the chain a name.");
     const steps = (input.steps || [])
-      .map((s) => ({ stage: Math.floor(Number(s.stage)), roleType: String(s.roleType || "").trim().toUpperCase().slice(0, 50), reviewerId: s.reviewerId }))
-      .filter((s) => UUID_RE.test(s.reviewerId));
+      .map((s) => ({
+        stage: Math.floor(Number(s.stage)),
+        roleType: String(s.roleType || "").trim().toUpperCase().slice(0, 50),
+        reviewerId: String(s.reviewerId || ""),
+      }));
     if (!steps.length) throw new Error("Add at least one reviewer.");
+    if (steps.some((s) => !UUID_RE.test(s.reviewerId))) throw new Error("Choose a valid reviewer for every stage.");
     if (steps.some((s) => !(s.stage >= 1 && s.stage <= 10))) throw new Error("Stages are numbered 1 to 10.");
     const keys = new Set(steps.map((s) => `${s.stage}:${s.reviewerId}`));
     if (keys.size !== steps.length) throw new Error("The same reviewer is listed twice in one stage.");
-    const deptId = input.departmentId && UUID_RE.test(input.departmentId) ? input.departmentId : null;
+    if (input.departmentId && !UUID_RE.test(input.departmentId)) throw new Error("Choose a valid discipline.");
+    const deptId = input.departmentId || null;
 
     // Steps of revisions already in review keep their own copy, so editing a chain only affects new submissions
     let chainId = input.id && UUID_RE.test(input.id) ? input.id : null;
+    let existingProjectId: string | null = null;
+    let existingSteps: { step_order: number; role_type: string; reviewer_user_id: string }[] = [];
+    if (chainId) {
+      const { data: existingChain, error: existingChainError } = await supabaseAdmin
+        .from("dmac_approval_chains")
+        .select("project_id")
+        .eq("id", chainId)
+        .maybeSingle();
+      if (existingChainError) throw existingChainError;
+      if (!existingChain) throw new Error("Approval chain not found.");
+      existingProjectId = existingChain.project_id;
+      await requireDesign("admin", await designScopeIdForDmacProject(existingProjectId));
+      const { data: existingStepRows, error: existingStepsError } = await supabaseAdmin
+        .from("dmac_approval_chain_steps")
+        .select("step_order, role_type, reviewer_user_id")
+        .eq("chain_id", chainId);
+      if (existingStepsError) throw existingStepsError;
+      existingSteps = existingStepRows || [];
+    }
+
+    const existingAllowedIds =
+      chainId && existingProjectId === input.projectId
+        ? steps
+            .filter((step) =>
+              existingSteps.some(
+                (existing) =>
+                  existing.step_order === step.stage &&
+                  String(existing.role_type || "").toUpperCase() === step.roleType &&
+                  existing.reviewer_user_id === step.reviewerId
+              )
+            )
+            .map((step) => step.reviewerId)
+        : [];
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    const reviewerCheck = await assertUsersHaveModuleAccess("DESIGN_TRACKING", steps.map((step) => step.reviewerId), {
+      entityScope: { projectId: projectScopeId },
+      existingAllowedIds,
+      label: "Reviewer",
+    });
+    if (!reviewerCheck.ok) throw new Error(reviewerCheck.error);
+
     if (chainId) {
       const { error } = await supabaseAdmin
         .from("dmac_approval_chains")
@@ -219,6 +323,7 @@ export async function setApprovalChainActiveAction(chainId: string, active: bool
 }
 
 export async function saveDelegationAction(input: {
+  projectId: string;
   delegatorId?: string | null;
   delegateId: string;
   startDate: string;
@@ -226,10 +331,20 @@ export async function saveDelegationAction(input: {
   reason?: string;
 }): Promise<Result> {
   try {
-    const user = await requireDesign("any");
-    const delegator = input.delegatorId && UUID_RE.test(input.delegatorId) ? input.delegatorId : user.id;
-    if (delegator !== user.id && !(await isDesignAdmin())) {
-      throw new Error("You can only delegate your own reviews.");
+    if (!UUID_RE.test(input.projectId)) throw new Error("Choose a project.");
+    const { data: project, error: projectError } = await supabaseAdmin
+      .from("dmac_projects")
+      .select("id, deleted_at")
+      .eq("id", input.projectId)
+      .maybeSingle();
+    if (projectError) throw projectError;
+    if (!project || project.deleted_at) throw new Error("Choose an active project.");
+    const projectScopeId = await designScopeIdForDmacProject(input.projectId);
+    const user = await requireDesign("any", projectScopeId);
+    if (input.delegatorId && !UUID_RE.test(input.delegatorId)) throw new Error("Choose a valid reviewer.");
+    const delegator = input.delegatorId || user.id;
+    if (delegator !== user.id) {
+      await requireDesign("admin", projectScopeId);
     }
     if (!UUID_RE.test(input.delegateId)) throw new Error("Choose who reviews in your place.");
     if (input.delegateId === delegator) throw new Error("Choose someone else.");
@@ -238,25 +353,36 @@ export async function saveDelegationAction(input: {
     if (input.endDate < input.startDate) throw new Error("The end date is before the start date.");
 
     const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
-    const [delegateAccessCheck, { data: overlapping }] = await Promise.all([
-      assertUsersHaveModuleAccess("DESIGN_TRACKING", [input.delegateId], { label: "Delegate user" }),
+    const [delegateAccessCheck, delegatorAccessCheck, overlapResult] = await Promise.all([
+      assertUsersHaveModuleAccess("DESIGN_TRACKING", [input.delegateId], {
+        entityScope: { projectId: projectScopeId },
+        label: "Delegate user",
+      }),
+      assertUsersHaveModuleAccess("DESIGN_TRACKING", [delegator], {
+        entityScope: { projectId: projectScopeId },
+        label: "Reviewer who is away",
+      }),
       supabaseAdmin
         .from("dmac_approval_delegations")
         .select("id, start_date, end_date")
         .eq("delegator_id", delegator)
+        .eq("project_id", input.projectId)
         .eq("is_active", true)
         .lte("start_date", input.endDate)
         .gte("end_date", input.startDate)
         .limit(1),
     ]);
     if (!delegateAccessCheck.ok) {
-      throw new Error(delegateAccessCheck.error);
+      throw new Error("Choose an active Design user assigned to the selected project.");
     }
-    if (overlapping && overlapping.length > 0) {
+    if (!delegatorAccessCheck.ok) throw new Error("Choose an active reviewer assigned to the selected project.");
+    if (overlapResult.error) throw overlapResult.error;
+    if (overlapResult.data && overlapResult.data.length > 0) {
       throw new Error("An active delegation already overlaps this date range.");
     }
 
     const { error } = await supabaseAdmin.from("dmac_approval_delegations").insert({
+      project_id: input.projectId,
       delegator_id: delegator,
       delegate_id: input.delegateId,
       start_date: input.startDate,
@@ -273,12 +399,23 @@ export async function saveDelegationAction(input: {
 
 export async function endDelegationAction(id: string): Promise<Result> {
   try {
-    const user = await requireDesign("any");
     if (!UUID_RE.test(id)) throw new Error("Invalid delegation.");
-    const { data: d } = await supabaseAdmin.from("dmac_approval_delegations").select("delegator_id").eq("id", id).single();
+    const { data: d, error: delegationError } = await supabaseAdmin
+      .from("dmac_approval_delegations")
+      .select("delegator_id, project_id")
+      .eq("id", id)
+      .single();
+    if (delegationError) throw delegationError;
     if (!d) throw new Error("Delegation not found.");
-    if (d.delegator_id !== user.id && !(await isDesignAdmin())) throw new Error("Only the person who delegated, or an administrator, can end it.");
-    const { error } = await supabaseAdmin.from("dmac_approval_delegations").update({ is_active: false }).eq("id", id);
+    if (!d.project_id) throw new Error("This legacy delegation is inactive. Create a new delegation for a project.");
+    const projectScopeId = await designScopeIdForDmacProject(d.project_id);
+    const user = await requireDesign("any", projectScopeId);
+    if (d.delegator_id !== user.id) await requireDesign("admin", projectScopeId);
+    const { error } = await supabaseAdmin
+      .from("dmac_approval_delegations")
+      .update({ is_active: false })
+      .eq("id", id)
+      .eq("project_id", d.project_id);
     if (error) throw error;
     return { success: true, data: undefined };
   } catch (err) {

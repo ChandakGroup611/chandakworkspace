@@ -20,6 +20,7 @@ import {
   Users
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/feedback/States";
+import { isGfcReleasedStatus } from "@/lib/design/audit-metrics";
 
 interface DesignReportsAnalyticsProps {
   drawings: DrawingItem[];
@@ -46,9 +47,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
 
   // Summary Metrics
   const totalDrawings = filteredDrawings.length;
-  const approvedGfc = filteredDrawings.filter(
-    (d) => d.status === "Approved (GFC)" || d.status === "Approved" || d.status === "Site Handed Over"
-  ).length;
+  const approvedGfc = filteredDrawings.filter((d) => isGfcReleasedStatus(d.status)).length;
   const underReview = filteredDrawings.filter(d => d.status === "Under Review").length;
   const revisionRequested = filteredDrawings.filter(d => d.status === "Revision Requested").length;
 
@@ -75,7 +74,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
     filteredDrawings.forEach(d => {
       if (!map[d.discipline]) map[d.discipline] = { total: 0, gfc: 0, pending: 0 };
       map[d.discipline].total += 1;
-      if (d.status === "Approved (GFC)" || d.status === "Site Handed Over") {
+      if (isGfcReleasedStatus(d.status)) {
         map[d.discipline].gfc += 1;
       } else {
         map[d.discipline].pending += 1;
@@ -90,7 +89,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
     filteredDrawings.forEach(d => {
       if (!map[d.project]) map[d.project] = { total: 0, gfc: 0, review: 0 };
       map[d.project].total += 1;
-      if (d.status === "Approved (GFC)" || d.status === "Site Handed Over") {
+      if (isGfcReleasedStatus(d.status)) {
         map[d.project].gfc += 1;
       } else {
         map[d.project].review += 1;
@@ -297,7 +296,7 @@ export const DesignReportsAnalytics: React.FC<DesignReportsAnalyticsProps> = ({
                     ? (consDurations.reduce((a, b) => a + b, 0) / consDurations.length).toFixed(1)
                     : null;
                   const approvedConsCount = consDrawings.filter(
-                    (d) => d.status === "Approved (GFC)" || d.status === "Approved" || d.status === "Site Handed Over"
+                    (d) => isGfcReleasedStatus(d.status)
                   ).length;
                   const liveApprovalPct = liveSubmitted > 0 ? Math.round((approvedConsCount / liveSubmitted) * 100) : null;
                   return (

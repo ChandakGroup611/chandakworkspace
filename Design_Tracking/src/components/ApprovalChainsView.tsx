@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { Plus, Trash2, UserCheck, Workflow } from "lucide-react";
+import { todayIST } from "@/lib/utils/date-utils";
 import {
   endDelegationAction,
   fetchApprovalChainSetupAction,
+  fetchApprovalChainReviewersAction,
   saveApprovalChainAction,
   saveDelegationAction,
   setApprovalChainActiveAction,
@@ -20,15 +22,23 @@ import { designDate } from "../utils/designDate";
 const inputCls = "w-full text-sm rounded-lg bg-surface border border-border px-3 py-2 text-foreground min-h-[40px]";
 const btn = "inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-lg text-sm font-medium cursor-pointer disabled:opacity-60";
 
-type DraftStep = { stage: number; roleType: string; reviewerId: string };
-const today = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+type DraftStep = { stage: number; roleType: string; reviewerId: string; reviewerName?: string };
+const today = () => todayIST();
 
 export function ApprovalChainsView() {
   const [data, setData] = useState<ChainSetupData | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<{ id: string | null; projectId: string; departmentId: string; name: string; steps: DraftStep[] } | null>(null);
+  const [chainReviewers, setChainReviewers] = useState<{ id: string; name: string }[]>([]);
+  const [reviewersLoading, setReviewersLoading] = useState(false);
+  const [delegationProjectId, setDelegationProjectId] = useState("");
+  const [delegationReviewers, setDelegationReviewers] = useState<{ id: string; name: string }[]>([]);
+  const [delegationReviewersLoading, setDelegationReviewersLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [delegationSaving, setDelegationSaving] = useState(false);
   const [deleg, setDeleg] = useState({ delegatorId: "", delegateId: "", startDate: today(), endDate: today(), reason: "" });
+  const reviewerRequestRef = useRef(0);
+  const delegationRequestRef = useRef(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,16 +49,59 @@ export function ApprovalChainsView() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const startNew = () =>
-    setEditing({ id: null, projectId: data?.projects[0]?.id || "", departmentId: "", name: "", steps: [{ stage: 1, roleType: "", reviewerId: "" }] });
-  const startEdit = (c: ApprovalChainRow) =>
+  const loadReviewers = useCallback(async (projectId: string) => {
+    const requestId = ++reviewerRequestRef.current;
+    if (!projectId) {
+      setChainReviewers([]);
+      setReviewersLoading(false);
+      return;
+    }
+    setChainReviewers([]);
+    setReviewersLoading(true);
+    const res = await fetchApprovalChainReviewersAction({ projectId });
+    if (requestId !== reviewerRequestRef.current) return;
+    setReviewersLoading(false);
+    if (!res.success) {
+      setChainReviewers([]);
+      return toast.error(res.error);
+    }
+    setChainReviewers(res.data.reviewers);
+  }, []);
+
+  const loadDelegationReviewers = useCallback(async (projectId: string) => {
+    const requestId = ++delegationRequestRef.current;
+    if (!projectId) {
+      setDelegationReviewers([]);
+      setDelegationReviewersLoading(false);
+      return;
+    }
+    setDelegationReviewers([]);
+    setDelegationReviewersLoading(true);
+    const res = await fetchApprovalChainReviewersAction({ projectId });
+    if (requestId !== delegationRequestRef.current) return;
+    setDelegationReviewersLoading(false);
+    if (!res.success) {
+      setDelegationReviewers([]);
+      return toast.error(res.error);
+    }
+    setDelegationReviewers(res.data.reviewers);
+  }, []);
+
+  const startNew = () => {
+    const projectId = data?.adminProjectIds[0] || "";
+    setEditing({ id: null, projectId, departmentId: "", name: "", steps: [{ stage: 1, roleType: "", reviewerId: "" }] });
+    void loadReviewers(projectId);
+  };
+  const startEdit = (c: ApprovalChainRow) => {
     setEditing({
       id: c.id,
       projectId: c.projectId,
       departmentId: c.departmentId || "",
       name: c.name,
-      steps: c.steps.map((s) => ({ stage: s.stage, roleType: s.roleType, reviewerId: s.reviewerId })),
+      steps: c.steps.map((s) => ({ stage: s.stage, roleType: s.roleType, reviewerId: s.reviewerId, reviewerName: s.reviewerName })),
     });
+    void loadReviewers(c.projectId);
+  };
 
   const saveChain = async () => {
     if (!editing) return;
@@ -68,17 +121,24 @@ export function ApprovalChainsView() {
   };
 
   const saveDeleg = async () => {
-    const res = await saveDelegationAction({
-      delegatorId: deleg.delegatorId || null,
-      delegateId: deleg.delegateId,
-      startDate: deleg.startDate,
-      endDate: deleg.endDate,
-      reason: deleg.reason,
-    });
-    if (!res.success) return toast.error(res.error);
-    toast.success("Delegation saved.");
-    setDeleg({ delegatorId: "", delegateId: "", startDate: today(), endDate: today(), reason: "" });
-    load();
+    if (!delegationProjectId) return toast.error("Choose a project for this delegation.");
+    setDelegationSaving(true);
+    try {
+      const res = await saveDelegationAction({
+        projectId: delegationProjectId,
+        delegatorId: deleg.delegatorId || null,
+        delegateId: deleg.delegateId,
+        startDate: deleg.startDate,
+        endDate: deleg.endDate,
+        reason: deleg.reason,
+      });
+      if (!res.success) return toast.error(res.error);
+      toast.success("Delegation saved.");
+      setDeleg({ delegatorId: "", delegateId: "", startDate: today(), endDate: today(), reason: "" });
+      load();
+    } finally {
+      setDelegationSaving(false);
+    }
   };
 
   if (loading && !data) return <p className="py-10 text-center text-sm text-muted-foreground">Loading approval chains…</p>;
@@ -95,7 +155,7 @@ export function ApprovalChainsView() {
               the drawing. Projects without a chain keep the single review.
             </p>
           </div>
-          {data.isAdmin && !editing && (
+          {data.adminProjectIds.length > 0 && !editing && (
             <button type="button" onClick={startNew} className={`${btn} bg-primary text-primary-foreground`}>
               <Plus className="h-4 w-4" /> New chain
             </button>
@@ -107,8 +167,12 @@ export function ApprovalChainsView() {
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1">
                 <span className="text-xs text-muted-foreground">Project</span>
-                <select className={inputCls} value={editing.projectId} onChange={(e) => setEditing({ ...editing, projectId: e.target.value })}>
-                  {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <select className={inputCls} value={editing.projectId} onChange={(e) => {
+                  const projectId = e.target.value;
+                  setEditing({ ...editing, projectId });
+                  void loadReviewers(projectId);
+                }}>
+                  {data.projects.filter((p) => data.adminProjectIds.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </label>
               <label className="space-y-1">
@@ -139,9 +203,16 @@ export function ApprovalChainsView() {
                   <label className="space-y-1">
                     <span className="text-xs text-muted-foreground">Reviewer</span>
                     <select className={inputCls} value={s.reviewerId}
-                      onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...s, reviewerId: e.target.value }; setEditing({ ...editing, steps }); }}>
-                      <option value="">Choose…</option>
-                      {data.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                      onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...s, reviewerId: e.target.value, reviewerName: undefined }; setEditing({ ...editing, steps }); }}>
+                      <option value="" disabled={reviewersLoading || chainReviewers.length === 0}>
+                        {reviewersLoading ? "Loading reviewers…" : chainReviewers.length === 0 ? "No eligible reviewers for this project" : "Choose…"}
+                      </option>
+                      {s.reviewerId && !chainReviewers.some((u) => u.id === s.reviewerId) && (
+                        <option value={s.reviewerId} disabled>
+                          {s.reviewerName || "Current reviewer"} (not eligible for this project)
+                        </option>
+                      )}
+                      {chainReviewers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
                     </select>
                   </label>
                   <button type="button" aria-label="Remove reviewer" className={`${btn} border border-border`}
@@ -177,7 +248,7 @@ export function ApprovalChainsView() {
                       <div className="font-semibold text-foreground">{c.name}</div>
                       <div className="text-xs text-muted-foreground">{c.projectName}{c.departmentName ? ` · ${c.departmentName}` : " · all disciplines"}{c.isActive ? "" : " · inactive"}</div>
                     </div>
-                    {data.isAdmin && (
+                    {data.adminProjectIds.includes(c.projectId) && (
                       <div className="flex gap-1 shrink-0">
                         {c.isActive && <button type="button" className="text-xs text-primary font-semibold px-2 h-8" onClick={() => startEdit(c)}>Edit</button>}
                         <button type="button" className="text-xs text-primary font-semibold px-2 h-8"
@@ -205,23 +276,35 @@ export function ApprovalChainsView() {
       <section className="rounded-lg border border-border bg-surface p-4 space-y-3">
         <div>
           <h2 className="text-base font-semibold text-foreground flex items-center gap-2"><UserCheck className="h-4 w-4" /> Review delegation</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">While you are away, the person you choose can review in your place. Their decision is recorded as made for you.</p>
+          <p className="text-xs text-muted-foreground mt-0.5">The chosen person can review for you on this project. Older global delegations were deactivated; create new ones per project if needed.</p>
         </div>
+        <label className="block max-w-md space-y-1">
+          <span className="text-xs text-muted-foreground">Project</span>
+          <select className={inputCls} value={delegationProjectId} onChange={(e) => {
+            const projectId = e.target.value;
+            setDelegationProjectId(projectId);
+            setDeleg({ ...deleg, delegatorId: "", delegateId: "" });
+            void loadDelegationReviewers(projectId);
+          }}>
+            <option value="">Choose a project…</option>
+            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
-          {data.isAdmin && (
+          {data.adminProjectIds.includes(delegationProjectId) && (
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">Reviewer who is away</span>
               <select className={inputCls} value={deleg.delegatorId} onChange={(e) => setDeleg({ ...deleg, delegatorId: e.target.value })}>
                 <option value="">Me</option>
-                {data.users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {delegationReviewers.filter((u) => u.id !== data.currentUserId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
             </label>
           )}
           <label className="space-y-1">
             <span className="text-xs text-muted-foreground">Reviews in their place</span>
             <select className={inputCls} value={deleg.delegateId} onChange={(e) => setDeleg({ ...deleg, delegateId: e.target.value })}>
-              <option value="">Choose…</option>
-              {data.users.filter((u) => u.id !== (deleg.delegatorId || data.currentUserId)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              <option value="">{!delegationProjectId ? "Choose a project first…" : delegationReviewersLoading ? "Loading people…" : delegationReviewers.length === 0 ? "No eligible people for this project" : "Choose…"}</option>
+              {delegationReviewers.filter((u) => u.id !== (deleg.delegatorId || data.currentUserId)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </label>
           <label className="space-y-1">
@@ -232,18 +315,22 @@ export function ApprovalChainsView() {
             <span className="text-xs text-muted-foreground">To</span>
             <input type="date" className={inputCls} value={deleg.endDate} onChange={(e) => setDeleg({ ...deleg, endDate: e.target.value })} />
           </label>
-          <button type="button" className={`${btn} bg-primary text-primary-foreground`} onClick={saveDeleg}>Save delegation</button>
+          <button type="button" className={`${btn} bg-primary text-primary-foreground`} disabled={!delegationProjectId || !deleg.delegateId || delegationReviewersLoading || delegationSaving} onClick={saveDeleg}>
+            {delegationSaving ? "Saving…" : "Save delegation"}
+          </button>
         </div>
         <input className={inputCls} placeholder="Reason (optional), e.g. on leave" value={deleg.reason} onChange={(e) => setDeleg({ ...deleg, reason: e.target.value })} />
-        {data.delegations.length > 0 && (
+        {data.delegations.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No project delegations have been set up.</p>
+        ) : (
           <ul className="divide-y divide-border rounded-lg border border-border">
             {data.delegations.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
                 <span>
-                  <span className="font-semibold">{d.delegateName}</span> reviews for <span className="font-semibold">{d.delegatorName}</span>,{" "}
+                  <span className="font-semibold">{d.projectName}</span> · <span className="font-semibold">{d.delegateName}</span> reviews for <span className="font-semibold">{d.delegatorName}</span>,{" "}
                   {designDate(d.startDate)} to {designDate(d.endDate)}{d.reason ? ` · ${d.reason}` : ""}{!d.isActive ? " · ended" : ""}
                 </span>
-                {d.isActive && (data.isAdmin || d.delegatorId === data.currentUserId) && (
+                {d.isActive && (data.adminProjectIds.includes(d.projectId) || d.delegatorId === data.currentUserId) && (
                   <button type="button" className="text-primary font-semibold h-8 px-2"
                     onClick={async () => { const r = await endDelegationAction(d.id); if (!r.success) toast.error(r.error); else load(); }}>
                     End

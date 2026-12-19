@@ -20,6 +20,7 @@ import {
 } from "@/lib/dms/access";
 import { DOC_SELECT, namesFor, summarize } from "@/lib/dms/documents";
 import { notifyDmsEvent } from "@/lib/dms/notify";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 /**
  * DMS core: folders, documents, versions, check-out, recycle bin, purge and QC.
@@ -29,6 +30,14 @@ import { notifyDmsEvent } from "@/lib/dms/notify";
  */
 
 export type { DmsRights } from "@/lib/dms/access";
+
+async function assertActiveDesignQaReviewer(userId?: string | null): Promise<void> {
+  if (!userId) return;
+  if (!isUuid(userId)) throw new Error("Choose a valid QA reviewer.");
+  const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+  const check = await assertUsersHaveModuleAccess("DESIGN_TRACKING", [userId], { label: "QA reviewer" });
+  if (!check.ok) throw new Error(check.error);
+}
 
 export interface DmsFolderPermissionItem {
   id: string;
@@ -323,18 +332,33 @@ export async function fetchFolderTreeAction(workspaceId?: string): Promise<{
     const wsId = await resolveWorkspaceId(workspaceId);
     if (!wsId) return { success: true, folders: [] };
 
-    const [{ data: folders, error }, { data: rightsRows, error: rErr }, { data: docRows }] = await Promise.all([
-      supabaseAdmin
-        .from("dms_folders")
-        .select("id, workspace_id, parent_id, name, path, display_path, color_token, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
-        .eq("workspace_id", wsId)
-        .is("deleted_at", null)
-        .order("path", { ascending: true }),
-      supabaseAdmin.rpc("fn_dms_folder_rights_all", { p_user: actor.id, p_workspace: wsId, p_base: actor.base }),
-      supabaseAdmin.from("dms_documents").select("folder_id, approval_status").eq("workspace_id", wsId).is("deleted_at", null),
+    const [{ data: folders, error }, { data: rightsRows, error: rErr }, { data: docRows, error: dErr }] = await Promise.all([
+      fetchAllRows(() =>
+        supabaseAdmin
+          .from("dms_folders")
+          .select("id, workspace_id, parent_id, name, path, display_path, color_token, approval_required, inherit_permissions, rename_pattern, qa_assignee_id, qa_status")
+          .eq("workspace_id", wsId)
+          .is("deleted_at", null)
+          .order("path", { ascending: true })
+          .order("id")
+      ),
+      fetchAllRows(() =>
+        supabaseAdmin
+          .rpc("fn_dms_folder_rights_all", { p_user: actor.id, p_workspace: wsId, p_base: actor.base })
+          .order("folder_id")
+      ),
+      fetchAllRows(() =>
+        supabaseAdmin
+          .from("dms_documents")
+          .select("folder_id, approval_status")
+          .eq("workspace_id", wsId)
+          .is("deleted_at", null)
+          .order("id")
+      ),
     ]);
     if (error) throw error;
     if (rErr) throw rErr;
+    if (dErr) throw dErr;
 
     const rights = new Map<string, DmsRights>(((rightsRows as any[]) || []).map((r) => [r.folder_id, r.rights]));
     const counts = new Map<string, number>();
@@ -390,6 +414,7 @@ export async function createFolderAction(params: {
 }): Promise<{ success: boolean; folder?: DmsFolderNode; error?: string }> {
   try {
     const actor = await dmsActor();
+    await assertActiveDesignQaReviewer(params.qaAssigneeId);
     let parentId = params.parentId;
     if (!isUuid(parentId)) {
       const wsId = await resolveWorkspaceId(params.workspaceId);
@@ -521,6 +546,7 @@ export async function updateFolderAction(params: {
     if (params.qaAssigneeId !== undefined) {
       const fr = await folderRights(actor, params.folderId);
       if (!fr.admin && !fr.manage) return { success: false, error: "You cannot assign QA reviewers for this folder." };
+      await assertActiveDesignQaReviewer(params.qaAssigneeId);
       const nextAssignee = isUuid(params.qaAssigneeId) ? params.qaAssigneeId : null;
       const { error: qaErr } = await supabaseAdmin
         .from("dms_folders")

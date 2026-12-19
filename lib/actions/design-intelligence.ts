@@ -3,6 +3,7 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { requireDesign, resolveDesignProjectScope } from "@/lib/permissions/design-guard";
 import { hasPermission } from "@/lib/permissions";
+import { isGfcReleasedStatus } from "@/lib/design/audit-metrics";
 
 export interface DesignAnomalyItem {
   id: string;
@@ -160,9 +161,7 @@ export async function fetchDesignIntelligenceAction(projectIdFilter?: string): P
     const sevOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
     anomalies.sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
 
-    const gfcApprovedCount = drawings.filter((d: any) =>
-      ["APPROVED", "GFC_RELEASED", "GFC", "COMPLETED", "CLOSED"].includes(String(d.current_status || "").toUpperCase())
-    ).length;
+    const gfcApprovedCount = drawings.filter((d: any) => isGfcReleasedStatus(d.current_status)).length;
     const gfcReadinessPct = drawings.length > 0 ? Math.round((gfcApprovedCount / drawings.length) * 100) : 0;
 
     const d14 = new Date(now + IST_OFFSET_MS + 14 * 86400000).toISOString().slice(0, 10);

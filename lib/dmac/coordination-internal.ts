@@ -3,36 +3,14 @@ import { notifyDrawingEvent } from "@/lib/dmac/notify";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { computeAndRecordFieldDiffs, recordDesignFieldAudit } from "@/lib/design/field-audit";
 import { resolveUserDesignDepartmentId } from "@/lib/dmac/design-users-internal";
+import { designScopeIdForDmacProject } from "@/lib/permissions/design-guard";
+import { computeNextDate } from "@/lib/dmac/schedule-dates";
 import { randomUUID } from "node:crypto";
+
+export { computeNextDate } from "@/lib/dmac/schedule-dates";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TERMINAL_COORDINATION = new Set(["DRAWING_COORDINATION_COMPLETED", "CLOSED", "DESIGN_ACCEPTED"]);
-
-/** Month-end safe schedule calculation anchored to server timestamp in Asia/Kolkata. */
-export function computeNextDate(
-  baseIso: string,
-  intervalType: "WEEKLY" | "MONTHLY" | "CUSTOM",
-  intervalDays = 7,
-  customIso?: string | null
-): string {
-  if (intervalType === "CUSTOM" && customIso) {
-    const parsed = new Date(customIso);
-    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
-  }
-  const base = new Date(baseIso);
-  if (intervalType === "MONTHLY") {
-    const IST_OFFSET_MS = 330 * 60000;
-    const ist = new Date(base.getTime() + IST_OFFSET_MS);
-    const year = ist.getUTCFullYear();
-    const targetMonth = ist.getUTCMonth() + 1;
-    const daysInTarget = new Date(Date.UTC(year, targetMonth + 1, 0)).getUTCDate();
-    const clampedDay = Math.min(ist.getUTCDate(), daysInTarget);
-    const nextIst = Date.UTC(year, targetMonth, clampedDay, ist.getUTCHours(), ist.getUTCMinutes(), ist.getUTCSeconds());
-    return new Date(nextIst - IST_OFFSET_MS).toISOString();
-  }
-  const days = Math.max(1, intervalType === "WEEKLY" ? intervalDays || 7 : intervalDays || 1);
-  return new Date(base.getTime() + days * 86400000).toISOString();
-}
 
 export async function resolveScheduleInterval(
   code: string
@@ -313,6 +291,13 @@ export async function initiateDrawingCoordinationOnApproval(params: {
   nextCreationCode?: string;
 }): Promise<{ trackerId?: string; taskId?: string; taskSyncStatus: "SYNCED" | "FAILED"; error?: string }> {
   try {
+  if (
+    (params.senderTeamIds || []).some((id) => !UUID_RE.test(id)) ||
+    (params.receiverTeamIds || []).some((id) => !UUID_RE.test(id)) ||
+    (params.receiverLeadUserId && !UUID_RE.test(params.receiverLeadUserId))
+  ) {
+    throw new Error("Choose valid people for the handover teams.");
+  }
     const { data: dr } = await supabaseAdmin
       .from("dmac_drawings")
       .select("id, drawing_number, reference_number, title, project_id, sub_package, department_id, latest_rev_no, design_owner_id, created_by")
@@ -368,6 +353,26 @@ export async function initiateDrawingCoordinationOnApproval(params: {
       (params.receiverLeadUserId && UUID_RE.test(params.receiverLeadUserId) ? params.receiverLeadUserId : null) ||
       receiverTeamIds[0] ||
       null;
+
+    const projectScopeId = await designScopeIdForDmacProject(dr.project_id);
+    const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+    const [senderCheck, receiverCheck] = await Promise.all([
+      assertUsersHaveModuleAccess("DESIGN_TRACKING", senderTeamIds, {
+        entityScope: { projectId: projectScopeId },
+        existingAllowedIds: Array.isArray(existing?.sender_team_ids) ? existing.sender_team_ids : [],
+        label: "Sender team member(s)",
+      }),
+      assertUsersHaveModuleAccess("DESIGN_TRACKING", [...receiverTeamIds, receiverLead], {
+        entityScope: { projectId: projectScopeId },
+        existingAllowedIds: [
+          ...(Array.isArray(existing?.receiver_team_ids) ? existing.receiver_team_ids : []),
+          existing?.current_responsible_user_id,
+        ],
+        label: "Receiver team member(s)",
+      }),
+    ]);
+    if (!senderCheck.ok) throw new Error(senderCheck.error);
+    if (!receiverCheck.ok) throw new Error(receiverCheck.error);
 
     const nowIso = new Date().toISOString();
     const checkCfg = await resolveScheduleInterval(params.nextCheckCode || existing?.next_check_interval_code || "WEEKLY");
@@ -575,14 +580,27 @@ export async function initiateDrawingCoordinationOnApproval(params: {
         dueDateIso: nextCheckAt,
       });
 
-      const computedCheckAt = computeNextDate(createdGen.createdAt, checkCfg.intervalType, checkCfg.intervalDays);
-      const computedCreationAt = computeNextDate(createdGen.createdAt, creationCfg.intervalType, creationCfg.intervalDays);
+      const taskCreatedAt = createdGen.createdAt;
+      const computedCheckAt = computeNextDate(
+        createdGen.createdAt,
+        checkCfg.intervalType,
+        checkCfg.intervalDays,
+        null,
+        taskCreatedAt
+      );
+      const computedCreationAt = computeNextDate(
+        createdGen.createdAt,
+        creationCfg.intervalType,
+        creationCfg.intervalDays,
+        null,
+        taskCreatedAt
+      );
 
       await supabaseAdmin
         .from("drawing_coordination_tracker")
         .update({
           active_task_id: createdGen.taskId,
-          task_created_at: tracker.created_at || createdGen.createdAt,
+          task_created_at: taskCreatedAt,
           task_sync_status: "SYNCED",
           task_sync_error: null,
           next_check_at: computedCheckAt,
@@ -984,8 +1002,11 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
       (!t.sla_last_notified_at || new Date(t.sla_last_notified_at).getTime() < now.getTime() - 12 * 3600 * 1000)
     ) {
       const checkCfg = await resolveScheduleInterval(t.next_check_interval_code || "WEEKLY");
-      let nextCheckAt = computeNextDate(t.next_check_at, checkCfg.intervalType, checkCfg.intervalDays);
-      if (new Date(nextCheckAt) <= now) nextCheckAt = computeNextDate(nowIso, checkCfg.intervalType, checkCfg.intervalDays);
+      const scheduleAnchor = t.task_created_at || t.created_at || t.next_check_at;
+      let nextCheckAt = computeNextDate(t.next_check_at, checkCfg.intervalType, checkCfg.intervalDays, null, scheduleAnchor);
+      if (new Date(nextCheckAt) <= now) {
+        nextCheckAt = computeNextDate(nowIso, checkCfg.intervalType, checkCfg.intervalDays, null, scheduleAnchor);
+      }
       await supabaseAdmin
         .from("drawing_coordination_tracker")
         .update({ sla_last_notified_at: nowIso, next_check_at: nextCheckAt, updated_at: nowIso })
@@ -1016,7 +1037,14 @@ export async function processDueDrawingCoordinationTasksAndSlaAction(): Promise<
       const nextGenNo = (gens?.[0]?.generation_no || 1) + 1;
 
       const creationCfg = await resolveScheduleInterval(t.next_creation_interval_code || "MONTHLY");
-      const nextCreationAt = computeNextDate(t.next_creation_at, creationCfg.intervalType, creationCfg.intervalDays);
+      const scheduleAnchor = t.task_created_at || t.created_at || t.next_creation_at;
+      const nextCreationAt = computeNextDate(
+        t.next_creation_at,
+        creationCfg.intervalType,
+        creationCfg.intervalDays,
+        null,
+        scheduleAnchor
+      );
 
       try {
         const created = await createDesignTaskGenerationRecord({

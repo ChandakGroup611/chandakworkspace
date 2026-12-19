@@ -90,7 +90,7 @@ async function resolveDrawing(ref: string) {
   if (!ref) throw new Error("Drawing not found.");
   let q = supabaseAdmin
     .from("dmac_drawings")
-    .select("id, project_id, drawing_number, title, current_status, latest_rev_no, legacy_drawing_id, dmac_projects!inner(legacy_design_project_id)")
+    .select("id, project_id, drawing_number, title, current_status, latest_rev_no, legacy_drawing_id, design_owner_id, created_by, dmac_projects!inner(legacy_design_project_id)")
     .is("deleted_at", null);
   q = UUID_RE.test(ref) ? q.or(`id.eq.${ref},legacy_drawing_id.eq.${ref}`) : q.eq("legacy_drawing_id", ref);
   const { data } = await q.maybeSingle();
@@ -107,6 +107,8 @@ async function resolveDrawing(ref: string) {
     current_status: string;
     latest_rev_no: number | null;
     legacy_drawing_id: string | null;
+    design_owner_id: string | null;
+    created_by: string | null;
     legacyProjectId: string | null;
   };
 }
@@ -703,7 +705,7 @@ export async function fetchDrawingDetailAction(drawingRef: string) {
         .eq("is_active", true)
         .order("sort_order")
         .order("name"),
-      getDesignModuleUsers({ includeInactive: false }),
+      getDesignModuleUsers({ includeInactive: false, projectId: scopeOf(d) }),
     ]);
     if (commentsRes.error) throw commentsRes.error;
     const comments = commentsRes.data || [];
@@ -1221,6 +1223,13 @@ export async function reviewDrawingRevisionAction(params: {
     if (!revisionId) throw new Error("Drawing is Missing — attach a drawing sheet before approving or reviewing.");
 
     if (params.decisionCode === "A" || params.decisionCode === "B") {
+      if (
+        (params.senderTeamIds || []).some((id) => !UUID_RE.test(id)) ||
+        (params.receiverTeamIds || []).some((id) => !UUID_RE.test(id)) ||
+        (params.receiverLeadUserId && !UUID_RE.test(params.receiverLeadUserId))
+      ) {
+        throw new Error("Choose valid people for the handover teams.");
+      }
       const { count: fileCount } = await supabaseAdmin
         .from("dmac_revision_files")
         .select("id", { count: "exact", head: true })
@@ -1233,6 +1242,15 @@ export async function reviewDrawingRevisionAction(params: {
       const overlap = (params.receiverTeamIds || []).filter((id) => UUID_RE.test(id) && senderSet.has(id));
       if (overlap.length > 0) {
         throw new Error("A user cannot be in both Sender team and Receiver team on the same handover.");
+      }
+
+      const submittedTeamIds = [
+        ...(params.senderTeamIds || []),
+        ...(params.receiverTeamIds || []),
+        params.receiverLeadUserId,
+      ].filter((id): id is string => Boolean(id));
+      if (submittedTeamIds.some((id) => !UUID_RE.test(id))) {
+        throw new Error("Choose valid people for the handover teams.");
       }
     }
 
@@ -1249,6 +1267,41 @@ export async function reviewDrawingRevisionAction(params: {
         p_user: user.id,
       });
       if (!isReviewer) throw gfcErr;
+    }
+
+    if (params.decisionCode === "A" || params.decisionCode === "B") {
+      const { data: existingTracker, error: existingTrackerError } = await supabaseAdmin
+        .from("drawing_coordination_tracker")
+        .select("sender_team_ids, receiver_team_ids, current_responsible_user_id")
+        .eq("drawing_id", d.id)
+        .eq("is_deleted", false)
+        .maybeSingle();
+      if (existingTrackerError) throw existingTrackerError;
+      const existingSenderIds: string[] = Array.isArray(existingTracker?.sender_team_ids) ? existingTracker.sender_team_ids : [];
+      const existingReceiverIds: string[] = Array.isArray(existingTracker?.receiver_team_ids) ? existingTracker.receiver_team_ids : [];
+      const senderIds =
+        params.senderTeamIds !== undefined
+          ? params.senderTeamIds
+          : existingSenderIds.length
+            ? existingSenderIds
+            : [d.design_owner_id || d.created_by || user.id];
+      const receiverIds = params.receiverTeamIds !== undefined ? params.receiverTeamIds : existingReceiverIds;
+      const receiverLeadId = params.receiverLeadUserId || existingTracker?.current_responsible_user_id || receiverIds[0] || null;
+      const { assertUsersHaveModuleAccess } = await import("@/lib/permissions/module-users");
+      const [senderCheck, receiverCheck] = await Promise.all([
+        assertUsersHaveModuleAccess("DESIGN_TRACKING", senderIds, {
+          entityScope: { projectId: scopeOf(d) },
+          existingAllowedIds: existingSenderIds,
+          label: "Sender team member(s)",
+        }),
+        assertUsersHaveModuleAccess("DESIGN_TRACKING", [...receiverIds, receiverLeadId], {
+          entityScope: { projectId: scopeOf(d) },
+          existingAllowedIds: [...existingReceiverIds, existingTracker?.current_responsible_user_id],
+          label: "Receiver team member(s)",
+        }),
+      ]);
+      if (!senderCheck.ok) throw new Error(senderCheck.error);
+      if (!receiverCheck.ok) throw new Error(receiverCheck.error);
     }
 
     const { data, error } = await supabaseAdmin.rpc("fn_dmac_record_review", {

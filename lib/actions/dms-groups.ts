@@ -225,7 +225,7 @@ export async function fetchDmsGroupsAction(): Promise<{
     const [{ data: groups, error: gErr }, { data: depts }, designUsers] = await Promise.all([
       supabaseAdmin
         .from("dms_groups")
-        .select("id, workspace_id, name, code, description, department_id, is_active, created_by, created_at, updated_by, updated_at")
+        .select("id, workspace_id, name, code, description, department_id, is_active, created_at, updated_by, updated_at")
         .eq("workspace_id", wsId)
         .is("deleted_at", null)
         .order("name"),
@@ -288,7 +288,7 @@ export async function fetchDmsGroupsAction(): Promise<{
           departmentId: g.department_id || null,
           departmentName: dept?.name || null,
           isActive: g.is_active !== false,
-          createdBy: g.created_by || null,
+          createdBy: null,
           createdAt: g.created_at,
           updatedBy: g.updated_by || null,
           updatedAt: g.updated_at || g.created_at,
@@ -358,7 +358,6 @@ export async function createDmsGroupAction(params: {
         description: params.description ? String(params.description).trim().slice(0, 500) : null,
         department_id: departmentId,
         is_active: true,
-        created_by: actor.id,
         updated_by: actor.id,
       })
       .select("id")

@@ -45,6 +45,8 @@ const nextConfig = {
     cpus: Number(process.env.NEXT_BUILD_CPUS) || 2,
   },
   webpack: (config, { dev, isServer }) => {
+    // The app does not use unzipper's optional S3 v3 helper.
+    config.resolve.alias['@aws-sdk/client-s3'] = false;
     if (dev) {
       config.watchOptions = {
         poll: false,
