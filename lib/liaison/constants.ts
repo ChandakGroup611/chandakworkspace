@@ -387,6 +387,8 @@ export interface LiaisonSubtaskRow {
 
 export interface LiaisonDailyWorkRow {
   id: string;
+  /** Where the work came from (see lib/liaison/work-kind.ts). */
+  origin: import("@/lib/liaison/work-kind").WorkOrigin;
   log_no: number;
   log_date: string;
   user_id: string;
@@ -460,6 +462,8 @@ export interface UserPerformanceBreakdownRow {
 
 export interface LiaisonPerformanceTimelineLog {
   id: string;
+  /** Where the work came from (see lib/liaison/work-kind.ts). */
+  origin: import("@/lib/liaison/work-kind").WorkOrigin;
   log_date: string;
   user_id: string;
   user_name: string;

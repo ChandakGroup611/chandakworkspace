@@ -47,6 +47,7 @@ import {
   syncLiaisonStageStatusFromTask,
 } from "@/lib/liaison/stage-sync";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
+import { loadTaskOrigins } from "@/lib/liaison/work-origin";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -850,6 +851,13 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   }
 
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+  const origins = await loadTaskOrigins(
+    parentTaskIds,
+    new Map([
+      ...((rawLogs || []).filter((l) => l.task_id).map((l) => [String(l.task_id), l.stage_id ? String(l.stage_id) : null] as [string, string | null])),
+      ...((activeTasks || []).map((t) => [String(t.id), t.stage_id ? String(t.stage_id) : null] as [string, string | null])),
+    ])
+  );
   const canEditAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const canEditDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
   const canEditTaskPerm = hasPerm(ctx, "LIAISON_TASK_EDIT");
@@ -898,6 +906,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
 
     rows.push({
       id: String(r.id),
+      origin: tid ? origins.get(tid) || "task" : "none",
       log_no: Number(r.log_no || 0),
       log_date: String(r.log_date),
       user_id: ownerId,
@@ -986,6 +995,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
 
     rows.push({
       id: `task:${tid}`,
+      origin: origins.get(tid) || "task",
       log_no: Number(t.task_no || 0),
       log_date: selectedDate,
       user_id: ownerId,
@@ -3567,6 +3577,7 @@ export async function getLiaisonPerformanceTimeline(filters?: {
       : Promise.resolve({ data: [] as any[] }),
   ]);
 
+  const origins = await loadTaskOrigins(taskIds, new Map(rows.filter((r) => r.task_id).map((r) => [String(r.task_id), r.stage_id ? String(r.stage_id) : null])));
   const userMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
   const projMap = new Map((pRes.data || []).map((p: any) => [String(p.id), String(p.name || "—")]));
   const subProjMap = new Map((spRes.data || []).map((s: any) => [String(s.id), String(s.name)]));
@@ -3578,6 +3589,7 @@ export async function getLiaisonPerformanceTimeline(filters?: {
     const sg = r.stage_id ? stageMap.get(String(r.stage_id)) : undefined;
     return {
       id: String(r.id),
+      origin: r.task_id ? origins.get(String(r.task_id)) || "task" : "none",
       log_date: String(r.log_date),
       user_id: String(r.user_id),
       user_name: userMap.get(String(r.user_id)) || "Officer",

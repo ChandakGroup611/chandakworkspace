@@ -10,7 +10,7 @@ export const metadata = { title: "Daily work tracker · Liaison · Chandak Works
 export default async function LiaisonDailyTrackerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; q?: string; projectId?: string; ownerId?: string; status?: string; priority?: string; sla?: string; entry?: string }>;
+  searchParams: Promise<{ date?: string; q?: string; projectId?: string; ownerId?: string; status?: string; priority?: string; sla?: string; entry?: string; kind?: string; link?: string }>;
 }) {
   const sp = await searchParams;
   const res = await getDailyTrackerData(sp.date);
@@ -25,7 +25,7 @@ export default async function LiaisonDailyTrackerPage({
       />
       <DailyTrackerClient
         data={res.data}
-        initial={{ q: sp.q, projectId: sp.projectId, ownerId: sp.ownerId, statusId: sp.status, priorityId: sp.priority, sla: sp.sla, entry: sp.entry }}
+        initial={{ q: sp.q, projectId: sp.projectId, ownerId: sp.ownerId, statusId: sp.status, priorityId: sp.priority, sla: sp.sla, entry: sp.entry, kind: sp.kind, link: sp.link }}
       />
     </div>
   );
