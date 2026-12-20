@@ -842,6 +842,9 @@ export interface TaskFilters {
   created?: string;
   /** India date range "YYYY-MM-DD..YYYY-MM-DD" on the day the task was marked done. */
   completed?: string;
+  /** One task type (Visit, Letter, ...). */
+  task_type?: string;
+  /** Title words, or a task number such as "T-12" or "12". */
   q?: string;
 }
 
@@ -912,7 +915,12 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
     if (filters.due === "week") q = q.gte("due_date", today).lte("due_date", weekEnd);
     if (filters.due === "fortnight") q = q.gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, 14) || today);
     if (filters.due === "attention") q = q.neq("status", "Done").or(`due_date.lt.${today},and(priority.eq.High,due_date.gte.${today},due_date.lte.${weekEnd})`);
-    if (filters.q?.trim()) q = q.ilike("title", `%${filters.q.trim().replace(/[%_,()]/g, "")}%`);
+    if (filters.task_type && (TASK_TYPES as readonly string[]).includes(filters.task_type)) q = q.eq("task_type", filters.task_type);
+    if (filters.q?.trim()) {
+      const text = filters.q.trim();
+      const no = /^t-?(\d+)$/i.exec(text) || /^(\d+)$/.exec(text);
+      q = no ? q.eq("task_no", Number(no[1])) : q.ilike("title", `%${text.replace(/[%_,()]/g, "")}%`);
+    }
     return q;
   };
 
@@ -3295,8 +3303,12 @@ export interface LiaisonDashboard {
   analytics: LiaisonAnalytics;
   /** Working calendar from Settings, used to shade days off on the timeline. */
   calendar: TimelineCalendar;
-  /** Base query for task links: "owner=me" on a personal dashboard, "owner=all" otherwise. */
+  /** Base query for task links: "owner=me" on a personal dashboard, "owner=all" otherwise, plus the project filter. */
   scope: string;
+  /** Filters in use (empty string when not set). */
+  filters: { project: string; owner: string };
+  /** Choices for the filter bar. */
+  filterOptions: { projects: { id: string; name: string }[]; owners: { id: string; name: string }[] };
   /** Lists behind the cards: where "View all" goes. */
   links: { mine: string; attention: string; upcoming: string; approvals: string };
 }
@@ -3330,15 +3342,43 @@ export interface CaseTimelineData {
 
 const istDay = (ts: string | null | undefined) => (ts ? toISTDateString(ts) || ts.slice(0, 10) : null);
 const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
+
+/** A list link that keeps the dashboard's scope (owner, project); keys in o win, so no key appears twice. */
+function withScope(scope: string, o: Record<string, string>, path: string): string {
+  const p = new URLSearchParams(scope);
+  for (const [k, v] of Object.entries(o)) p.set(k, v);
+  return `${path}?${p.toString()}`;
+}
 const isOpenCase = (status: string) => status !== "Closed" && status !== "Dropped";
 
-export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
+/** Dashboard filters, from the address: one project, and (team views) one person's work. */
+export interface LiaisonDashboardFilters {
+  project?: string;
+  owner?: string;
+}
+
+export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {}): Promise<Result<LiaisonDashboard>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const [tasksRes, casesRes, settings] = await Promise.all([listLiaisonTasks({ status: "all" }), listLiaisonCases(), readSettings()]);
   if (!tasksRes.success) return fail(tasksRes.error);
-  const all = tasksRes.data;
-  const cases = casesRes.success ? casesRes.data : [];
+  const everyTask = tasksRes.data;
+  const everyCase = casesRes.success ? casesRes.data : [];
+  // Filter choices come from everything this person can see, before the filters apply.
+  const filterOptions: LiaisonDashboard["filterOptions"] = {
+    projects: Array.from(new Map([...everyTask.map((t) => [t.project_id, t.project_name] as const), ...everyCase.map((c) => [c.project_id, c.project_name] as const)]).entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    owners: Array.from(new Map(everyTask.map((t) => [t.owner_id, t.owner_name] as const)).entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+  const projectFilter = filters.project && UUID_RE.test(filters.project) ? filters.project : "";
+  // A personal view is always one's own work, so the owner filter is for team views only.
+  const ownerFilter = ctx.view !== "user" && filters.owner && UUID_RE.test(filters.owner) ? filters.owner : "";
+  const all = everyTask.filter((t) => (!projectFilter || t.project_id === projectFilter) && (!ownerFilter || t.owner_id === ownerFilter || t.co_owner_ids.includes(ownerFilter)));
+  const ownerCaseIds = ownerFilter ? new Set(all.map((t) => t.case_id).filter(Boolean)) : null;
+  const cases = everyCase.filter((c) => (!projectFilter || c.project_id === projectFilter) && (!ownerCaseIds || ownerCaseIds.has(c.id)));
   const today = todayIST();
   const weekEnd = addDaysYYYYMMDD(today, 7) || today;
   // "This week" for done work = the last 7 days including today, India dates.
@@ -3349,8 +3389,12 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
   const personal = ctx.view === "user" && !viewerOnly;
   const isMine = (t: TaskListRow) => t.owner_id === ctx.userId || t.co_owner_ids.includes(ctx.userId);
   const scopeAll = personal ? all.filter(isMine) : all;
-  const scope = personal ? "owner=me" : "owner=all";
-  const tasksHref = (o: Record<string, string> = {}) => `/liaison/tasks?${scope}${Object.keys(o).length ? `&${qs(o)}` : ""}`;
+  // Every number opens the task list with the same filters the dashboard is showing.
+  const scopeParams = new URLSearchParams({ owner: personal ? "me" : ownerFilter || "all" });
+  if (projectFilter) scopeParams.set("project", projectFilter);
+  const scope = scopeParams.toString();
+  const tasksHref = (o: Record<string, string> = {}) => withScope(scope, o, "/liaison/tasks");
+  const milestonesHref = (o: Record<string, string>) => `/liaison/milestones?${qs({ ...o, ...(projectFilter ? { project: projectFilter } : {}) })}`;
 
   const open = all.filter((t) => t.status !== "Done");
   const scopeOpen = scopeAll.filter((t) => t.status !== "Done");
@@ -3373,7 +3417,7 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
           { label: "Overdue", value: overdue.length, tone: "danger", hint: "Past the due date", href: tasksHref({ status: "open", due: "overdue" }) },
           { label: "Waiting on authority", value: waiting.length, tone: "warning", hint: "Ball is in their court", href: tasksHref({ status: "Waiting on authority" }) },
           ctx.view === "management"
-            ? { label: "Open milestones", value: openCases.length, tone: "info", hint: "Liaison files in motion", href: "/liaison/milestones?status=open" }
+            ? { label: "Open milestones", value: openCases.length, tone: "info", hint: "Liaison files in motion", href: milestonesHref({ status: "open" }) }
             : { label: "Waiting for approval", value: pendingApprovals.length, tone: "info", hint: "Need internal approval", href: tasksHref({ status: "open", approval: "pending" }) },
           { label: "Done this week", value: all.filter(isDoneThisWeek).length, tone: "success", hint: "Last 7 days", href: tasksHref({ status: "all", completed: doneRange }) },
         ];
@@ -3446,9 +3490,9 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     const busiest = [...team].sort((a, b) => b.overdue - a.overdue)[0];
     // Only worth saying when one person carries more overdue work than the team's average.
     if (busiest && busiest.overdue > 0 && team.length > 1 && busiest.overdue > average)
-      insights.push({ text: `${busiest.name} has ${busiest.overdue} overdue ${plural(busiest.overdue, "task", "tasks")}, against a team average of ${average.toFixed(1)}. Consider moving some to a co-owner.`, href: `/liaison/tasks?${qs({ owner: busiest.id, status: "open", due: "overdue" })}` });
+      insights.push({ text: `${busiest.name} has ${busiest.overdue} overdue ${plural(busiest.overdue, "task", "tasks")}, against a team average of ${average.toFixed(1)}. Consider moving some to a co-owner.`, href: tasksHref({ owner: busiest.id, status: "open", due: "overdue" }) });
     const slipping = openCases.filter((c) => c.overdue_stages > 0);
-    if (slipping.length) insights.push({ text: `${slipping.length} ${plural(slipping.length, "milestone is", "milestones are")} behind plan on at least one stage.`, href: "/liaison/milestones?status=open&behind=1" });
+    if (slipping.length) insights.push({ text: `${slipping.length} ${plural(slipping.length, "milestone is", "milestones are")} behind plan on at least one stage.`, href: milestonesHref({ status: "open", behind: "1" }) });
     if (pendingApprovals.length) insights.push({ text: `${pendingApprovals.length} ${plural(pendingApprovals.length, "task is", "tasks are")} waiting for internal approval.`, href: tasksHref({ status: "open", approval: "pending" }) });
   }
   const caseIds = openCases.map((c) => c.id);
@@ -3504,6 +3548,8 @@ export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
     analytics: buildAnalytics(scopeAll, today),
     calendar: calendarOf(settings),
     scope,
+    filters: { project: projectFilter, owner: ownerFilter },
+    filterOptions,
     links: {
       mine: tasksHref({ status: "open" }),
       attention: tasksHref({ due: "attention" }),

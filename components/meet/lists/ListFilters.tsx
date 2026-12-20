@@ -31,6 +31,7 @@ export default function ListFilters({
   hidden = {},
   resultLabel,
   compact = false,
+  noSearch = false,
 }: {
   action: string;
   fields: FilterField[];
@@ -40,6 +41,8 @@ export default function ListFilters({
   resultLabel?: string;
   /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with chips for filters in use (Liaison round 2, 14 Dec 2026). */
   compact?: boolean;
+  /** Leave out the search box (a dashboard filters by dropdowns only). */
+  noSearch?: boolean;
 }) {
   // a filter is "in use" when it differs from the page's default (the empty "Any" option, or the first option when there is none)
   const isInUse = (f: FilterField) => !!f.value && (f.anyLabel !== undefined || f.value !== (f.defaultValue ?? f.options?.[0]?.id));
@@ -65,11 +68,13 @@ export default function ListFilters({
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <label className="relative min-w-0 flex-[1_1_180px] sm:min-w-[200px] sm:flex-[1_1_220px]">
-        <span className={compact ? "sr-only" : "mb-1 hidden text-[12px] font-medium text-muted sm:block"}>Search</span>
-        <Search className={`pointer-events-none absolute left-2.5 h-4 w-4 text-muted ${compact ? "top-1/2 -translate-y-1/2" : "bottom-2.5"}`} aria-hidden />
-        <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
-      </label>
+      {!noSearch && (
+        <label className="relative min-w-0 flex-[1_1_180px] sm:min-w-[200px] sm:flex-[1_1_220px]">
+          <span className={compact ? "sr-only" : "mb-1 hidden text-[12px] font-medium text-muted sm:block"}>Search</span>
+          <Search className={`pointer-events-none absolute left-2.5 h-4 w-4 text-muted ${compact ? "top-1/2 -translate-y-1/2" : "bottom-2.5"}`} aria-hidden />
+          <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
+        </label>
+      )}
       {fields.length > 0 && (
         <button
           type="button"

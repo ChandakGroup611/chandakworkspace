@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, CopyCheck, ListChecks, Pencil, Plus, Search, Send, Trash2, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,25 +39,71 @@ function addDaysIso(iso: string, delta: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+type SlaFilter = "" | "On time" | "Extended" | "Breached";
+type EntryFilter = "" | "logged" | "not-logged";
+
+/** Real daily logs have their own id; open tasks not logged yet on this day come as "task:<id>". */
+const isNotLogged = (r: LiaisonDailyWorkRow) => r.id.startsWith("task:");
+
+const SIGN_OFF: Record<string, { label: string; variant: "info" | "success" | "danger" }> = {
+  Pending: { label: "Sent for sign-off", variant: "info" },
+  Approved: { label: "Signed off", variant: "success" },
+  Rejected: { label: "Sent back", variant: "danger" },
+};
+
 export function DailyTrackerClient({
   data,
-  initialProjectId = "",
-  initialOwnerId = "",
-  initialSla = "",
+  initial = {},
 }: {
   data: DailyTrackerData;
-  initialProjectId?: string;
-  initialOwnerId?: string;
-  initialSla?: string;
+  /** Filters read from the address, so a filtered view can be shared and survives Back and Refresh. */
+  initial?: { q?: string; projectId?: string; ownerId?: string; statusId?: string; priorityId?: string; sla?: string; entry?: string };
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [q, setQ] = useState("");
-  const [projectId, setProjectId] = useState(initialProjectId);
-  const [ownerId, setOwnerId] = useState(initialOwnerId);
-  const [statusId, setStatusId] = useState("");
-  const [priorityId, setPriorityId] = useState("");
-  const [slaFilter, setSlaFilter] = useState(initialSla);
+  const [q, setQ] = useState(initial.q || "");
+  const [projectId, setProjectId] = useState(initial.projectId || "");
+  const [ownerId, setOwnerId] = useState(initial.ownerId || "");
+  const [statusId, setStatusId] = useState(initial.statusId || "");
+  const [priorityId, setPriorityId] = useState(initial.priorityId || "");
+  const [slaFilter, setSlaFilter] = useState<SlaFilter>((["On time", "Extended", "Breached"].includes(initial.sla || "") ? initial.sla : "") as SlaFilter);
+  const [entryFilter, setEntryFilter] = useState<EntryFilter>((["logged", "not-logged"].includes(initial.entry || "") ? initial.entry : "") as EntryFilter);
+  const isToday = data.selectedDate === data.today;
+
+  // Keep the filters in the address (replace, so typing in search does not fill the Back history).
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    const t = setTimeout(() => {
+      const sp = new URLSearchParams();
+      if (data.selectedDate !== data.today) sp.set("date", data.selectedDate);
+      if (q.trim()) sp.set("q", q.trim());
+      if (projectId) sp.set("projectId", projectId);
+      if (ownerId) sp.set("ownerId", ownerId);
+      if (statusId) sp.set("status", statusId);
+      if (priorityId) sp.set("priority", priorityId);
+      if (slaFilter) sp.set("sla", slaFilter);
+      if (entryFilter) sp.set("entry", entryFilter);
+      const qs = sp.toString();
+      // The filters run in the browser, so only the address changes: no reload of the day's data.
+      window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, data.selectedDate, data.today]);
+
+  const activeFilters = [projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, q.trim()].filter(Boolean).length;
+  function resetFilters() {
+    setQ("");
+    setProjectId("");
+    setOwnerId("");
+    setStatusId("");
+    setPriorityId("");
+    setSlaFilter("");
+    setEntryFilter("");
+  }
 
   // Sub-tasks modal for an individual parent task
   const [subModalRow, setSubModalRow] = useState<LiaisonDailyWorkRow | null>(null);
@@ -101,29 +147,53 @@ export function DailyTrackerClient({
       if (statusId && r.status_id !== statusId) return false;
       if (priorityId && r.priority_id !== priorityId) return false;
       if (slaFilter && r.sla_label !== slaFilter) return false;
+      if (entryFilter === "logged" && isNotLogged(r)) return false;
+      if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
       if (query) {
         const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter]);
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter]);
 
+  // Tile figures follow every filter except SLA itself, so a tile still shows its number while it is the one selected.
   const metrics = useMemo(() => {
+    const rows = data.logs.filter((r) => {
+      if (projectId && r.project_id !== projectId) return false;
+      if (ownerId && r.user_id !== ownerId) return false;
+      if (statusId && r.status_id !== statusId) return false;
+      if (priorityId && r.priority_id !== priorityId) return false;
+      if (entryFilter === "logged" && isNotLogged(r)) return false;
+      if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
+      const query = q.trim().toLowerCase();
+      if (query) {
+        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
     let onTime = 0;
     let extended = 0;
     let breached = 0;
-    for (const r of filtered) {
+    let notLogged = 0;
+    for (const r of rows) {
       if (r.sla_label === "On time") onTime += 1;
       else if (r.sla_label === "Extended") extended += 1;
-      else breached += 1;
+      else if (r.sla_label === "Breached") breached += 1;
+      if (isNotLogged(r)) notLogged += 1;
     }
-    return { total: filtered.length, onTime, extended, breached };
-  }, [filtered]);
+    return { total: rows.length, onTime, extended, breached, notLogged };
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, entryFilter]);
 
   function changeDate(nextDate: string) {
     if (!nextDate) return;
-    router.push(`/liaison/daily-tracker?date=${nextDate}`);
+    // Keep the filters when moving between days.
+    const sp = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+    if (nextDate === data.today) sp.delete("date");
+    else sp.set("date", nextDate);
+    const qs = sp.toString();
+    router.push(qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
   }
 
   function handleStatusChange(row: LiaisonDailyWorkRow, nextStatusId: string) {
@@ -196,7 +266,7 @@ export function DailyTrackerClient({
   async function openQuickUpdate() {
     setQuickOpen(true);
     setQuickLoading(true);
-    const res = await getDailyTrackerQuickOptions(data.selectedDate);
+    const res = await getDailyTrackerQuickOptions(data.today);
     setQuickLoading(false);
     if (!res.success) return void toast.error(res.error);
     setQuickTasks(res.data.openTasks);
@@ -223,9 +293,10 @@ export function DailyTrackerClient({
       }));
     if (!items.length) return void toast.error("Select at least one open task.");
     start(async () => {
-      const res = await quickLogOpenTasksBatch(items, data.selectedDate);
+      const res = await quickLogOpenTasksBatch(items, data.today);
       if (!res.success) return void toast.error(res.error);
-      toast.success(`Saved ${res.data.logged} task update${res.data.logged === 1 ? "" : "s"} for ${fmtDate(data.selectedDate)}`);
+      toast.success(`Saved ${res.data.logged} task update${res.data.logged === 1 ? "" : "s"} for ${fmtDate(data.today)}`);
+      for (const msg of res.data.skipped || []) toast.warning(msg);
       setQuickOpen(false);
       router.refresh();
     });
@@ -274,6 +345,7 @@ export function DailyTrackerClient({
     if (!editRow) return;
     start(async () => {
       const res = await updateDailyActivity(editRow.id, {
+        // A row not logged yet becomes today's log; a logged row keeps its own day.
         activity_title: editTitle,
         activity_type: editType,
         priority_id: editPriorityId || null,
@@ -283,7 +355,7 @@ export function DailyTrackerClient({
         notes: editNotes,
         first_half_log: noteFirst,
         second_half_log: noteSecond,
-        log_date: data.selectedDate,
+        log_date: isNotLogged(editRow) ? data.today : editRow.log_date,
       });
       if (!res.success) return void toast.error(res.error);
       toast.success("Activity updated");
@@ -312,23 +384,28 @@ export function DailyTrackerClient({
 
   return (
     <div className="space-y-4">
+      {!isToday && (
+        <div className="flex items-start gap-2 rounded-xl border border-info-border bg-info-soft px-3.5 py-2.5 text-[13px] text-info-text">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <p>
+            You are looking at {fmtDate(data.selectedDate)}. Work is always logged on today, so new entries and quick updates go to {fmtDate(data.today)}.{" "}
+            <button type="button" onClick={() => changeDate(data.today)} className="font-semibold underline">Go to today</button>
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">Active on {fmtDate(data.selectedDate)}</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-heading">{metrics.total}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">On time</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-success-text">{metrics.onTime}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">Extended</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-warning-text">{metrics.extended}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">SLA breached</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-danger-text">{metrics.breached}</p>
-        </div>
+        <SlaTile
+          label={isToday ? "Today's work" : `Work on ${fmtDate(data.selectedDate)}`}
+          value={metrics.total}
+          hint={metrics.notLogged ? `${metrics.total - metrics.notLogged} logged · ${metrics.notLogged} not logged yet` : "All logged"}
+          tone="text-heading"
+          active={!slaFilter}
+          onClick={() => setSlaFilter("")}
+        />
+        <SlaTile label="On time" value={metrics.onTime} hint="Within the planned due date" tone="text-success-text" active={slaFilter === "On time"} onClick={() => setSlaFilter(slaFilter === "On time" ? "" : "On time")} />
+        <SlaTile label="Extended" value={metrics.extended} hint="Past the first due date, within the extension" tone="text-warning-text" active={slaFilter === "Extended"} onClick={() => setSlaFilter(slaFilter === "Extended" ? "" : "Extended")} />
+        <SlaTile label="Late" value={metrics.breached} hint="Past the due date (SLA breached)" tone="text-danger-text" active={slaFilter === "Breached"} onClick={() => setSlaFilter(slaFilter === "Breached" ? "" : "Breached")} />
       </div>
 
       <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
@@ -364,7 +441,7 @@ export function DailyTrackerClient({
                 type="search"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search activity or T-no..."
+                placeholder="Search activity, T-no, milestone or person"
                 className={`${fieldClass} pl-8`}
               />
             </label>
@@ -372,13 +449,17 @@ export function DailyTrackerClient({
 
           {data.canCreate && (
             <div className="flex flex-wrap items-center gap-2">
-              <AppButton size="sm" variant="outline" disabled={pending} onClick={openQuickUpdate} leftIcon={<Zap className="h-3.5 w-3.5" />}>
-                Quick-update tasks
-              </AppButton>
-              <AppButton size="sm" variant="outline" disabled={pending} onClick={openCarryForward} leftIcon={<CopyCheck className="h-3.5 w-3.5" />}>
-                Carry forward
-              </AppButton>
-              <AppButton size="sm" variant="secondary" disabled={pending} onClick={handleSubmitDay} leftIcon={<Send className="h-3.5 w-3.5" />}>
+              {isToday && (
+                <>
+                  <AppButton size="sm" variant="outline" disabled={pending} onClick={openQuickUpdate} leftIcon={<Zap className="h-3.5 w-3.5" />} title="Log today's work on several of your open tasks at once">
+                    Quick update
+                  </AppButton>
+                  <AppButton size="sm" variant="outline" disabled={pending} onClick={openCarryForward} leftIcon={<CopyCheck className="h-3.5 w-3.5" />} title="Copy unfinished activities from your last work day to today">
+                    Carry forward
+                  </AppButton>
+                </>
+              )}
+              <AppButton size="sm" variant="secondary" disabled={pending} onClick={handleSubmitDay} leftIcon={<Send className="h-3.5 w-3.5" />} title="Send your logged entries for this day to your manager for sign-off">
                 Submit day
               </AppButton>
               <Link href="/liaison/daily-tracker/new">
@@ -390,7 +471,7 @@ export function DailyTrackerClient({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Filter by project" className={fieldClass}>
             <option value="">All projects</option>
             {data.projects.map((p) => (
@@ -419,12 +500,30 @@ export function DailyTrackerClient({
             ))}
           </select>
 
-          <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value)} aria-label="Filter by SLA health" className={`${fieldClass} col-span-2 sm:col-span-1`}>
+          <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value as SlaFilter)} aria-label="Filter by SLA" className={fieldClass}>
             <option value="">All SLA</option>
             <option value="On time">On time</option>
             <option value="Extended">Extended</option>
-            <option value="Breached">Breached</option>
+            <option value="Breached">Late</option>
           </select>
+
+          <select value={entryFilter} onChange={(e) => setEntryFilter(e.target.value as EntryFilter)} aria-label="Filter by log entry" className={fieldClass}>
+            <option value="">Logged and not logged</option>
+            <option value="logged">Logged</option>
+            <option value="not-logged">Not logged yet</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
+          <span>
+            {filtered.length} of {data.logs.length} {data.logs.length === 1 ? "activity" : "activities"}
+            {activeFilters ? ` · ${activeFilters} filter${activeFilters === 1 ? "" : "s"} on` : ""}
+          </span>
+          {activeFilters > 0 && (
+            <AppButton size="sm" variant="ghost" onClick={resetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
+              Reset filters
+            </AppButton>
+          )}
         </div>
       </div>
 
@@ -432,9 +531,11 @@ export function DailyTrackerClient({
         {filtered.length === 0 ? (
           <EmptyState
             compact
-            title={`No activities logged for ${fmtDate(data.selectedDate)}`}
+            title={activeFilters ? "No activities match these filters" : `No activities for ${fmtDate(data.selectedDate)}`}
             action={
-              data.canCreate ? (
+              activeFilters ? (
+                <AppButton size="sm" variant="secondary" onClick={resetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>Reset filters</AppButton>
+              ) : data.canCreate ? (
                 <Link href="/liaison/daily-tracker/new">
                   <AppButton size="sm" leftIcon={<Plus className="h-4 w-4" />}>Log activity</AppButton>
                 </Link>
@@ -453,7 +554,7 @@ export function DailyTrackerClient({
                     <th className="px-4 py-2.5">Priority</th>
                     <th className="px-4 py-2.5">Status</th>
                     <th className="px-4 py-2.5">Start → Due</th>
-                    <th className="px-4 py-2.5">TAT / SLA</th>
+                    <th className="px-4 py-2.5" title="Days taken so far / days planned">Days taken / SLA</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -482,6 +583,7 @@ export function DailyTrackerClient({
                               {r.case_no}{r.stage_seq ? ` · Step ${r.stage_seq}` : ""}
                             </Link>
                           )}
+                          <EntryBadge row={r} />
                           {r.task_id && (
                             <button
                               type="button"
@@ -546,24 +648,20 @@ export function DailyTrackerClient({
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
                         <div className="tabular-nums text-[12.5px] text-foreground">
-                          {r.tat_days}d / {r.plan_days}d
+                          {r.tat_days} of {r.plan_days} days
                         </div>
-                        <AppBadge
-                          variant={r.sla_label === "On time" ? "success" : r.sla_label === "Extended" ? "warning" : "danger"}
-                        >
-                          {r.sla_label}
-                        </AppBadge>
+                        <SlaBadge label={r.sla_label} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">
                         <div className="inline-flex items-center gap-1">
-                          {r.can_edit && (
+                          {r.can_edit && (isToday || !isNotLogged(r)) && (
                             <AppButton
                               size="sm"
                               variant="ghost"
                               onClick={() => openEditModal(r)}
                               leftIcon={<Pencil className="h-3.5 w-3.5" />}
                             >
-                              {r.id.startsWith("task:") ? "Log / Edit" : "Edit"}
+                              {isNotLogged(r) ? "Log today" : "Edit"}
                             </AppButton>
                           )}
                           {r.can_delete && !r.id.startsWith("task:") && (
@@ -600,17 +698,20 @@ export function DailyTrackerClient({
                     <div className="min-w-0">
                       <p className="text-[14px] font-semibold text-heading">
                         {r.task_no ? <span className="mr-1.5 font-mono text-[12px] text-primary">T-{r.task_no}</span> : null}
-                        {r.activity_title}
+                        {r.task_id ? (
+                          <Link href={`/liaison/tasks/${r.task_id}`} className="hover:text-primary hover:underline">{r.activity_title}</Link>
+                        ) : (
+                          r.activity_title
+                        )}
                       </p>
+                      <div className="mt-1 flex flex-wrap gap-1.5"><EntryBadge row={r} /></div>
                       <p className="mt-0.5 text-[12px] text-muted">
                         {r.project_name}
                         {r.sub_project_name ? ` / ${r.sub_project_name}` : ""} · {r.user_name}
                       </p>
                       <HalfDayLog first={r.first_half_log} second={r.second_half_log} />
                     </div>
-                    <AppBadge variant={r.sla_label === "On time" ? "success" : r.sla_label === "Extended" ? "warning" : "danger"}>
-                      {r.sla_label}
-                    </AppBadge>
+                    <SlaBadge label={r.sla_label} />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
@@ -640,9 +741,9 @@ export function DailyTrackerClient({
                         Sub-tasks ({r.subtask_done_count}/{r.subtask_count})
                       </AppButton>
                     )}
-                    {r.can_edit && (
+                    {r.can_edit && (isToday || !isNotLogged(r)) && (
                       <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => openEditModal(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
-                        {r.id.startsWith("task:") ? "Log / Edit" : "Edit"}
+                        {isNotLogged(r) ? "Log today" : "Edit"}
                       </AppButton>
                     )}
                     {r.can_delete && !r.id.startsWith("task:") && (
@@ -746,15 +847,15 @@ export function DailyTrackerClient({
       <Dialog open={quickOpen} onOpenChange={(o) => !o && setQuickOpen(false)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Quick-update my open tasks ({fmtDate(data.today)})</DialogTitle>
+            <DialogTitle>Quick update: my open tasks for {fmtDate(data.today)}</DialogTitle>
           </DialogHeader>
           <p className="text-[12.5px] text-muted">
-            Select tasks you worked on today, update their status, and record 1st/2nd half notes. All existing task fields (Project, Sub-project, Milestone, Stage, Priority, Dates) are saved automatically.
+            Tick the tasks you worked on today, set their status, and write what you did in each half of the day. The task's project, milestone, stage, priority and dates are copied for you.
           </p>
           {quickLoading ? (
             <p className="py-6 text-center text-[13px] text-muted">Loading open tasks...</p>
           ) : quickTasks.length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-muted">All open tasks assigned to you are already logged for today, or none are open.</p>
+            <p className="py-6 text-center text-[13px] text-muted">You have no open tasks to update.</p>
           ) : (
             <div className="space-y-3">
               {quickTasks.map((t) => {
@@ -779,7 +880,7 @@ export function DailyTrackerClient({
                             <span className="font-mono text-[12px] text-primary">T-{t.task_no}</span>
                             <span>{t.title}</span>
                             {t.already_logged && (
-                              <AppBadge variant="info" className="text-[10.5px]">Logged · merge update</AppBadge>
+                              <AppBadge variant="info" className="text-[10.5px]">Already logged today · this updates it</AppBadge>
                             )}
                           </p>
                           <p className="mt-0.5 text-[12px] text-muted">
@@ -849,7 +950,7 @@ export function DailyTrackerClient({
           ) : (
             <div className="space-y-2.5">
               <p className="text-[12.5px] text-muted">
-                Found {carryRows.length} open item{carryRows.length === 1 ? "" : "s"} from {carryDate ? fmtDate(carryDate) : "previous day"}. Every column (Project, Sub-project, Milestone, Stage, Type, Priority, Dates) stays preserved.
+                {carryRows.length} unfinished {carryRows.length === 1 ? "activity" : "activities"} from {carryDate ? fmtDate(carryDate) : "your last work day"}. Each copy keeps its project, milestone, stage, type, priority and dates.
               </p>
               <ul className="divide-y divide-border rounded-xl border border-border">
                 {carryRows.map((r) => (
@@ -899,7 +1000,7 @@ export function DailyTrackerClient({
       <Dialog open={editRow !== null} onOpenChange={(o) => !o && setEditRow(null)}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Edit activity · {editRow?.task_no ? `T-${editRow.task_no} ` : ""}{editRow?.activity_title}</DialogTitle>
+            <DialogTitle>{editRow && isNotLogged(editRow) ? "Log today's work" : "Edit activity"} · {editRow?.task_no ? `T-${editRow.task_no} ` : ""}{editRow?.activity_title}</DialogTitle>
           </DialogHeader>
           <form onSubmit={saveEditedActivity} className="space-y-3">
             <label className="block space-y-1 text-[12.5px]">
@@ -981,7 +1082,7 @@ export function DailyTrackerClient({
               </label>
             </div>
             <label className="block space-y-1 text-[12.5px]">
-              <span className="font-medium text-subtle">Notes / remarks</span>
+              <span className="font-medium text-subtle">Remarks</span>
               <textarea
                 className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[60px] py-2`}
                 value={editNotes}
@@ -1019,4 +1120,51 @@ function HalfDayLog({ first, second }: { first: string | null; second: string | 
       )}
     </dl>
   );
+}
+
+function SlaTile({
+  label,
+  value,
+  hint,
+  tone,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  tone: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-xl border p-3.5 text-left shadow-sm transition-colors ${active ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30" : "border-border bg-surface hover:border-border-active hover:bg-surface-hover"}`}
+    >
+      <p className="text-[12px] font-medium text-muted">{label}</p>
+      <p className={`mt-1 text-[22px] font-bold tabular-nums ${tone}`}>{value}</p>
+      <p className="text-[11.5px] leading-snug text-muted">{hint}</p>
+    </button>
+  );
+}
+
+function SlaBadge({ label }: { label: string }) {
+  const variant = label === "On time" ? "success" : label === "Extended" ? "warning" : "danger";
+  return <AppBadge variant={variant}>{label === "Breached" ? "Late" : label}</AppBadge>;
+}
+
+/** Says whether this row is a real log for the day, an open task not logged yet, or a log sent for sign-off. */
+function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
+  if (isNotLogged(row)) {
+    return (
+      <span title="An open task that runs on this day. Nothing is logged for it yet.">
+        <AppBadge variant="neutral">Not logged yet</AppBadge>
+      </span>
+    );
+  }
+  const so = SIGN_OFF[row.approval_status];
+  return so ? <AppBadge variant={so.variant}>{so.label}</AppBadge> : null;
 }

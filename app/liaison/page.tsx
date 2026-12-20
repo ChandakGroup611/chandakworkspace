@@ -10,6 +10,7 @@ import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimelinePanel } from "@/components/liaison/CaseTimeline";
 import { DashboardCharts } from "@/components/liaison/DashboardCharts";
 import { CaseProgress } from "@/components/liaison/CaseProgress";
+import ListFilters from "@/components/meet/lists/ListFilters";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison home · Chandak Workspace" };
@@ -28,13 +29,24 @@ const VIEW_TITLE: Record<LiaisonDashboard["view"], string> = {
   management: "Liaison command center",
 };
 
-export default async function LiaisonHomePage() {
-  const [ctxRes, res] = await Promise.all([getLiaisonContext(), getLiaisonDashboard()]);
+export default async function LiaisonHomePage({ searchParams }: { searchParams: Promise<{ project?: string; owner?: string }> }) {
+  const sp = await searchParams;
+  const [ctxRes, res] = await Promise.all([getLiaisonContext(), getLiaisonDashboard({ project: sp.project, owner: sp.owner })]);
   if (!res.success || !ctxRes.success) return <ErrorState message={!res.success ? res.error : !ctxRes.success ? ctxRes.error : undefined} />;
   const d = res.data;
   const ctx = ctxRes.data;
   const canAdd = ctx.permissions.includes("LIAISON_TASK_CREATE") || ctx.permissions.includes("LIAISON_MANAGE");
   const firstName = ctx.name.split(" ")[0];
+  // Task-list links that keep the dashboard's filters; keys given here win.
+  const tasksLink = (o: Record<string, string>) => {
+    const p = new URLSearchParams(d.scope);
+    for (const [k, v] of Object.entries(o)) p.set(k, v);
+    return `/liaison/tasks?${p.toString()}`;
+  };
+  const filterNote = [
+    d.filters.project ? d.filterOptions.projects.find((p) => p.id === d.filters.project)?.name : null,
+    d.filters.owner ? d.filterOptions.owners.find((o) => o.id === d.filters.owner)?.name : null,
+  ].filter(Boolean).join(" · ");
   const kpi = (label: string) => d.kpis.find((k) => k.label === label)?.value ?? 0;
   const overdue = kpi("Overdue");
   const waiting = kpi("Waiting on authority");
@@ -64,6 +76,21 @@ export default async function LiaisonHomePage() {
           </Link>
         )}
       </div>
+
+      {(d.filterOptions.projects.length > 1 || d.view !== "user") && (
+        <ListFilters
+          compact
+          noSearch
+          action="/liaison"
+          resultLabel={filterNote ? `Showing ${filterNote}. Every number and chart below follows these filters.` : "Showing all your projects. Pick a project or a person to narrow every number and chart."}
+          fields={[
+            { name: "project", label: "Project", type: "select", value: d.filters.project, anyLabel: "All projects", options: d.filterOptions.projects.map((p) => ({ id: p.id, label: p.name })) },
+            ...(d.view !== "user"
+              ? [{ name: "owner", label: "Person", type: "select" as const, value: d.filters.owner, anyLabel: "Everyone", options: d.filterOptions.owners.map((o) => ({ id: o.id, label: o.name })) }]
+              : []),
+          ]}
+        />
+      )}
 
       <div className={`grid grid-cols-2 gap-3 ${d.kpis.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         {d.kpis.map((k) => {
@@ -103,7 +130,7 @@ export default async function LiaisonHomePage() {
             <TaskList rows={d.needsAttention} empty={lateSteps.length ? "No overdue or urgent tasks this week." : "Nothing overdue or urgent this week."} />
           </Card>
         )}
-        <Card title="Milestones in progress" action={<Link href="/liaison/milestones?status=open" className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
+        <Card title="Milestones in progress" action={<Link href={`/liaison/milestones?status=open${d.filters.project ? `&project=${d.filters.project}` : ""}`} className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
           <CaseProgress cases={d.timelines.filter((t) => t.id !== "tasks" && t.stages.length > 0).slice(0, 5)} />
         </Card>
       </div>
@@ -153,8 +180,8 @@ export default async function LiaisonHomePage() {
                   <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
                     <tr>
                       <th className="px-3 py-2 font-semibold">Project</th>
-                      <th className="px-3 py-2 text-right font-semibold">Open</th>
-                      <th className="px-3 py-2 text-right font-semibold">Overdue</th>
+                      <th className="px-3 py-2 text-right font-semibold">Open tasks</th>
+                      <th className="px-3 py-2 text-right font-semibold">Overdue tasks</th>
                       <th className="px-3 py-2 text-right font-semibold">Milestones closed</th>
                     </tr>
                   </thead>
@@ -165,13 +192,13 @@ export default async function LiaisonHomePage() {
                           <Link href={`/liaison/projects/${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link>
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">
-                          <Link href={`/liaison/tasks?${d.scope}&status=open&project=${p.id}`} className="hover:underline">{p.open}</Link>
+                          <Link href={tasksLink({ status: "open", project: p.id })} className="hover:underline">{p.open}</Link>
                         </td>
                         <td className={`py-2 pr-3 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : ""}`}>
-                          <Link href={`/liaison/tasks?${d.scope}&status=open&due=overdue&project=${p.id}`} className="hover:underline">{p.overdue}</Link>
+                          <Link href={tasksLink({ status: "open", due: "overdue", project: p.id })} className="hover:underline">{p.overdue}</Link>
                         </td>
                         <td className="py-2 text-right tabular-nums">
-                          <Link href={`/liaison/cases?status=all&project=${p.id}`} className="hover:underline">{p.casesClosed} of {p.cases}</Link>
+                          <Link href={`/liaison/milestones?status=all&project=${p.id}`} className="hover:underline">{p.casesClosed} of {p.cases}</Link>
                         </td>
                       </tr>
                     ))}

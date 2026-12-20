@@ -46,6 +46,7 @@ import {
   syncLiaisonStageScheduleFromTaskExtension,
   syncLiaisonStageStatusFromTask,
 } from "@/lib/liaison/stage-sync";
+import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -54,6 +55,21 @@ const fail = (error: string): Result<never> => ({ success: false, error });
 const EXT_SETTINGS_KEY = { module_key: "liaison", key: "extended_config" } as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Whose daily log an update on a task goes into: the person doing it when they own or co-own
+ * the task, otherwise the task's owner (a manager updating someone else's task).
+ */
+/** A daily log sent for sign-off (Pending) or signed off (Approved) is frozen for its owner. */
+function isSignOffLocked(status: unknown): boolean {
+  return status === "Pending" || status === "Approved";
+}
+
+function loggerFor(userId: string, task: { owner_id?: unknown; co_owner_ids?: unknown }): string {
+  const co = Array.isArray(task.co_owner_ids) ? (task.co_owner_ids as string[]).map(String) : [];
+  if (String(task.owner_id || "") === userId || co.includes(userId)) return userId;
+  return String(task.owner_id || userId);
+}
 
 const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_VIEW",
@@ -789,8 +805,13 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       .eq("is_deleted", false)
       .is("parent_task_id", null)
       .in("project_id", projectIds.length ? projectIds : none)
+      // Only tasks that can matter on selectedDate, so old finished work never pushes live tasks past the row limit:
+      // started by then (or finished), not finished before that day, and (except today, which also shows overdue) not due before it.
+      .or(`start_date.lte.${selectedDate},start_date.is.null,completed_at.not.is.null`)
+      .or(`completed_at.is.null,completed_at.gte.${selectedDate}T00:00:00+05:30`)
+      .or(selectedDate === today ? "due_date.not.is.null,due_date.is.null" : `due_date.gte.${selectedDate},completed_at.not.is.null`)
       .order("due_date", { ascending: true })
-      .limit(500),
+      .limit(2000),
     supabaseAdmin
       .from("liaison_approval_requests")
       .select("task_id")
@@ -920,8 +941,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       sla_label: sla.label,
       tat_days: sla.tatDays,
       plan_days: sla.planDays,
-      can_edit: canEditDaily && (canEditAny || ownerId === ctx.userId || r.created_by === ctx.userId),
-      can_delete: canDeleteDaily && (canDeleteAny || ownerId === ctx.userId || r.created_by === ctx.userId),
+      can_edit: canEditDaily && (canEditAny || ownerId === ctx.userId || r.created_by === ctx.userId) && (!isSignOffLocked(r.approval_status) || hasPerm(ctx, "LIAISON_MANAGE")),
+      can_delete: canDeleteDaily && (canDeleteAny || ownerId === ctx.userId || r.created_by === ctx.userId) && (!isSignOffLocked(r.approval_status) || hasPerm(ctx, "LIAISON_MANAGE")),
       has_pending_extension: tid ? pendingExtTaskIds.has(tid) : false,
     });
   }
@@ -998,7 +1019,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       extended_days: Number(t.extended_days || 0),
       extension_count: Number(t.extension_count || 0),
       completed_at: compDate,
-      approval_status: (t.approval_status as LiaisonDailyWorkRow["approval_status"]) || "Draft",
+      // Not logged yet, so there is nothing to sign off (the task's own approval is a different thing).
+      approval_status: "Draft",
       approval_request_id: null,
       notes: null,
       first_half_log: null,
@@ -1111,6 +1133,12 @@ export async function createDailyActivity(input: {
   const priorityName = prioRow?.name || "Medium";
   const nowIso = new Date().toISOString();
   const isDone = statusRow?.category === "Done" || statusName === "Done";
+  const createBlocker = await taskStatusChangeBlocker(
+    { status: "Open", stage_id: input.stage_id || null },
+    statusName,
+    statusRow?.category ? String(statusRow.category) : null
+  );
+  if (createBlocker) return fail(createBlocker);
 
   const { data: task, error: taskErr } = await supabaseAdmin
     .from("liaison_tasks")
@@ -1250,7 +1278,9 @@ export async function updateDailyTrackerStatus(
   const statusName = String(statusRow.name);
   const isDone = statusRow.category === "Done" || statusName === "Done";
   const nowIso = new Date().toISOString();
-  const effectiveDate = logDate && DATE_RE.test(logDate) ? logDate : todayIST();
+  // New daily logs are always dated today (India), the same lock as Log activity. logDate only says which day the page shows.
+  void logDate;
+  const effectiveDate = todayIST();
 
   const isVirtualTask = rowId.startsWith("task:");
   const taskId = isVirtualTask ? rowId.slice(5) : null;
@@ -1285,6 +1315,9 @@ export async function updateDailyTrackerStatus(
       return fail("Your role cannot update activity status.");
     }
     if (!canAny && !isOwner) return fail("You can only update activities you own or co-own.");
+
+    const blocker = await taskStatusChangeBlocker(task, statusName, statusRow.category ? String(statusRow.category) : null);
+    if (blocker) return fail(blocker);
 
     const prevStatus = String(task.status);
     await supabaseAdmin
@@ -1336,10 +1369,26 @@ export async function updateDailyTrackerStatus(
         .update({ status: statusName, status_id: statusId, completed_at: isDone ? nowIso : null, updated_by: ctx.userId, updated_at: nowIso })
         .eq("id", rowId);
     } else {
-      // Materialize a daily log snapshot when user updates a virtual task row from Daily Tracker
-      await supabaseAdmin.from("liaison_daily_work_logs").insert({
+      // Materialize a daily log snapshot when user updates a virtual task row from Daily Tracker.
+      // If today's log for this task already exists, update it instead of adding a second row.
+      const logUserId = loggerFor(ctx.userId, task);
+      const { data: existing } = await supabaseAdmin
+        .from("liaison_daily_work_logs")
+        .select("id")
+        .eq("task_id", targetTaskId)
+        .eq("log_date", effectiveDate)
+        .eq("user_id", logUserId)
+        .eq("is_deleted", false)
+        .limit(1)
+        .maybeSingle();
+      if (existing) {
+        await supabaseAdmin
+          .from("liaison_daily_work_logs")
+          .update({ status: statusName, status_id: statusId, completed_at: isDone ? nowIso : null, updated_by: ctx.userId, updated_at: nowIso })
+          .eq("id", existing.id);
+      } else await supabaseAdmin.from("liaison_daily_work_logs").insert({
         log_date: effectiveDate,
-        user_id: task.owner_id,
+        user_id: logUserId,
         project_id: task.project_id,
         sub_project_id: task.sub_project_id || null,
         task_id: targetTaskId,
@@ -1370,6 +1419,7 @@ export async function updateDailyTrackerStatus(
     const isOwner = logRow.user_id === ctx.userId || logRow.created_by === ctx.userId;
     if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily logs.");
     if (!canAny && !isOwner) return fail("You can only update your own daily logs.");
+    if (isSignOffLocked(logRow.approval_status) && !hasPerm(ctx, "LIAISON_MANAGE")) return fail("This log is waiting for or has sign-off, so its status cannot change.");
     await supabaseAdmin
       .from("liaison_daily_work_logs")
       .update({ status: statusName, status_id: statusId, completed_at: isDone ? nowIso : null, updated_by: ctx.userId, updated_at: nowIso })
@@ -2883,7 +2933,7 @@ export async function quickLogOpenTasksBatch(
     notes?: string;
   }[],
   targetDate?: string
-): Promise<Result<{ logged: number }>> {
+): Promise<Result<{ logged: number; skipped: string[] }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) {
@@ -2891,27 +2941,29 @@ export async function quickLogOpenTasksBatch(
   }
   if (!Array.isArray(items) || !items.length) return fail("Select at least one open task.");
 
-  const currentDay = todayIST();
-  if (targetDate && (!DATE_RE.test(targetDate) || targetDate > currentDay)) {
-    return fail("Invalid or future work log date.");
-  }
-  const today = targetDate || currentDay;
+  // Work is always logged on today (India), the same lock as Log activity: no back-dated logs.
+  void targetDate;
+  const today = todayIST();
+  const taskIds = Array.from(new Set(items.map((i) => i.task_id).filter((id) => id && UUID_RE.test(id))));
   const [{ data: statusRows }, { data: existingToday }] = await Promise.all([
     supabaseAdmin.from("liaison_task_statuses").select("id, name, category").eq("is_deleted", false),
     supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("id, task_id, first_half_log, second_half_log, notes")
+      .select("id, task_id, user_id, first_half_log, second_half_log, notes, approval_status")
       .eq("log_date", today)
-      .eq("user_id", ctx.userId)
+      .in("task_id", taskIds.length ? taskIds : ["00000000-0000-0000-0000-000000000000"])
       .eq("is_deleted", false),
   ]);
   const statusMap = new Map((statusRows || []).map((s) => [String(s.id), s]));
-  const existingByTaskId = new Map<string, any>();
+  // Today's log for a task and person, so a second update merges into it instead of adding a row.
+  const existingByKey = new Map<string, any>();
   for (const r of existingToday || []) {
-    if (r.task_id) existingByTaskId.set(String(r.task_id), r);
+    if (r.task_id) existingByKey.set(`${r.task_id}|${r.user_id}`, r);
   }
+  const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const nowIso = new Date().toISOString();
   let logged = 0;
+  const skipped: string[] = [];
 
   for (const item of items) {
     if (!item.task_id) continue;
@@ -2922,13 +2974,30 @@ export async function quickLogOpenTasksBatch(
       .eq("is_deleted", false)
       .maybeSingle();
     if (!t || !inScope(ctx, String(t.project_id))) continue;
+    const coOwners = Array.isArray(t.co_owner_ids) ? (t.co_owner_ids as string[]).map(String) : [];
+    const isOwner = t.owner_id === ctx.userId || t.created_by === ctx.userId || coOwners.includes(ctx.userId);
+    if (!canAny && !isOwner) {
+      skipped.push(`T-${t.task_no}: you can only update tasks you own or co-own.`);
+      continue;
+    }
 
     const statusObj = (item.status_id ? statusMap.get(item.status_id) : null) || (t.status_id ? statusMap.get(String(t.status_id)) : null);
     const statusName = statusObj?.name || String(t.status || "Open");
     const statusIdVal = statusObj?.id ? String(statusObj.id) : t.status_id ? String(t.status_id) : null;
     const isDone = statusObj?.category === "Done" || statusName === "Done";
 
-    const existingLog = existingByTaskId.get(String(item.task_id));
+    const blocker = await taskStatusChangeBlocker(t, statusName, statusObj?.category ? String(statusObj.category) : null);
+    if (blocker) {
+      skipped.push(blocker);
+      continue;
+    }
+
+    const logUserId = loggerFor(ctx.userId, t);
+    const existingLog = existingByKey.get(`${item.task_id}|${logUserId}`);
+    if (existingLog && isSignOffLocked(existingLog.approval_status) && !hasPerm(ctx, "LIAISON_MANAGE")) {
+      skipped.push(`T-${t.task_no}: today's log is already sent for sign-off.`);
+      continue;
+    }
     const firstHalf =
       item.first_half_log !== undefined
         ? String(item.first_half_log || "").trim().slice(0, 2000) || null
@@ -2960,7 +3029,7 @@ export async function quickLogOpenTasksBatch(
     } else {
       const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert({
         log_date: today,
-        user_id: String(t.owner_id || ctx.userId),
+        user_id: logUserId,
         project_id: String(t.project_id),
         sub_project_id: t.sub_project_id || null,
         task_id: t.id,
@@ -3035,7 +3104,8 @@ export async function quickLogOpenTasksBatch(
   revalidatePath("/liaison/tasks");
   revalidatePath("/liaison/performance");
   revalidatePath("/liaison");
-  return ok({ logged });
+  if (!logged && skipped.length) return fail(skipped.join(" "));
+  return ok({ logged, skipped });
 }
 
 export async function carryForwardYesterdayLogs(logIds: string[]): Promise<Result<{ copied: number }>> {
@@ -3224,6 +3294,9 @@ export async function updateDailyActivity(
   const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily work logs.");
   if (!canAny && !isOwner) return fail("You can only edit your own daily logs.");
+  if (isSignOffLocked(log.approval_status) && !hasPerm(ctx, "LIAISON_MANAGE")) {
+    return fail(log.approval_status === "Approved" ? "This log is already signed off, so it can no longer be changed." : "This log is waiting for sign-off. Ask the approver to send it back before you change it.");
+  }
 
   const title = String(input.activity_title || "").trim();
   if (!title) return fail("Activity title is required.");
@@ -3307,7 +3380,7 @@ export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: s
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("id, project_id, user_id, created_by")
+    .select("id, project_id, user_id, created_by, approval_status")
     .eq("id", rowId)
     .eq("is_deleted", false)
     .maybeSingle();
@@ -3317,6 +3390,9 @@ export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: s
   const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_DELETE")) return fail("Your role cannot delete daily work logs.");
   if (!canDeleteAny && !isOwner) return fail("You can only delete your own daily logs.");
+  if (isSignOffLocked(log.approval_status) && !hasPerm(ctx, "LIAISON_MANAGE")) {
+    return fail(log.approval_status === "Approved" ? "This log is already signed off, so it cannot be deleted." : "This log is waiting for sign-off, so it cannot be deleted now.");
+  }
 
   const { error } = await supabaseAdmin
     .from("liaison_daily_work_logs")
