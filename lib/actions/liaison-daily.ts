@@ -2461,13 +2461,41 @@ export async function decideWorkflowApprovalRequest(
 /* User Performance Scorecard + Workload Justification                 */
 /* ------------------------------------------------------------------ */
 
+export type PerformanceRange = "week" | "month" | "quarter" | "this_month" | "custom";
+
+/** Reads every page of a query (the database returns at most 1,000 rows per request). */
+async function allPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+/** India calendar day of a timestamp ("2026-12-20T20:10:00Z" → "2026-12-21"). */
+function istDayOf(ts: unknown): string | null {
+  if (!ts) return null;
+  const d = new Date(String(ts));
+  if (Number.isNaN(d.getTime())) return String(ts).slice(0, 10);
+  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+}
+
 export async function getLiaisonUserPerformance(filters?: {
   projectId?: string;
   userId?: string;
-  range?: "month" | "quarter";
+  range?: PerformanceRange;
+  /** India dates for range "custom". */
+  from?: string;
+  to?: string;
 }): Promise<
   Result<{
     today: string;
+    fromDate: string;
+    toDate: string;
+    /** Working days in the period (weekly offs and holidays from Settings left out). */
+    workingDays: number;
     capacity: number;
     projects: { id: string; name: string }[];
     people: { id: string; name: string }[];
@@ -2481,56 +2509,99 @@ export async function getLiaisonUserPerformance(filters?: {
   }
 
   const today = todayIST();
-  const rangeDays = filters?.range === "quarter" ? 90 : 30;
-  const fromDate = addDaysYYYYMMDD(today, -rangeDays) || today;
+  let fromDate: string;
+  let toDate = today;
+  if (filters?.range === "custom" && filters.from && DATE_RE.test(filters.from)) {
+    fromDate = filters.from <= today ? filters.from : today;
+    toDate = filters.to && DATE_RE.test(filters.to) && filters.to >= fromDate && filters.to <= today ? filters.to : today;
+  } else if (filters?.range === "this_month") {
+    fromDate = `${today.slice(0, 7)}-01`;
+  } else {
+    const rangeDays = filters?.range === "quarter" ? 90 : filters?.range === "week" ? 7 : 30;
+    fromDate = addDaysYYYYMMDD(today, -(rangeDays - 1)) || today;
+  }
 
   let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
   if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
 
-  const [extSettings, scopedUsers, { data: projRows }] = await Promise.all([
+  const [extSettings, scopedUsers, { data: projRows }, { data: calRow }] = await Promise.all([
     readExtendedSettingsRaw(),
     getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
     projQ,
+    supabaseAdmin.from("liaison_settings").select("weekly_off, holidays").eq("id", 1).maybeSingle(),
   ]);
+
+  // Working days in the period, from the calendar in Settings (Sunday off when nothing is set).
+  const weeklyOff = new Set(((calRow?.weekly_off as number[] | null) ?? [0]).map(Number));
+  const holidays = new Set(((calRow?.holidays as string[] | null) ?? []).map(String));
+  let workingDays = 0;
+  for (let d = fromDate; d <= toDate; d = addDaysYYYYMMDD(d, 1) || "9999-12-31") {
+    if (!weeklyOff.has(new Date(`${d}T12:00:00Z`).getUTCDay()) && !holidays.has(d)) workingDays += 1;
+  }
+  workingDays = Math.max(1, workingDays);
 
   const projects = (projRows || []) as { id: string; name: string }[];
   const visibleProjectIds =
     filters?.projectId && inScope(ctx, filters.projectId) ? [filters.projectId] : projects.map((p) => p.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
 
-  const [{ data: tasks }, { data: dailyLogs }, { data: rejections }] = await Promise.all([
-    supabaseAdmin
-      .from("liaison_tasks")
-      .select(
-        "id, task_no, title, status, priority, project_id, sub_project_id, case_id, owner_id, start_date, due_date, original_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no)"
-      )
-      .eq("is_deleted", false)
-      .is("parent_task_id", null)
-      .in("project_id", visibleProjectIds.length ? visibleProjectIds : none),
-    supabaseAdmin
-      .from("liaison_daily_work_logs")
-      .select("user_id, log_date, approval_status")
-      .eq("is_deleted", false)
-      .gte("log_date", fromDate)
-      .in("project_id", visibleProjectIds.length ? visibleProjectIds : none),
-    supabaseAdmin
-      .from("liaison_approval_requests")
-      .select("requester_id, status")
-      .eq("status", "Rejected")
-      .gte("created_at", `${fromDate}T00:00:00Z`),
-  ]);
+  const projIn = visibleProjectIds.length ? visibleProjectIds : none;
+  let tasks: Record<string, unknown>[];
+  let dailyLogs: { user_id: string; log_date: string }[];
+  let rejections: { requester_id: string }[];
+  try {
+    [tasks, dailyLogs, rejections] = await Promise.all([
+      allPages<Record<string, unknown>>((a, b) =>
+        supabaseAdmin
+          .from("liaison_tasks")
+          .select(
+            "id, task_no, title, status, priority, project_id, sub_project_id, case_id, owner_id, start_date, due_date, original_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no)"
+          )
+          .eq("is_deleted", false)
+          .is("parent_task_id", null)
+          .in("project_id", projIn)
+          .order("id")
+          .range(a, b)
+      ),
+      allPages<{ user_id: string; log_date: string }>((a, b) =>
+        supabaseAdmin
+          .from("liaison_daily_work_logs")
+          .select("user_id, log_date")
+          .eq("is_deleted", false)
+          .gte("log_date", fromDate)
+          .lte("log_date", toDate)
+          .in("project_id", projIn)
+          .order("id")
+          .range(a, b)
+      ),
+      // Only rejections in these projects and this period count against "approved first time".
+      allPages<{ requester_id: string }>((a, b) =>
+        supabaseAdmin
+          .from("liaison_approval_requests")
+          .select("requester_id")
+          .eq("status", "Rejected")
+          .in("project_id", projIn)
+          .gte("created_at", `${fromDate}T00:00:00+05:30`)
+          .lte("created_at", `${toDate}T23:59:59+05:30`)
+          .order("id")
+          .range(a, b)
+      ),
+    ]);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Could not read performance data.");
+  }
 
   const weekEnd = addDaysYYYYMMDD(today, 7) || today;
   const capacity = extSettings.user_capacity;
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 
   const rejectedByUser = new Map<string, number>();
-  for (const r of (rejections || []) as { requester_id: string }[]) {
+  for (const r of rejections) {
     rejectedByUser.set(String(r.requester_id), (rejectedByUser.get(String(r.requester_id)) || 0) + 1);
   }
 
   const logDatesByUser = new Map<string, Set<string>>();
-  for (const dl of (dailyLogs || []) as { user_id: string; log_date: string }[]) {
+  for (const dl of dailyLogs) {
     const uid = String(dl.user_id);
     if (!logDatesByUser.has(uid)) logDatesByUser.set(uid, new Set());
     logDatesByUser.get(uid)!.add(String(dl.log_date));
@@ -2549,12 +2620,12 @@ export async function getLiaisonUserPerformance(filters?: {
 
   const rows: UserPerformanceRow[] = [];
   for (const u of eligibleUsers) {
-    const userTasks = ((tasks || []) as Record<string, unknown>[]).filter((t) => String(t.owner_id) === u.id);
+    const userTasks = tasks.filter((t) => String(t.owner_id) === u.id);
     const activeTasks = userTasks.filter((t) => String(t.status) !== "Done");
     const closedTasks = userTasks.filter((t) => {
       if (String(t.status) !== "Done") return false;
-      const compDate = t.completed_at ? String(t.completed_at).slice(0, 10) : String(t.due_date);
-      return compDate >= fromDate;
+      const compDate = istDayOf(t.completed_at) || String(t.due_date);
+      return compDate >= fromDate && compDate <= toDate;
     });
 
     if (!userTasks.length && (u.role_code === "STANDARD" || filters?.userId !== u.id)) {
@@ -2589,7 +2660,7 @@ export async function getLiaisonUserPerformance(filters?: {
       const start = String(t.start_date || t.due_date);
       const due = String(t.due_date);
       const origEnd = t.original_end_date ? String(t.original_end_date) : due;
-      const comp = t.completed_at ? String(t.completed_at).slice(0, 10) : due;
+      const comp = istDayOf(t.completed_at) || due;
       const eCount = Number(t.extension_count || 0);
       const eDays = Number(t.extended_days || 0);
 
@@ -2626,9 +2697,8 @@ export async function getLiaisonUserPerformance(filters?: {
     const avgSla = totalClosed ? Number((sumSla / totalClosed).toFixed(1)) : 0;
     const rejCount = rejectedByUser.get(u.id) || 0;
     const firstPassPct = totalClosed + rejCount > 0 ? Math.round((totalClosed / (totalClosed + rejCount)) * 100) : 0;
-    const workingWindow = Math.max(1, Math.round((rangeDays * 5) / 7));
     const loggedDays = logDatesByUser.get(u.id)?.size || 0;
-    const dailyLogPct = Math.min(100, Math.round((loggedDays / workingWindow) * 100));
+    const dailyLogPct = Math.min(100, Math.round((loggedDays / workingDays) * 100));
 
     const band: UserPerformanceRow["band"] =
       totalClosed === 0
@@ -2676,6 +2746,12 @@ export async function getLiaisonUserPerformance(filters?: {
       ext_days: extDays,
       first_pass_pct: firstPassPct,
       daily_log_pct: dailyLogPct,
+      orig_on_time: origOnTime,
+      appr_on_time: apprOnTime,
+      sum_tat: sumTat,
+      sum_sla: sumSla,
+      rejected_count: rejCount,
+      logged_days: loggedDays,
       band,
       active_tasks: activeTasks.map((at) => ({
         id: String(at.id),
@@ -2703,9 +2779,20 @@ export async function getLiaisonUserPerformance(filters?: {
 
   return ok({
     today,
+    fromDate,
+    toDate,
+    workingDays,
     capacity,
     projects,
-    people: scopedUsers.map((u) => ({ id: u.id, name: u.full_name })),
+    // People who can work in the chosen project, for the Person filter.
+    people: scopedUsers
+      .filter((u) => {
+        if (!filters?.projectId) return true;
+        const st = String(u.scope?.type || "all").toLowerCase();
+        return !(st === "projects" && Array.isArray(u.scope?.project_ids)) || u.scope.project_ids.map(String).includes(filters.projectId);
+      })
+      .map((u) => ({ id: u.id, name: u.full_name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     rows: rows.sort((a, b) => b.active_count - a.active_count || b.completed - a.completed),
   });
 }

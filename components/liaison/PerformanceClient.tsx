@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BarChart3, CalendarDays, ChevronRight } from "lucide-react";
+import ExcelJS from "exceljs";
+import { saveAs } from "file-saver";
+import { BarChart3, CalendarDays, ChevronRight, FileSpreadsheet, HelpCircle, RotateCcw, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,6 +20,27 @@ function workloadVariant(band: WorkloadBand): "danger" | "warning" | "success" {
   return "success";
 }
 
+export type PerfRange = "week" | "month" | "quarter" | "this_month" | "custom";
+type SortKey = "overdue" | "workload" | "on_time" | "closed" | "logged" | "name";
+type Band = UserPerformanceRow["band"];
+
+const RANGES: { id: PerfRange; label: string }[] = [
+  { id: "week", label: "7 days" },
+  { id: "month", label: "30 days" },
+  { id: "quarter", label: "90 days" },
+  { id: "this_month", label: "This month" },
+  { id: "custom", label: "Pick dates" },
+];
+const SORTS: { id: SortKey; label: string }[] = [
+  { id: "overdue", label: "Most overdue first" },
+  { id: "workload", label: "Most open tasks first" },
+  { id: "on_time", label: "Lowest on time first" },
+  { id: "closed", label: "Most tasks closed first" },
+  { id: "logged", label: "Fewest days logged first" },
+  { id: "name", label: "Name (A to Z)" },
+];
+const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : null);
+
 function perfBandVariant(band: UserPerformanceRow["band"]): "success" | "info" | "warning" | "neutral" {
   if (band === "Exceeds") return "success";
   if (band === "On track") return "info";
@@ -29,13 +52,19 @@ export function PerformanceClient({
   data,
   timeline,
   range,
+  from = "",
+  to = "",
   projectId,
   userId,
   initialOpen,
   initialTab = "scorecard",
+  initialView = {},
 }: {
   data: {
     today: string;
+    fromDate: string;
+    toDate: string;
+    workingDays: number;
     capacity: number;
     projects: { id: string; name: string }[];
     people: { id: string; name: string }[];
@@ -48,19 +77,34 @@ export function PerformanceClient({
     days: string[];
     logs: LiaisonPerformanceTimelineLog[];
   } | null;
-  range: "month" | "quarter";
+  range: PerfRange;
+  from?: string;
+  to?: string;
   projectId: string;
   userId: string;
   initialOpen?: "workload" | "breakdown";
   initialTab?: "scorecard" | "timeline";
+  /** Filters that run in the browser, read from the address. */
+  initialView?: { q?: string; role?: string; workload?: string; rating?: string; overdue?: string; sort?: string };
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"scorecard" | "timeline">(initialTab);
   const targetRow = userId ? data.rows.find((r) => r.user_id === userId) || null : data.rows.length === 1 ? data.rows[0] : null;
   const [workloadUser, setWorkloadUser] = useState<UserPerformanceRow | null>(initialOpen === "workload" ? targetRow : null);
   const [breakdownUser, setBreakdownUser] = useState<UserPerformanceRow | null>(initialOpen === "breakdown" ? targetRow : null);
+  const [showHelp, setShowHelp] = useState(false);
+  const [customFrom, setCustomFrom] = useState(from || data.fromDate);
+  const [customTo, setCustomTo] = useState(to || data.toDate);
 
-  function pushFilter(next: { range?: "month" | "quarter"; projectId?: string; userId?: string; tab?: "scorecard" | "timeline"; month?: string }) {
+  const [q, setQ] = useState(initialView.q || "");
+  const [role, setRole] = useState(initialView.role || "");
+  const [workload, setWorkload] = useState<"" | WorkloadBand>((["Overloaded", "Loaded", "Available"].includes(initialView.workload || "") ? initialView.workload : "") as "" | WorkloadBand);
+  const [rating, setRating] = useState<"" | Band>((["Exceeds", "On track", "Needs attention", "No data"].includes(initialView.rating || "") ? initialView.rating : "") as "" | Band);
+  const [overdueOnly, setOverdueOnly] = useState(initialView.overdue === "1");
+  const [sort, setSort] = useState<SortKey>((SORTS.some((x) => x.id === initialView.sort) ? initialView.sort : "overdue") as SortKey);
+
+  /** Address for the page: server filters (period, project, person) plus the browser ones. */
+  function buildQuery(next: { range?: PerfRange; from?: string; to?: string; projectId?: string; userId?: string; tab?: "scorecard" | "timeline"; month?: string } = {}) {
     const p = new URLSearchParams();
     const r = next.range ?? range;
     const pid = next.projectId ?? projectId;
@@ -70,57 +114,149 @@ export function PerformanceClient({
     if (t === "timeline") p.set("tab", "timeline");
     if (m && t === "timeline") p.set("month", m);
     if (r && r !== "month") p.set("range", r);
+    if (r === "custom") {
+      p.set("from", next.from ?? customFrom);
+      p.set("to", next.to ?? customTo);
+    }
     if (pid) p.set("projectId", pid);
     if (uid) p.set("userId", uid);
+    if (q.trim()) p.set("q", q.trim());
+    if (role) p.set("role", role);
+    if (workload) p.set("workload", workload);
+    if (rating) p.set("rating", rating);
+    if (overdueOnly) p.set("overdue", "1");
+    if (sort !== "overdue") p.set("sort", sort);
     const qs = p.toString();
-    router.push(qs ? `/liaison/performance?${qs}` : "/liaison/performance");
+    return qs ? `/liaison/performance?${qs}` : "/liaison/performance";
   }
 
-  const summary = useMemo(() => {
-    const rows = data.rows;
-    const closedRows = rows.filter((r) => r.completed > 0);
-    if (!rows.length) return { avgOrig: null as number | null, avgApproved: null as number | null, avgTat: 0, avgSla: 0, overloaded: 0 };
-    const cn = closedRows.length;
-    return {
-      avgOrig: cn ? Math.round(closedRows.reduce((s, r) => s + r.orig_sla_pct, 0) / cn) : null,
-      avgApproved: cn ? Math.round(closedRows.reduce((s, r) => s + r.approved_sla_pct, 0) / cn) : null,
-      avgTat: cn ? Number((closedRows.reduce((s, r) => s + r.avg_tat, 0) / cn).toFixed(1)) : 0,
-      avgSla: cn ? Number((closedRows.reduce((s, r) => s + r.avg_sla, 0) / cn).toFixed(1)) : 0,
-      overloaded: rows.filter((r) => r.workload === "Overloaded").length,
+  function pushFilter(next: Parameters<typeof buildQuery>[0]) {
+    router.push(buildQuery(next));
+  }
+
+  // Browser-side filters change only the address, without reloading the data.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    const t = setTimeout(() => window.history.replaceState(null, "", buildQuery()), 300);
+    return () => clearTimeout(t);
+  }, [q, role, workload, rating, overdueOnly, sort]);
+
+  const roles = useMemo(() => Array.from(new Set(data.rows.map((r) => r.role_name))).sort(), [data.rows]);
+
+  const rows = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const list = data.rows.filter(
+      (r) =>
+        (!query || `${r.user_name} ${r.role_name} ${r.projects_label}`.toLowerCase().includes(query)) &&
+        (!role || r.role_name === role) &&
+        (!workload || r.workload === workload) &&
+        (!rating || r.band === rating) &&
+        (!overdueOnly || r.overdue_count > 0)
+    );
+    const onTime = (r: UserPerformanceRow) => (r.completed ? r.orig_on_time / r.completed : 2);
+    const by: Record<SortKey, (a: UserPerformanceRow, b: UserPerformanceRow) => number> = {
+      overdue: (a, b) => b.overdue_count - a.overdue_count || b.active_count - a.active_count,
+      workload: (a, b) => b.active_count - a.active_count || b.overdue_count - a.overdue_count,
+      on_time: (a, b) => onTime(a) - onTime(b) || b.completed - a.completed,
+      closed: (a, b) => b.completed - a.completed,
+      logged: (a, b) => a.logged_days - b.logged_days,
+      name: (a, b) => a.user_name.localeCompare(b.user_name),
     };
-  }, [data.rows]);
+    return [...list].sort(by[sort]);
+  }, [data.rows, q, role, workload, rating, overdueOnly, sort]);
+
+  // Team figures weighted by work done: a person with 50 closed tasks counts 50 times, not once.
+  const team = useMemo(() => {
+    const t = rows.reduce(
+      (acc, r) => ({
+        closed: acc.closed + r.completed,
+        orig: acc.orig + r.orig_on_time,
+        appr: acc.appr + r.appr_on_time,
+        tat: acc.tat + r.sum_tat,
+        sla: acc.sla + r.sum_sla,
+        ext: acc.ext + r.ext_count,
+        extDays: acc.extDays + r.ext_days,
+        rej: acc.rej + r.rejected_count,
+        active: acc.active + r.active_count,
+        overdue: acc.overdue + r.overdue_count,
+        logged: acc.logged + r.logged_days,
+        overloaded: acc.overloaded + (r.workload === "Overloaded" ? 1 : 0),
+      }),
+      { closed: 0, orig: 0, appr: 0, tat: 0, sla: 0, ext: 0, extDays: 0, rej: 0, active: 0, overdue: 0, logged: 0, overloaded: 0 }
+    );
+    return {
+      ...t,
+      origPct: pct(t.orig, t.closed),
+      apprPct: pct(t.appr, t.closed),
+      firstPassPct: pct(t.closed, t.closed + t.rej),
+      avgTat: t.closed ? Number((t.tat / t.closed).toFixed(1)) : null,
+      avgSla: t.closed ? Number((t.sla / t.closed).toFixed(1)) : null,
+      logPct: rows.length ? Math.min(100, Math.round((t.logged / (rows.length * data.workingDays)) * 100)) : null,
+    };
+  }, [rows, data.workingDays]);
+
+  const browserFilters = [q.trim(), role, workload, rating, overdueOnly ? "1" : ""].filter(Boolean).length;
+  const serverFilters = [projectId, userId, range !== "month" ? range : ""].filter(Boolean).length;
+  function resetAll() {
+    setQ("");
+    setRole("");
+    setWorkload("");
+    setRating("");
+    setOverdueOnly(false);
+    setSort("overdue");
+    router.push(activeTab === "timeline" ? "/liaison/performance?tab=timeline" : "/liaison/performance");
+  }
+
+  async function exportExcel() {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Performance");
+    ws.columns = [
+      { header: "Person", key: "name", width: 24 },
+      { header: "Role", key: "role", width: 18 },
+      { header: "Open tasks", key: "active", width: 11 },
+      { header: "Overdue", key: "overdue", width: 10 },
+      { header: "Workload", key: "workload", width: 12 },
+      { header: "Closed", key: "closed", width: 9 },
+      { header: "On time, first plan (%)", key: "orig", width: 20 },
+      { header: "On time, with extensions (%)", key: "appr", width: 24 },
+      { header: "Average days taken", key: "tat", width: 18 },
+      { header: "Average days planned", key: "sla", width: 19 },
+      { header: "Extensions", key: "ext", width: 11 },
+      { header: "Approved first time (%)", key: "fp", width: 21 },
+      { header: `Days logged (of ${data.workingDays})`, key: "logged", width: 18 },
+      { header: "Rating", key: "band", width: 16 },
+    ];
+    for (const r of rows) {
+      ws.addRow({
+        name: r.user_name,
+        role: r.role_name,
+        active: r.active_count,
+        overdue: r.overdue_count,
+        workload: r.workload,
+        closed: r.completed,
+        orig: r.completed ? r.orig_sla_pct : "",
+        appr: r.completed ? r.approved_sla_pct : "",
+        tat: r.completed ? r.avg_tat : "",
+        sla: r.completed ? r.avg_sla : "",
+        ext: r.ext_count,
+        fp: r.completed ? r.first_pass_pct : "",
+        logged: r.logged_days,
+        band: r.band,
+      });
+    }
+    ws.getRow(1).font = { bold: true };
+    const buf = await wb.xlsx.writeBuffer();
+    saveAs(new Blob([buf]), `liaison-performance-${data.fromDate}-to-${data.toDate}.xlsx`);
+  }
+
+  const periodLabel = `${fmtDate(data.fromDate)} to ${fmtDate(data.toDate)} · ${data.workingDays} working day${data.workingDays === 1 ? "" : "s"}`;
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">Original SLA compliance</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-heading">{summary.avgOrig !== null ? `${summary.avgOrig}%` : "—"}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">Approved SLA compliance</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-success-text">{summary.avgApproved !== null ? `${summary.avgApproved}%` : "—"}</p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">Avg TAT / Planned SLA</p>
-          <p className="mt-1 text-[22px] font-bold tabular-nums text-heading">
-            {summary.avgOrig !== null ? (
-              <>
-                {summary.avgTat}d <span className="text-[14px] font-normal text-muted">/ {summary.avgSla}d</span>
-              </>
-            ) : (
-              "—"
-            )}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-3.5 shadow-sm">
-          <p className="text-[12px] font-medium text-muted">Overloaded officers (cap {data.capacity})</p>
-          <p className={`mt-1 text-[22px] font-bold tabular-nums ${summary.overloaded > 0 ? "text-danger-text" : "text-heading"}`}>
-            {summary.overloaded} <span className="text-[14px] font-normal text-muted">/ {data.rows.length}</span>
-          </p>
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label="Performance view" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
           <button
@@ -136,7 +272,7 @@ export function PerformanceClient({
             }`}
           >
             <BarChart3 className="h-3.5 w-3.5" aria-hidden />
-            SLA & workload scorecard
+            Scorecard
           </button>
           <button
             type="button"
@@ -151,9 +287,14 @@ export function PerformanceClient({
             }`}
           >
             <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-            Daily timeline (1st / 2nd half)
+            Daily timeline
           </button>
         </div>
+        {activeTab === "scorecard" && (
+          <AppButton size="sm" variant="ghost" onClick={() => setShowHelp((v) => !v)} leftIcon={<HelpCircle className="h-3.5 w-3.5" />} aria-expanded={showHelp}>
+            How to read this
+          </AppButton>
+        )}
       </div>
 
       {activeTab === "timeline" && timeline ? (
@@ -167,185 +308,259 @@ export function PerformanceClient({
         />
       ) : (
         <>
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Time window" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
-            {(
-              [
-                { id: "month", label: "30 days" },
-                { id: "quarter", label: "Quarter (90d)" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={range === opt.id}
-                onClick={() => pushFilter({ range: opt.id })}
-                className={`min-h-9 rounded-md px-3 text-[13px] font-medium ${
-                  range === opt.id ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          {showHelp && (
+            <div className="space-y-1.5 rounded-xl border border-info-border bg-info-soft p-3.5 text-[13px] text-info-text">
+              <p><strong>On time, first plan:</strong> closed tasks finished by the due date they started with.</p>
+              <p><strong>On time, with extensions:</strong> closed tasks finished by their approved (extended) due date.</p>
+              <p><strong>Days taken / planned:</strong> average days from start to done, against the days planned.</p>
+              <p><strong>Approved first time:</strong> share of closed work that was not sent back by an approver.</p>
+              <p><strong>Days logged:</strong> working days this person wrote a daily log, out of {data.workingDays} in the period (weekly offs and holidays from Settings left out).</p>
+              <p><strong>Workload:</strong> Overloaded when open tasks are more than the capacity of {data.capacity}, or 2 or more are overdue. Loaded when over half the capacity. Otherwise available.</p>
+              <p><strong>Rating:</strong> Exceeds at 90% or more on time with extensions and 80% or more on the first plan. On track at 70% or more with extensions. Needs attention below that. No data when nothing closed in the period.</p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Tile label="People" value={String(rows.length)} hint={`${team.active} open tasks · ${team.overdue} overdue`} tone={team.overdue ? "text-danger-text" : "text-heading"} onClick={() => setOverdueOnly((v) => !v)} active={overdueOnly} title="Show only people with overdue work" />
+            <Tile label="On time, first plan" value={team.origPct === null ? "—" : `${team.origPct}%`} hint={`${team.orig} of ${team.closed} closed tasks`} tone="text-heading" />
+            <Tile label="On time, with extensions" value={team.apprPct === null ? "—" : `${team.apprPct}%`} hint={team.ext ? `${team.ext} extensions, +${team.extDays} days` : "No extensions"} tone="text-success-text" />
+            <Tile label="Days taken / planned" value={team.avgTat === null ? "—" : `${team.avgTat} / ${team.avgSla}`} hint="Average per closed task" tone="text-heading" />
+            <Tile label="Overloaded" value={String(team.overloaded)} hint={`Capacity ${data.capacity} open tasks each`} tone={team.overloaded ? "text-danger-text" : "text-heading"} onClick={() => setWorkload(workload === "Overloaded" ? "" : "Overloaded")} active={workload === "Overloaded"} title="Show only overloaded people" />
           </div>
 
-          <select
-            value={projectId}
-            onChange={(e) => pushFilter({ projectId: e.target.value })}
-            aria-label="Filter by project"
-            className={`${fieldClass} sm:w-52`}
-          >
-            <option value="">All projects</option>
-            {data.projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-
-          <select
-            value={userId}
-            onChange={(e) => pushFilter({ userId: e.target.value })}
-            aria-label="Filter by officer"
-            className={`${fieldClass} sm:w-48`}
-          >
-            <option value="">All Liaison users</option>
-            {data.people.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
-        </div>
-
-        <Link href="/liaison/settings">
-          <AppButton size="sm" variant="outline">
-            Capacity rule: {data.capacity} active
-          </AppButton>
-        </Link>
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface shadow-sm">
-        {data.rows.length === 0 ? (
-          <EmptyState compact title="No performance records for this filter" />
-        ) : (
-          <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-[13px]">
-                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
-                  <tr>
-                    <th className="px-3 py-2.5">Officer</th>
-                    <th className="px-2.5 py-2.5">Workload</th>
-                    <th className="px-2.5 py-2.5 text-right">Closed</th>
-                    <th className="whitespace-nowrap px-2.5 py-2.5 text-right">Orig SLA</th>
-                    <th className="whitespace-nowrap px-2.5 py-2.5 text-right">Appr SLA</th>
-                    <th className="whitespace-nowrap px-2.5 py-2.5 text-right">TAT / SLA</th>
-                    <th className="px-2.5 py-2.5 text-right">Ext.</th>
-                    <th className="whitespace-nowrap px-2.5 py-2.5 text-right">1st-pass</th>
-                    <th className="whitespace-nowrap px-2.5 py-2.5 text-right">Logs</th>
-                    <th className="px-2.5 py-2.5">Rating</th>
-                    <th className="px-3 py-2.5 text-right">Projects</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {data.rows.map((r) => (
-                    <tr key={r.user_id} className="hover:bg-surface-hover">
-                      <td className="max-w-[200px] px-3 py-2.5">
-                        <div className="truncate font-semibold text-heading">{r.user_name}</div>
-                        <div className="truncate text-[11.5px] text-muted">{r.role_name} · {r.projects_label}</div>
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setWorkloadUser(r)}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-transparent p-0.5 text-left transition-colors hover:border-border hover:bg-sunken"
-                          title="Click to view workload justification"
-                        >
-                          <AppBadge variant={workloadVariant(r.workload)} withDot>
-                            {r.workload}
-                          </AppBadge>
-                          <span className="text-[12px] font-medium tabular-nums text-subtle">
-                            {r.active_count}/{r.capacity}
-                          </span>
-                        </button>
-                      </td>
-                      <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed}</td>
-                      <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</td>
-                      <td className="px-2.5 py-2.5 text-right font-semibold tabular-nums text-heading">{r.completed > 0 ? `${r.approved_sla_pct}%` : "—"}</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums text-foreground">
-                        {r.completed > 0 ? `${r.avg_tat}d / ${r.avg_sla}d` : "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums text-subtle">
-                        {r.ext_count > 0 ? `${r.ext_count}x (+${r.ext_days}d)` : "—"}
-                      </td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.completed > 0 ? `${r.first_pass_pct}%` : "—"}</td>
-                      <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.daily_log_pct}%</td>
-                      <td className="whitespace-nowrap px-2.5 py-2.5">
-                        <AppBadge variant={perfBandVariant(r.band)}>{r.band}</AppBadge>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                        <AppButton
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setBreakdownUser(r)}
-                          leftIcon={<BarChart3 className="h-3.5 w-3.5" />}
-                        >
-                          {r.breakdown.length}
-                        </AppButton>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="tablist" aria-label="Period" className="inline-flex flex-wrap rounded-lg border border-border bg-sunken p-0.5">
+                {RANGES.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={range === opt.id}
+                    onClick={() => (opt.id === "custom" ? pushFilter({ range: "custom" }) : pushFilter({ range: opt.id }))}
+                    className={`min-h-9 rounded-md px-3 text-[13px] font-medium ${range === opt.id ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {range === "custom" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="date" aria-label="From" value={customFrom} max={customTo || data.today} onChange={(e) => setCustomFrom(e.target.value)} className={`${fieldClass} sm:w-40`} />
+                  <span className="text-[13px] text-muted">to</span>
+                  <input type="date" aria-label="To" value={customTo} min={customFrom} max={data.today} onChange={(e) => setCustomTo(e.target.value)} className={`${fieldClass} sm:w-40`} />
+                  <AppButton size="sm" variant="secondary" onClick={() => pushFilter({ range: "custom", from: customFrom, to: customTo })}>Show</AppButton>
+                </div>
+              )}
+              <span className="text-[12.5px] text-muted">{periodLabel}</span>
             </div>
 
-            <ul className="divide-y divide-border md:hidden">
-              {data.rows.map((r) => (
-                <li key={r.user_id} className="space-y-2.5 p-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[14.5px] font-semibold text-heading">{r.user_name}</p>
-                      <p className="text-[12px] text-muted">{r.role_name}</p>
-                    </div>
-                    <AppBadge variant={perfBandVariant(r.band)}>{r.band}</AppBadge>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-sunken/40 p-2.5 text-[12px]">
-                    <div>
-                      <span className="block text-muted">Orig SLA</span>
-                      <span className="font-semibold tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</span>
-                    </div>
-                    <div>
-                      <span className="block text-muted">Appr SLA</span>
-                      <span className="font-semibold tabular-nums text-heading">{r.completed > 0 ? `${r.approved_sla_pct}%` : "—"}</span>
-                    </div>
-                    <div>
-                      <span className="block text-muted">Avg TAT</span>
-                      <span className="font-semibold tabular-nums text-foreground">{r.completed > 0 ? `${r.avg_tat}d / ${r.avg_sla}d` : "—"}</span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <AppButton
-                      size="sm"
-                      variant="outline"
-                      className="min-h-10 flex-1"
-                      onClick={() => setWorkloadUser(r)}
-                    >
-                      Workload: {r.workload} ({r.active_count}/{r.capacity})
-                    </AppButton>
-                    <AppButton
-                      size="sm"
-                      variant="ghost"
-                      className="min-h-10"
-                      onClick={() => setBreakdownUser(r)}
-                      rightIcon={<ChevronRight className="h-3.5 w-3.5" />}
-                    >
-                      Projects ({r.breakdown.length})
-                    </AppButton>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
+              <label className="relative col-span-2 block sm:col-span-3 lg:col-span-1">
+                <span className="sr-only">Search people</span>
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+                <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search person or project" className={`${fieldClass} pl-8`} />
+              </label>
+              <select value={projectId} onChange={(e) => pushFilter({ projectId: e.target.value, userId: "" })} aria-label="Project" className={fieldClass}>
+                <option value="">All projects</option>
+                {data.projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              <select value={userId} onChange={(e) => pushFilter({ userId: e.target.value })} aria-label="Person" className={fieldClass}>
+                <option value="">Everyone</option>
+                {data.people.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </select>
+              <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role" className={fieldClass}>
+                <option value="">Any role</option>
+                {roles.map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+              <select value={workload} onChange={(e) => setWorkload(e.target.value as "" | WorkloadBand)} aria-label="Workload" className={fieldClass}>
+                <option value="">Any workload</option>
+                <option value="Overloaded">Overloaded</option>
+                <option value="Loaded">Loaded</option>
+                <option value="Available">Available</option>
+              </select>
+              <select value={rating} onChange={(e) => setRating(e.target.value as "" | Band)} aria-label="Rating" className={fieldClass}>
+                <option value="">Any rating</option>
+                <option value="Exceeds">Exceeds</option>
+                <option value="On track">On track</option>
+                <option value="Needs attention">Needs attention</option>
+                <option value="No data">No data</option>
+              </select>
+              <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort" className={fieldClass}>
+                {SORTS.map((x) => (
+                  <option key={x.id} value={x.id}>{x.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
+              <label className="inline-flex items-center gap-2 text-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-primary" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} />
+                Only people with overdue work
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  {rows.length} of {data.rows.length} {data.rows.length === 1 ? "person" : "people"}
+                </span>
+                {browserFilters + serverFilters > 0 && (
+                  <AppButton size="sm" variant="ghost" onClick={resetAll} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>Reset filters</AppButton>
+                )}
+                {rows.length > 0 && (
+                  <AppButton size="sm" variant="outline" onClick={exportExcel} leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}>Export</AppButton>
+                )}
+                <Link href="/liaison/settings" className="font-medium text-primary hover:underline">Change capacity ({data.capacity})</Link>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border bg-surface shadow-sm">
+            {rows.length === 0 ? (
+              <EmptyState
+                compact
+                title={data.rows.length ? "No one matches these filters" : "No performance records for this period"}
+                action={browserFilters + serverFilters > 0 ? <AppButton size="sm" variant="secondary" onClick={resetAll}>Reset filters</AppButton> : undefined}
+              />
+            ) : (
+              <>
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full text-[13px]">
+                    <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
+                      <tr>
+                        <th className="px-3 py-2.5">Person</th>
+                        <th className="px-2.5 py-2.5" title="Open tasks against capacity">Workload</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Open tasks past their due date">Overdue</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Tasks closed in the period">Closed</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Closed by the first due date">On time, first plan</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Closed by the approved, extended due date">With extensions</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Average days from start to done / days planned">Days taken / planned</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Due date extensions on closed tasks">Extensions</th>
+                        <th className="px-2.5 py-2.5 text-right" title="Closed work not sent back by an approver">Approved first time</th>
+                        <th className="px-2.5 py-2.5 text-right" title={`Working days with a daily log, of ${data.workingDays}`}>Days logged</th>
+                        <th className="px-2.5 py-2.5">Rating</th>
+                        <th className="px-3 py-2.5 text-right">By project</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {rows.map((r) => (
+                        <tr key={r.user_id} className="hover:bg-surface-hover">
+                          <td className="max-w-[220px] px-3 py-2.5">
+                            <Link href={`/liaison/tasks?owner=${r.user_id}&status=open`} className="block truncate font-semibold text-heading hover:text-primary hover:underline" title={`Open tasks of ${r.user_name}`}>
+                              {r.user_name}
+                            </Link>
+                            <div className="truncate text-[11.5px] text-muted">{r.role_name} · {r.projects_label}</div>
+                          </td>
+                          <td className="whitespace-nowrap px-2.5 py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setWorkloadUser(r)}
+                              className="inline-flex items-center gap-1.5 rounded-md border border-transparent p-0.5 text-left transition-colors hover:border-border hover:bg-sunken"
+                              title="See the open tasks behind this"
+                            >
+                              <AppBadge variant={workloadVariant(r.workload)} withDot>
+                                {r.workload}
+                              </AppBadge>
+                              <span className="text-[12px] font-medium tabular-nums text-subtle">
+                                {r.active_count} of {r.capacity}
+                              </span>
+                            </button>
+                          </td>
+                          <td className={`px-2.5 py-2.5 text-right tabular-nums ${r.overdue_count ? "font-semibold text-danger-text" : "text-subtle"}`}>
+                            {r.overdue_count ? <Link href={`/liaison/tasks?owner=${r.user_id}&status=open&due=overdue`} className="hover:underline">{r.overdue_count}</Link> : "0"}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed}</td>
+                          <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</td>
+                          <td className="px-2.5 py-2.5 text-right font-semibold tabular-nums text-heading">{r.completed > 0 ? `${r.approved_sla_pct}%` : "—"}</td>
+                          <td className="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.completed > 0 ? `${r.avg_tat} / ${r.avg_sla}` : "—"}</td>
+                          <td className="whitespace-nowrap px-2.5 py-2.5 text-right tabular-nums text-subtle">{r.ext_count > 0 ? `${r.ext_count} (+${r.ext_days} days)` : "—"}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground">{r.completed > 0 ? `${r.first_pass_pct}%` : "—"}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums text-foreground" title={`${r.daily_log_pct}%`}>{r.logged_days} of {data.workingDays}</td>
+                          <td className="whitespace-nowrap px-2.5 py-2.5">
+                            <AppBadge variant={perfBandVariant(r.band)}>{r.band}</AppBadge>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                            <AppButton size="sm" variant="ghost" onClick={() => setBreakdownUser(r)} leftIcon={<BarChart3 className="h-3.5 w-3.5" />} aria-label={`Projects of ${r.user_name}`}>
+                              {r.breakdown.length}
+                            </AppButton>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    {rows.length > 1 && (
+                      <tfoot className="border-t-2 border-border bg-sunken/60 text-[12.5px] font-semibold text-heading">
+                        <tr>
+                          <td className="px-3 py-2.5">Team ({rows.length})</td>
+                          <td className="px-2.5 py-2.5 tabular-nums">{team.active} open</td>
+                          <td className={`px-2.5 py-2.5 text-right tabular-nums ${team.overdue ? "text-danger-text" : ""}`}>{team.overdue}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.closed}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.origPct === null ? "—" : `${team.origPct}%`}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.apprPct === null ? "—" : `${team.apprPct}%`}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.avgTat === null ? "—" : `${team.avgTat} / ${team.avgSla}`}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.ext || "—"}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.firstPassPct === null ? "—" : `${team.firstPassPct}%`}</td>
+                          <td className="px-2.5 py-2.5 text-right tabular-nums">{team.logPct === null ? "—" : `${team.logPct}%`}</td>
+                          <td className="px-2.5 py-2.5" colSpan={2} />
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+
+                <ul className="divide-y divide-border md:hidden">
+                  {rows.map((r) => (
+                    <li key={r.user_id} className="space-y-2.5 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <Link href={`/liaison/tasks?owner=${r.user_id}&status=open`} className="text-[14.5px] font-semibold text-heading hover:underline">{r.user_name}</Link>
+                          <p className="text-[12px] text-muted">{r.role_name}</p>
+                        </div>
+                        <AppBadge variant={perfBandVariant(r.band)}>{r.band}</AppBadge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-sunken/40 p-2.5 text-[12px]">
+                        <div>
+                          <span className="block text-muted">On time</span>
+                          <span className="font-semibold tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</span>
+                        </div>
+                        <div>
+                          <span className="block text-muted">With extensions</span>
+                          <span className="font-semibold tabular-nums text-heading">{r.completed > 0 ? `${r.approved_sla_pct}%` : "—"}</span>
+                        </div>
+                        <div>
+                          <span className="block text-muted">Days taken / planned</span>
+                          <span className="font-semibold tabular-nums text-foreground">{r.completed > 0 ? `${r.avg_tat} / ${r.avg_sla}` : "—"}</span>
+                        </div>
+                        <div>
+                          <span className="block text-muted">Overdue</span>
+                          <span className={`font-semibold tabular-nums ${r.overdue_count ? "text-danger-text" : "text-foreground"}`}>{r.overdue_count}</span>
+                        </div>
+                        <div>
+                          <span className="block text-muted">Closed</span>
+                          <span className="font-semibold tabular-nums text-foreground">{r.completed}</span>
+                        </div>
+                        <div>
+                          <span className="block text-muted">Days logged</span>
+                          <span className="font-semibold tabular-nums text-foreground">{r.logged_days} of {data.workingDays}</span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <AppButton size="sm" variant="outline" className="min-h-10 flex-1" onClick={() => setWorkloadUser(r)}>
+                          {r.workload}: {r.active_count} of {r.capacity} open
+                        </AppButton>
+                        <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => setBreakdownUser(r)} rightIcon={<ChevronRight className="h-3.5 w-3.5" />}>
+                          Projects ({r.breakdown.length})
+                        </AppButton>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </>
       )}
 
@@ -365,9 +580,9 @@ export function PerformanceClient({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-lg border border-border bg-sunken/50 p-2.5">
-                  <p className="text-[11.5px] text-muted">Active vs capacity</p>
+                  <p className="text-[11.5px] text-muted">Open tasks of capacity</p>
                   <p className="mt-0.5 text-[17px] font-bold tabular-nums text-heading">
-                    {workloadUser.active_count} / {workloadUser.capacity}
+                    {workloadUser.active_count} of {workloadUser.capacity}
                   </p>
                 </div>
                 <div className="rounded-lg border border-border bg-sunken/50 p-2.5">
@@ -387,11 +602,11 @@ export function PerformanceClient({
               <p className="rounded-lg border border-border bg-sunken/40 px-3 py-2 text-[12.5px] text-subtle">
                 {workloadUser.workload === "Overloaded"
                   ? workloadUser.overdue_count >= 2
-                    ? `Marked Overloaded because ${workloadUser.overdue_count} active tasks are past due date (threshold ≥ 2).`
-                    : `Marked Overloaded because ${workloadUser.active_count} active tasks exceed capacity of ${workloadUser.capacity}.`
+                    ? `Overloaded because ${workloadUser.overdue_count} open tasks are past their due date (2 or more counts as overloaded).`
+                    : `Overloaded because ${workloadUser.active_count} open tasks are more than the capacity of ${workloadUser.capacity}.`
                   : workloadUser.workload === "Loaded"
-                    ? `Marked Loaded because ${workloadUser.active_count} active tasks exceed 50% of capacity (${workloadUser.capacity}).`
-                    : `Marked Available because ${workloadUser.active_count} active tasks are within 50% of capacity (${workloadUser.capacity}).`}
+                    ? `Loaded because ${workloadUser.active_count} open tasks are more than half the capacity of ${workloadUser.capacity}.`
+                    : `Available because ${workloadUser.active_count} open tasks are within half the capacity of ${workloadUser.capacity}.`}
               </p>
 
               {workloadUser.active_tasks.length === 0 ? (
@@ -443,7 +658,7 @@ export function PerformanceClient({
       <Dialog open={breakdownUser !== null} onOpenChange={(o) => !o && setBreakdownUser(null)}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{breakdownUser?.user_name} · Project breakdown</DialogTitle>
+            <DialogTitle>{breakdownUser?.user_name} · By project</DialogTitle>
           </DialogHeader>
           {breakdownUser && (
             breakdownUser.breakdown.length === 0 ? (
@@ -457,8 +672,8 @@ export function PerformanceClient({
                       <th className="px-3 py-2 text-right">Closed</th>
                       <th className="px-3 py-2 text-right">On time</th>
                       <th className="px-3 py-2 text-right">Extended</th>
-                      <th className="px-3 py-2 text-right">Breached</th>
-                      <th className="px-3 py-2 text-right">Avg TAT / SLA</th>
+                      <th className="px-3 py-2 text-right">Late</th>
+                      <th className="px-3 py-2 text-right">Days taken / planned</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -469,7 +684,7 @@ export function PerformanceClient({
                         <td className="px-3 py-2 text-right tabular-nums text-success-text">{b.orig_on_time}</td>
                         <td className="px-3 py-2 text-right tabular-nums text-warning-text">{b.extended}</td>
                         <td className="px-3 py-2 text-right tabular-nums text-danger-text">{b.breached}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{b.avg_tat}d / {b.avg_sla}d</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{b.avg_tat} / {b.avg_sla}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -483,5 +698,23 @@ export function PerformanceClient({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function Tile({ label, value, hint, tone, onClick, active, title }: { label: string; value: string; hint: string; tone: string; onClick?: () => void; active?: boolean; title?: string }) {
+  const cls = `rounded-xl border p-3.5 text-left shadow-sm ${active ? "border-primary bg-primary/[0.04] ring-1 ring-primary/30" : "border-border bg-surface"} ${onClick ? "hover:border-border-active hover:bg-surface-hover" : ""}`;
+  const inner = (
+    <>
+      <p className="text-[12px] font-medium text-muted">{label}</p>
+      <p className={`mt-1 text-[22px] font-bold tabular-nums ${tone}`}>{value}</p>
+      <p className="text-[11.5px] leading-snug text-muted">{hint}</p>
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-pressed={active} title={title} className={cls}>
+      {inner}
+    </button>
+  ) : (
+    <div className={cls}>{inner}</div>
   );
 }
