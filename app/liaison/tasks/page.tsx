@@ -8,7 +8,7 @@ import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { DueChip, PriorityBadge, StatusBadge } from "@/components/liaison/bits";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { getLiaisonContext, getLiaisonLookups, listDeletedLiaisonTasks, listLiaisonTasks, type TaskFilters } from "@/lib/actions/liaison";
-import { PRIORITIES, TASK_STATUSES } from "@/lib/liaison/constants";
+import { PRIORITIES, TASK_STATUSES, TASK_TYPES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { DeletedTasks, ExportButton, QuickFilters, TaskBoard, TaskCalendar, TaskRowActions, ViewSwitch } from "@/components/liaison/TaskViews";
 
@@ -46,6 +46,8 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
     owner: sp.owner || defaultOwner,
     status: sp.status || defaultStatus,
     project_id: sp.project,
+    case_id: sp.milestone,
+    task_type: sp.type,
     due: (sp.due as TaskFilters["due"]) || undefined,
     authority: sp.authority,
     approval: sp.approval,
@@ -106,12 +108,23 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         action="/liaison/tasks"
         hidden={{ view: view === "list" ? "" : view, month: view === "calendar" ? month : "", created: sp.created || "", completed: sp.completed || "" }}
         search={sp.q}
-        searchPlaceholder="Search task titles"
+        searchPlaceholder="Search title or task number (T-12)"
         resultLabel={showDeleted ? `${deleted?.success ? deleted.data.length : 0} deleted` : `${rows.length} task${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: defaultOwner, options: ownerOptions },
           { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: defaultStatus, options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }, ...(canDelete ? [{ id: "deleted", label: "Deleted" }] : [])] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+          {
+            name: "milestone",
+            label: "Milestone",
+            type: "select",
+            value: sp.milestone,
+            anyLabel: "Any milestone",
+            options: lookups.success
+              ? lookups.data.cases.filter((c) => !sp.project || c.project_id === sp.project).map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` }))
+              : [],
+          },
+          { name: "type", label: "Type", type: "select", value: sp.type, anyLabel: "Any type", options: TASK_TYPES.map((t) => ({ id: t, label: t })) },
           { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "upcoming", label: "Not yet due" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }, { id: "fortnight", label: "Next 14 days" }, { id: "attention", label: "Needs attention" }] },
           { name: "authority", label: "Authority", type: "select", value: sp.authority, anyLabel: "Any authority", options: [{ id: "none", label: "No authority" }, ...(lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [])] },
           { name: "priority", label: "Priority", type: "select", value: sp.priority, anyLabel: "Any priority", options: PRIORITIES.map((p) => ({ id: p, label: p })) },

@@ -107,6 +107,7 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
   const [tab, setTab] = useState<Tab>(initialTab === "timeline" || (initialTab && initialTab in TITLES) ? (initialTab as Tab) : "stages");
   const [onlyLate, setOnlyLate] = useState(true);
   const [q, setQ] = useState("");
+  const [caseId, setCaseId] = useState("");
   const [busy, setBusy] = useState(false);
   const cols = columns(data.today);
 
@@ -119,11 +120,18 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
     }
   };
 
+  // One milestone across every tab (each report row belongs to a milestone).
+  const milestones = Array.from(
+    new Map(
+      [...data.stages, ...data.letters, ...data.payments, ...data.followups, ...data.risks].map((r) => [r.case_id, { id: r.case_id, no: r.case_no, title: (r as { case_title?: string }).case_title || "" }] as const)
+    ).values()
+  ).sort((a, b) => a.no.localeCompare(b.no, undefined, { numeric: true }));
+  const byMilestone = <T extends { case_id: string }>(xs: T[]): T[] => (caseId ? xs.filter((r) => r.case_id === caseId) : xs);
   const rowsFor = (k: Key): Record<string, unknown>[] => {
-    if (k === "stages") return onlyLate ? data.stages.filter((r) => (r.delay_days ?? 0) > 0) : data.stages;
-    if (k === "letters") return data.letters.filter((r) => r.status === "Open" && r.reply_due).sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1));
-    if (k === "risks") return [...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0));
-    return data[k] as unknown as Record<string, unknown>[];
+    if (k === "stages") return byMilestone(onlyLate ? data.stages.filter((r) => (r.delay_days ?? 0) > 0) : data.stages);
+    if (k === "letters") return byMilestone(data.letters.filter((r) => r.status === "Open" && r.reply_due).sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1)));
+    if (k === "risks") return byMilestone([...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0)));
+    return byMilestone(data[k] as { case_id: string }[]) as unknown as Record<string, unknown>[];
   };
   const allRows = tab === "timeline" ? [] : rowsFor(tab);
   const c = (tab === "timeline" ? [] : cols[tab]) as unknown as Col<Record<string, unknown>>[];
@@ -180,6 +188,19 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
             className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
           />
         </label>
+        {milestones.length > 1 && (
+          <select
+            value={caseId}
+            onChange={(e) => setCaseId(e.target.value)}
+            aria-label="Filter by milestone"
+            className="h-10 w-full rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9 sm:w-64 sm:shrink-0"
+          >
+            <option value="">All milestones</option>
+            {milestones.map((m) => (
+              <option key={m.id} value={m.id}>{m.title ? `${m.no} · ${m.title}` : m.no}</option>
+            ))}
+          </select>
+        )}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:justify-end">
           <p className="min-w-0 text-[12.5px] text-muted">{TITLES[tab].note}</p>
           {tab === "stages" && (
@@ -193,7 +214,7 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
             compact
-            title={query ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
+            title={query || caseId ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
             description={tab === "stages" && onlyLate && !query ? "Every milestone stage is currently on plan." : undefined}
             action={
               tab === "stages" && onlyLate && !query ? (

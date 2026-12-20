@@ -13,7 +13,7 @@ import { CASE_STATUSES } from "@/lib/liaison/constants";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Milestones · Liaison · Chandak Workspace" };
 
-export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; behind?: string; with?: string; q?: string }> }) {
+export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; behind?: string; with?: string; owner?: string; type?: string; q?: string }> }) {
   const sp = await searchParams;
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonCases(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
@@ -32,8 +32,13 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
       (!sp.project || c.project_id === sp.project) &&
       (sp.behind !== "1" || c.overdue_stages > 0) &&
       (sp.with !== "authority" || c.ball_is_authority) &&
-      (!q || `${c.case_no} ${c.title}`.toLowerCase().includes(q))
+      (!sp.owner || c.owner_name === sp.owner) &&
+      (!sp.type || c.type_name === sp.type) &&
+      (!q || `${c.case_no} ${c.title} ${c.project_name} ${c.owner_name || ""} ${c.current_stage || ""} ${c.ball || ""}`.toLowerCase().includes(q))
   );
+  const distinct = (xs: (string | null)[]) => Array.from(new Set(xs.filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b));
+  const owners = distinct(res.data.map((c) => c.owner_name));
+  const types = distinct(res.data.map((c) => c.type_name));
 
   return (
     <div className="space-y-3 pb-6">
@@ -53,12 +58,15 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         compact
         action="/liaison/milestones"
         search={sp.q}
-        searchPlaceholder="Search milestone number or title"
+        searchPlaceholder="Search number, title, project, owner or stage"
         resultLabel={`${rows.length} milestone${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...CASE_STATUSES.map((s) => ({ id: s, label: s }))] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+          { name: "owner", label: "Owner", type: "select", value: sp.owner, anyLabel: "Any owner", options: owners.map((o) => ({ id: o, label: o })) },
+          ...(types.length ? [{ name: "type", label: "Type", type: "select" as const, value: sp.type, anyLabel: "Any type", options: types.map((t) => ({ id: t, label: t })) }] : []),
           { name: "behind", label: "Plan", type: "select", value: sp.behind, anyLabel: "On plan or behind", options: [{ id: "1", label: "Behind plan" }] },
+          { name: "with", label: "Who has the ball", type: "select", value: sp.with, anyLabel: "Anyone", options: [{ id: "authority", label: "An authority" }] },
         ]}
       />
       <QuickFilters

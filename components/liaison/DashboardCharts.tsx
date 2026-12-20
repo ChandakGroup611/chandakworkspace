@@ -154,7 +154,12 @@ function TrendChart({ data, link }: { data: { week: string; to: string; label: s
 
 export function DashboardCharts({ a, showTeam, scope }: { a: LiaisonAnalytics; showTeam: boolean; scope: string }) {
   const openTotal = a.byStatus.reduce((n, s) => n + s.count, 0);
-  const T = (o: Record<string, string>) => `/liaison/tasks?${scope}&${new URLSearchParams(o).toString()}`;
+  // Keys in o win over the dashboard's scope, so a link never carries the same filter twice.
+  const T = (o: Record<string, string>) => {
+    const p = new URLSearchParams(scope);
+    for (const [k, v] of Object.entries(o)) p.set(k, v);
+    return `/liaison/tasks?${p.toString()}`;
+  };
   const week = (kind: "created" | "completed", w: { week: string; to: string }) => T({ status: "all", [kind]: `${w.week}..${w.to}` });
   // Segment keys → the list filter that matches them.
   const seg = (k?: string): Record<string, string> => (k === "done" ? { status: "Done" } : k === "overdue" ? { status: "open", due: "overdue" } : k === "onTime" ? { status: "open", due: "upcoming" } : { status: "open" });
@@ -237,12 +242,12 @@ export function DashboardCharts({ a, showTeam, scope }: { a: LiaisonAnalytics; s
         <Panel
           title="Team workload"
           sub="Open tasks per owner"
-          table={<SimpleTable head={["Owner", "On time", "Overdue"]} rows={a.byOwner.map((r) => [r.name, { v: r.onTime, href: `/liaison/tasks?${new URLSearchParams({ owner: r.id, ...seg("onTime") })}` }, { v: r.overdue, href: `/liaison/tasks?${new URLSearchParams({ owner: r.id, ...seg("overdue") })}` }])} />}
+          table={<SimpleTable head={["Owner", "On time", "Overdue"]} rows={a.byOwner.map((r) => [r.name, { v: r.onTime, href: T({ owner: r.id, ...seg("onTime") }) }, { v: r.overdue, href: T({ owner: r.id, ...seg("overdue") }) }])} />}
         >
           {a.byOwner.length ? (
             <>
               <Legend items={[["On time", BLUE], ["Overdue", LATE]]} />
-              <StackedBars data={a.byOwner} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} href={(r, k) => `/liaison/tasks?${new URLSearchParams({ owner: String(r.id), ...seg(k) })}`} />
+              <StackedBars data={a.byOwner} keys={[["onTime", "On time", BLUE], ["overdue", "Overdue", LATE]]} href={(r, k) => T({ owner: String(r.id), ...seg(k) })} />
             </>
           ) : (
             empty("Nothing open.")
