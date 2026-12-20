@@ -1,7 +1,7 @@
 import React from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
-import { PerformanceClient } from "@/components/liaison/PerformanceClient";
+import { PerformanceClient, type PerfRange } from "@/components/liaison/PerformanceClient";
 import { getLiaisonPerformanceTimeline, getLiaisonUserPerformance } from "@/lib/actions/liaison-daily";
 
 export const dynamic = "force-dynamic";
@@ -10,10 +10,10 @@ export const metadata = { title: "User performance · Liaison · Chandak Workspa
 export default async function LiaisonPerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; projectId?: string; userId?: string; open?: string; tab?: string; month?: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const range = sp.range === "quarter" ? "quarter" : "month";
+  const range: PerfRange = sp.range === "quarter" || sp.range === "week" || sp.range === "this_month" || sp.range === "custom" ? sp.range : "month";
   const projectId = sp.projectId || "";
   const userId = sp.userId || "";
   const initialOpen = sp.open === "workload" || sp.open === "breakdown" ? sp.open : undefined;
@@ -23,6 +23,8 @@ export default async function LiaisonPerformancePage({
   const [res, tlRes] = await Promise.all([
     getLiaisonUserPerformance({
       range,
+      from: sp.from,
+      to: sp.to,
       projectId: projectId || undefined,
       userId: userId || undefined,
     }),
@@ -38,13 +40,16 @@ export default async function LiaisonPerformancePage({
     <div className="space-y-4 pb-6">
       <PageHeader
         title="User performance & workload"
-        description="Start → Due SLA scorecard, extensions, approval quality, and 1st/2nd half daily timeline."
+        description="How each person is doing on their tasks: open work and workload, on-time finish, extensions, approvals and daily logs."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Performance" }]}
       />
       <PerformanceClient
         data={res.data}
         timeline={tlRes.success ? tlRes.data : null}
         range={range}
+        from={sp.from || ""}
+        to={sp.to || ""}
+        initialView={{ q: sp.q, role: sp.role, workload: sp.workload, rating: sp.rating, overdue: sp.overdue, sort: sp.sort }}
         projectId={projectId}
         userId={userId}
         initialOpen={initialOpen}

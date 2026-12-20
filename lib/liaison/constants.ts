@@ -500,6 +500,13 @@ export interface UserPerformanceRow {
   ext_days: number;
   first_pass_pct: number;
   daily_log_pct: number;
+  /** Raw counts behind the percentages, so team totals can be weighted by work done. */
+  orig_on_time: number;
+  appr_on_time: number;
+  sum_tat: number;
+  sum_sla: number;
+  rejected_count: number;
+  logged_days: number;
   band: "Exceeds" | "On track" | "Needs attention" | "No data";
   active_tasks: UserPerformanceActiveTask[];
   breakdown: UserPerformanceBreakdownRow[];
