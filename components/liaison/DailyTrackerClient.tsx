@@ -1160,8 +1160,8 @@ function SlaBadge({ label }: { label: string }) {
 function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
   if (isNotLogged(row)) {
     return (
-      <span title="An open task that runs on this day. Nothing is logged for it yet." className="rounded border border-dashed border-border px-1.5 py-0.5 text-[11px] font-medium text-muted">
-        Not logged yet
+      <span title="An open task that runs on this day. Nothing is logged for it yet.">
+        <AppBadge variant="neutral">Not logged yet</AppBadge>
       </span>
     );
   }
