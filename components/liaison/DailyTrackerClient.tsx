@@ -89,7 +89,7 @@ export function DailyTrackerClient({
       if (entryFilter) sp.set("entry", entryFilter);
       const qs = sp.toString();
       // The filters run in the browser, so only the address changes: no reload of the day's data.
-      window.history.replaceState(null, "", `/liaison/daily-tracker${qs ? `?${qs}` : ""}`);
+      window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
     }, 300);
     return () => clearTimeout(t);
   }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, data.selectedDate, data.today]);
@@ -193,7 +193,7 @@ export function DailyTrackerClient({
     if (nextDate === data.today) sp.delete("date");
     else sp.set("date", nextDate);
     const qs = sp.toString();
-    router.push(`/liaison/daily-tracker${qs ? `?${qs}` : ""}`);
+    router.push(qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
   }
 
   function handleStatusChange(row: LiaisonDailyWorkRow, nextStatusId: string) {
