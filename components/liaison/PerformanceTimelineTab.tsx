@@ -4,12 +4,14 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
-import { CalendarDays, FileSpreadsheet, GitBranch, Search } from "lucide-react";
+import { CalendarDays, FileSpreadsheet, GitBranch, List, RotateCcw, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonPerformanceTimelineLog } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
+import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
+import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
 interface PerformanceTimelineTabProps {
   timeline: {
@@ -54,15 +56,35 @@ export function PerformanceTimelineTab({
   userId,
   onFilterChange,
 }: PerformanceTimelineTabProps) {
-  const [mode, setMode] = useState<"date" | "task">("date");
+  const [mode, setMode] = useState<"list" | "date" | "task">("list");
   const [query, setQuery] = useState("");
   const [loggedOnly, setLoggedOnly] = useState(false);
+  const [kind, setKind] = useState<"" | WorkOrigin>("");
+  const [link, setLink] = useState<"" | WorkLink>("");
+  const [halves, setHalves] = useState<"" | "both" | "missing">("");
+  const [status, setStatus] = useState("");
+  const statuses = useMemo(() => Array.from(new Set(timeline.logs.map((l) => l.status))).sort(), [timeline.logs]);
+  const localFilters = [query.trim(), kind, link, halves, status].filter(Boolean).length;
+  const resetLocal = () => {
+    setQuery("");
+    setKind("");
+    setLink("");
+    setHalves("");
+    setStatus("");
+  };
 
   const filteredLogs = useMemo(() => {
     const q = query.trim().toLowerCase();
     return timeline.logs.filter((l) => {
+      if (kind && l.origin !== kind) return false;
+      if (link && workLinkOf(l) !== link) return false;
+      if (status && l.status !== status) return false;
+      if (halves === "both" && !(l.first_half_log && l.second_half_log)) return false;
+      if (halves === "missing" && l.first_half_log && l.second_half_log) return false;
       if (!q) return true;
       const hay = [
+        WORK_ORIGIN_LABEL[l.origin],
+        workLinkLabel(l),
         l.activity_title,
         l.task_no ? `T-${l.task_no}` : "",
         l.project_name,
@@ -76,7 +98,7 @@ export function PerformanceTimelineTab({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [timeline.logs, query]);
+  }, [timeline.logs, query, kind, link, status, halves]);
 
   const logsByDate = useMemo(() => {
     const map = new Map<string, LiaisonPerformanceTimelineLog[]>();
@@ -140,7 +162,7 @@ export function PerformanceTimelineTab({
     const ws = wb.addWorksheet("Daily Timeline");
     ws.columns = [
       { header: "Date", key: "date", width: 14 },
-      { header: "Officer", key: "user", width: 22 },
+      { header: "Person", key: "user", width: 22 },
       { header: "Project", key: "project", width: 20 },
       { header: "Milestone / Stage", key: "milestone", width: 24 },
       { header: "Task #", key: "taskNo", width: 10 },
@@ -148,6 +170,8 @@ export function PerformanceTimelineTab({
       { header: "1st Half", key: "firstHalf", width: 36 },
       { header: "2nd Half", key: "secondHalf", width: 36 },
       { header: "Status", key: "status", width: 14 },
+      { header: "Kind", key: "kind", width: 20 },
+      { header: "Linked to", key: "link", width: 26 },
     ];
     for (const l of filteredLogs) {
       ws.addRow({
@@ -160,6 +184,8 @@ export function PerformanceTimelineTab({
         firstHalf: l.first_half_log || "—",
         secondHalf: l.second_half_log || "—",
         status: l.status,
+        kind: WORK_ORIGIN_LABEL[l.origin],
+        link: workLinkLabel(l),
       });
     }
     const buf = await wb.xlsx.writeBuffer();
@@ -168,119 +194,175 @@ export function PerformanceTimelineTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" aria-label="Timeline view mode" className="inline-flex rounded-lg border border-border bg-sunken p-0.5">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "date"}
-              onClick={() => setMode("date")}
-              className={`min-h-9 inline-flex items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${
-                mode === "date" ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
-              }`}
-            >
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-              By Date ({timeline.days[0]?.slice(-2)} → {timeline.days[timeline.days.length - 1]?.slice(-2)})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "task"}
-              onClick={() => setMode("task")}
-              className={`min-h-9 inline-flex items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${
-                mode === "task" ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
-              }`}
-            >
-              <GitBranch className="h-3.5 w-3.5" aria-hidden />
-              By Activity / Task
-            </button>
-          </div>
-
-          <input
-            type="month"
-            value={timeline.month}
-            onChange={(e) => e.target.value && onFilterChange({ month: e.target.value })}
-            aria-label="Select timeline month"
-            className={`${fieldClass} sm:w-40`}
-          />
-
-          <select
-            value={projectId}
-            onChange={(e) => onFilterChange({ projectId: e.target.value })}
-            aria-label="Filter timeline by project"
-            className={`${fieldClass} sm:w-48`}
-          >
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
+      <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="tablist" aria-label="Timeline view" className="inline-flex flex-wrap rounded-lg border border-border bg-sunken p-0.5">
+            {(
+              [
+                { id: "list", label: "List", icon: List },
+                { id: "date", label: "By date", icon: CalendarDays },
+                { id: "task", label: "By activity", icon: GitBranch },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={mode === m.id}
+                onClick={() => setMode(m.id)}
+                className={`min-h-9 inline-flex items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ${mode === m.id ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"}`}
+              >
+                <m.icon className="h-3.5 w-3.5" aria-hidden />
+                {m.label}
+              </button>
             ))}
-          </select>
-
-          <select
-            value={userId}
-            onChange={(e) => onFilterChange({ userId: e.target.value })}
-            aria-label="Filter timeline by officer"
-            className={`${fieldClass} sm:w-44`}
-          >
-            <option value="">All officers</option>
-            {people.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search task or half-day note…"
-              className={`${fieldClass} pl-8 sm:w-52`}
-            />
           </div>
-          {mode === "date" && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] text-subtle">
-              <input
-                type="checkbox"
-                checked={loggedOnly}
-                onChange={(e) => setLoggedOnly(e.target.checked)}
-                className="h-4 w-4 accent-primary"
-              />
-              Logged days only
-            </label>
-          )}
-          <AppButton
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={filteredLogs.length === 0}
-            onClick={exportExcel}
-            leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
-          >
-            Export Excel
+          <AppButton type="button" size="sm" variant="outline" disabled={filteredLogs.length === 0} onClick={exportExcel} leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}>
+            Export
           </AppButton>
         </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          <label className="relative col-span-2 block sm:col-span-4 lg:col-span-2">
+            <span className="sr-only">Search</span>
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search activity, T-no, person or note" className={`${fieldClass} pl-8`} />
+          </label>
+          <input type="month" value={timeline.month} onChange={(e) => e.target.value && onFilterChange({ month: e.target.value })} aria-label="Month" className={fieldClass} />
+          <select value={projectId} onChange={(e) => onFilterChange({ projectId: e.target.value })} aria-label="Project" className={fieldClass}>
+            <option value="">All projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <select value={userId} onChange={(e) => onFilterChange({ userId: e.target.value })} aria-label="Person" className={fieldClass}>
+            <option value="">Everyone</option>
+            {people.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+          <select value={kind} onChange={(e) => setKind(e.target.value as "" | WorkOrigin)} aria-label="Kind of work" className={fieldClass}>
+            <option value="">Any kind</option>
+            {WORK_ORIGIN_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>{o.label}</option>
+            ))}
+          </select>
+          <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Linked to" className={fieldClass}>
+            <option value="">Linked to anything</option>
+            <option value="milestone">A milestone</option>
+            <option value="project">Project only</option>
+          </select>
+          <select value={halves} onChange={(e) => setHalves(e.target.value as "" | "both" | "missing")} aria-label="Half-day notes" className={fieldClass}>
+            <option value="">Any half-day notes</option>
+            <option value="both">Both halves written</option>
+            <option value="missing">A half is missing</option>
+          </select>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" className={fieldClass}>
+            <option value="">Any status</option>
+            {statuses.map((st) => (
+              <option key={st} value={st}>{st}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
+          <span>
+            <strong className="text-foreground">{filteredLogs.length}</strong> {filteredLogs.length === 1 ? "entry" : "entries"} on{" "}
+            <strong className="text-foreground">{activeDayCount}</strong> of {timeline.days.length} days ·{" "}
+            <strong className="text-foreground">{halfSessionsCount}</strong> half-day notes written
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {mode === "date" && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-subtle">
+                <input type="checkbox" checked={loggedOnly} onChange={(e) => setLoggedOnly(e.target.checked)} className="h-4 w-4 accent-primary" />
+                Only days with logs
+              </label>
+            )}
+            {localFilters > 0 && (
+              <AppButton size="sm" variant="ghost" onClick={resetLocal} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
+                Reset filters
+              </AppButton>
+            )}
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-muted px-1">
-        <span>
-          Showing <strong className="text-foreground">{filteredLogs.length}</strong> entries across{" "}
-          <strong className="text-foreground">{activeDayCount}</strong> of {timeline.days.length} days
-        </span>
-        <span>·</span>
-        <span>
-          <strong className="text-foreground">{halfSessionsCount}</strong> half-day sessions recorded
-        </span>
-      </div>
-
-      {mode === "date" ? (
+      {mode === "list" ? (
+        filteredLogs.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface p-6">
+            <EmptyState compact title={localFilters ? "No entries match these filters" : "No daily logs for this month"} />
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-surface shadow-sm">
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-[13px]">
+                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
+                  <tr>
+                    <th className="px-3 py-2.5">Date</th>
+                    <th className="px-3 py-2.5">Person</th>
+                    <th className="px-3 py-2.5">Activity</th>
+                    <th className="px-3 py-2.5" title="Where the work came from, and what it is for">Kind and linked to</th>
+                    <th className="px-3 py-2.5">1st half</th>
+                    <th className="px-3 py-2.5">2nd half</th>
+                    <th className="px-3 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {[...filteredLogs].sort((a, b) => (a.log_date < b.log_date ? 1 : a.log_date > b.log_date ? -1 : 0)).map((e) => (
+                    <tr key={e.id} className="align-top hover:bg-surface-hover">
+                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-foreground">{fmtDate(e.log_date)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-foreground">{e.user_name}</td>
+                      <td className="max-w-[260px] px-3 py-2.5">
+                        <div className="font-medium text-heading">
+                          {e.task_no && e.task_id ? (
+                            <Link href={`/liaison/tasks/${e.task_id}`} className="mr-1.5 font-mono text-[12px] text-primary hover:underline">T-{e.task_no}</Link>
+                          ) : null}
+                          {e.task_id ? <Link href={`/liaison/tasks/${e.task_id}`} className="hover:text-primary hover:underline">{e.activity_title}</Link> : e.activity_title}
+                        </div>
+                        <div className="text-[12px] text-muted">
+                          {e.project_name}
+                          {e.sub_project_name ? ` / ${e.sub_project_name}` : ""} · {e.activity_type}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <WorkKindBadge origin={e.origin} />
+                        <div className="mt-1 text-[12px]"><WorkLinkText row={e} /></div>
+                      </td>
+                      <td className="max-w-[240px] whitespace-pre-wrap px-3 py-2.5 text-foreground">{e.first_half_log || <span className="italic text-muted">Not written</span>}</td>
+                      <td className="max-w-[240px] whitespace-pre-wrap px-3 py-2.5 text-foreground">{e.second_half_log || <span className="italic text-muted">Not written</span>}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5"><AppBadge variant={statusVariant(e.status)}>{e.status}</AppBadge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="divide-y divide-border md:hidden">
+              {[...filteredLogs].sort((a, b) => (a.log_date < b.log_date ? 1 : a.log_date > b.log_date ? -1 : 0)).map((e) => (
+                <li key={e.id} className="space-y-2 p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-muted">{fmtDate(e.log_date)} · {e.user_name}</p>
+                      <p className="text-[14px] font-semibold text-heading">
+                        {e.task_no ? <span className="mr-1.5 font-mono text-[12px] text-primary">T-{e.task_no}</span> : null}
+                        {e.activity_title}
+                      </p>
+                    </div>
+                    <AppBadge variant={statusVariant(e.status)}>{e.status}</AppBadge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+                    <WorkKindBadge origin={e.origin} />
+                    <WorkLinkText row={e} />
+                  </div>
+                  <dl className="grid gap-1.5 text-[12.5px]">
+                    <div><dt className="font-medium text-subtle">1st half</dt><dd className="whitespace-pre-wrap text-foreground">{e.first_half_log || <span className="italic text-muted">Not written</span>}</dd></div>
+                    <div><dt className="font-medium text-subtle">2nd half</dt><dd className="whitespace-pre-wrap text-foreground">{e.second_half_log || <span className="italic text-muted">Not written</span>}</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      ) : mode === "date" ? (
         <div className="divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
           {timeline.days.map((dayIso) => {
             const entries = logsByDate.get(dayIso) || [];
@@ -315,18 +397,22 @@ export function PerformanceTimelineTab({
                               {e.case_no ? ` · ${e.case_no}${e.stage_seq ? ` (Step ${e.stage_seq})` : ""}` : ""}
                               {` · ${e.activity_type}`}
                             </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
+                              <WorkKindBadge origin={e.origin} />
+                              <WorkLinkText row={e} />
+                            </div>
                           </div>
                           <AppBadge variant={statusVariant(e.status)}>{e.status}</AppBadge>
                         </div>
                         <div className="grid gap-2 sm:grid-cols-2">
                           <div className="rounded-md border border-border bg-surface px-3 py-2 text-[12.5px]">
-                            <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">1st Half</div>
+                            <div className="text-[11.5px] font-semibold text-muted">1st half</div>
                             <div className="mt-0.5 text-foreground whitespace-pre-wrap">
                               {e.first_half_log || <span className="italic text-muted">Not recorded</span>}
                             </div>
                           </div>
                           <div className="rounded-md border border-border bg-surface px-3 py-2 text-[12.5px]">
-                            <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">2nd Half</div>
+                            <div className="text-[11.5px] font-semibold text-muted">2nd half</div>
                             <div className="mt-0.5 text-foreground whitespace-pre-wrap">
                               {e.second_half_log || <span className="italic text-muted">Not recorded</span>}
                             </div>
@@ -366,8 +452,13 @@ export function PerformanceTimelineTab({
                   </h3>
                   <p className="mt-0.5 text-[12px] text-muted">
                     {group.user_name} · {group.project_name}
-                    {group.case_no ? ` · ${group.case_no}` : ""}
                   </p>
+                  {group.entries[0] && (
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px]">
+                      <WorkKindBadge origin={group.entries[0].origin} />
+                      <WorkLinkText row={group.entries[0]} />
+                    </div>
+                  )}
                 </div>
                 <AppBadge variant="info">{group.entries.length} {group.entries.length === 1 ? "day" : "days"} logged</AppBadge>
               </div>
@@ -381,13 +472,13 @@ export function PerformanceTimelineTab({
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <div className="rounded-md border border-border bg-sunken/40 px-3 py-2 text-[12.5px]">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">1st Half</div>
+                        <div className="text-[11.5px] font-semibold text-muted">1st half</div>
                         <div className="mt-0.5 text-foreground whitespace-pre-wrap">
                           {e.first_half_log || <span className="italic text-muted">Not recorded</span>}
                         </div>
                       </div>
                       <div className="rounded-md border border-border bg-sunken/40 px-3 py-2 text-[12.5px]">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">2nd Half</div>
+                        <div className="text-[11.5px] font-semibold text-muted">2nd half</div>
                         <div className="mt-0.5 text-foreground whitespace-pre-wrap">
                           {e.second_half_log || <span className="italic text-muted">Not recorded</span>}
                         </div>

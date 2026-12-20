@@ -32,6 +32,8 @@ import {
   type LiaisonSubtaskRow,
 } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
+import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
+import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
 function addDaysIso(iso: string, delta: number): string {
   const dt = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
@@ -57,7 +59,7 @@ export function DailyTrackerClient({
 }: {
   data: DailyTrackerData;
   /** Filters read from the address, so a filtered view can be shared and survives Back and Refresh. */
-  initial?: { q?: string; projectId?: string; ownerId?: string; statusId?: string; priorityId?: string; sla?: string; entry?: string };
+  initial?: { q?: string; projectId?: string; ownerId?: string; statusId?: string; priorityId?: string; sla?: string; entry?: string; kind?: string; link?: string };
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -68,6 +70,8 @@ export function DailyTrackerClient({
   const [priorityId, setPriorityId] = useState(initial.priorityId || "");
   const [slaFilter, setSlaFilter] = useState<SlaFilter>((["On time", "Extended", "Breached"].includes(initial.sla || "") ? initial.sla : "") as SlaFilter);
   const [entryFilter, setEntryFilter] = useState<EntryFilter>((["logged", "not-logged"].includes(initial.entry || "") ? initial.entry : "") as EntryFilter);
+  const [kind, setKind] = useState<"" | WorkOrigin>((WORK_ORIGIN_OPTIONS.some((o) => o.id === initial.kind) ? initial.kind : "") as "" | WorkOrigin);
+  const [link, setLink] = useState<"" | WorkLink>((initial.link === "milestone" || initial.link === "project" ? initial.link : "") as "" | WorkLink);
   const isToday = data.selectedDate === data.today;
 
   // Keep the filters in the address (replace, so typing in search does not fill the Back history).
@@ -87,14 +91,16 @@ export function DailyTrackerClient({
       if (priorityId) sp.set("priority", priorityId);
       if (slaFilter) sp.set("sla", slaFilter);
       if (entryFilter) sp.set("entry", entryFilter);
+      if (kind) sp.set("kind", kind);
+      if (link) sp.set("link", link);
       const qs = sp.toString();
       // The filters run in the browser, so only the address changes: no reload of the day's data.
       window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
     }, 300);
     return () => clearTimeout(t);
-  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, data.selectedDate, data.today]);
+  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, data.selectedDate, data.today]);
 
-  const activeFilters = [projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, q.trim()].filter(Boolean).length;
+  const activeFilters = [projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
     setProjectId("");
@@ -103,6 +109,8 @@ export function DailyTrackerClient({
     setPriorityId("");
     setSlaFilter("");
     setEntryFilter("");
+    setKind("");
+    setLink("");
   }
 
   // Sub-tasks modal for an individual parent task
@@ -149,13 +157,15 @@ export function DailyTrackerClient({
       if (slaFilter && r.sla_label !== slaFilter) return false;
       if (entryFilter === "logged" && isNotLogged(r)) return false;
       if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
+      if (kind && r.origin !== kind) return false;
+      if (link && workLinkOf(r) !== link) return false;
       if (query) {
-        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name}`.toLowerCase();
+        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter]);
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link]);
 
   // Tile figures follow every filter except SLA itself, so a tile still shows its number while it is the one selected.
   const metrics = useMemo(() => {
@@ -166,9 +176,11 @@ export function DailyTrackerClient({
       if (priorityId && r.priority_id !== priorityId) return false;
       if (entryFilter === "logged" && isNotLogged(r)) return false;
       if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
+      if (kind && r.origin !== kind) return false;
+      if (link && workLinkOf(r) !== link) return false;
       const query = q.trim().toLowerCase();
       if (query) {
-        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name}`.toLowerCase();
+        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -184,7 +196,7 @@ export function DailyTrackerClient({
       if (isNotLogged(r)) notLogged += 1;
     }
     return { total: rows.length, onTime, extended, breached, notLogged };
-  }, [data.logs, q, projectId, ownerId, statusId, priorityId, entryFilter]);
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, entryFilter, kind, link]);
 
   function changeDate(nextDate: string) {
     if (!nextDate) return;
@@ -471,7 +483,7 @@ export function DailyTrackerClient({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
           <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Filter by project" className={fieldClass}>
             <option value="">All projects</option>
             {data.projects.map((p) => (
@@ -505,6 +517,19 @@ export function DailyTrackerClient({
             <option value="On time">On time</option>
             <option value="Extended">Extended</option>
             <option value="Breached">Late</option>
+          </select>
+
+          <select value={kind} onChange={(e) => setKind(e.target.value as "" | WorkOrigin)} aria-label="Filter by kind of work" className={fieldClass}>
+            <option value="">Any kind</option>
+            {WORK_ORIGIN_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>{o.label}</option>
+            ))}
+          </select>
+
+          <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Filter by what it is linked to" className={fieldClass}>
+            <option value="">Linked to anything</option>
+            <option value="milestone">A milestone</option>
+            <option value="project">Project only</option>
           </select>
 
           <select value={entryFilter} onChange={(e) => setEntryFilter(e.target.value as EntryFilter)} aria-label="Filter by log entry" className={fieldClass}>
@@ -549,6 +574,7 @@ export function DailyTrackerClient({
                 <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>
                     <th className="px-4 py-2.5">Activity</th>
+                    <th className="px-4 py-2.5" title="Where the work came from, and what it is for">Kind and linked to</th>
                     <th className="px-4 py-2.5">Project</th>
                     <th className="px-4 py-2.5">Owner</th>
                     <th className="px-4 py-2.5">Priority</th>
@@ -578,11 +604,6 @@ export function DailyTrackerClient({
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
                           <span>{r.activity_type}</span>
-                          {r.case_no && r.case_id && (
-                            <Link href={`/liaison/cases/${r.case_id}`} className="text-primary hover:underline">
-                              {r.case_no}{r.stage_seq ? ` · Step ${r.stage_seq}` : ""}
-                            </Link>
-                          )}
                           <EntryBadge row={r} />
                           {r.task_id && (
                             <button
@@ -596,6 +617,10 @@ export function DailyTrackerClient({
                           )}
                         </div>
                         <HalfDayLog first={r.first_half_log} second={r.second_half_log} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <WorkKindBadge origin={r.origin} />
+                        <div className="mt-1 text-[12px]"><WorkLinkText row={r} /></div>
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="font-medium text-foreground">{r.project_name}</div>
@@ -704,7 +729,11 @@ export function DailyTrackerClient({
                           r.activity_title
                         )}
                       </p>
-                      <div className="mt-1 flex flex-wrap gap-1.5"><EntryBadge row={r} /></div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <WorkKindBadge origin={r.origin} />
+                        <EntryBadge row={r} />
+                        <WorkLinkText row={r} className="text-[12px]" />
+                      </div>
                       <p className="mt-0.5 text-[12px] text-muted">
                         {r.project_name}
                         {r.sub_project_name ? ` / ${r.sub_project_name}` : ""} · {r.user_name}
