@@ -147,8 +147,8 @@ export function PortfolioTables({ items = [], startDate, endDate }: PortfolioTab
             <AlertTriangle className="h-3.5 w-3.5" />
             Overdue detailed list
             <span className={cn(
-              "px-1.5 py-0.2 rounded-full text-[11px]",
-              activeTab === "overdue" ? "bg-sunken text-white" : "bg-danger-soft text-danger-text"
+              "px-1.5 py-0.5 rounded-full text-[11px] font-semibold",
+              activeTab === "overdue" ? "bg-surface text-danger-text" : "bg-danger-soft text-danger-text"
             )}>
               {overdueItems.length}
             </span>
@@ -166,8 +166,8 @@ export function PortfolioTables({ items = [], startDate, endDate }: PortfolioTab
             <Clock className="h-3.5 w-3.5" />
             Due but not completed in-period
             <span className={cn(
-              "px-1.5 py-0.2 rounded-full text-[11px]",
-              activeTab === "due_not_completed" ? "bg-sunken text-white" : "bg-warning-soft text-warning-text"
+              "px-1.5 py-0.5 rounded-full text-[11px] font-semibold",
+              activeTab === "due_not_completed" ? "bg-surface text-warning-text" : "bg-warning-soft text-warning-text"
             )}>
               {dueNotCompletedItems.length}
             </span>
@@ -185,8 +185,8 @@ export function PortfolioTables({ items = [], startDate, endDate }: PortfolioTab
             <History className="h-3.5 w-3.5" />
             Timeline revisions & milestones
             <span className={cn(
-              "px-1.5 py-0.2 rounded-full text-[11px]",
-              activeTab === "timeline_revisions" ? "bg-sunken text-white" : "bg-accent-soft text-accent-soft-text"
+              "px-1.5 py-0.5 rounded-full text-[11px] font-semibold",
+              activeTab === "timeline_revisions" ? "bg-surface text-accent-soft-text" : "bg-accent-soft text-accent-soft-text"
             )}>
               {revisedItems.length}
             </span>
