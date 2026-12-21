@@ -26,6 +26,7 @@ import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/u
 import { DueDateCell } from "@/components/ui/data";
 import { DueChip, PriorityBadge, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
 import { Avatar, RecordHero, StageDots } from "./RecordHero";
+import { DeleteTaskDialog } from "./DeleteTaskButton";
 import { MoreMenu } from "./MoreMenu";
 import { MilestoneCard } from "./MilestoneCard";
 import { showActionError } from "./actionError";
@@ -103,16 +104,10 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
     run(() => setLiaisonTaskStatus(task.id, status), `Status set to ${status.toLowerCase()}`);
   }
 
-  async function remove() {
-    const why = await promptAction({ title: `Delete T-${task.task_no}?`, description: "It leaves every list. Its audit log is kept.", label: "Reason", tone: "danger", confirmLabel: "Delete" });
-    if (!why) return;
-    start(async () => {
-      const res = await deleteLiaisonTask(task.id, why);
-      if (!res.success) return void toast.error(res.error);
-      toast.success("Task deleted");
-      router.push("/liaison/tasks");
-      router.refresh();
-    });
+  // Delete opens the dialog that lists linked tasks to remove first, in order (21 Dec 2026).
+  const [deleting, setDeleting] = useState(false);
+  function remove() {
+    setDeleting(true);
   }
 
   async function decide(decision: "Approved" | "Rejected") {
@@ -188,6 +183,7 @@ export function TaskRecord({ detail }: { detail: TaskDetail }) {
 
   return (
     <div className="space-y-4 pb-24 lg:pb-6">
+      {deleting && <DeleteTaskDialog taskId={task.id} taskNo={task.task_no} title={task.title} afterDelete="/liaison/tasks" onClose={() => setDeleting(false)} />}
       <RecordHero
         crumbs={crumbs}
         title={task.title}

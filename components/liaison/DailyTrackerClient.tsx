@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,6 +33,8 @@ import {
 } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
+import { MoreMenu } from "./MoreMenu";
+import { DeleteTaskButton } from "./DeleteTaskButton";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
@@ -685,6 +687,7 @@ export function DailyTrackerClient({
                               </AppButton>
                             </Link>
                           )}
+                          {r.task_id && <TaskMenu r={r} canEdit={data.canEditTask} canDelete={data.canDeleteTask} />}
                         </div>
                       </td>
                     </tr>
@@ -771,6 +774,7 @@ export function DailyTrackerClient({
                         </AppButton>
                       </Link>
                     )}
+                    {r.task_id && <TaskMenu r={r} canEdit={data.canEditTask} canDelete={data.canDeleteTask} />}
                   </div>
                 </li>
               ))}
@@ -1173,4 +1177,26 @@ function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
   }
   const so = SIGN_OFF[row.approval_status];
   return so ? <AppBadge variant={so.variant}>{so.label}</AppBadge> : null;
+}
+
+/**
+ * The task behind a row: open, edit or delete it from the list (21 Dec 2026). Delete first shows the
+ * sub-tasks and waiting tasks to remove, in order, on the same screen.
+ */
+function TaskMenu({ r, canEdit, canDelete }: { r: LiaisonDailyWorkRow; canEdit: boolean; canDelete: boolean }) {
+  if (!r.task_id) return null;
+  const no = r.task_no ? `T-${r.task_no}` : "task";
+  return (
+    <MoreMenu>
+      <Link href={`/liaison/tasks/${r.task_id}`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
+        <ExternalLink className="h-4 w-4" aria-hidden /> Open {no}
+      </Link>
+      {canEdit && (
+        <Link href={`/liaison/tasks/${r.task_id}/edit`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
+          <Pencil className="h-4 w-4" aria-hidden /> Edit {no}
+        </Link>
+      )}
+      {canDelete && r.task_no && <DeleteTaskButton taskId={r.task_id} taskNo={r.task_no} title={r.activity_title} label={`Delete ${no}`} />}
+    </MoreMenu>
+  );
 }

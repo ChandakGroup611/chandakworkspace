@@ -765,6 +765,9 @@ export interface DailyTrackerData {
   canCreate: boolean;
   canApproveDaily: boolean;
   canApproveExtension: boolean;
+  /** Row buttons for the task behind a row (edit page, delete with linked records). The server checks again. */
+  canEditTask: boolean;
+  canDeleteTask: boolean;
 }
 
 export async function getDailyTrackerData(dateParam?: string): Promise<Result<DailyTrackerData>> {
@@ -1054,6 +1057,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   return ok({
     today,
     selectedDate,
+    canEditTask: hasPerm(ctx, "LIAISON_TASK_EDIT"),
+    canDeleteTask: hasPerm(ctx, "LIAISON_TASK_DELETE"),
     logs: rows,
     statuses,
     priorities,
