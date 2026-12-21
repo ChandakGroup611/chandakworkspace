@@ -421,7 +421,7 @@ export default function SelectModulePage() {
       </header>
 
       <main className="mc-main mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-32 pt-8 sm:px-6 lg:pb-6">
-        <div className="mb-5 text-center">
+        <div className="mc-head mb-5 text-center">
           <div className="text-[12.5px] text-muted">
             {greeting}
             <span className="hidden sm:inline"> · {todayLine}</span>
@@ -486,7 +486,7 @@ export default function SelectModulePage() {
                       on ? "is-on border-primary ring-1 ring-primary" : "border-border shadow-sm hover:border-border-active"
                     }`}
                   >
-                    <span className="mb-3 flex items-start justify-between gap-2">
+                    <span className="mc-top mb-3 flex items-start justify-between gap-2">
                       <span className="mc-icon inline-flex h-10 w-10 items-center justify-center rounded-[10px]">
                         <Icon className="h-5 w-5" strokeWidth={2.2} aria-hidden />
                       </span>
@@ -494,7 +494,7 @@ export default function SelectModulePage() {
                         {on && <Check className="h-3.5 w-3.5" />}
                       </span>
                     </span>
-                    <span className="mc-lift theme-label mb-0.5 truncate">{look.tagline}</span>
+                    <span className="mc-lift mb-0.5 truncate text-[12.5px] text-subtle">{look.tagline}</span>
                     <span className="mc-lift flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-snug text-heading">
                       {look.name}
                       {module.is_default && (
