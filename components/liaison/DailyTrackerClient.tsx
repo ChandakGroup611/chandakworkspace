@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, ExternalLink, MoreHorizontal, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, MoreHorizontal, SlidersHorizontal, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -104,6 +104,7 @@ export function DailyTrackerClient({
     return () => clearTimeout(t);
   }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, data.selectedDate, data.today]);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter, entryFilter, kind.length, link, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
@@ -432,7 +433,7 @@ export function DailyTrackerClient({
       </div>
 
       <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="inline-flex w-full items-center justify-between gap-1 rounded-md border border-border bg-sunken px-2 py-1 sm:w-auto sm:justify-start">
               <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, -1))}>
@@ -501,7 +502,11 @@ export function DailyTrackerClient({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8">
+        {/* Phones: filters fold behind one button, like the Tasks list (21 Dec 2026) */}
+        <AppButton size="sm" variant="outline" className="w-full sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
+          {filtersOpen ? "Hide filters" : `Filters${activeFilters ? ` · ${activeFilters}` : ""}`}
+        </AppButton>
+        <div className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8`}>
           <MultiPick ariaLabel="Filter by project" allLabel="All projects" noun="projects" value={projectId} onChange={setProjectId} options={data.projects.map((p) => ({ id: p.id, label: p.name }))} />
 
           <MultiPick ariaLabel="Filter by user" allLabel="All users" noun="users" value={ownerId} onChange={setOwnerId} options={data.people.map((p) => ({ id: p.id, label: p.name }))} />
@@ -520,13 +525,13 @@ export function DailyTrackerClient({
           <MultiPick ariaLabel="Filter by kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />
 
           <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Filter by what it is linked to" className={fieldClass}>
-            <option value="">Linked to anything</option>
+            <option value="">Any link</option>
             <option value="milestone">A milestone</option>
             <option value="project">Project only</option>
           </select>
 
           <select value={entryFilter} onChange={(e) => setEntryFilter(e.target.value as EntryFilter)} aria-label="Filter by log entry" className={fieldClass}>
-            <option value="">Logged and not logged</option>
+            <option value="">Logged or not</option>
             <option value="logged">Logged</option>
             <option value="not-logged">Not logged yet</option>
           </select>

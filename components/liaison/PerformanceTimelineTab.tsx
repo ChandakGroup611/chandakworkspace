@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
-import { CalendarDays, FileSpreadsheet, GitBranch, List, RotateCcw, Search } from "lucide-react";
+import { CalendarDays, FileSpreadsheet, GitBranch, List, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { EmptyState } from "@/components/ui/feedback/States";
@@ -65,6 +65,7 @@ export function PerformanceTimelineTab({
   const [halves, setHalves] = useState<"" | "both" | "missing">("");
   const [status, setStatus] = useState<string[]>([]);
   const statuses = useMemo(() => Array.from(new Set(timeline.logs.map((l) => l.status))).sort(), [timeline.logs]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const localFilters = [query.trim(), kind.length, link, halves, status.length].filter(Boolean).length;
   const resetLocal = () => {
     setQuery("");
@@ -223,7 +224,7 @@ export function PerformanceTimelineTab({
           </AppButton>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8">
+        <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 ${filtersOpen ? "" : "max-sm:[&>*:not(:first-child)]:hidden"}`}>
           <label className="relative col-span-2 block sm:col-span-3 lg:col-span-4 2xl:col-span-1">
             <span className="sr-only">Search</span>
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -234,17 +235,20 @@ export function PerformanceTimelineTab({
           <MultiPick ariaLabel="Person" allLabel="Everyone" noun="people" value={splitIds(userId)} onChange={(v) => onFilterChange({ userId: joinIds(v) })} options={people.map((u) => ({ id: u.id, label: u.name }))} />
           <MultiPick ariaLabel="Kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />
           <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Linked to" className={fieldClass}>
-            <option value="">Linked to anything</option>
+            <option value="">Any link</option>
             <option value="milestone">A milestone</option>
             <option value="project">Project only</option>
           </select>
           <select value={halves} onChange={(e) => setHalves(e.target.value as "" | "both" | "missing")} aria-label="Half-day notes" className={fieldClass}>
-            <option value="">Any half-day notes</option>
+            <option value="">Any notes</option>
             <option value="both">Both halves written</option>
             <option value="missing">A half is missing</option>
           </select>
           <MultiPick ariaLabel="Status" allLabel="Any status" noun="statuses" value={status} onChange={setStatus} options={statuses.map((x) => ({ id: x, label: x }))} />
         </div>
+        <AppButton size="sm" variant="outline" className="w-full sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
+          {filtersOpen ? "Hide filters" : `Filters${localFilters ? ` · ${localFilters}` : ""}`}
+        </AppButton>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
           <span>

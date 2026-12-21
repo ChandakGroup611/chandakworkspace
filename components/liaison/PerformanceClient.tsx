@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
-import { BarChart3, CalendarDays, ChevronRight, FileSpreadsheet, HelpCircle, RotateCcw, Search } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronRight, FileSpreadsheet, HelpCircle, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -205,6 +205,7 @@ export function PerformanceClient({
     };
   }, [rows, data.workingDays]);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const browserFilters = [q.trim(), role.length, workload.length, rating.length, overdueOnly ? "1" : ""].filter(Boolean).length;
   const serverFilters = [projectId, userId, range !== "month" ? range : ""].filter(Boolean).length;
   function resetAll() {
@@ -361,7 +362,7 @@ export function PerformanceClient({
               <span className="text-[12.5px] text-muted">{periodLabel}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
+            <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 ${filtersOpen ? "" : "max-sm:[&>*:not(:first-child)]:hidden"}`}>
               <label className="relative col-span-2 block sm:col-span-3 lg:col-span-4 2xl:col-span-1">
                 <span className="sr-only">Search people</span>
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -378,6 +379,9 @@ export function PerformanceClient({
                 ))}
               </select>
             </div>
+            <AppButton size="sm" variant="outline" className="w-full sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
+              {filtersOpen ? "Hide filters" : `Filters${browserFilters + serverFilters ? ` · ${browserFilters + serverFilters}` : ""}`}
+            </AppButton>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
               <label className="inline-flex items-center gap-2 text-foreground">
