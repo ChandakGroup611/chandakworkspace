@@ -265,52 +265,63 @@ export async function fetchLiveDashboardMetrics() {
       ])
     );
 
-    const [escRes, extRes] = await Promise.all([
-      visibleTaskIds.length > 0
-        ? supabaseAdmin
+    // Chunk UUID arrays (<=150) to avoid HTTP 414 URI Too Long and run profile/reports in the same parallel wave
+    const CHUNK_IDS = 150;
+    const chunkArr = (arr: string[]) => {
+      const out: string[][] = [];
+      for (let i = 0; i < arr.length; i += CHUNK_IDS) out.push(arr.slice(i, i + CHUNK_IDS));
+      return out;
+    };
+    const escChunks = chunkArr(visibleTaskIds.slice(0, 1500));
+    const extChunks = chunkArr(visibleEntityIds.slice(0, 1500));
+
+    const [escBatches, extBatches, { data: callerProfile }, { data: directReports }] = await Promise.all([
+      Promise.all(
+        escChunks.map((ids) =>
+          supabaseAdmin
             .from("task_escalations")
-            .select("id, task_id, level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
-            .in("task_id", visibleTaskIds.slice(0, 1000))
+            .select("id, task_id, escalation_level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
+            .in("task_id", ids)
             .order("created_at", { ascending: false })
-            .limit(2000)
-        : Promise.resolve({ data: [] as any[] }),
-      visibleEntityIds.length > 0
-        ? supabaseAdmin
+            .limit(500)
+        )
+      ),
+      Promise.all(
+        extChunks.map((ids) =>
+          supabaseAdmin
             .from("task_due_extension_requests")
             .select("id, entity_type, entity_id, status, original_end_date, requested_end_date, approved_end_date, reason, requested_by, approver_id, decided_by, decided_at, created_at")
-            .in("entity_id", visibleEntityIds.slice(0, 1000))
+            .in("entity_id", ids)
             .order("created_at", { ascending: false })
-            .limit(2000)
-        : Promise.resolve({ data: [] as any[] }),
+            .limit(500)
+        )
+      ),
+      supabaseAdmin
+        .from('user_master')
+        .select('id, full_name, role_id, department_id, designation_id, manager_id, roles(name), departments(id, name)')
+        .eq('id', userId)
+        .maybeSingle(),
+      supabaseAdmin
+        .from('user_master')
+        .select('id')
+        .eq('manager_id', userId)
+        .eq('is_deleted', false),
     ]);
 
     const escalationsByTask = new Map<string, any[]>();
-    for (const row of escRes.data || []) {
+    for (const row of escBatches.flatMap((r) => r.data || [])) {
       const list = escalationsByTask.get(row.task_id) || [];
       list.push(row);
       escalationsByTask.set(row.task_id, list);
     }
 
     const extensionsByEntity = new Map<string, any[]>();
-    for (const row of extRes.data || []) {
+    for (const row of extBatches.flatMap((r) => r.data || [])) {
       const key = `${String(row.entity_type || "TASK").toUpperCase()}:${row.entity_id}`;
       const list = extensionsByEntity.get(key) || [];
       list.push(row);
       extensionsByEntity.set(key, list);
     }
-
-    // Fetch caller's profile
-    const { data: callerProfile } = await supabaseAdmin
-      .from('user_master')
-      .select('id, full_name, role_id, department_id, designation_id, manager_id, roles(name), departments(id, name)')
-      .eq('id', userId)
-      .maybeSingle();
-
-    const { data: directReports } = await supabaseAdmin
-      .from('user_master')
-      .select('id')
-      .eq('manager_id', userId)
-      .eq('is_deleted', false);
 
     const directReportIds = directReports?.map(r => r.id) || [];
 
@@ -476,7 +487,7 @@ export async function fetchLiveDashboardMetrics() {
         approvedExtensionCount: approvedExt.length,
         rejectedExtensionCount: rejectedExt.length,
         isEscalated,
-        escalationLevel: activeEsc?.level || null,
+        escalationLevel: activeEsc?.escalation_level || null,
         escalationStatus: activeEsc?.status || (taskEscRows[0]?.status || null),
         escalationReason: activeEsc?.reason || null,
         escalationAgeDays: activeEsc?.created_at

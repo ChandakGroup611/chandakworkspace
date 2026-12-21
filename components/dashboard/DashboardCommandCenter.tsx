@@ -1,7 +1,6 @@
 /* eslint-disable */
 "use client";
 
-import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, Profiler, useMemo } from "react";
 import dynamic from 'next/dynamic';
 import './dashboard.css'; // The extracted and scoped CSS
@@ -14,13 +13,111 @@ import { performanceGovernor, DegradationStage } from "@/utils/performance/Perfo
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2, SlidersHorizontal } from "lucide-react";
+import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2, SlidersHorizontal, Search, ExternalLink, ArrowRight } from "lucide-react";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { computeOperationalHealth, getDashboardDrilldownHref, getRecordHref } from "@/lib/dashboard/metric-filters";
+import { appendReturnTo } from "@/lib/navigation/list-state";
+import { getIstTodayKey, isRecordDueThisWeekIst, isRecordDueTodayIst } from "@/lib/dashboard/kpi-contract";
+import { formatTenantDate } from "@/lib/utils/date-utils";
+
+type OverviewDrillKey =
+  | "total"
+  | "open"
+  | "not_started"
+  | "in_progress"
+  | "done"
+  | "overdue"
+  | "due_today"
+  | "due_this_week"
+  | "blocked"
+  | "pending_approval"
+  | "sla_breached"
+  | "escalated"
+  | "pending_ext"
+  | "extended"
+  | "data_quality";
+
+const OVERVIEW_DRILL_LABELS: Record<OverviewDrillKey, string> = {
+  total: "All items in scope",
+  open: "Open items",
+  not_started: "Not started",
+  in_progress: "In progress",
+  done: "Completed / Closed",
+  overdue: "Overdue items",
+  due_today: "Due today",
+  due_this_week: "Due this week",
+  blocked: "Blocked / On hold",
+  pending_approval: "Pending approval / Review",
+  sla_breached: "SLA breached",
+  escalated: "Escalated (active)",
+  pending_ext: "Pending extension requests",
+  extended: "Extended tasks",
+  data_quality: "Data quality alerts",
+};
+
+function isOverviewItemClosed(m: any): boolean {
+  const s = String(m?.status || "").toLowerCase();
+  return s.includes("resolv") || s.includes("done") || s.includes("clos") || s.includes("complete");
+}
+
+function isOverviewItemBlocked(m: any): boolean {
+  const s = String(m?.rawStatus || m?.status || "").toLowerCase();
+  return !isOverviewItemClosed(m) && (s.includes("hold") || s.includes("block"));
+}
+
+function isOverviewItemNotStarted(m: any): boolean {
+  if (isOverviewItemClosed(m)) return false;
+  if (m?.lifecycle === "not_started") return true;
+  if (m?.lifecycle && m.lifecycle !== "not_started") return false;
+  const s = String(m?.rawStatus || m?.status || "").toLowerCase();
+  return s === "new" || s === "to do" || s === "open" || s === "assigned" || s === "planning";
+}
+
+function matchesOverviewKpi(m: any, key: OverviewDrillKey, todayIst: string): boolean {
+  const closed = isOverviewItemClosed(m);
+  const dueDate = m?.effectiveDueDate || m?.dueDate;
+  switch (key) {
+    case "total":
+      return true;
+    case "done":
+      return closed;
+    case "open":
+      return !closed;
+    case "not_started":
+      return isOverviewItemNotStarted(m);
+    case "in_progress":
+      return !closed && !isOverviewItemNotStarted(m);
+    case "overdue":
+      return !closed && Boolean(m?.isOverdue || m?.slaBreached);
+    case "due_today":
+      return !closed && isRecordDueTodayIst(dueDate, closed, todayIst);
+    case "due_this_week":
+      return !closed && isRecordDueThisWeekIst(dueDate, closed, todayIst);
+    case "blocked":
+      return isOverviewItemBlocked(m);
+    case "pending_approval": {
+      if (closed) return false;
+      const app = String(m?.approvalStatus || "").toUpperCase();
+      const s = String(m?.rawStatus || m?.status || "").toLowerCase();
+      return app === "PENDING" || s.includes("approval") || s.includes("review") || Number(m?.pendingExtensionCount || 0) > 0;
+    }
+    case "sla_breached":
+      return !closed && Boolean(m?.slaBreached);
+    case "escalated":
+      return !closed && Boolean(m?.isEscalated);
+    case "pending_ext":
+      return Number(m?.pendingExtensionCount || 0) > 0;
+    case "extended":
+      return Number(m?.extensionCount || 0) > 0 || Number(m?.approvedExtensionCount || 0) > 0 || Boolean(m?.isExtended);
+    case "data_quality":
+      return !closed && (Boolean(m?.isUnassigned) || !m?.userId || m?.user === "Unassigned" || !dueDate);
+  }
+}
 
 const SCOPE_OPTIONS = [
   { value: "Tickets", label: "Tickets" },
@@ -132,6 +229,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
   const [newMetricOpen, setNewMetricOpen] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [overviewDrill, setOverviewDrill] = useState<{ title: string; items: any[]; footerHref?: string; footerLabel?: string } | null>(null);
+  const [overviewDrillSearch, setOverviewDrillSearch] = useState("");
   const [allDashboardCollapsed, setAllDashboardCollapsed] = useState(false);
   // App feel (approved 1 Dec 2026): filters beyond the scope chips open in a sheet on phones and tablets
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -434,7 +533,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   };
 
   if (!mounted) {
-    return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading the command center…" /></div>;
+    return <div style={{ padding: '2rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>Loading the command center…</div>;
   }
 
   // Filters beyond the scope chips (1 Dec 2026): inline on laptops, in the Filters sheet on phones and tablets
@@ -558,13 +657,44 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
     (globalStatuses.length > 0 && globalStatuses.length < STATUS_OPTIONS.length ? 1 : 0) + (globalUsers.length > 0 && globalUsers.length < userOptions.length ? 1 : 0);
 
   // Hero tile on Home (1 Dec 2026): the same counts as the "Operational health" cards below
+  const todayIst = meta?.diagnostics?.istDateKey || getIstTodayKey();
   const heroHealth = computeOperationalHealth(filteredMetrics || []);
   const heroTotal = (filteredMetrics || []).length;
   const heroDone = Math.max(0, heroTotal - heroHealth.open);
   const heroOnTrack = Math.max(0, heroHealth.open - heroHealth.overdue);
   const heroPct = (n: number) => (heroTotal > 0 ? `${(n / heroTotal) * 100}%` : "0%");
   const openSlice = (slice: string, title: string) =>
-    router.push(getDashboardDrilldownHref({ slice, title }, typeof window !== "undefined" ? window.location.pathname : null));
+    router.push(
+      appendReturnTo(
+        getDashboardDrilldownHref({ slice, title }, typeof window !== "undefined" ? window.location.pathname : null),
+        "/?view=overview"
+      )
+    );
+
+  const openOverviewKpi = (key: OverviewDrillKey, footerHref?: string, footerLabel?: string) => {
+    const items = (filteredMetrics || []).filter((m) => matchesOverviewKpi(m, key, todayIst));
+    setOverviewDrillSearch("");
+    setOverviewDrill({ title: OVERVIEW_DRILL_LABELS[key], items, footerHref, footerLabel });
+  };
+
+  const overviewDrillFiltered = useMemo(() => {
+    if (!overviewDrill) return [];
+    const q = overviewDrillSearch.trim().toLowerCase();
+    if (!q) return overviewDrill.items;
+    return overviewDrill.items.filter((m) => {
+      const hay = `${m.module || ""} ${m.code || ""} ${m.title || ""} ${m.workspaceName || ""} ${m.user || ""} ${m.rawStatus || m.status || ""} ${m.priority || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [overviewDrill, overviewDrillSearch]);
+
+  const overviewDrillEntities = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of overviewDrillFiltered) {
+      const mod = String(r.module || "Item");
+      map.set(mod, (map.get(mod) || 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [overviewDrillFiltered]);
 
   return (
     <ExperienceProvider mode="executive">
@@ -795,89 +925,86 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
           ) : (
             dynamicKpis && (
               <div className="mb-6">
-                {heroTotal > 0 && (
-                  <section aria-label="Operational health" className="app-hero mb-4 overflow-hidden rounded-[20px] p-4 text-white sm:p-5">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[13px] font-medium app-hero-muted">Operational health</span>
-                      <span className="rounded-full app-hero-box px-2.5 py-0.5 text-[11.5px] font-semibold">On time {heroHealth.onTimeRate}%</span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1">
-                      <span className="text-[40px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{heroTotal}</span>
-                      <span className="pb-1 text-[13.5px] app-hero-muted">items in your scope</span>
-                    </div>
-                    <div className="mt-3.5 flex h-2.5 overflow-hidden rounded-full app-hero-box" role="img" aria-label={`${heroOnTrack} open on track, ${heroHealth.overdue} overdue, ${heroDone} done`}>
-                      <span className="h-full bg-chart-1" style={{ width: heroPct(heroOnTrack) }} />
-                      <span className="h-full bg-danger-solid" style={{ width: heroPct(heroHealth.overdue) }} />
-                      <span className="h-full bg-success" style={{ width: heroPct(heroDone) }} />
-                    </div>
-                    <div className="mt-3 grid grid-cols-3 gap-2 text-left">
-                      <button type="button" onClick={() => openSlice("open", "Open / Active")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
-                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-chart-1" />Open</span>
-                        <span className="block text-[18px] font-bold tabular-nums">{heroHealth.open}</span>
-                      </button>
-                      <button type="button" onClick={() => openSlice("overdue", "Overdue")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110">
-                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-danger-solid" />Overdue</span>
-                        <span className="block text-[18px] font-bold tabular-nums">{heroHealth.overdue}</span>
-                      </button>
-                      <div className="rounded-xl app-hero-box px-3 py-2">
-                        <span className="flex items-center gap-1.5 text-[11.5px] app-hero-muted"><span aria-hidden className="h-2 w-2 rounded-full bg-success" />Done</span>
-                        <span className="block text-[18px] font-bold tabular-nums">{heroDone}</span>
-                      </div>
-                    </div>
-                  </section>
-                )}
-                {/* Escalation, Extension & Management Attention Strip */}
-                {(() => {
-                  const escItems = filteredMetrics.filter((m) => m.isEscalated && m.status !== "Resolved");
-                  const pendingExtTotal = filteredMetrics.reduce((acc, m) => acc + Number(m.pendingExtensionCount || 0), 0);
-                  const approvedExtTasks = filteredMetrics.filter((m) => Number(m.extensionCount || 0) > 0 || Number(m.approvedExtensionCount || 0) > 0).length;
-                  const diag = meta?.diagnostics;
+                {heroTotal > 0 && (() => {
+                  const kpiCount = (k: OverviewDrillKey) => filteredMetrics.filter((m) => matchesOverviewKpi(m, k, todayIst)).length;
+                  const notStartedCnt = kpiCount("not_started");
+                  const inProgressCnt = kpiCount("in_progress");
+                  const dueTodayCnt = kpiCount("due_today");
+                  const dueWeekCnt = kpiCount("due_this_week");
+                  const blockedCnt = kpiCount("blocked");
+                  const pendingAppCnt = kpiCount("pending_approval");
+                  const slaBreachedCnt = kpiCount("sla_breached");
+                  const escCnt = kpiCount("escalated");
+                  const extCnt = kpiCount("extended");
+                  const pendExtItems = kpiCount("pending_ext");
+                  const dqCnt = kpiCount("data_quality");
+
                   return (
-                    <div className="mb-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <section aria-label="Operational health" className="app-hero mb-4 overflow-hidden rounded-[20px] p-4 text-white sm:p-5">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[13px] font-medium app-hero-muted">Operational health</span>
+                        <span className="rounded-full app-hero-box px-2.5 py-0.5 text-[11.5px] font-semibold">On time {heroHealth.onTimeRate}%</span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => router.push("/workspaces/tasks?slice=overdue")}
-                        className="text-left rounded-xl border border-danger-border bg-danger-soft/30 hover:bg-danger-soft/50 p-3.5 transition-colors"
+                        onClick={() => openOverviewKpi("total", "/workspaces/tasks?returnTo=%2F%3Fview%3Doverview", "Open Workspace tasks")}
+                        className="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1 text-left hover:opacity-90 cursor-pointer"
+                        title="Click to view all items in scope"
                       >
-                        <span className="text-[11.5px] font-medium text-danger-text block">Escalated (active)</span>
-                        <span className="text-xl font-bold text-danger-text tabular-nums block mt-0.5">{escItems.length}</span>
-                        <span className="text-[11px] text-muted">Distinct open tasks</span>
+                        <span className="text-[40px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{heroTotal}</span>
+                        <span className="pb-1 text-[13.5px] app-hero-muted">items in your scope</span>
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() => router.push("/workspaces/approvals")}
-                        className="text-left rounded-xl border border-warning-border bg-warning-soft/30 hover:bg-warning-soft/50 p-3.5 transition-colors"
-                      >
-                        <span className="text-[11.5px] font-medium text-warning-text block">Pending extensions</span>
-                        <span className="text-xl font-bold text-warning-text tabular-nums block mt-0.5">{pendingExtTotal}</span>
-                        <span className="text-[11px] text-muted">Awaiting manager approval</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => router.push("/workspaces/tasks")}
-                        className="text-left rounded-xl border border-border bg-surface hover:bg-sunken/50 p-3.5 transition-colors"
-                      >
-                        <span className="text-[11.5px] font-medium text-muted block">Extended tasks</span>
-                        <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">{approvedExtTasks}</span>
-                        <span className="text-[11px] text-muted">Original deadline preserved</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openSlice("unassigned", "Unassigned items")}
-                        className="text-left rounded-xl border border-border bg-surface hover:bg-sunken/50 p-3.5 transition-colors"
-                      >
-                        <span className="text-[11.5px] font-medium text-muted block">Data quality alerts</span>
-                        <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">
-                          {(diag ? diag.missingOwnerCount + diag.missingDueDateCount : heroHealth.unassigned)}
-                        </span>
-                        <span className="text-[11px] text-muted">
-                          {diag ? `${diag.missingOwnerCount} unassigned · ${diag.missingDueDateCount} no due` : `${heroHealth.unassigned} unassigned`}
-                        </span>
-                      </button>
-                    </div>
+                      <div className="mt-3.5 flex h-2.5 overflow-hidden rounded-full app-hero-box" role="img" aria-label={`${heroOnTrack} open on track, ${heroHealth.overdue} overdue, ${heroDone} done`}>
+                        <span className="h-full bg-chart-1" style={{ width: heroPct(heroOnTrack) }} />
+                        <span className="h-full bg-danger-solid" style={{ width: heroPct(heroHealth.overdue) }} />
+                        <span className="h-full bg-success" style={{ width: heroPct(heroDone) }} />
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 text-left">
+                        {([
+                          { k: "open", label: "Open", val: heroHealth.open, dot: "bg-chart-1", href: "/workspaces/tasks?kpi=Pending&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "not_started", label: "Not started", val: notStartedCnt, dot: "", href: "/workspaces/tasks?kpi=Open&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "in_progress", label: "In progress", val: inProgressCnt, dot: "", href: "/workspaces/tasks?kpi=In+Progress&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "done", label: "Done", val: heroDone, dot: "bg-success", href: "/workspaces/tasks?kpi=Completed&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "overdue", label: "Overdue", val: heroHealth.overdue, dot: "bg-danger-solid", href: "/workspaces/tasks?due=OVERDUE&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "due_today", label: "Due today", val: dueTodayCnt, dot: "", href: "/workspaces/tasks?due=TODAY&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "due_this_week", label: "Due this week", val: dueWeekCnt, dot: "", href: "/workspaces/tasks?due=THIS_WEEK&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "blocked", label: "Blocked", val: blockedCnt, dot: "", href: "/workspaces/tasks?escalated=1&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                          { k: "pending_approval", label: "Pending approval", val: pendingAppCnt, dot: "", href: "/workspaces/approvals?returnTo=%2F%3Fview%3Doverview", fl: "Open Approvals" },
+                          { k: "sla_breached", label: "SLA breached", val: slaBreachedCnt, dot: "", href: "/workspaces/tasks?due=OVERDUE&returnTo=%2F%3Fview%3Doverview", fl: "Open Workspace tasks" },
+                        ] as const).map((tile) => (
+                          <button
+                            key={tile.k}
+                            type="button"
+                            onClick={() => openOverviewKpi(tile.k, tile.href, tile.fl)}
+                            className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110 transition-all cursor-pointer"
+                          >
+                            <span className="flex items-center gap-1.5 text-[11px] app-hero-muted truncate">
+                              {tile.dot && <span aria-hidden className={cn("h-2 w-2 rounded-full shrink-0", tile.dot)} />}
+                              {tile.label}
+                            </span>
+                            <span className="block text-[18px] font-bold tabular-nums">{tile.val}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 lg:grid-cols-4 gap-2 text-left">
+                        <button type="button" onClick={() => openOverviewKpi("escalated", "/workspaces/tasks?escalated=1&returnTo=%2F%3Fview%3Doverview", "Open Workspace tasks")} className="rounded-xl app-hero-box border border-danger/50 px-3 py-2 text-left hover:brightness-110 cursor-pointer">
+                          <span className="text-[11px] app-hero-muted block">Escalated (active)</span>
+                          <span className="text-[17px] font-bold tabular-nums">{escCnt}</span>
+                        </button>
+                        <button type="button" onClick={() => openOverviewKpi("pending_ext", "/workspaces/approvals?returnTo=%2F%3Fview%3Doverview", "Open Approvals")} className="rounded-xl app-hero-box border border-warning/50 px-3 py-2 text-left hover:brightness-110 cursor-pointer">
+                          <span className="text-[11px] app-hero-muted block">Pending extensions</span>
+                          <span className="text-[17px] font-bold tabular-nums">{pendExtItems}</span>
+                        </button>
+                        <button type="button" onClick={() => openOverviewKpi("extended", "/workspaces/tasks?due=EXTENDED&returnTo=%2F%3Fview%3Doverview", "Open Workspace tasks")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110 cursor-pointer">
+                          <span className="text-[11px] app-hero-muted block">Extended tasks</span>
+                          <span className="text-[17px] font-bold tabular-nums">{extCnt}</span>
+                        </button>
+                        <button type="button" onClick={() => openOverviewKpi("data_quality", "/deliverables?slice=unassigned&title=Data+quality&returnTo=%2F%3Fview%3Doverview", "Open Deliverables")} className="rounded-xl app-hero-box px-3 py-2 text-left hover:brightness-110 cursor-pointer">
+                          <span className="text-[11px] app-hero-muted block">Data quality alerts</span>
+                          <span className="text-[17px] font-bold tabular-nums">{dqCnt}</span>
+                        </button>
+                      </div>
+                    </section>
                   );
                 })()}
 
@@ -976,7 +1103,16 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                                 return (
                                   <tr
                                     key={w.name}
-                                    onClick={() => router.push("/workspaces/tasks")}
+                                    onClick={() => {
+                                      const items = rootTasks.filter((m) => (m.workspaceName || "General") === w.name);
+                                      setOverviewDrillSearch("");
+                                      setOverviewDrill({
+                                        title: `Workspace: ${w.name}`,
+                                        items,
+                                        footerHref: "/workspaces/tasks?returnTo=%2F%3Fview%3Doverview",
+                                        footerLabel: "Open Workspace tasks",
+                                      });
+                                    }}
                                     className="cursor-pointer hover:bg-surface-hover transition-colors"
                                   >
                                     <td className="py-2 px-3 font-medium text-foreground max-w-[180px] truncate">{w.name}</td>
@@ -1028,7 +1164,16 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                                 return (
                                   <tr
                                     key={e.name}
-                                    onClick={() => openSlice("open", `${e.name} workload`)}
+                                    onClick={() => {
+                                      const items = rootTasks.filter((m) => (m.user || "Unassigned") === e.name);
+                                      setOverviewDrillSearch("");
+                                      setOverviewDrill({
+                                        title: `${e.name} — root tasks`,
+                                        items,
+                                        footerHref: "/workspaces/tasks?returnTo=%2F%3Fview%3Doverview",
+                                        footerLabel: "Open Workspace tasks",
+                                      });
+                                    }}
                                     className="cursor-pointer hover:bg-surface-hover transition-colors"
                                   >
                                     <td className="py-2 px-3 max-w-[190px]">
@@ -1169,6 +1314,135 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
             </div>
           </div>
         </BottomSheet>
+
+        {/* Overview Instant Cross-Entity KPI Drill-Down Dialog */}
+        <Dialog open={overviewDrill !== null} onOpenChange={(open) => !open && setOverviewDrill(null)}>
+          <DialogContent className="max-w-4xl w-[calc(100vw-2rem)] p-0 overflow-hidden">
+            <DialogHeader className="px-4 sm:px-6 pt-5 pb-3 border-b border-border">
+              <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                <DialogTitle className="text-[16px] font-semibold text-foreground flex items-center gap-2">
+                  <span>{overviewDrill?.title || ""}</span>
+                  <AppBadge variant="info">
+                    {overviewDrillFiltered.length} {overviewDrillFiltered.length === 1 ? "record" : "records"}
+                  </AppBadge>
+                </DialogTitle>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {overviewDrillEntities.map(([mod, count]) => (
+                    <span
+                      key={mod}
+                      className="inline-flex items-center rounded-full border border-border bg-sunken/60 px-2.5 py-0.5 text-[11px] font-medium text-subtle"
+                    >
+                      {mod}: {count}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="relative mt-2">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
+                <input
+                  type="search"
+                  value={overviewDrillSearch}
+                  onChange={(e) => setOverviewDrillSearch(e.target.value)}
+                  placeholder="Filter by code, title, entity, workspace, status, owner…"
+                  className="w-full h-9 rounded-lg border border-border bg-sunken/50 pl-8 pr-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                />
+              </div>
+            </DialogHeader>
+
+            <div className="overflow-x-auto max-h-[55vh] overflow-y-auto">
+              {overviewDrillFiltered.length === 0 ? (
+                <div className="py-12 text-center text-xs text-muted">
+                  No matching records under the active Overview filters.
+                </div>
+              ) : (
+                <table className="w-full min-w-[700px] text-left text-xs">
+                  <thead className="sticky top-0 bg-sunken border-b border-border text-[11px] text-muted">
+                    <tr>
+                      <th className="py-2 px-3 font-medium">Entity</th>
+                      <th className="py-2 px-3 font-medium">Code & Title</th>
+                      <th className="py-2 px-3 font-medium">Status</th>
+                      <th className="py-2 px-3 font-medium">Priority</th>
+                      <th className="py-2 px-3 font-medium">Owner</th>
+                      <th className="py-2 px-3 font-medium">Due date</th>
+                      <th className="py-2 px-3 font-medium text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {overviewDrillFiltered.map((row) => {
+                      const effDue = row.effectiveDueDate || row.dueDate;
+                      return (
+                        <tr
+                          key={`${row.module}-${row.id}`}
+                          onClick={() => {
+                            setOverviewDrill(null);
+                            router.push(getRecordHref(row, "/?view=overview"));
+                          }}
+                          className="hover:bg-surface-hover transition-colors cursor-pointer"
+                        >
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center rounded-md border border-border bg-sunken/50 px-2 py-0.5 text-[10.5px] font-medium text-subtle">
+                              {row.module}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 max-w-[260px]">
+                            <div className="font-semibold text-foreground truncate">{row.title}</div>
+                            <div className="text-[10.5px] text-muted truncate">
+                              {row.code || "—"} {row.workspaceName ? `· ${row.workspaceName}` : ""}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap font-medium text-foreground">
+                            {row.rawStatus || row.status}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap text-subtle">
+                            {row.priority || "—"}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap text-subtle">
+                            {row.user || "Unassigned"}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <div className={cn("font-medium", row.isOverdue && "text-danger-text")}>
+                              {effDue ? formatTenantDate(effDue) : "—"}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-soft-text">
+                              Open <ExternalLink className="h-3 w-3" />
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <DialogFooter className="px-4 sm:px-6 py-3 border-t border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="text-[11px] text-muted">
+                Exact reconciled count matching active Overview filters.
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {overviewDrill?.footerHref && (
+                  <AppButton
+                    variant="outline"
+                    size="sm"
+                    rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      const href = overviewDrill.footerHref!;
+                      setOverviewDrill(null);
+                      router.push(href);
+                    }}
+                  >
+                    {overviewDrill.footerLabel || "Open list"}
+                  </AppButton>
+                )}
+                <AppButton variant="primary" size="sm" onClick={() => setOverviewDrill(null)}>
+                  Close
+                </AppButton>
+              </div>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
       </Profiler>
     </ExperienceProvider>
