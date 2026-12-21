@@ -4,7 +4,11 @@ import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { unsealIdentitySecret, acquireMicrosoftGraphToken } from "@/lib/utils/meet-azure";
-import { syncExistingUserFromMicrosoft } from "@/lib/auth/microsoft-graph";
+import {
+  buildMicrosoftUpdatePayload,
+  resolveOrgAlignmentFromMicrosoft,
+  syncExistingUserFromMicrosoft,
+} from "@/lib/auth/microsoft-graph";
 import { moduleOfPath } from "@/lib/module-gate";
 import {
   DEFAULT_SAML_CLAIMS,
@@ -62,6 +66,13 @@ export interface VerifiedSamlIdentity {
   displayName: string;
   firstName: string;
   lastName: string;
+  departmentName: string;
+  jobTitle: string;
+  mobilePhone: string;
+  businessPhone: string;
+  officeLocation: string;
+  companyName: string;
+  employeeId: string;
   notOnOrAfterMs: number;
 }
 
@@ -985,6 +996,41 @@ export function validateAndExtractSamlResponse(params: {
       "name"
     ) || [firstName, lastName].filter(Boolean).join(" ");
 
+  const departmentName = pickClaim(
+    claims,
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/department",
+    "http://schemas.microsoft.com/identity/claims/department",
+    "department"
+  );
+  const jobTitle = pickClaim(
+    claims,
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/title",
+    "http://schemas.microsoft.com/identity/claims/jobtitle",
+    "jobtitle",
+    "title"
+  );
+  const mobilePhone = pickClaim(
+    claims,
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/mobilephone",
+    "mobilephone",
+    "mobile"
+  );
+  const businessPhone = pickClaim(
+    claims,
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/otherphone",
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/homephone",
+    "telephonenumber",
+    "businessphone"
+  );
+  const officeLocation = pickClaim(
+    claims,
+    "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/locality",
+    "physicaldeliveryofficename",
+    "officelocation"
+  );
+  const companyName = pickClaim(claims, "companyname", "company");
+  const employeeId = pickClaim(claims, "employeeid");
+
   if (!objectIdentifier && !email && !upn) {
     return {
       ok: false,
@@ -1008,6 +1054,13 @@ export function validateAndExtractSamlResponse(params: {
       displayName,
       firstName,
       lastName,
+      departmentName,
+      jobTitle,
+      mobilePhone,
+      businessPhone,
+      officeLocation,
+      companyName,
+      employeeId,
       notOnOrAfterMs,
     },
   };
@@ -1172,25 +1225,57 @@ export async function completeSamlSignInResponse(params: {
 
   // 2. Safely update profile & link keys ONLY (never mutate role_id, user_roles, user_modules, user_module_access)
   const nowIso = new Date().toISOString();
-  const profileUpdates: Record<string, any> = {
-    last_login_at: nowIso,
-    ms_profile_synced_at: nowIso,
-    updated_at: nowIso,
-  };
-  if (identity.objectIdentifier && !userRecord.microsoft_id) {
-    profileUpdates.microsoft_id = identity.objectIdentifier;
-  }
-  if (identity.upn) {
-    profileUpdates.user_principal_name = identity.upn;
-  }
-  if (identity.displayName) {
-    profileUpdates.full_name = identity.displayName;
-  }
-  if (identity.firstName) {
-    profileUpdates.first_name = identity.firstName;
-  }
-  if (identity.lastName) {
-    profileUpdates.last_name = identity.lastName;
+  const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
+    await resolveOrgAlignmentFromMicrosoft({
+      departmentName: identity.departmentName || undefined,
+      jobTitle: identity.jobTitle || undefined,
+      currentDeptId: userRecord.department_id,
+      currentDesigId: userRecord.designation_id,
+      excludeUserId: userRecord.id,
+    });
+
+  const profileUpdates = buildMicrosoftUpdatePayload({
+    nowIso,
+    lastLogin: true,
+    fullName: identity.displayName || undefined,
+    firstName: identity.firstName || undefined,
+    lastName: identity.lastName || undefined,
+    msId: identity.objectIdentifier || undefined,
+    upn: identity.upn || undefined,
+    jobTitle: identity.jobTitle || undefined,
+    departmentName: identity.departmentName || undefined,
+    officeLocation: identity.officeLocation || undefined,
+    mobilePhone: identity.mobilePhone || undefined,
+    businessPhone: identity.businessPhone || undefined,
+    companyName: identity.companyName || undefined,
+    employeeId: identity.employeeId || undefined,
+    resolvedDepartmentId,
+    existingDepartmentId: userRecord.department_id,
+    resolvedDesignationId,
+    existingDesignationId: userRecord.designation_id,
+  });
+
+  // If matched by immutable Entra OID and user's verified email changed in Microsoft, sync safely when unique
+  let effectiveUserEmail = String(userRecord.email || identity.email).trim();
+  if (
+    identity.objectIdentifier &&
+    identity.email &&
+    identity.email !== String(userRecord.email || "").toLowerCase().trim()
+  ) {
+    const { data: emailConflict } = await supabaseAdmin
+      .from("user_master")
+      .select("id")
+      .ilike("email", identity.email)
+      .neq("id", userRecord.id)
+      .maybeSingle();
+
+    if (!emailConflict) {
+      profileUpdates.email = identity.email;
+      effectiveUserEmail = identity.email;
+      await supabaseAdmin.auth.admin
+        .updateUserById(userRecord.id, { email: identity.email, email_confirm: true })
+        .catch(() => {});
+    }
   }
 
   await supabaseAdmin.from("user_master").update(profileUpdates).eq("id", userRecord.id);
@@ -1204,11 +1289,11 @@ export async function completeSamlSignInResponse(params: {
           await syncExistingUserFromMicrosoft(
             {
               id: userRecord.id,
-              email: userRecord.email,
+              email: effectiveUserEmail,
               user_principal_name: identity.upn || userRecord.user_principal_name,
               microsoft_id: identity.objectIdentifier || userRecord.microsoft_id,
-              department_id: userRecord.department_id,
-              designation_id: userRecord.designation_id,
+              department_id: resolvedDepartmentId || userRecord.department_id,
+              designation_id: resolvedDesignationId || userRecord.designation_id,
               manager_id: userRecord.manager_id,
             },
             tokenRes.token
@@ -1331,7 +1416,7 @@ export async function completeSamlSignInResponse(params: {
     },
   });
 
-  const userEmail = String(userRecord.email || identity.email).trim();
+  const userEmail = effectiveUserEmail || String(userRecord.email || identity.email).trim();
   const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
     type: "magiclink",
     email: userEmail,

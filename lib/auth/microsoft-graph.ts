@@ -316,7 +316,7 @@ export interface SyncMicrosoftUserParams {
  * 4. Resolves department_id and designation_id if currently unassigned and match exists.
  * 5. Handles missing Graph data or permission restrictions safely without breaking login.
  */
-async function resolveOrgAlignmentFromMicrosoft(params: {
+export async function resolveOrgAlignmentFromMicrosoft(params: {
   departmentName?: string | null;
   jobTitle?: string | null;
   managerEmail?: string | null;
@@ -389,7 +389,7 @@ export async function previewMicrosoftOrgAlignment(profile: MicrosoftGraphProfil
   });
 }
 
-function buildMicrosoftUpdatePayload(params: {
+export function buildMicrosoftUpdatePayload(params: {
   nowIso: string;
   lastLogin?: boolean;
   fullName?: string | null;
