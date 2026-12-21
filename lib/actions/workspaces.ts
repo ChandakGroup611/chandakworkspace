@@ -2330,7 +2330,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     mark("scope");
   }
 
-  const { data: allTasks, error: tasksError } = await query.order("created_at", { ascending: false }).limit(500);
+  const { data: allTasks, error: tasksError } = await query.order("created_at", { ascending: false }).limit(2000);
   mark("tasks");
 
   if (tasksError) {
@@ -2348,58 +2348,56 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     });
 
     const taskIds = allTasks.map((t: any) => t.id);
-    // Long id lists are sent in parts so each request stays short; all lookups run at the same time.
-    const CHUNK = 150;
-    const parts: string[][] = [];
-    for (let i = 0; i < taskIds.length; i += CHUNK) parts.push(taskIds.slice(i, i + CHUNK));
-    const byTask = async (table: string, cols: string) => {
-      const res = await Promise.all(parts.map((ids) => supabaseAdmin.from(table).select(cols).in("task_id", ids)));
-      return { data: res.flatMap((r: any) => r.data || []) };
-    };
+    const userIdArr = Array.from(userIds);
+    const USER_CHUNK = 150;
+    const userParts: string[][] = [];
+    for (let i = 0; i < userIdArr.length; i += USER_CHUNK) userParts.push(userIdArr.slice(i, i + USER_CHUNK));
 
-    const [pWsRes, usersRes, checklistsData, attachmentsData, commentsData, escalationsData, extReqData] = await Promise.all([
+    // Single SQL RPC aggregates checklists, attachments, comments, escalations & extensions in 1 round trip
+    const [pWsRes, usersResults, countsRes] = await Promise.all([
       supabaseAdmin.from("workspaces").select("id, name:workspace_name, code:workspace_code, parent_workspace_id").eq("is_deleted", false),
-      userIds.size > 0
-        ? supabaseAdmin.from("user_master").select("id, full_name, profile_photo, manager_id, is_active, is_deleted").in("id", Array.from(userIds))
-        : Promise.resolve({ data: [] as any[] }),
-      byTask("task_checklists", "task_id, is_completed"),
-      byTask("task_attachments", "task_id"),
-      byTask("task_comments", "task_id"),
-      byTask("task_escalations", "task_id, status").catch(() => ({ data: [] as any[] })),
-      byTask("task_due_extension_requests", "task_id, status").catch(() => ({ data: [] as any[] })),
+      userParts.length > 0
+        ? Promise.all(
+            userParts.map((ids) =>
+              supabaseAdmin
+                .from("user_master")
+                .select("id, full_name, profile_photo, manager_id, is_active, is_deleted")
+                .in("id", ids)
+            )
+          )
+        : Promise.resolve([] as any[]),
+      supabaseAdmin.rpc("get_workspace_tasks_counts", { p_task_ids: taskIds }),
     ]);
     mark("details");
 
     const parentWorkspaces: any[] = (pWsRes as any).data || [];
     const wsTree = buildWorkspaceTreeIndex(parentWorkspaces);
     const userMap: Record<string, any> = {};
-    ((usersRes as any).data || []).forEach((u: any) => userMap[u.id] = u);
+    (usersResults as any[]).forEach((r: any) => {
+      (r?.data || []).forEach((u: any) => { userMap[u.id] = u; });
+    });
 
     const checklistMap: Record<string, any[]> = {};
-    if (checklistsData.data) checklistsData.data.forEach((c: any) => { if (!checklistMap[c.task_id]) checklistMap[c.task_id] = []; checklistMap[c.task_id].push(c); });
-
     const attachmentCountMap: Record<string, number> = {};
-    if (attachmentsData.data) attachmentsData.data.forEach((a: any) => { attachmentCountMap[a.task_id] = (attachmentCountMap[a.task_id] || 0) + 1; });
-
     const commentCountMap: Record<string, number> = {};
-    if (commentsData.data) commentsData.data.forEach((c: any) => { commentCountMap[c.task_id] = (commentCountMap[c.task_id] || 0) + 1; });
-
     const activeEscalationsMap: Record<string, number> = {};
-    if ((escalationsData as any)?.data) {
-      (escalationsData as any).data.forEach((e: any) => {
-        if (e.status !== "Resolved") {
-          activeEscalationsMap[e.task_id] = (activeEscalationsMap[e.task_id] || 0) + 1;
-        }
-      });
-    }
-
     const pendingExtMap: Record<string, number> = {};
-    if ((extReqData as any)?.data) {
-      (extReqData as any).data.forEach((r: any) => {
-        if (r.status === "Pending") {
-          pendingExtMap[r.task_id] = (pendingExtMap[r.task_id] || 0) + 1;
+
+    if (!countsRes.error && Array.isArray(countsRes.data)) {
+      countsRes.data.forEach((row: any) => {
+        const tid = row.task_id;
+        const clTotal = Number(row.checklists_total || 0);
+        const clDone = Number(row.checklists_completed || 0);
+        if (clTotal > 0) {
+          checklistMap[tid] = Array.from({ length: clTotal }, (_, idx) => ({ is_completed: idx < clDone }));
         }
+        attachmentCountMap[tid] = Number(row.attachments_count || 0);
+        commentCountMap[tid] = Number(row.comments_count || 0);
+        activeEscalationsMap[tid] = Number(row.active_escalations_count || 0);
+        pendingExtMap[tid] = Number(row.pending_ext_count || 0);
       });
+    } else if (countsRes.error) {
+      console.error("[Workspaces] get_workspace_tasks_counts RPC error:", countsRes.error);
     }
 
     const parentTaskMap: Record<string, { id: string; title: string; code: string }> = {};
