@@ -107,7 +107,9 @@ assertAbsent("components/layout/MobileBottomNav.tsx", /modCode\s*===\s*["']AMC["
 assertPresent("app/api/revalidate-iam/route.ts", /401|403/, "revalidate-iam route must require authentication & permission");
 assertPresent("app/api/masters/scopes/route.ts", /401|403/, "masters/scopes route must require authentication & permission");
 assertPresent("app/api/sla/route.ts", /status:\s*403/, "SLA API must enforce 403 for callers lacking SLA_VIEW");
-assertPresent("app/api/search/route.ts", /getVisibleTasks/, "Global search route must use scoped task repositories");
+assertPresent("app/api/search/route.ts", /executeGlobalSearch/, "Global search route must delegate to executeGlobalSearch");
+assertPresent("lib/repositories/search.ts", /getVisibleTasks/, "Global search repository must use scoped task repositories");
+assertPresent("lib/repositories/search.ts", /hasModuleAccess/, "Global search repository must enforce per-module entitlement");
 assertPresent("lib/actions/amc.ts", /isAmcTable/, "AMC actions must validate table name via allowlist");
 assertPresent("lib/actions/masters.ts", /ALLOWED_MASTER_TABLES/, "Masters actions must validate table name via allowlist");
 assertPresent("lib/actions/dms-core.ts", /fn_dms_qa_pending_folders/, "DMS QC queue must include fn_dms_qa_pending_folders");

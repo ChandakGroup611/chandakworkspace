@@ -19,10 +19,11 @@ import { hasInAppHistory } from "@/components/navigation/InAppHistory";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
-import { Search, Moon, Sun, LogOut, User, Settings, Terminal, FileText, CheckSquare, Car, Menu, FolderPlus, Loader2, Sparkles, Video, ChevronLeft } from "lucide-react";
+import { Search, Moon, Sun, LogOut, User, Settings, Terminal, FileText, CheckSquare, Car, Menu, FolderPlus, Loader2, Sparkles, Video, ChevronLeft, ShieldCheck, Compass, Landmark, ClipboardList, BarChart3 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { globalSearch } from "@/lib/actions/search";
 import type { SearchResult } from "@/lib/repositories/search";
+import { moduleOfPath } from "@/lib/module-gate";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { ThemeMenu } from "@/components/theme/ThemeMenu";
 import { useProfile, usePermissions } from "@/hooks/usePermissions";
@@ -35,14 +36,130 @@ import { GlobalVoiceAssistant } from "@/components/voice/GlobalVoiceAssistant";
 import { clearDesignBrowserCache } from "@/lib/design-cache";
 
 type QuickAction = { id: string; label: string; href: string; icon: React.ElementType };
-const QUICK_ACTIONS: QuickAction[] = [
-  { id: "ws", label: "Create new workspace", href: "/workspaces" /* TODO: open the create form, e.g. ?create=1 */, icon: FolderPlus },
-  { id: "task", label: "Create new task", href: "/workspaces/tasks", icon: CheckSquare },
-  { id: "fleet", label: "Open fleet & logistics desk", href: "/vehicle", icon: Car },
-  { id: "meet", label: "Open Chandak Meet", href: "/meet", icon: Video },
-];
 
-const RESULT_ICON: Record<string, React.ElementType> = { TASK: CheckSquare, TICKET: FileText, VEHICLE: Car };
+const MODULE_SEARCH_META: Record<string, { label: string; placeholder: string; quickActions: QuickAction[] }> = {
+  TASK_WORKFLOW: {
+    label: "Workspace Tasks",
+    placeholder: "Search workspaces, tasks, tickets, requirements…",
+    quickActions: [
+      { id: "ws", label: "Workspaces hierarchy", href: "/workspaces", icon: FolderPlus },
+      { id: "task", label: "Workspace tasks", href: "/workspaces/tasks", icon: CheckSquare },
+      { id: "tickets", label: "Tickets helpdesk", href: "/tickets", icon: FileText },
+      { id: "reqs", label: "Requirements", href: "/requirements", icon: ClipboardList },
+    ],
+  },
+  AMC: {
+    label: "AMC & Subscriptions",
+    placeholder: "Search AMC contracts, subscriptions, PO numbers, vendors…",
+    quickActions: [
+      { id: "amc-home", label: "AMC overview", href: "/amc", icon: ShieldCheck },
+      { id: "amc-reg", label: "AMC register", href: "/amc/register", icon: FileText },
+      { id: "amc-con", label: "AMC contracts", href: "/amc/contracts", icon: ClipboardList },
+      { id: "amc-sub", label: "Software subscriptions", href: "/amc/subscriptions", icon: CheckSquare },
+    ],
+  },
+  LIAISON: {
+    label: "Liaison Tracker",
+    placeholder: "Search Liaison projects, milestones, tasks, daily logs…",
+    quickActions: [
+      { id: "lia-home", label: "Liaison overview", href: "/liaison", icon: Compass },
+      { id: "lia-mil", label: "Milestones & cases", href: "/liaison/milestones", icon: FolderPlus },
+      { id: "lia-tsk", label: "Liaison tasks", href: "/liaison/tasks", icon: CheckSquare },
+      { id: "lia-dt", label: "Daily tracker", href: "/liaison/daily-tracker", icon: ClipboardList },
+    ],
+  },
+  VEHICLE_DESK: {
+    label: "Vehicle Desk",
+    placeholder: "Search vehicles, registration numbers, drivers, trips…",
+    quickActions: [
+      { id: "veh-home", label: "Fleet & logistics desk", href: "/vehicle", icon: Car },
+      { id: "veh-reg", label: "Vehicle register", href: "/vehicle/register", icon: FileText },
+      { id: "veh-trp", label: "Trips & bookings", href: "/vehicle/trips", icon: CheckSquare },
+      { id: "veh-drv", label: "Drivers directory", href: "/vehicle/drivers", icon: User },
+    ],
+  },
+  DESIGN_TRACKING: {
+    label: "Design Tracking",
+    placeholder: "Search projects, drawings, tracker, RFIs, transmittals…",
+    quickActions: [
+      { id: "des-home", label: "Design cockpit", href: "/design/cockpit", icon: Compass },
+      { id: "des-mat", label: "Design matrix", href: "/design/matrix", icon: ClipboardList },
+      { id: "des-drw", label: "Drawings & DMS", href: "/design/drawings", icon: FileText },
+      { id: "des-trk", label: "Coordination tracker", href: "/design/tracker", icon: CheckSquare },
+    ],
+  },
+  CHANDAK_MEET: {
+    label: "Chandak Meet",
+    placeholder: "Search meetings, agenda points, action tasks, tracker…",
+    quickActions: [
+      { id: "meet-home", label: "Chandak Meet home", href: "/meet", icon: Video },
+      { id: "meet-all", label: "Meetings", href: "/meet/meetings", icon: FolderPlus },
+      { id: "meet-pts", label: "Discussion points", href: "/meet/points", icon: FileText },
+      { id: "meet-trk", label: "Action tracker", href: "/meet/tracker", icon: CheckSquare },
+    ],
+  },
+  ORG_BUDGET: {
+    label: "Organization Budget",
+    placeholder: "Search budget projects, bills, cost heads…",
+    quickActions: [
+      { id: "bdg-home", label: "Budget overview", href: "/budget", icon: Landmark },
+      { id: "bdg-list", label: "Budget projects", href: "/budget/list", icon: FolderPlus },
+      { id: "bdg-app", label: "Budget approvals", href: "/budget/approvals", icon: CheckSquare },
+      { id: "bdg-mst", label: "Budget masters", href: "/budget/masters", icon: Settings },
+    ],
+  },
+  AUDIT_LENS: {
+    label: "Audit Lens",
+    placeholder: "Search engagements, audit findings, CAPA, controls…",
+    quickActions: [
+      { id: "aud-home", label: "Audit command center", href: "/audit", icon: ShieldCheck },
+      { id: "aud-eng", label: "Engagements", href: "/audit/engagements", icon: FolderPlus },
+      { id: "aud-fnd", label: "Findings", href: "/audit/findings", icon: FileText },
+      { id: "aud-cap", label: "CAPA actions", href: "/audit/capa", icon: CheckSquare },
+    ],
+  },
+  DASHBOARDS: {
+    label: "Dashboards",
+    placeholder: "Search analytics & BI dashboards…",
+    quickActions: [
+      { id: "dsh-home", label: "All dashboards", href: "/dashboards", icon: BarChart3 },
+    ],
+  },
+};
+
+const RESULT_ICON: Record<string, React.ElementType> = {
+  TASK: CheckSquare,
+  TICKET: FileText,
+  REQUIREMENT: ClipboardList,
+  WORKSPACE: FolderPlus,
+  VEHICLE: Car,
+  DRIVER: User,
+  TRIP: Car,
+  AMC: ShieldCheck,
+  LIAISON_PROJECT: FolderPlus,
+  LIAISON_CASE: Compass,
+  LIAISON_TASK: CheckSquare,
+  LIAISON_DAILY: ClipboardList,
+  DESIGN_PROJECT: FolderPlus,
+  DESIGN_DRAWING: FileText,
+  DESIGN_TRACKER: CheckSquare,
+  DESIGN_RFI: FileText,
+  DESIGN_TRANSMITTAL: FileText,
+  MEETING: Video,
+  MEET_POINT: FileText,
+  MEET_TASK: CheckSquare,
+  MEET_DECISION: ShieldCheck,
+  MEET_TRACKER: ClipboardList,
+  BUDGET: Landmark,
+  BUDGET_BILL: FileText,
+  AUDIT_PLAN: ShieldCheck,
+  AUDIT_FINDING: FileText,
+  AUDIT_CAPA: CheckSquare,
+  AUDIT_CONTROL: ShieldCheck,
+  AUDIT_PROJECT: FolderPlus,
+  DASHBOARD: BarChart3,
+  PAGE: Terminal,
+};
 
 const humanRole = (code?: string | null) =>
   (code || "User").replace(/^ROLE_/, "").toLowerCase().split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
@@ -70,6 +187,22 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [avatarRetry, setAvatarRetry] = useState(0);
+  const [cookieModule, setCookieModule] = useState<string>("TASK_WORKFLOW");
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const m = document.cookie.match(/(?:^|;\s*)active_module=([^;]+)/);
+    if (m?.[1]) setCookieModule(decodeURIComponent(m[1]).toUpperCase());
+  }, [pathname]);
+
+  const activeModule = useMemo(() => {
+    const pathMod = moduleOfPath(pathname);
+    if (pathMod && MODULE_SEARCH_META[pathMod]) return pathMod;
+    if (cookieModule && MODULE_SEARCH_META[cookieModule]) return cookieModule;
+    return "TASK_WORKFLOW";
+  }, [pathname, cookieModule]);
+
+  const searchMeta = MODULE_SEARCH_META[activeModule] || MODULE_SEARCH_META.TASK_WORKFLOW;
   useEffect(() => {
     setAvatarError(false);
     setAvatarRetry(0);
@@ -109,22 +242,32 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
     return () => document.removeEventListener("mousedown", onDown);
   }, [searchOpen]);
 
-  // debounced search
+  // debounced search (module-aware)
   useEffect(() => {
     setActiveIndex(-1);
-    if (!query.trim()) { setResults([]); setSearching(false); return; }
+    const trimmed = query.trim();
+    if (trimmed.length < 2) { setResults([]); setSearching(false); return; }
     setSearching(true);
     const id = setTimeout(async () => {
-      try { setResults(await globalSearch(query.trim())); }
+      try { setResults(await globalSearch(trimmed, activeModule)); }
       catch (err) { console.error("Search failed:", err); setResults([]); }
       finally { setSearching(false); }
     }, 250);
     return () => clearTimeout(id);
-  }, [query]);
+  }, [query, activeModule]);
 
-  const items: { key: string; href: string; label: string; icon: React.ElementType; hint?: string }[] = query.trim()
-    ? results.map((r) => ({ key: String(r.id), href: r.url, label: `${r.code ? r.code + " · " : ""}${r.title}`, icon: RESULT_ICON[r.type] ?? Terminal }))
-    : QUICK_ACTIONS.map((a) => ({ key: a.id, href: a.href, label: a.label, icon: a.icon }));
+  const trimmedQuery = query.trim();
+  const items: { key: string; href: string; label: string; icon: React.ElementType; hint?: string }[] = trimmedQuery.length >= 2
+    ? results.map((r) => ({
+        key: `${r.type}-${r.id}`,
+        href: r.url,
+        label: `${r.code ? r.code + " · " : ""}${r.title}`,
+        icon: RESULT_ICON[r.type] ?? Terminal,
+        hint: r.status || (r.type === "PAGE" ? "Page" : undefined),
+      }))
+    : trimmedQuery.length === 0
+    ? searchMeta.quickActions.map((a) => ({ key: a.id, href: a.href, label: a.label, icon: a.icon }))
+    : [];
 
   const go = (href: string) => { setSearchOpen(false); setQuery(""); inputRef.current?.blur(); router.push(href); };
 
@@ -196,7 +339,7 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => setSearchOpen(true)}
             onKeyDown={onSearchKey}
-            placeholder="Search tasks, tickets, vehicles…"
+            placeholder={searchMeta.placeholder}
             enterKeyHint="search"
             className="h-9 w-full rounded-md border border-border bg-sunken pl-9 pr-14 text-[13.5px] transition-all duration-200 focus:bg-surface focus:border-theme-btn-primary focus:ring-1 focus:ring-theme-btn-primary/20 focus:outline-none"
           />
@@ -210,7 +353,13 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
         {searchOpen && (
           <div className="fixed inset-x-3 top-[60px] z-[var(--z-popover)] overflow-hidden rounded-[10px] border border-border bg-elevated shadow-lg sm:absolute sm:inset-x-auto sm:left-0 sm:top-[calc(100%+6px)] sm:w-full sm:max-w-md md:sm:max-w-xl lg:sm:max-w-2xl">
             <div className="flex items-center justify-between px-3 pb-1 pt-2.5">
-              <span className="theme-label">{query.trim() ? "Results" : "Quick actions"}</span>
+              <span className="theme-label">
+                {trimmedQuery.length >= 2
+                  ? `${searchMeta.label} results`
+                  : trimmedQuery.length === 1
+                  ? `Search ${searchMeta.label}`
+                  : `${searchMeta.label} quick actions`}
+              </span>
               {searching && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted" aria-label="Searching" />}
             </div>
             <ul id="global-search-list" role="listbox" className="max-h-[60vh] overflow-y-auto p-1.5">
@@ -231,8 +380,11 @@ export default function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => 
                   </li>
                 );
               })}
-              {query.trim() && !searching && items.length === 0 && (
-                <li className="px-3 py-6 text-center text-[13px] text-muted">No matches for “{query.trim()}”. Try a code like TKT-1042.</li>
+              {trimmedQuery.length === 1 && (
+                <li className="px-3 py-5 text-center text-[13px] text-muted">Type at least 2 characters to search {searchMeta.label}.</li>
+              )}
+              {trimmedQuery.length >= 2 && !searching && items.length === 0 && (
+                <li className="px-3 py-6 text-center text-[13px] text-muted">No {searchMeta.label} matches for “{trimmedQuery}”.</li>
               )}
             </ul>
           </div>
