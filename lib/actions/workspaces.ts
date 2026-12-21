@@ -2293,8 +2293,8 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
   const cookieStore = await cookies();
   const supabaseClient = createClient(cookieStore);
 
-  // Get current user
-  const { data: { user } } = await supabaseClient.auth.getUser();
+  // Get current user (cached per request to avoid duplicate auth network calls)
+  const { user } = await getCachedUser();
   if (!user) return [];
   mark("auth");
 

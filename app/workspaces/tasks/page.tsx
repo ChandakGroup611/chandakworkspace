@@ -23,10 +23,14 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   const timings: Record<string, number> = {};
   // The permission check, the user's scope and the task list load at the same time;
   // the list is only shown when the permission check passes.
-  const [canAccess, { user }, tasks] = await Promise.all([
-    checkServerPermission("TASKS_VIEW"),
-    getCachedUser(),
-    workspaceId ? fetchTasksByWorkspace(workspaceId, true) : fetchAllTasks(timings),
+  const tasksPromise = workspaceId ? fetchTasksByWorkspace(workspaceId, true) : fetchAllTasks(timings);
+  const canAccessPromise = checkServerPermission("TASKS_VIEW");
+  const { user } = await getCachedUser();
+
+  const [canAccess, tasks, userScope] = await Promise.all([
+    canAccessPromise,
+    tasksPromise,
+    user ? getUserAccessScope(user.id) : Promise.resolve(null),
   ]);
   if (!canAccess) {
     return (
@@ -39,7 +43,6 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
     );
   }
 
-  const userScope = user ? await getUserAccessScope(user.id) : null;
   timings.total = Date.now() - t0;
 
   return (

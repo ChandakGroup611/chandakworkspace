@@ -516,6 +516,26 @@ export function MyPortfolioSection() {
 
   const route = (href: string) => router.push(href);
 
+  const buildTasksDrillHref = (extra: Record<string, string>) => {
+    const qs = new URLSearchParams();
+    Object.entries(extra).forEach(([k, v]) => {
+      if (v) qs.set(k, v);
+    });
+    if (selectedUserIds.length > 0 && selectedUserIds.length < Math.max(2, usersList.length)) {
+      qs.set("assignee", selectedUserIds.join(","));
+    }
+    if (selectedPriorities.length > 0) {
+      qs.set("priority", selectedPriorities.join(","));
+    }
+    qs.set("returnTo", "/");
+    return `/workspaces/tasks?${qs.toString()}`;
+  };
+
+  const buildDeliverablesDrillHref = (slice: string, title: string) => {
+    const qs = new URLSearchParams({ slice, title, returnTo: "/" });
+    return `/deliverables?${qs.toString()}`;
+  };
+
   return (
     <div className="w-full space-y-4 animate-in fade-in duration-150">
       {/* 1. COMPACT FILTER RIBBON */}
@@ -736,19 +756,19 @@ export function MyPortfolioSection() {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
           {([
-            { label: "Not started", val: stats.notStarted, href: "/workspaces/tasks?slice=open", tone: "" },
-            { label: "In progress", val: stats.inProgress, href: "/workspaces/tasks?slice=open", tone: "" },
-            { label: "Completed", val: stats.completed, href: "/deliverables?slice=on_time&title=Completed", tone: "border border-success/50" },
-            { label: "Pending", val: stats.pending, href: "/workspaces/tasks?slice=open", tone: "" },
-            { label: "Overdue", val: stats.overdue, href: "/workspaces/tasks?slice=overdue", tone: "border border-danger/60" },
-            { label: "Due today", val: stats.dueToday, href: "/workspaces/tasks?slice=due_soon", tone: "border border-warning/60" },
-            { label: "Due this week", val: stats.dueThisWeek, href: "/workspaces/tasks?slice=due_soon", tone: "" },
-            { label: "Upcoming (14d)", val: stats.upcoming14d, href: "/workspaces/tasks?slice=due_soon", tone: "" },
-            { label: "Blocked", val: stats.blocked, href: "/workspaces/tasks?slice=open", tone: stats.blocked > 0 ? "border border-danger/50" : "" },
-            { label: "Awaiting action", val: stats.awaitingAction, href: "/deliverables?slice=pending_approval&title=Awaiting+action", tone: stats.awaitingAction > 0 ? "border border-warning/50" : "" },
-            { label: "Escalated", val: stats.escalated, href: "/workspaces/tasks?slice=overdue", tone: stats.escalated > 0 ? "border border-danger/60" : "" },
-            { label: "Approved ext.", val: stats.approvedExtTasks, href: "/workspaces/tasks", tone: "" },
-            { label: "Pending ext. req.", val: stats.pendingExtRequests, href: "/workspaces/approvals", tone: stats.pendingExtRequests > 0 ? "border border-warning/60" : "" },
+            { label: "Not started", val: stats.notStarted, href: buildTasksDrillHref({ kpi: "Open" }), tone: "" },
+            { label: "In progress", val: stats.inProgress, href: buildTasksDrillHref({ kpi: "In Progress" }), tone: "" },
+            { label: "Completed", val: stats.completed, href: buildTasksDrillHref({ kpi: "Completed" }), tone: "border border-success/50" },
+            { label: "Pending", val: stats.pending, href: buildTasksDrillHref({ kpi: "Pending" }), tone: "" },
+            { label: "Overdue", val: stats.overdue, href: buildTasksDrillHref({ due: "OVERDUE" }), tone: "border border-danger/60" },
+            { label: "Due today", val: stats.dueToday, href: buildTasksDrillHref({ due: "TODAY" }), tone: "border border-warning/60" },
+            { label: "Due this week", val: stats.dueThisWeek, href: buildTasksDrillHref({ due: "THIS_WEEK" }), tone: "" },
+            { label: "Upcoming (14d)", val: stats.upcoming14d, href: buildTasksDrillHref({ due: "NEXT14" }), tone: "" },
+            { label: "Blocked", val: stats.blocked, href: buildTasksDrillHref({ escalated: "1" }), tone: stats.blocked > 0 ? "border border-danger/50" : "" },
+            { label: "Awaiting action", val: stats.awaitingAction, href: buildDeliverablesDrillHref("pending_approval", "Awaiting action"), tone: stats.awaitingAction > 0 ? "border border-warning/50" : "" },
+            { label: "Escalated", val: stats.escalated, href: buildTasksDrillHref({ escalated: "1" }), tone: stats.escalated > 0 ? "border border-danger/60" : "" },
+            { label: "Approved ext.", val: stats.approvedExtTasks, href: buildTasksDrillHref({ due: "EXTENDED" }), tone: "" },
+            { label: "Pending ext. req.", val: stats.pendingExtRequests, href: "/workspaces/approvals?returnTo=%2F", tone: stats.pendingExtRequests > 0 ? "border border-warning/60" : "" },
           ] as const).map((k) => (
             <button
               key={k.label}

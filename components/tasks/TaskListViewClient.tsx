@@ -75,7 +75,8 @@ import { StatusBadge, PriorityIndicator, DateCell, DueDateCell, UserCell, UserSt
 import { daysFromToday, dueState, formatDate as formatDisplayDate } from "@/components/ui/data/format";
 import { toISTDateString } from "@/lib/utils/date-utils";
 import { extractDateExtension } from "@/lib/utils/date-extension";
-import { appendReturnTo, currentBrowserUrl } from "@/lib/navigation/list-state";
+import { appendReturnTo, currentBrowserUrl, getSafeReturnTo } from "@/lib/navigation/list-state";
+import { getIstDaysRemaining, getIstTodayKey, isRecordDueThisWeekIst } from "@/lib/dashboard/kpi-contract";
 import { ConfirmDialog } from "@/components/ui/enterprise/ConfirmDialog";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { useSavedFilters, SavedFilter } from "@/hooks/useSavedFilters";
@@ -101,17 +102,19 @@ interface TaskFilterPayload {
   selectedPriorities?: string[];
   selectedAssigneeIds?: string[];
   showEscalatedOnly?: boolean;
-  dueQuickFilter?: "" | "OVERDUE" | "TODAY" | "NEXT7" | "EXTENDED" | "NONE";
+  dueQuickFilter?: DuePresetValue;
   dateFrom?: string;
   dateTo?: string;
 }
 
-type DuePresetValue = "" | "OVERDUE" | "TODAY" | "NEXT7" | "EXTENDED" | "NONE";
+type DuePresetValue = "" | "OVERDUE" | "TODAY" | "THIS_WEEK" | "NEXT7" | "NEXT14" | "EXTENDED" | "NONE";
 
 const DUE_PRESET_LABELS: Record<Exclude<DuePresetValue, "">, string> = {
   OVERDUE: "Overdue",
   TODAY: "Due today",
+  THIS_WEEK: "Due this week",
   NEXT7: "Due in next 7 days",
+  NEXT14: "Upcoming (14 days)",
   EXTENDED: "Extended dates",
   NONE: "No due date",
 };
@@ -123,7 +126,15 @@ function matchesDuePreset(t: any, preset: string): boolean {
   const isExtended = Boolean(extractDateExtension(t)?.isExtended);
   if (preset === "OVERDUE" || preset === "__OVERDUE__") return state === "overdue";
   if (preset === "TODAY" || preset === "__TODAY__") return state === "today";
+  if (preset === "THIS_WEEK" || preset === "__THIS_WEEK__") {
+    return isRecordDueThisWeekIst(t.end_date, completed, getIstTodayKey());
+  }
   if (preset === "NEXT7" || preset === "__NEXT7__") return !completed && days !== null && days >= 0 && days <= 7;
+  if (preset === "NEXT14" || preset === "__NEXT14__") {
+    if (completed) return false;
+    const rem = getIstDaysRemaining(t.end_date, getIstTodayKey());
+    return rem !== null && rem >= 0 && rem <= 14;
+  }
   if (preset === "EXTENDED" || preset === "__EXTENDED__") return isExtended;
   if (preset === "NONE" || preset === "__NONE__") return !t.end_date;
   return true;
@@ -401,6 +412,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
   const [openDropdown, setOpenDropdown] = useState<'workspace' | 'subworkspace' | 'status' | 'priority' | 'department' | 'assignee' | null>(null);
   const [kpiFilter, setKpiFilter] = useState<string | null>(null);
+  const [returnToHref, setReturnToHref] = useState<string | null>(null);
   const [showEscalatedOnly, setShowEscalatedOnly] = useState<boolean>(false);
   const [showSubTasksOnly, setShowSubTasksOnly] = useState<boolean>(false);
   const [dueQuickFilter, setDueQuickFilter] = useState<DuePresetValue>("");
@@ -519,58 +531,119 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
   // Global list filter persistence across record navigation & Back to list
   const isFilterHydratedRef = useRef(false);
   useEffect(() => {
-    try {
-      const raw = window.sessionStorage.getItem("chandak_tasks_list_filter_state_v1");
-      if (raw) {
-        const p = JSON.parse(raw);
-        if (p && typeof p === "object") {
-          if (p.scope !== undefined) setScope(p.scope);
-          if (p.hierarchyScope !== undefined) setHierarchyScope(p.hierarchyScope);
-          if (p.selectedDepartmentName !== undefined) setSelectedDepartmentName(p.selectedDepartmentName);
-          if (Array.isArray(p.selectedDepartmentNames)) setSelectedDepartmentNames(p.selectedDepartmentNames);
-          if (typeof p.query === "string") setQuery(p.query);
-          if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
-          if (p.kpiFilter !== undefined) setKpiFilter(p.kpiFilter);
-          if (p.selectedWorkspaceId !== undefined) setSelectedWorkspaceId(p.selectedWorkspaceId);
-          if (Array.isArray(p.selectedWorkspaceIds)) setSelectedWorkspaceIds(p.selectedWorkspaceIds);
-          if (Array.isArray(p.selectedSubWorkspaceIds)) setSelectedSubWorkspaceIds(p.selectedSubWorkspaceIds);
-          if (typeof p.selectedStatus === "string") setSelectedStatus(p.selectedStatus);
-          if (Array.isArray(p.selectedStatuses)) setSelectedStatuses(p.selectedStatuses);
-          if (typeof p.selectedPriority === "string") setSelectedPriority(p.selectedPriority);
-          if (Array.isArray(p.selectedPriorities)) setSelectedPriorities(p.selectedPriorities);
-          if (Array.isArray(p.selectedAssigneeIds)) setSelectedAssigneeIds(p.selectedAssigneeIds);
-          if (p.showEscalatedOnly !== undefined) setShowEscalatedOnly(Boolean(p.showEscalatedOnly));
-          if (p.showSubTasksOnly !== undefined) setShowSubTasksOnly(Boolean(p.showSubTasksOnly));
-          if (typeof p.dueQuickFilter === "string") setDueQuickFilter(p.dueQuickFilter as DuePresetValue);
-          if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
-          if (typeof p.dateTo === "string") setDateTo(p.dateTo);
-        }
-      }
-    } catch { /* ignore */ }
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    const safeReturnTo = getSafeReturnTo(params);
+    if (safeReturnTo) {
+      setReturnToHref(safeReturnTo);
+    }
 
-    // Apply explicit URL deep-link filters cleanly after sessionStorage hydration
-    if (typeof window !== "undefined") {
+    const typeParam = params.get("type");
+    const sliceParam = params.get("slice");
+    const dueParam = params.get("due");
+    const kpiParam = params.get("kpi");
+    const assigneeParam = params.get("assignee");
+    const priorityParam = params.get("priority");
+    const escalatedParam = params.get("escalated");
+
+    const hasDeepLinkFilter = Boolean(
+      typeParam || sliceParam || dueParam || kpiParam || assigneeParam || priorityParam || escalatedParam
+    );
+
+    if (hasDeepLinkFilter) {
+      // Explicit deep-link (e.g. from Dashboard KPI pill): clear stale session filters
+      // so the user sees the EXACT records matching the clicked pill.
+      setScope("ALL");
+      setHierarchyScope("all");
+      setSelectedDepartmentName("ALL");
+      setSelectedDepartmentNames([]);
+      setQuery("");
+      setColumnFilters({});
+      setKpiFilter(null);
+      setSelectedWorkspaceId(null);
+      setSelectedWorkspaceIds([]);
+      setSelectedSubWorkspaceIds([]);
+      setSelectedStatus("");
+      setSelectedStatuses([]);
+      setSelectedPriority("");
+      setSelectedPriorities([]);
+      setSelectedAssigneeIds([]);
+      setShowEscalatedOnly(false);
+      setShowSubTasksOnly(false);
+      setDueQuickFilter("");
+      setDateFrom("");
+      setDateTo("");
+    } else {
       try {
-        const params = new URLSearchParams(window.location.search);
-        const typeParam = params.get("type");
-        const sliceParam = params.get("slice");
-        let changed = false;
+        const raw = window.sessionStorage.getItem("chandak_tasks_list_filter_state_v1");
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && typeof p === "object") {
+            if (p.scope !== undefined) setScope(p.scope);
+            if (p.hierarchyScope !== undefined) setHierarchyScope(p.hierarchyScope);
+            if (p.selectedDepartmentName !== undefined) setSelectedDepartmentName(p.selectedDepartmentName);
+            if (Array.isArray(p.selectedDepartmentNames)) setSelectedDepartmentNames(p.selectedDepartmentNames);
+            if (typeof p.query === "string") setQuery(p.query);
+            if (p.columnFilters && typeof p.columnFilters === "object") setColumnFilters(p.columnFilters);
+            if (p.kpiFilter !== undefined) setKpiFilter(p.kpiFilter);
+            if (p.selectedWorkspaceId !== undefined) setSelectedWorkspaceId(p.selectedWorkspaceId);
+            if (Array.isArray(p.selectedWorkspaceIds)) setSelectedWorkspaceIds(p.selectedWorkspaceIds);
+            if (Array.isArray(p.selectedSubWorkspaceIds)) setSelectedSubWorkspaceIds(p.selectedSubWorkspaceIds);
+            if (typeof p.selectedStatus === "string") setSelectedStatus(p.selectedStatus);
+            if (Array.isArray(p.selectedStatuses)) setSelectedStatuses(p.selectedStatuses);
+            if (typeof p.selectedPriority === "string") setSelectedPriority(p.selectedPriority);
+            if (Array.isArray(p.selectedPriorities)) setSelectedPriorities(p.selectedPriorities);
+            if (Array.isArray(p.selectedAssigneeIds)) setSelectedAssigneeIds(p.selectedAssigneeIds);
+            if (p.showEscalatedOnly !== undefined) setShowEscalatedOnly(Boolean(p.showEscalatedOnly));
+            if (p.showSubTasksOnly !== undefined) setShowSubTasksOnly(Boolean(p.showSubTasksOnly));
+            if (typeof p.dueQuickFilter === "string") setDueQuickFilter(p.dueQuickFilter as DuePresetValue);
+            if (typeof p.dateFrom === "string") setDateFrom(p.dateFrom);
+            if (typeof p.dateTo === "string") setDateTo(p.dateTo);
+          }
+        }
+      } catch { /* ignore */ }
+    }
+
+    // Apply explicit URL deep-link filters cleanly while keeping returnTo in the URL
+    if (typeof window !== "undefined" && hasDeepLinkFilter) {
+      try {
         if (typeParam === "sub_tasks") {
           setShowSubTasksOnly(true);
           params.delete("type");
-          changed = true;
         }
         if (sliceParam) {
           if (sliceParam === "open") setKpiFilter("Open");
           else if (sliceParam === "in_progress") setKpiFilter("In Progress");
           else if (sliceParam === "completed" || sliceParam === "on_time") setKpiFilter("Completed");
-          else if (sliceParam === "overdue") setShowEscalatedOnly(true);
+          else if (sliceParam === "overdue") setDueQuickFilter("OVERDUE");
+          else if (sliceParam === "due_soon") setDueQuickFilter("NEXT7");
           params.delete("slice");
-          changed = true;
         }
-        if (changed) {
-          window.history.replaceState({}, "", `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`);
+        if (kpiParam) {
+          setKpiFilter(kpiParam);
+          params.delete("kpi");
         }
+        if (dueParam) {
+          const upper = dueParam.toUpperCase() as DuePresetValue;
+          if (["OVERDUE", "TODAY", "THIS_WEEK", "NEXT7", "NEXT14", "EXTENDED", "NONE"].includes(upper)) {
+            setDueQuickFilter(upper);
+          }
+          params.delete("due");
+        }
+        if (assigneeParam) {
+          const ids = assigneeParam.split(",").map((s) => s.trim()).filter(Boolean);
+          if (ids.length > 0) setSelectedAssigneeIds(ids);
+          params.delete("assignee");
+        }
+        if (priorityParam) {
+          const prios = priorityParam.split(",").map((s) => s.trim()).filter(Boolean);
+          if (prios.length > 0) setSelectedPriorities(prios);
+          params.delete("priority");
+        }
+        if (escalatedParam === "1" || escalatedParam === "true") {
+          setShowEscalatedOnly(true);
+          params.delete("escalated");
+        }
+        window.history.replaceState({}, "", `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`);
       } catch { /* ignore */ }
     }
     isFilterHydratedRef.current = true;
@@ -1277,6 +1350,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
     return baseFiltered.filter(t => {
       if (kpiFilter === 'Open') return isTaskOpen(t);
       if (kpiFilter === 'In Progress') return isTaskInProgress(t);
+      if (kpiFilter === 'Pending') return !isTaskCompleted(t);
       if (kpiFilter === 'Completed') return isTaskCompleted(t);
       if (kpiFilter === 'Overdue') return !isTaskCompleted(t) && dueState(t.end_date, { done: false }) === "overdue";
       if (kpiFilter === 'Extended') return Boolean(extractDateExtension(t)?.isExtended);
@@ -1752,14 +1826,18 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             <button
               type="button"
               onClick={() => {
+                if (returnToHref) {
+                  router.push(returnToHref);
+                  return;
+                }
                 const wsTarget = selectedWorkspaceId ? `?workspace=${selectedWorkspaceId}&restoreHierarchy=true` : '?restoreHierarchy=true';
                 router.push(`/workspaces${wsTarget}`);
               }}
               className={cn(BACK_BUTTON_CLASS, "shrink-0")}
-              title="Return to the workspace hierarchy at the current level"
+              title={returnToHref ? "Return to the dashboard" : "Return to the workspace hierarchy at the current level"}
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
-              Back to hierarchy
+              {returnToHref && (returnToHref === "/" || returnToHref.startsWith("/?")) ? "Back to dashboard" : returnToHref ? "Back" : "Back to hierarchy"}
             </button>
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
               <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading leading-tight">Workspace tasks</h1>
@@ -2065,7 +2143,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                 <option value="">All due dates</option>
                 <option value="OVERDUE">Overdue</option>
                 <option value="TODAY">Due today</option>
+                <option value="THIS_WEEK">Due this week</option>
                 <option value="NEXT7">Next 7 days</option>
+                <option value="NEXT14">Upcoming (14 days)</option>
                 <option value="EXTENDED">Extended dates</option>
                 <option value="NONE">No due date</option>
               </select>
@@ -2232,7 +2312,9 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
                         <option value="">All due dates</option>
                         <option value="OVERDUE">Overdue</option>
                         <option value="TODAY">Due today</option>
+                        <option value="THIS_WEEK">Due this week</option>
                         <option value="NEXT7">Due in next 7 days</option>
+                        <option value="NEXT14">Upcoming (14 days)</option>
                         <option value="EXTENDED">Extended dates</option>
                         <option value="NONE">No due date</option>
                       </select>
