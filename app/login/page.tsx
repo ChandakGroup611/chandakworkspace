@@ -229,7 +229,7 @@ export default function LoginPage() {
         document.cookie = "active_module=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-          await Promise.race([supabase.auth.signOut(), new Promise(resolve => setTimeout(resolve, 800))]);
+          await Promise.race([supabase.auth.signOut({ scope: "local" }), new Promise(resolve => setTimeout(resolve, 800))]);
         }
         setSuccessMsg("You've signed out.");
         clearUrlKeepNext();
@@ -237,7 +237,7 @@ export default function LoginPage() {
         document.cookie = "active_module=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-          await Promise.race([supabase.auth.signOut(), new Promise(resolve => setTimeout(resolve, 800))]);
+          await Promise.race([supabase.auth.signOut({ scope: "local" }), new Promise(resolve => setTimeout(resolve, 800))]);
         }
         setNoticeMsg({
           type: "warning",
@@ -248,7 +248,7 @@ export default function LoginPage() {
       } else if (isConcurrent) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-          await Promise.race([supabase.auth.signOut(), new Promise(resolve => setTimeout(resolve, 800))]);
+          await Promise.race([supabase.auth.signOut({ scope: "local" }), new Promise(resolve => setTimeout(resolve, 800))]);
         }
         setNoticeMsg({
           type: "warning",
@@ -259,7 +259,7 @@ export default function LoginPage() {
       } else if (isTimeout) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
-          await Promise.race([supabase.auth.signOut(), new Promise(resolve => setTimeout(resolve, 800))]);
+          await Promise.race([supabase.auth.signOut({ scope: "local" }), new Promise(resolve => setTimeout(resolve, 800))]);
         }
         setNoticeMsg({
           type: "info",

@@ -13,7 +13,7 @@ async function handleLogout(request: Request) {
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
     const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-    await supabase.auth.signOut().catch(() => {});
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
 
     await recordSamlRuntimeEvent({
       actor: user?.email || "SAML user",

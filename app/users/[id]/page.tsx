@@ -7,7 +7,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { createClient } from "@/utils/supabase/client";
 import { saveUserAction, fetchUsersDashboardData, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
-import { syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
+import { getMicrosoftSyncModeAction, syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { assignUserModules } from "@/lib/actions/module-switcher";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -106,6 +106,7 @@ export default function UserFormPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [syncingMicrosoft, setSyncingMicrosoft] = useState(false);
+  const [samlOnlySync, setSamlOnlySync] = useState(false);
   const [msDirectoryProfile, setMsDirectoryProfile] = useState<Record<string, any> | null>(null);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [successAlert, setSuccessAlert] = useState<string | null>(null);
@@ -182,6 +183,7 @@ export default function UserFormPage() {
 
   useEffect(() => {
     fetchInitialData();
+    getMicrosoftSyncModeAction().then((m) => setSamlOnlySync(Boolean(m?.samlOnly))).catch(() => {});
   }, [id]);
 
   const fetchInitialData = async () => {
@@ -706,17 +708,24 @@ export default function UserFormPage() {
                     <AppCardTitle className="text-lg">Personal identity</AppCardTitle>
                   </div>
                   {isEditingMode && (isSuperAdmin || id === currentUserId) && (
-                    <AppButton
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSyncFromMicrosoft}
-                      disabled={syncingMicrosoft || saving}
-                      className="min-h-11 sm:min-h-9"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${syncingMicrosoft ? "animate-spin" : ""}`} />
-                      {syncingMicrosoft ? "Fetching..." : "Fetch from Microsoft"}
-                    </AppButton>
+                    samlOnlySync ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-success-border bg-success-soft px-3 py-1 text-xs font-medium text-success-text">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        SAML 2.0 auto-sync active
+                      </span>
+                    ) : (
+                      <AppButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSyncFromMicrosoft}
+                        disabled={syncingMicrosoft || saving}
+                        className="min-h-11 sm:min-h-9"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${syncingMicrosoft ? "animate-spin" : ""}`} />
+                        {syncingMicrosoft ? "Fetching..." : "Fetch from Microsoft"}
+                      </AppButton>
+                    )
                   )}
                 </div>
               </AppCardHeader>
@@ -1016,7 +1025,9 @@ export default function UserFormPage() {
                       ))
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        No Microsoft Entra attributes have been synced for this account yet. Use &ldquo;Fetch from Microsoft&rdquo; above to pull live details as-is.
+                        {samlOnlySync
+                          ? "No SAML attributes synced yet — details populate automatically when this user signs in via Entra SAML."
+                          : 'No Microsoft Entra attributes have been synced for this account yet. Use "Fetch from Microsoft" above to pull live details as-is.'}
                       </p>
                     )}
                   </AppCardContent>

@@ -270,10 +270,47 @@ export async function testMicrosoftConfigAction(input: {
   }
 }
 
+/** Reads whether the workspace runs purely on SAML 2.0 vs Microsoft Graph User.Read.All directory sync. */
+async function readSamlEnabledFlag(): Promise<boolean> {
+  const { data } = await supabaseAdmin
+    .from("core_module_settings")
+    .select("value_json")
+    .eq("module_key", "identity")
+    .eq("key", "saml_entra_config")
+    .maybeSingle();
+  return Boolean((data?.value_json as any)?.samlEnabled);
+}
+
+export async function getMicrosoftSyncModeAction(): Promise<{
+  samlOnly: boolean;
+  samlEnabled: boolean;
+  graphDirectoryRead: boolean;
+}> {
+  try {
+    const { user } = await getCachedUser();
+    if (!user) return { samlOnly: false, samlEnabled: false, graphDirectoryRead: false };
+    const [samlEnabled, tok] = await Promise.all([
+      readSamlEnabledFlag().catch(() => false),
+      acquireMicrosoftGraphToken().catch(() => ({ token: null, roles: [] as string[] })),
+    ]);
+    const graphDirectoryRead = Boolean(
+      tok?.token && Array.isArray(tok.roles) && tok.roles.some((r) => /user\.read|directory\.read/i.test(r))
+    );
+    return {
+      samlOnly: samlEnabled && !graphDirectoryRead,
+      samlEnabled,
+      graphDirectoryRead,
+    };
+  } catch {
+    return { samlOnly: false, samlEnabled: false, graphDirectoryRead: false };
+  }
+}
+
 /** Fetches a single user's profile & photo as-is from Microsoft Graph and updates user_master. */
 export async function syncSingleUserFromMicrosoftAction(targetUserId?: string): Promise<{
   success: boolean;
   userRecord?: any;
+  samlOnlyMode?: boolean;
   error?: string;
 }> {
   try {
@@ -314,11 +351,23 @@ export async function syncSingleUserFromMicrosoftAction(targetUserId?: string): 
     const result = await syncExistingUserFromMicrosoft(userRow, token);
     if (!result.updated) {
       const hasDirRole = roles.some((r) => /user\.read|directory\.read/i.test(r));
+      if (!hasDirRole) {
+        const samlOn = await readSamlEnabledFlag().catch(() => false);
+        if (samlOn) {
+          return {
+            success: false,
+            samlOnlyMode: true,
+            error: "SAML-only sync active: user details update automatically from Entra SAML claims on sign-in.",
+          };
+        }
+        return {
+          success: false,
+          error: "Microsoft Entra token has no User.Read.All permission. Grant Admin Consent for Microsoft Graph -> Application permissions -> User.Read.All in Azure.",
+        };
+      }
       return {
         success: false,
-        error: !hasDirRole
-          ? "Microsoft Entra token has no User.Read.All permission. Grant Admin Consent for Microsoft Graph -> Application permissions -> User.Read.All in Azure."
-          : result.reason || "Could not fetch Microsoft profile for this user.",
+        error: result.reason || "Could not fetch Microsoft profile for this user.",
       };
     }
 
@@ -337,6 +386,7 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
   total?: number;
   synced?: number;
   skipped?: number;
+  samlOnlyMode?: boolean;
   error?: string;
 }> {
   try {
@@ -363,6 +413,14 @@ export async function syncAllUsersFromMicrosoftAction(): Promise<{
       cache: "no-store",
     });
     if (!probe.ok && (probe.status === 401 || probe.status === 403)) {
+      const samlOn = await readSamlEnabledFlag().catch(() => false);
+      if (samlOn) {
+        return {
+          success: false,
+          samlOnlyMode: true,
+          error: "SAML-only sync active: user details update automatically from Entra SAML claims on each user's sign-in.",
+        };
+      }
       const grantedList = roles.length > 0 ? roles.join(", ") : "none";
       return {
         success: false,

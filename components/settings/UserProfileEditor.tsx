@@ -9,7 +9,7 @@ import { AppInput } from "@/components/ui/AppInput";
 import { AppButton } from "@/components/ui/AppButton";
 import { Camera, Check, Briefcase, Mail, User, Shield, Key, ChevronRight, Lock, Loader2, AlertCircle, Building, Users, ChevronDown, BadgeCheck, Building2, RefreshCw } from "lucide-react";
 import { updateMyProfile } from "@/lib/actions/settings";
-import { syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
+import { getMicrosoftSyncModeAction, syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 
 interface UserProfile {
@@ -111,6 +111,7 @@ export default function UserProfileEditor() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncingMicrosoft, setSyncingMicrosoft] = useState(false);
+  const [samlOnlySync, setSamlOnlySync] = useState(false);
 
   const handleSyncFromMicrosoft = async () => {
     setSyncingMicrosoft(true);
@@ -133,6 +134,7 @@ export default function UserProfileEditor() {
 
   useEffect(() => {
     loadUserProfile();
+    getMicrosoftSyncModeAction().then((m) => setSamlOnlySync(Boolean(m?.samlOnly))).catch(() => {});
   }, []);
 
   const loadUserProfile = async () => {
@@ -443,25 +445,34 @@ export default function UserProfileEditor() {
                   <div>
                     <AppCardTitle className="text-lg">Personal information</AppCardTitle>
                     <p className="text-xs text-muted mt-0.5">
-                      Profile details and attributes synced from Microsoft 365.
+                      {samlOnlySync
+                        ? "Profile details and attributes sync automatically from Entra SAML 2.0 on sign-in."
+                        : "Profile details and attributes synced from Microsoft 365."}
                     </p>
                   </div>
                 </div>
-                <AppButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleSyncFromMicrosoft}
-                  disabled={syncingMicrosoft}
-                  className="min-h-11 sm:min-h-9 shrink-0"
-                >
-                  {syncingMicrosoft ? (
-                    <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4 mr-1.5" />
-                  )}
-                  {syncingMicrosoft ? "Syncing..." : "Sync from Microsoft"}
-                </AppButton>
+                {samlOnlySync ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-success-border bg-success-soft px-3 py-1 text-xs font-medium text-success-text shrink-0">
+                    <BadgeCheck className="h-3.5 w-3.5" />
+                    SAML 2.0 auto-sync active
+                  </span>
+                ) : (
+                  <AppButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSyncFromMicrosoft}
+                    disabled={syncingMicrosoft}
+                    className="min-h-11 sm:min-h-9 shrink-0"
+                  >
+                    {syncingMicrosoft ? (
+                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 mr-1.5" />
+                    )}
+                    {syncingMicrosoft ? "Syncing..." : "Sync from Microsoft"}
+                  </AppButton>
+                )}
               </div>
             </AppCardHeader>
             <AppCardContent className="pt-6 space-y-6">

@@ -21,7 +21,7 @@ import { createClient } from "@/utils/supabase/client";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePresence } from "@/hooks/use-presence";
 import { saveUserAction, fetchUsersDashboardData, deleteUserAction, inviteUserAction, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
-import { syncAllUsersFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
+import { getMicrosoftSyncModeAction, syncAllUsersFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { assignUserModules } from "@/lib/actions/module-switcher";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -169,6 +169,7 @@ export default function UserMasterPage() {
 
   useEffect(() => {
     setMounted(true);
+    getMicrosoftSyncModeAction().then((m) => setSamlOnlySync(Boolean(m?.samlOnly))).catch(() => {});
   }, []);
 
   // Data mapping lists
@@ -234,6 +235,7 @@ export default function UserMasterPage() {
   const [inviteSelectedDashboards, setInviteSelectedDashboards] = useState<string[]>([]);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [syncingMicrosoftUsers, setSyncingMicrosoftUsers] = useState(false);
+  const [samlOnlySync, setSamlOnlySync] = useState(false);
 
   const handleBulkSyncFromMicrosoft = async () => {
     setSyncingMicrosoftUsers(true);
@@ -818,7 +820,7 @@ export default function UserMasterPage() {
           >
             Refresh directory
           </AppButton>
-          {(canUpdateUsers || isSuperAdmin) && (
+          {(canUpdateUsers || isSuperAdmin) && !samlOnlySync && (
             <AppButton
               variant="outline"
               size="sm"

@@ -90,7 +90,7 @@ export default function ClientSessionManager() {
           if (!isExemptPage) {
             try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
             const supabase = createClient();
-            clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
+            clearDesignBrowserCache(); await supabase.auth.signOut({ scope: "local" }).catch(() => {});
             if (isConcurrent) {
               toast.warning("Your session ended because you exceeded the 2 concurrent sessions limit or this session was signed out.", {
                 position: "top-center",
@@ -383,7 +383,7 @@ export default function ClientSessionManager() {
                       if (checkRes && checkRes.ok) return;
                     }
                     try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
-                    clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
+                    clearDesignBrowserCache(); await supabase.auth.signOut({ scope: "local" }).catch(() => {});
                     window.location.href = "/login?reason=concurrent_login";
                   }
                 }
