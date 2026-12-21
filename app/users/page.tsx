@@ -166,6 +166,9 @@ interface AppUserItem {
   last_login_at?: string | null;
   last_logout_at?: string | null;
   is_active: boolean;
+  is_workspace_user?: boolean;
+  invited_at?: string | null;
+  invited_by?: string | null;
   departmentObj?: { id: string; code: string; name: string };
   designationObj?: { id: string; code: string; name: string };
   roleObj?: { id: string; code: string; name: string };
@@ -222,6 +225,7 @@ export default function UserMasterPage() {
   // Filtering & sorting strings
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [userTypeFilter, setUserTypeFilter] = useState<"WORKSPACE" | "DIRECTORY" | "ALL">("WORKSPACE");
   const [departmentFilter, setDepartmentFilter] = useState<string>("ALL");
   const [domainFilter, setDomainFilter] = useState<"ALL" | "CHANDAK" | "NON_CHANDAK">("ALL");
   const [syncFilter, setSyncFilter] = useState<"ALL" | "SYNCED" | "NEEDS_MODULES" | "PENDING_SYNC">("ALL");
@@ -253,6 +257,13 @@ export default function UserMasterPage() {
 
   // Invite Modal States
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteInitialUser, setInviteInitialUser] = useState<{
+    fullName?: string;
+    email?: string;
+    departmentId?: string;
+    designationId?: string;
+    managerId?: string;
+  } | null>(null);
   const [inviteFullName, setInviteFullName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<string>("");
@@ -799,7 +810,18 @@ export default function UserMasterPage() {
     }
   };
 
+  const isWorkspaceMember = (u: AppUserItem) =>
+    Boolean(u.is_workspace_user) ||
+    (u.assigned_module_count ?? u.assigned_module_codes?.length ?? 0) > 0;
+
+  const workspaceManagers = useMemo(
+    () => users.filter((u) => u.is_active && isWorkspaceMember(u)),
+    [users]
+  );
+
   const summaryStats = useMemo(() => {
+    const workspaceCount = users.filter((u) => isWorkspaceMember(u)).length;
+    const directoryOnlyCount = users.length - workspaceCount;
     const activeCount = users.filter((u) => u.is_active).length;
     const disabledCount = users.length - activeCount;
     const syncedUsers = users.filter((u) => Boolean(u.ms_profile_synced_at));
@@ -819,6 +841,8 @@ export default function UserMasterPage() {
 
     return {
       total: users.length,
+      workspaceCount,
+      directoryOnlyCount,
       activeCount,
       disabledCount,
       syncedCount: syncedUsers.length,
@@ -833,6 +857,10 @@ export default function UserMasterPage() {
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = users.filter((usr) => {
+      const wsUser = isWorkspaceMember(usr);
+      if (userTypeFilter === "WORKSPACE" && !wsUser) return false;
+      if (userTypeFilter === "DIRECTORY" && wsUser) return false;
+
       const modCount = usr.assigned_module_count ?? usr.assigned_module_codes?.length ?? 0;
       const matchQuery =
         !q ||
@@ -886,7 +914,7 @@ export default function UserMasterPage() {
       if (tB !== tA) return tB - tA;
       return String(a.full_name || "").localeCompare(String(b.full_name || ""));
     });
-  }, [users, searchQuery, departmentFilter, domainFilter, syncFilter, statusFilter, sortBy]);
+  }, [users, searchQuery, userTypeFilter, departmentFilter, domainFilter, syncFilter, statusFilter, sortBy]);
 
   const PAGE_SIZE = 50;
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
@@ -898,7 +926,7 @@ export default function UserMasterPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, departmentFilter, domainFilter, syncFilter, statusFilter, sortBy]);
+  }, [searchQuery, userTypeFilter, departmentFilter, domainFilter, syncFilter, statusFilter, sortBy]);
 
   // Track presence only for currently visible rows (<= 50)
   const visibleUserIds = useMemo(() => paginatedUsers.map((u) => u.id), [paginatedUsers]);
@@ -1068,7 +1096,7 @@ export default function UserMasterPage() {
                 variant="outline"
                 size="sm"
                 leftIcon={<Mail className="h-3.5 w-3.5" />}
-                onClick={() => setInviteModalOpen(true)}
+                onClick={() => { setInviteInitialUser(null); setInviteModalOpen(true); }}
               >
                 Invite user
               </AppButton>
@@ -1088,23 +1116,25 @@ export default function UserMasterPage() {
       {/* ── Unified 6-Step Module-Wise RBAC Invite Wizard ── */}
       <UserInviteWizardModal
         isOpen={inviteModalOpen}
-        onClose={() => setInviteModalOpen(false)}
+        onClose={() => { setInviteModalOpen(false); setInviteInitialUser(null); }}
         onSuccess={(res) => {
           triggerToast(
             res?.message || "Invitation dispatched successfully with module roles and scopes.",
             Boolean(res?.msSyncWarning)
           );
+          setInviteInitialUser(null);
           fetchUsersDirectory();
         }}
         departments={departments}
         designations={designations}
-        managers={users}
+        managers={workspaceManagers}
         roles={roles}
         moduleRoles={moduleRoles}
         designProjects={designProjects}
         designTowers={designTowers}
         auditProjects={auditProjects}
         isCallerSuperAdmin={Boolean(isSuperAdmin || serverIsSuperAdmin)}
+        initialUser={inviteInitialUser}
       />
 
       {/* Dismissable Informational Alerts */}
@@ -1139,17 +1169,29 @@ export default function UserMasterPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button
           type="button"
-          onClick={() => { setSyncFilter("ALL"); setDomainFilter("ALL"); setStatusFilter("ALL"); }}
-          className={`text-left rounded-xl border p-3.5 transition-colors bg-surface ${syncFilter === "ALL" && domainFilter === "ALL" && statusFilter === "ALL" ? "border-primary/40 ring-1 ring-primary/20" : "border-border hover:bg-sunken/50"}`}
+          onClick={() => { setUserTypeFilter("WORKSPACE"); setSyncFilter("ALL"); setDomainFilter("ALL"); setStatusFilter("ALL"); }}
+          className={`text-left rounded-xl border p-3.5 transition-colors bg-surface ${userTypeFilter === "WORKSPACE" && syncFilter === "ALL" && domainFilter === "ALL" && statusFilter === "ALL" ? "border-primary/40 ring-1 ring-primary/20" : "border-border hover:bg-sunken/50"}`}
         >
-          <span className="text-xs text-muted block">Total people</span>
-          <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">{summaryStats.total}</span>
-          <span className="text-[11.5px] text-muted">{summaryStats.activeCount} active · {summaryStats.disabledCount} disabled</span>
+          <span className="text-xs text-muted block">Workspace users</span>
+          <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">{summaryStats.workspaceCount}</span>
+          <span className="text-[11.5px] text-muted">Invited with module access</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setSyncFilter((prev) => (prev === "SYNCED" ? "ALL" : "SYNCED"))}
+          onClick={() => { setUserTypeFilter("DIRECTORY"); setSyncFilter("ALL"); setDomainFilter("ALL"); setStatusFilter("ALL"); }}
+          className={`text-left rounded-xl border p-3.5 transition-colors ${userTypeFilter === "DIRECTORY" ? "border-warning-border bg-warning-soft/60 ring-1 ring-warning-border" : summaryStats.directoryOnlyCount > 0 ? "border-warning-border bg-warning-soft/30 hover:bg-warning-soft/50" : "border-border bg-surface hover:bg-sunken/50"}`}
+        >
+          <span className="text-xs text-muted block">Directory only (Not invited)</span>
+          <span className={`text-xl font-bold tabular-nums block mt-0.5 ${summaryStats.directoryOnlyCount > 0 ? "text-warning-text" : "text-foreground"}`}>
+            {summaryStats.directoryOnlyCount}
+          </span>
+          <span className="text-[11.5px] text-muted">Entra SCIM · Sign-in blocked</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setUserTypeFilter("ALL"); setSyncFilter((prev) => (prev === "SYNCED" ? "ALL" : "SYNCED")); }}
           className={`text-left rounded-xl border p-3.5 transition-colors bg-surface ${syncFilter === "SYNCED" ? "border-info-border bg-info-soft/40 ring-1 ring-info-border" : "border-border hover:bg-sunken/50"}`}
         >
           <span className="text-xs text-muted block">Entra synced</span>
@@ -1159,19 +1201,7 @@ export default function UserMasterPage() {
 
         <button
           type="button"
-          onClick={() => setSyncFilter((prev) => (prev === "NEEDS_MODULES" ? "ALL" : "NEEDS_MODULES"))}
-          className={`text-left rounded-xl border p-3.5 transition-colors ${syncFilter === "NEEDS_MODULES" ? "border-warning-border bg-warning-soft/60 ring-1 ring-warning-border" : summaryStats.needsModulesCount > 0 ? "border-warning-border bg-warning-soft/30 hover:bg-warning-soft/50" : "border-border bg-surface hover:bg-sunken/50"}`}
-        >
-          <span className="text-xs text-muted block">Needs module access</span>
-          <span className={`text-xl font-bold tabular-nums block mt-0.5 ${summaryStats.needsModulesCount > 0 ? "text-warning-text" : "text-foreground"}`}>
-            {summaryStats.needsModulesCount}
-          </span>
-          <span className="text-[11.5px] text-muted">Active accounts with 0 modules</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setDomainFilter((prev) => (prev === "NON_CHANDAK" ? "ALL" : "NON_CHANDAK"))}
+          onClick={() => { setUserTypeFilter("ALL"); setDomainFilter((prev) => (prev === "NON_CHANDAK" ? "ALL" : "NON_CHANDAK")); }}
           className={`text-left rounded-xl border p-3.5 transition-colors ${domainFilter === "NON_CHANDAK" ? "border-danger-border bg-danger-soft/60 ring-1 ring-danger-border" : summaryStats.nonChandakCount > 0 ? "border-danger-border bg-danger-soft/20 hover:bg-danger-soft/40" : "border-border bg-surface hover:bg-sunken/50"}`}
         >
           <span className="text-xs text-muted block">Non-@chandakgroup.com</span>
@@ -1179,6 +1209,51 @@ export default function UserMasterPage() {
             {summaryStats.nonChandakCount}
           </span>
           <span className="text-[11.5px] text-muted">Click to review &amp; bulk delete</span>
+        </button>
+      </div>
+
+      {/* Workspace User vs Directory Only Segment Bar */}
+      <div role="tablist" aria-label="Account scope" className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1.5 rounded-xl bg-sunken border border-border">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userTypeFilter === "WORKSPACE"}
+          onClick={() => setUserTypeFilter("WORKSPACE")}
+          className={`text-left rounded-lg px-3.5 py-2.5 transition-colors border ${userTypeFilter === "WORKSPACE" ? "bg-surface border-border shadow-xs" : "border-transparent hover:bg-surface/60"}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-foreground">Workspace users</span>
+            <span className="rounded-full bg-accent-soft text-accent-soft-text px-2 py-0.5 text-[11px] font-semibold tabular-nums">{summaryStats.workspaceCount}</span>
+          </div>
+          <span className="text-[11.5px] text-muted block mt-0.5">Invited users with module access</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userTypeFilter === "DIRECTORY"}
+          onClick={() => setUserTypeFilter("DIRECTORY")}
+          className={`text-left rounded-lg px-3.5 py-2.5 transition-colors border ${userTypeFilter === "DIRECTORY" ? "bg-surface border-border shadow-xs" : "border-transparent hover:bg-surface/60"}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-foreground">Directory only (Not invited)</span>
+            <span className="rounded-full bg-warning-soft text-warning-text px-2 py-0.5 text-[11px] font-semibold tabular-nums">{summaryStats.directoryOnlyCount}</span>
+          </div>
+          <span className="text-[11.5px] text-muted block mt-0.5">Entra SCIM sync · Cannot log in</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={userTypeFilter === "ALL"}
+          onClick={() => setUserTypeFilter("ALL")}
+          className={`text-left rounded-lg px-3.5 py-2.5 transition-colors border ${userTypeFilter === "ALL" ? "bg-surface border-border shadow-xs" : "border-transparent hover:bg-surface/60"}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-foreground">All directory accounts</span>
+            <span className="rounded-full bg-sunken text-muted border border-border px-2 py-0.5 text-[11px] font-semibold tabular-nums">{summaryStats.total}</span>
+          </div>
+          <span className="text-[11.5px] text-muted block mt-0.5">Combined directory &amp; cleanup</span>
         </button>
       </div>
 
@@ -1583,6 +1658,15 @@ export default function UserMasterPage() {
                                       {usr.email}
                                     </span>
                                     <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                      {isWorkspaceMember(usr) ? (
+                                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent-soft-text">
+                                          Workspace user
+                                        </span>
+                                      ) : (
+                                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-warning-soft text-warning-text border border-warning-border">
+                                          Directory only
+                                        </span>
+                                      )}
                                       <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${usr.is_active ? "bg-success-soft text-success-text" : "bg-sunken text-muted"}`}>
                                         {usr.is_active ? "Active" : "Disabled"}
                                       </span>
@@ -1669,6 +1753,27 @@ export default function UserMasterPage() {
 
                               <AppTableCell className="text-right w-24 shrink-0 pr-3" onClick={(e) => e.stopPropagation()}>
                                 <div className="flex items-center justify-end gap-1">
+                                  {canCreateUsers && !isWorkspaceMember(usr) && domainValid && (
+                                    <AppButton
+                                      aria-label="Invite as Workspace user"
+                                      variant="secondary"
+                                      type="button"
+                                      onClick={() => {
+                                        setInviteInitialUser({
+                                          fullName: usr.full_name,
+                                          email: usr.email,
+                                          departmentId: usr.department_id || "",
+                                          designationId: usr.designation_id || "",
+                                          managerId: usr.manager_id || "",
+                                        });
+                                        setInviteModalOpen(true);
+                                      }}
+                                      className="p-1.5 rounded-lg transition-all text-primary bg-accent-soft hover:bg-primary hover:text-white border border-border min-h-10 min-w-10 sm:min-h-8 sm:min-w-8"
+                                      title="Invite as Workspace user"
+                                    >
+                                      <Mail className="h-3.5 w-3.5" />
+                                    </AppButton>
+                                  )}
                                   {canUpdateUsers && (
                                     <AppButton aria-label="Assign workspace modules" variant="secondary"
                                       type="button"

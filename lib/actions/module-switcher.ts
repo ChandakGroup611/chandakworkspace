@@ -449,15 +449,27 @@ export async function assignUserModules(
       }
     }
 
-    // Synchronize canonical user_module_access for assigned modules (without overwriting customized roles/scopes)
+    // Synchronize canonical user_module_access in lockstep with moduleCodes:
+    // insert missing grants, update default flag, and REVOKE any unchecked modules.
     try {
+      const allowedSet = new Set(moduleCodes.filter((c) => codeToIdMap.has(c)));
       const { data: existingUma } = await supabaseAdmin
         .from("user_module_access")
-        .select("module_code")
+        .select("id, module_code")
         .eq("user_id", targetUserId);
       const existingCodes = new Set((existingUma || []).map((r: any) => r.module_code));
-      const newUmaRows = moduleCodes
-        .filter((c) => codeToIdMap.has(c) && !existingCodes.has(c) && c !== "DASHBOARDS")
+
+      const toRevoke = Array.from(existingCodes).filter((c) => !allowedSet.has(c));
+      if (toRevoke.length > 0) {
+        await supabaseAdmin
+          .from("user_module_access")
+          .delete()
+          .eq("user_id", targetUserId)
+          .in("module_code", toRevoke);
+      }
+
+      const newUmaRows = Array.from(allowedSet)
+        .filter((c) => !existingCodes.has(c) && c !== "DASHBOARDS")
         .map((c) => ({
           user_id: targetUserId,
           module_code: c,
@@ -469,6 +481,39 @@ export async function assignUserModules(
       if (newUmaRows.length > 0) {
         await supabaseAdmin.from("user_module_access").insert(newUmaRows);
       }
+
+      // Sync default flag in user_module_access
+      await supabaseAdmin
+        .from("user_module_access")
+        .update({ is_default: false })
+        .eq("user_id", targetUserId);
+      if (allowedSet.has(defaultCode)) {
+        await supabaseAdmin
+          .from("user_module_access")
+          .update({ is_default: true })
+          .eq("user_id", targetUserId)
+          .eq("module_code", defaultCode);
+      }
+
+      // Keep is_workspace_user flag synchronized with whether user holds >= 1 active module
+      const { data: umState } = await supabaseAdmin
+        .from("user_master")
+        .select("is_workspace_user, invited_at")
+        .eq("id", targetUserId)
+        .maybeSingle();
+      if (allowedSet.size > 0 && umState && !umState.is_workspace_user) {
+        await supabaseAdmin
+          .from("user_master")
+          .update({
+            is_workspace_user: true,
+            invited_at: umState.invited_at || new Date().toISOString(),
+            invited_by: user?.id || null,
+          })
+          .eq("id", targetUserId);
+      }
+
+      const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
+      await invalidateAllAuthorizationCaches({ userId: targetUserId, actorId: user?.id });
     } catch (umaSyncErr) {
       console.warn("[assignUserModules] user_module_access sync warning:", umaSyncErr);
     }

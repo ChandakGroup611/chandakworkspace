@@ -1152,6 +1152,9 @@ export async function inviteUserAction(
     user_code: userCode,
     is_active: true,
     is_deleted: false,
+    is_workspace_user: true,
+    invited_at: new Date().toISOString(),
+    invited_by: authUser.id,
     updated_at: new Date().toISOString()
   };
 
@@ -1413,6 +1416,20 @@ export async function saveUserModuleAccessAction(
       console.error("[saveUserModuleAccessAction] Insert error:", insertErr);
       return { success: false, error: `Failed to save module access: ${insertErr.message}` };
     }
+    const { data: currentUm } = await adminClient
+      .from("user_master")
+      .select("invited_at")
+      .eq("id", targetUserId)
+      .maybeSingle();
+    await adminClient
+      .from("user_master")
+      .update({
+        is_workspace_user: true,
+        invited_at: currentUm?.invited_at || new Date().toISOString(),
+        invited_by: authUser.id,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", targetUserId);
   }
 
   // 3. Synchronize legacy tables (user_modules, dashboard_user_access, design_user_access)

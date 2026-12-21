@@ -45,6 +45,7 @@ export interface ModuleUserMasterCandidate {
   email: string;
   userCode: string | null;
   departmentName: string | null;
+  isWorkspaceUser: boolean;
 }
 
 async function getCallerAuth() {
@@ -111,7 +112,7 @@ export async function getModuleUserMasterBootstrapAction(): Promise<{
         .order("role_code"),
       supabaseAdmin
         .from("user_master")
-        .select("id, full_name, email, user_code, department:departments(name)")
+        .select("id, full_name, email, user_code, is_workspace_user, department:departments(name)")
         .eq("is_active", true)
         .eq("is_deleted", false)
         .order("full_name")
@@ -142,6 +143,7 @@ export async function getModuleUserMasterBootstrapAction(): Promise<{
         email: u.email || "",
         userCode: u.user_code || null,
         departmentName: deptObj?.name || null,
+        isWorkspaceUser: Boolean(u.is_workspace_user),
       };
     });
 
@@ -287,6 +289,20 @@ export async function addUsersToModuleMasterAction(params: {
       }
 
       await syncSingleModuleLegacyRow(params.moduleCode, userId, true, roleCode);
+      const { data: uRow } = await supabaseAdmin
+        .from("user_master")
+        .select("invited_at")
+        .eq("id", userId)
+        .maybeSingle();
+      await supabaseAdmin
+        .from("user_master")
+        .update({
+          is_workspace_user: true,
+          invited_at: uRow?.invited_at || nowIso,
+          invited_by: caller.userId,
+          updated_at: nowIso,
+        })
+        .eq("id", userId);
     }
 
     await invalidateAllAuthorizationCaches({

@@ -111,6 +111,11 @@ export async function GET(request: Request) {
         return NextResponse.redirect(`${redirectOrigin}/login?error=invalid-domain`);
       }
 
+      if (!isSuperAdmin && userRecord.is_workspace_user === false) {
+        await supabase.auth.signOut();
+        return NextResponse.redirect(`${redirectOrigin}/login?error=no-module-access`);
+      }
+
       // Step 3: Fetch authoritative assigned modules from user_modules and user_module_access
       const [{ data: userModuleRows }, { data: umaRows }] = await Promise.all([
         supabaseAdmin

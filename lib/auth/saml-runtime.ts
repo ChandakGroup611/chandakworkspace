@@ -1381,14 +1381,17 @@ export async function completeSamlSignInResponse(params: {
   let activeModuleCode = "TASK_WORKFLOW";
 
   if (!isSuperAdmin) {
-    if (assignedModules.length === 0) {
+    if (userRecord.is_workspace_user === false || assignedModules.length === 0) {
       await recordSamlRuntimeEvent({
         actor: userRecord.email || identity.email,
-        event: "SAML login blocked (no active module access)",
+        event: "SAML login blocked (not invited / no active module access)",
         outcome: "Rejected",
         authSuccess: false,
-        failureReason: "User has 0 active module entitlements",
-        detail: "Denied SAML login because user has zero assigned modules.",
+        failureReason:
+          userRecord.is_workspace_user === false
+            ? "Account is directory-only (not invited as a Workspace user)"
+            : "User has 0 active module entitlements",
+        detail: "Denied SAML login because user is not an invited Workspace user with active module access.",
       });
       return NextResponse.redirect(`${redirectOrigin}/login?error=no-module-access`, { status: 303 });
     } else if (assignedModules.length === 1) {

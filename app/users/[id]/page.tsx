@@ -161,11 +161,9 @@ export default function UserFormPage() {
 
   // Module Entitlements
   const [availableModules, setAvailableModules] = useState<any[]>([]);
-  const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>(
-    isEditingMode ? [] : ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]
-  );
+  const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>([]);
   const [selectedDashboards, setSelectedDashboards] = useState<string[]>([]);
-  const [defaultModuleCode, setDefaultModuleCode] = useState<string>("TASK_WORKFLOW");
+  const [defaultModuleCode, setDefaultModuleCode] = useState<string>("");
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [assignModalSaving, setAssignModalSaving] = useState(false);
 
@@ -219,9 +217,15 @@ export default function UserFormPage() {
       setAvailableModules(systemModules);
 
       const rawUsers = data.users || [];
-      const managers = rawUsers.filter((u: any) =>
-        data.roles?.find((r: any) => r.id === u.role_id)?.code !== "VIEWER" && u.is_active
+      const currentEditUser = isEditingMode ? rawUsers.find((u: any) => u.id === id) : null;
+      const keptManagerIds = new Set(
+        [currentEditUser?.manager_id, currentEditUser?.level2_manager_id, currentEditUser?.level3_manager_id].filter(Boolean)
       );
+      const managers = rawUsers.filter((u: any) => {
+        if (keptManagerIds.has(u.id)) return true;
+        const isWorkspace = Boolean(u.is_workspace_user) || (u.assigned_module_count ?? u.assigned_module_codes?.length ?? 0) > 0;
+        return isWorkspace && data.roles?.find((r: any) => r.id === u.role_id)?.code !== "VIEWER" && u.is_active;
+      });
       setAvailableManagers(managers);
 
       // Check current user permissions
@@ -314,12 +318,9 @@ export default function UserFormPage() {
         }
       } else {
         document.title = "Register account · People · Chandak Workspace";
-        // New user: grant all active modules with TASK_WORKFLOW as default
-        const allCodes = systemModules.map((m: any) => m.code);
-        if (allCodes.length > 0) {
-          setSelectedModuleCodes(allCodes);
-        }
-        setDefaultModuleCode("TASK_WORKFLOW");
+        // New user: start with zero modules selected so admin explicitly grants only required modules
+        setSelectedModuleCodes([]);
+        setDefaultModuleCode("");
       }
     } catch (err: any) {
       setErrorAlert("Failed to load dependency records.");
@@ -498,6 +499,15 @@ export default function UserFormPage() {
                   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${formIsActive ? "bg-success-soft text-success-text border border-success-border" : "bg-danger-soft text-danger-text border border-danger-border"}`}>
                     {formIsActive ? "Active" : "Suspended"}
                   </span>
+                  {selectedModuleCodes.length === 0 && !msDirectoryProfile?.is_workspace_user ? (
+                    <span className="inline-flex items-center rounded-full bg-warning-soft text-warning-text border border-warning-border px-2.5 py-0.5 text-xs font-semibold">
+                      Directory only · Not invited
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full bg-accent-soft text-accent-soft-text border border-border px-2.5 py-0.5 text-xs font-semibold">
+                      Workspace user
+                    </span>
+                  )}
                   {selectedModuleCodes.length === 0 ? (
                     <span className="inline-flex items-center rounded-full bg-warning-soft text-warning-text border border-warning-border px-2.5 py-0.5 text-xs font-semibold">
                       Needs modules

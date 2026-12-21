@@ -47,6 +47,13 @@ export interface UserInviteWizardModalProps {
   designTowers?: Array<{ id: string; project_id: string; tower_name: string }>;
   auditProjects?: Array<{ id: string; code: string; name: string }>;
   isCallerSuperAdmin: boolean;
+  initialUser?: {
+    fullName?: string;
+    email?: string;
+    departmentId?: string;
+    designationId?: string;
+    managerId?: string;
+  } | null;
 }
 
 const MODULE_DEFINITIONS = [
@@ -129,7 +136,8 @@ export function UserInviteWizardModal({
   designProjects = [],
   designTowers = [],
   auditProjects = [],
-  isCallerSuperAdmin
+  isCallerSuperAdmin,
+  initialUser = null,
 }: UserInviteWizardModalProps) {
   const [designProjectIds, setDesignProjectIds] = useState<string[]>([]);
   const [designSubProjectIds, setDesignSubProjectIds] = useState<string[]>([]);
@@ -151,12 +159,22 @@ export function UserInviteWizardModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (initialUser) {
+      setFullName(initialUser.fullName || "");
+      setEmail(initialUser.email || "");
+      setDepartmentId(initialUser.departmentId || "");
+      setDesignationId(initialUser.designationId || "");
+      setManagerId(initialUser.managerId || "");
+      setStep(1);
+      setErrorMsg(null);
+      setMsLookupDoneFor(initialUser.email ? initialUser.email.trim().toLowerCase() : "");
+    }
     fetchDesignDepartmentsAction().then((res) => {
       if (res.success && res.departments) {
         setDesignDepartments(res.departments);
       }
     });
-  }, [isOpen]);
+  }, [isOpen, initialUser]);
 
   useEffect(() => {
     if (!departmentId || designDepartments.length === 0 || designDepartmentId) return;

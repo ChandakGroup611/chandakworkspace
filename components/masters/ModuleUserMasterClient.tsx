@@ -88,11 +88,13 @@ export function ModuleUserMasterClient({
 
   const availableCandidates = useMemo(() => {
     const q = addSearch.trim().toLowerCase();
-    return candidates.filter((c) => {
-      if (existingIds.has(c.id)) return false;
-      if (!q) return true;
-      return `${c.fullName} ${c.email} ${c.departmentName || ""}`.toLowerCase().includes(q);
-    });
+    return candidates
+      .filter((c) => {
+        if (existingIds.has(c.id)) return false;
+        if (!q) return true;
+        return `${c.fullName} ${c.email} ${c.departmentName || ""}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => Number(b.isWorkspaceUser) - Number(a.isWorkspaceUser) || a.fullName.localeCompare(b.fullName));
   }, [candidates, existingIds, addSearch]);
 
   const refreshData = async () => {
@@ -480,9 +482,14 @@ export function ModuleUserMasterClient({
                           <span className="block truncate text-[11px] text-muted">{cand.email}</span>
                         </span>
                       </span>
-                      {cand.departmentName && (
-                        <span className="shrink-0 text-[11px] text-muted">{cand.departmentName}</span>
-                      )}
+                      <span className="shrink-0 flex items-center gap-1.5">
+                        <AppBadge variant={cand.isWorkspaceUser ? "accent" : "warning"}>
+                          {cand.isWorkspaceUser ? "Workspace user" : "Directory only"}
+                        </AppBadge>
+                        {cand.departmentName && (
+                          <span className="text-[11px] text-muted hidden sm:inline">{cand.departmentName}</span>
+                        )}
+                      </span>
                     </label>
                   );
                 })

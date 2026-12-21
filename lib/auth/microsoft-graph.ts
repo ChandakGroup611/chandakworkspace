@@ -621,83 +621,10 @@ export async function syncMicrosoftUserToMaster({
       return { success: true, userRecord: updatedRecord || existingUser, isNewUser: false };
     }
 
-    // Step 6: Provision New User
-    const userCode = `USR-${authUserId.substring(0, 8).toUpperCase()}`;
-
-    // Look up default role (USER)
-    const { data: defaultRole } = await supabaseAdmin
-      .from("roles")
-      .select("id")
-      .eq("code", "USER")
-      .maybeSingle();
-
-    const insertPayload: Record<string, any> = {
-      id: authUserId,
-      email: resolvedEmail || `${authUserId}@chandakgroup.tech`,
-      full_name: fullName,
-      user_code: userCode,
-      is_active: true,
-      is_deleted: false,
-      role_id: defaultRole?.id || null,
-      microsoft_id: msId || null,
-      user_principal_name: upn || null,
-      first_name: firstName || null,
-      last_name: lastName || null,
-      job_title: jobTitle || null,
-      department_name: departmentName || null,
-      department_id: resolvedDepartmentId || null,
-      designation_id: resolvedDesignationId || null,
-      office_location: officeLocation || null,
-      mobile_phone: mobilePhone || null,
-      business_phone: businessPhone || null,
-      company_name: companyName || null,
-      mail_nickname: graphProfile?.mailNickname || null,
-      employee_id: graphProfile?.employeeId || null,
-      employee_type: graphProfile?.employeeType || null,
-      street_address: graphProfile?.streetAddress || null,
-      city: graphProfile?.city || null,
-      state: graphProfile?.state || null,
-      postal_code: graphProfile?.postalCode || null,
-      country: graphProfile?.country || null,
-      preferred_language: graphProfile?.preferredLanguage || null,
-      usage_location: graphProfile?.usageLocation || null,
-      ms_manager_name: graphProfile?.manager?.displayName || null,
-      ms_manager_email: graphProfile?.manager?.email || null,
-      ms_account_enabled: typeof graphProfile?.accountEnabled === "boolean" ? graphProfile.accountEnabled : null,
-      manager_id: resolvedManagerId || null,
-      profile_photo: photoUrl || null,
-      ms_profile_synced_at: nowIso,
-      last_login_at: nowIso,
-      created_at: nowIso,
-      updated_at: nowIso,
-    };
-
-    const { data: createdRecord, error: insertError } = await supabaseAdmin
-      .from("user_master")
-      .insert(insertPayload)
-      .select()
-      .single();
-
-    if (insertError) {
-      console.error("[Microsoft Graph] Failed to provision new user_master:", insertError.message);
-      // Fallback check if another parallel request inserted
-      const { data: fallbackUser } = await supabaseAdmin
-        .from("user_master")
-        .select("*")
-        .eq("id", authUserId)
-        .maybeSingle();
-
-      if (fallbackUser) {
-        return { success: true, userRecord: fallbackUser, isNewUser: false };
-      }
-      return { success: false, userRecord: null, isNewUser: false };
-    }
-
-    // Assign default operational modules to new user
-    const { assignUserModules } = await import("@/lib/actions/module-switcher");
-    await assignUserModules(authUserId, ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"], "TASK_WORKFLOW");
-
-    return { success: true, userRecord: createdRecord, isNewUser: true };
+    // Step 6: Do NOT auto-provision uninvited users or auto-grant operational modules.
+    // Only users explicitly invited / granted access by an administrator in Chandak Workspace may sign in.
+    console.info(`[Microsoft Graph] Blocked auto-provisioning for uninvited account: ${resolvedEmail || upn || authUserId}`);
+    return { success: true, userRecord: null, isNewUser: false };
   } catch (err: any) {
     console.error("[Microsoft Graph] syncMicrosoftUserToMaster error:", err);
     return { success: false, userRecord: null, isNewUser: false };

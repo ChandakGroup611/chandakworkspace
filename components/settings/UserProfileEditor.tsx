@@ -169,7 +169,7 @@ export default function UserProfileEditor() {
         const { fetchOnboardingMasters } = await import("@/lib/actions/auth-permissions");
         const [masters, usersRes] = await Promise.all([
           fetchOnboardingMasters(),
-          supabase.from("user_master").select("id, full_name, profile_photo, role_id").eq("is_active", true).neq("id", authUser.id)
+          supabase.from("user_master").select("id, full_name, profile_photo, role_id").eq("is_active", true).eq("is_deleted", false).eq("is_workspace_user", true).neq("id", authUser.id)
         ]);
         
         if (masters.departments) setDepartments(masters.departments);
