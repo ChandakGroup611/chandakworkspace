@@ -532,6 +532,25 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
     window.print();
   };
 
+  const overviewDrillFiltered = useMemo(() => {
+    if (!overviewDrill) return [];
+    const q = overviewDrillSearch.trim().toLowerCase();
+    if (!q) return overviewDrill.items;
+    return overviewDrill.items.filter((m) => {
+      const hay = `${m.module || ""} ${m.code || ""} ${m.title || ""} ${m.workspaceName || ""} ${m.user || ""} ${m.rawStatus || m.status || ""} ${m.priority || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [overviewDrill, overviewDrillSearch]);
+
+  const overviewDrillEntities = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of overviewDrillFiltered) {
+      const mod = String(r.module || "Item");
+      map.set(mod, (map.get(mod) || 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [overviewDrillFiltered]);
+
   if (!mounted) {
     return <div style={{ padding: '2rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>Loading the command center…</div>;
   }
@@ -676,25 +695,6 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
     setOverviewDrillSearch("");
     setOverviewDrill({ title: OVERVIEW_DRILL_LABELS[key], items, footerHref, footerLabel });
   };
-
-  const overviewDrillFiltered = useMemo(() => {
-    if (!overviewDrill) return [];
-    const q = overviewDrillSearch.trim().toLowerCase();
-    if (!q) return overviewDrill.items;
-    return overviewDrill.items.filter((m) => {
-      const hay = `${m.module || ""} ${m.code || ""} ${m.title || ""} ${m.workspaceName || ""} ${m.user || ""} ${m.rawStatus || m.status || ""} ${m.priority || ""}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [overviewDrill, overviewDrillSearch]);
-
-  const overviewDrillEntities = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of overviewDrillFiltered) {
-      const mod = String(r.module || "Item");
-      map.set(mod, (map.get(mod) || 0) + 1);
-    }
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-  }, [overviewDrillFiltered]);
 
   return (
     <ExperienceProvider mode="executive">
