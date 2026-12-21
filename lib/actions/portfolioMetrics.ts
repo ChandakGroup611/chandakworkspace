@@ -115,7 +115,8 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         .limit(500),
     ]);
     const isSuperAdmin = accessScope.isSuperAdmin || (await hasPermission(userId, "SUPER_ADMIN"));
-    const canViewAllPortfolio = isSuperAdmin || (await hasPermission(userId, "DASHBOARDS_MANAGE"));
+    // Strict scope invariant: ONLY Super Admin may view users or portfolio records outside their own scope/reporting tree.
+    const canViewAllPortfolio = isSuperAdmin;
 
     // Fast targeted user lookup: fetch ONLY granted TASK_WORKFLOW users (avoids scanning 720+ directory-only rows)
     const grantedRoleById = new Map<string, string>();
@@ -654,14 +655,22 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       });
     });
 
+    const allowedUserSet = new Set(candidateIds);
+    const scopedItems = isSuperAdmin
+      ? allItems
+      : allItems.filter((item) =>
+          (item.userId && allowedUserSet.has(item.userId)) ||
+          (item.creatorId && allowedUserSet.has(item.creatorId))
+        );
+
     return {
-      items: allItems,
+      items: scopedItems,
       users: usersList,
       currentUserId: userId,
       currentUserName,
       isSuperAdmin,
-      canViewTeam: canViewAllPortfolio || accessScope.isManager,
-      canCompareUsers: (canViewAllPortfolio || accessScope.isManager) && usersList.length > 1,
+      canViewTeam: isSuperAdmin || (accessScope.isManager && usersList.length > 1),
+      canCompareUsers: (isSuperAdmin || accessScope.isManager) && usersList.length > 1,
       istTodayKey: todayIst,
       error: null
     };
