@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,6 +33,8 @@ import {
 } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
+import { MoreMenu } from "./MoreMenu";
+import { DeleteTaskButton } from "./DeleteTaskButton";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
@@ -219,10 +221,13 @@ export function DailyTrackerClient({
     });
   }
 
+  // your own logs for this day that are not sent for sign-off yet
+  const myDrafts = data.logs.filter((r) => !r.id.startsWith("task:") && r.user_id === data.me && r.approval_status === "Draft").length;
+
   async function handleSubmitDay() {
     const ok = await confirmAction({
       title: `Submit work sheet for ${fmtDate(data.selectedDate)}?`,
-      description: "Your day's logs will be submitted to the configured manager approval workflow.",
+      description: `${myDrafts} of your logs for this day go to your manager for sign-off. After that they cannot be changed unless the manager sends them back.`,
       confirmLabel: "Submit day",
     });
     if (!ok) return;
@@ -277,10 +282,14 @@ export function DailyTrackerClient({
     ? data.people.filter((p) => !p.projectIds || p.projectIds.includes(subModalRow.project_id))
     : [];
 
-  async function openQuickUpdate() {
+  // whose open tasks Quick update shows: yours, or (for a manager) someone on the team
+  const [quickWho, setQuickWho] = useState(data.me);
+  async function openQuickUpdate(who: string = quickWho) {
+    setQuickWho(who);
     setQuickOpen(true);
     setQuickLoading(true);
-    const res = await getDailyTrackerQuickOptions(data.today);
+    setQuickTasks([]);
+    const res = await getDailyTrackerQuickOptions(data.today, who);
     setQuickLoading(false);
     if (!res.success) return void toast.error(res.error);
     setQuickTasks(res.data.openTasks);
@@ -465,7 +474,7 @@ export function DailyTrackerClient({
             <div className="flex flex-wrap items-center gap-2">
               {isToday && (
                 <>
-                  <AppButton size="sm" variant="outline" disabled={pending} onClick={openQuickUpdate} leftIcon={<Zap className="h-3.5 w-3.5" />} title="Log today's work on several of your open tasks at once">
+                  <AppButton size="sm" variant="outline" disabled={pending} onClick={() => openQuickUpdate()} leftIcon={<Zap className="h-3.5 w-3.5" />} title="Log today's work on several of your open tasks at once">
                     Quick update
                   </AppButton>
                   <AppButton size="sm" variant="outline" disabled={pending} onClick={openCarryForward} leftIcon={<CopyCheck className="h-3.5 w-3.5" />} title="Copy unfinished activities from your last work day to today">
@@ -473,8 +482,15 @@ export function DailyTrackerClient({
                   </AppButton>
                 </>
               )}
-              <AppButton size="sm" variant="secondary" disabled={pending} onClick={handleSubmitDay} leftIcon={<Send className="h-3.5 w-3.5" />} title="Send your logged entries for this day to your manager for sign-off">
-                Submit day
+              <AppButton
+                size="sm"
+                variant="secondary"
+                disabled={pending || myDrafts === 0}
+                onClick={handleSubmitDay}
+                leftIcon={<Send className="h-3.5 w-3.5" />}
+                title={myDrafts ? "Send your logged entries for this day to your manager for sign-off" : "You have no logged entries waiting to be sent for this day. Log your work first."}
+              >
+                {myDrafts ? `Submit day (${myDrafts})` : "Submit day"}
               </AppButton>
               <Link href="/liaison/daily-tracker/new">
                 <AppButton size="sm" variant="primary" leftIcon={<Plus className="h-4 w-4" />}>
@@ -685,6 +701,7 @@ export function DailyTrackerClient({
                               </AppButton>
                             </Link>
                           )}
+                          {r.task_id && <TaskMenu r={r} canEdit={data.canEditTask} canDelete={data.canDeleteTask} />}
                         </div>
                       </td>
                     </tr>
@@ -771,6 +788,7 @@ export function DailyTrackerClient({
                         </AppButton>
                       </Link>
                     )}
+                    {r.task_id && <TaskMenu r={r} canEdit={data.canEditTask} canDelete={data.canDeleteTask} />}
                   </div>
                 </li>
               ))}
@@ -853,15 +871,29 @@ export function DailyTrackerClient({
       <Dialog open={quickOpen} onOpenChange={(o) => !o && setQuickOpen(false)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Quick update: my open tasks for {fmtDate(data.today)}</DialogTitle>
+            <DialogTitle>Quick update: open tasks for {fmtDate(data.today)}</DialogTitle>
           </DialogHeader>
+          {data.canUpdateOthers && (
+            <label className="flex flex-wrap items-center gap-2 text-[13px] text-subtle">
+              Whose open tasks
+              <select value={quickWho} onChange={(e) => openQuickUpdate(e.target.value)} className={`${fieldClass} w-auto min-w-[200px]`} aria-label="Whose open tasks">
+                <option value={data.me}>Mine</option>
+                {data.people.filter((p) => p.id !== data.me).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <p className="text-[12.5px] text-muted">
             Tick the tasks you worked on today, set their status, and write what you did in each half of the day. The task's project, milestone, stage, priority and dates are copied for you.
           </p>
           {quickLoading ? (
             <p className="py-6 text-center text-[13px] text-muted">Loading open tasks...</p>
           ) : quickTasks.length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-muted">You have no open tasks to update.</p>
+            <p className="py-6 text-center text-[13px] text-muted">
+              {quickWho === data.me ? "You have no open tasks to update." : "This person has no open tasks to update."}
+              {quickWho === data.me && data.canUpdateOthers ? " Pick a person above to update their tasks." : ""}
+            </p>
           ) : (
             <div className="space-y-3">
               {quickTasks.map((t) => {
@@ -952,7 +984,9 @@ export function DailyTrackerClient({
           {carryLoading ? (
             <p className="py-6 text-center text-[13px] text-muted">Checking previous logs...</p>
           ) : carryRows.length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-muted">No unlogged open activities found from your previous work day.</p>
+            <p className="py-6 text-center text-[13px] text-muted">
+              Nothing to carry forward. Carry forward copies your own unfinished logs from your last work day, and skips tasks that are done or already logged today.
+            </p>
           ) : (
             <div className="space-y-2.5">
               <p className="text-[12.5px] text-muted">
@@ -1173,4 +1207,26 @@ function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
   }
   const so = SIGN_OFF[row.approval_status];
   return so ? <AppBadge variant={so.variant}>{so.label}</AppBadge> : null;
+}
+
+/**
+ * The task behind a row: open, edit or delete it from the list (21 Dec 2026). Delete first shows the
+ * sub-tasks and waiting tasks to remove, in order, on the same screen.
+ */
+function TaskMenu({ r, canEdit, canDelete }: { r: LiaisonDailyWorkRow; canEdit: boolean; canDelete: boolean }) {
+  if (!r.task_id) return null;
+  const no = r.task_no ? `T-${r.task_no}` : "task";
+  return (
+    <MoreMenu>
+      <Link href={`/liaison/tasks/${r.task_id}`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
+        <ExternalLink className="h-4 w-4" aria-hidden /> Open {no}
+      </Link>
+      {canEdit && (
+        <Link href={`/liaison/tasks/${r.task_id}/edit`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
+          <Pencil className="h-4 w-4" aria-hidden /> Edit {no}
+        </Link>
+      )}
+      {canDelete && r.task_no && <DeleteTaskButton taskId={r.task_id} taskNo={r.task_no} title={r.activity_title} label={`Delete ${no}`} />}
+    </MoreMenu>
+  );
 }

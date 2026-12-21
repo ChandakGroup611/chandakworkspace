@@ -765,6 +765,13 @@ export interface DailyTrackerData {
   canCreate: boolean;
   canApproveDaily: boolean;
   canApproveExtension: boolean;
+  /** the signed-in person (Submit day counts their draft logs) */
+  me: string;
+  /** a manager can open Quick update for someone else */
+  canUpdateOthers: boolean;
+  /** Row buttons for the task behind a row (edit page, delete with linked records). The server checks again. */
+  canEditTask: boolean;
+  canDeleteTask: boolean;
 }
 
 export async function getDailyTrackerData(dateParam?: string): Promise<Result<DailyTrackerData>> {
@@ -1054,6 +1061,10 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   return ok({
     today,
     selectedDate,
+    me: ctx.userId,
+    canUpdateOthers: hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE"),
+    canEditTask: hasPerm(ctx, "LIAISON_TASK_EDIT"),
+    canDeleteTask: hasPerm(ctx, "LIAISON_TASK_DELETE"),
     logs: rows,
     statuses,
     priorities,
@@ -1869,7 +1880,10 @@ export async function submitDailyWorkForApproval(logDate?: string): Promise<Resu
 
   const primaryProjectId = String(drafts[0].project_id);
   const { workflowId, steps } = await resolveWorkflowAndSteps("DAILY_SIGNOFF", primaryProjectId);
+  if (!steps.length) return fail("The daily sign-off workflow has no steps. Ask an admin to add one in Liaison settings.");
   const firstApprover = await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, primaryProjectId, ctx.userId);
+  // Without an approver the request would wait forever with nobody to act on it (21 Dec 2026).
+  if (!firstApprover) return fail("No manager was found to sign off your day for this project. Ask an admin to set the daily sign-off approver.");
 
   const { data: reqRow, error: reqErr } = await supabaseAdmin
     .from("liaison_approval_requests")
@@ -2871,8 +2885,10 @@ export interface CarryForwardLogOption {
   notes: string | null;
 }
 
-export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
+export async function getDailyTrackerQuickOptions(targetDate?: string, forUserId?: string): Promise<
   Result<{
+    /** whose open tasks these are */
+    who: string;
     today: string;
     openTasks: QuickOpenTaskOption[];
     carryForwardLogs: CarryForwardLogOption[];
@@ -2885,6 +2901,9 @@ export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
   const currentDay = todayIST();
   const validTarget = targetDate && DATE_RE.test(targetDate) && targetDate <= currentDay ? targetDate : currentDay;
   const today = validTarget;
+  // A manager can open Quick update for someone on the team (the save already allows it). Others: their own.
+  const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const who = forUserId && canAny && UUID_RE.test(forUserId) ? forUserId : ctx.userId;
   const [statusesRes, tasksRes, todayLogsRes, prevLogsRes] = await Promise.all([
     supabaseAdmin.from("liaison_task_statuses").select("id, name, category").eq("is_deleted", false),
     supabaseAdmin
@@ -2894,13 +2913,16 @@ export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
       )
       .eq("is_deleted", false)
       .is("parent_task_id", null)
+      // only this person's tasks: before, the first 500 tasks of every project were read and then filtered,
+      // so people with later due dates could see an empty list (21 Dec 2026)
+      .or(`owner_id.eq.${who},co_owner_ids.cs.{${who}}`)
       .order("due_date", { ascending: true })
-      .limit(500),
+      .limit(1000),
     supabaseAdmin
       .from("liaison_daily_work_logs")
       .select("id, task_id, activity_title, project_id, first_half_log, second_half_log")
       .eq("log_date", today)
-      .eq("user_id", ctx.userId)
+      .eq("user_id", who)
       .eq("is_deleted", false),
     supabaseAdmin
       .from("liaison_daily_work_logs")
@@ -2933,7 +2955,7 @@ export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
     const pid = String(t.project_id);
     if (!inScope(ctx, pid)) continue;
     const coOwners = Array.isArray(t.co_owner_ids) ? (t.co_owner_ids as string[]) : [];
-    const mine = t.owner_id === ctx.userId || coOwners.includes(ctx.userId);
+    const mine = t.owner_id === who || coOwners.includes(who);
     if (!mine) continue;
     const isClosed =
       (t.status_id && doneStatusIds.has(String(t.status_id))) ||
@@ -2977,6 +2999,16 @@ export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
   }
 
   const prevRows = prevLogsRes.data || [];
+  // A log keeps the status it had that day; the task may be done or deleted since. Check the task now.
+  const prevTaskIds = Array.from(new Set(prevRows.map((l) => (l.task_id ? String(l.task_id) : "")).filter(Boolean)));
+  const { data: prevTasksNow } = prevTaskIds.length
+    ? await supabaseAdmin.from("liaison_tasks").select("id, status, status_id, is_deleted").in("id", prevTaskIds)
+    : { data: [] as { id: string; status: string | null; status_id: string | null; is_deleted: boolean }[] };
+  const closedTaskNow = new Set(
+    (prevTasksNow || [])
+      .filter((t) => t.is_deleted || (t.status_id && doneStatusIds.has(String(t.status_id))) || t.status === "Done" || t.status === "Cancelled")
+      .map((t) => String(t.id))
+  );
   const carrySourceDate = prevRows.length ? String(prevRows[0].log_date) : null;
   const carryForwardLogs: CarryForwardLogOption[] = [];
   if (carrySourceDate) {
@@ -2989,6 +3021,7 @@ export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
         l.status === "Done" ||
         l.status === "Cancelled";
       if (isClosed) continue;
+      if (l.task_id && closedTaskNow.has(String(l.task_id))) continue;
       if (l.task_id && loggedTaskIdsToday.has(String(l.task_id))) continue;
       const titleKey = `${pid}::${String(l.activity_title || "").trim().toLowerCase()}`;
       if (!l.task_id && loggedTitleToday.has(titleKey)) continue;
@@ -3026,7 +3059,8 @@ export async function getDailyTrackerQuickOptions(targetDate?: string): Promise<
     }
   }
 
-  return ok({ today, openTasks, carryForwardLogs, carrySourceDate });
+  // carry forward is always your own logs: when looking at someone else, leave it empty
+  return ok({ who, today, openTasks, carryForwardLogs: who === ctx.userId ? carryForwardLogs : [], carrySourceDate });
 }
 
 export async function quickLogOpenTasksBatch(
@@ -3243,9 +3277,16 @@ export async function carryForwardYesterdayLogs(logIds: string[]): Promise<Resul
     (existingToday || []).map((r) => `${r.project_id}::${String(r.activity_title || "").trim().toLowerCase()}`)
   );
 
+  const srcTaskIds = Array.from(new Set((sourceRows || []).map((r) => (r.task_id ? String(r.task_id) : "")).filter(Boolean)));
+  const { data: srcTasks } = srcTaskIds.length
+    ? await supabaseAdmin.from("liaison_tasks").select("id, status, is_deleted").in("id", srcTaskIds)
+    : { data: [] as { id: string; status: string | null; is_deleted: boolean }[] };
+  const goneOrDone = new Set((srcTasks || []).filter((t) => t.is_deleted || t.status === "Done" || t.status === "Cancelled").map((t) => String(t.id)));
+
   let copied = 0;
   for (const src of sourceRows || []) {
     if (!inScope(ctx, String(src.project_id))) continue;
+    if (src.task_id && goneOrDone.has(String(src.task_id))) continue;
     if (src.task_id && todayTaskIds.has(String(src.task_id))) continue;
     const tKey = `${src.project_id}::${String(src.activity_title || "").trim().toLowerCase()}`;
     if (!src.task_id && todayTitles.has(tKey)) continue;

@@ -12,7 +12,7 @@ export default async function DeletePointPage({ params }: { params: Promise<{ id
   const refs = await getPointRefs(id);
   if (!refs.point) notFound();
   return (
-    <div className="mx-auto max-w-4xl space-y-5 pb-6">
+    <div className="w-full space-y-5 pb-6">
       <div className="space-y-2 border-b border-border pb-4">
         <BackLink href={`/meet/points/${id}`} label="Back to the point" />
         <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">Delete {refs.point.code} "{refs.point.title}"</h1>

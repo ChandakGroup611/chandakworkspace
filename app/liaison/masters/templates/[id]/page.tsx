@@ -23,7 +23,7 @@ export default async function EditLiaisonTemplatePage({ params }: { params: Prom
   if (!t) return <EmptyState title="Saved route not found" description="It may have been archived." />;
   if (!res.data.can_edit) return <EmptyState kind="empty" title="Your role cannot change saved routes" description="Ask your liaison admin to change it." />;
   return (
-    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+    <div className="w-full space-y-3 pb-6">
       <PageHeader
         title={t.name}
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes", href: "/liaison/masters/templates" }, { label: t.name }]}

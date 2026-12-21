@@ -1536,6 +1536,11 @@ export async function deleteLiaisonTask(id: string, reason: string): Promise<Res
   if (dependents?.length) {
     return fail(`T-${dependents.map((d) => d.task_no).join(", T-")} depend${dependents.length === 1 ? "s" : ""} on this task. Delete or unlink dependent task${dependents.length === 1 ? "" : "s"} first.`);
   }
+  // sub-tasks would be left without a parent: they go first (21 Dec 2026)
+  const { data: children } = await supabaseAdmin.from("liaison_tasks").select("task_no").eq("parent_task_id", id).eq("is_deleted", false).order("task_no");
+  if (children?.length) {
+    return fail(`Sub-task${children.length === 1 ? "" : "s"} T-${children.map((d) => d.task_no).join(", T-")} must be deleted first.`);
+  }
   const { error } = await supabaseAdmin
     .from("liaison_tasks")
     .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: ctx.userId, delete_reason: why })
@@ -1546,6 +1551,81 @@ export async function deleteLiaisonTask(id: string, reason: string): Promise<Res
   revalidatePath("/liaison");
   if (task.case_id) revalidatePath(`/liaison/cases/${task.case_id}`);
   return ok({ id });
+}
+
+export interface TaskDeletePlan {
+  taskId: string;
+  taskNo: number;
+  title: string;
+  canDeleteTask: boolean;
+  /** Records that must go first, in the order to delete them (deepest first). */
+  blockers: { id: string; taskNo: number; title: string; status: string; link: "Sub-task" | "Waits on it"; of: number; canDelete: boolean }[];
+  /** Kept as history: daily logs written against the task. */
+  dailyLogs: number;
+  /** Milestone step this task does; it is unlinked, not deleted. */
+  stage: string | null;
+}
+
+/**
+ * Everything that hangs off a task, so the delete dialog can show it on the same page and the user
+ * can clear it in order: sub-tasks and tasks that wait on it (and theirs), deepest first (21 Dec 2026).
+ */
+export async function getLiaisonTaskDeletePlan(id: string): Promise<Result<TaskDeletePlan>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!UUID_RE.test(id)) return fail("This task was not found.");
+  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
+
+  type Node = { id: string; task_no: number; title: string; status: string; project_id: string };
+  const found: { node: Node; link: "Sub-task" | "Waits on it"; of: number; depth: number }[] = [];
+  const seen = new Set<string>([id]);
+  let frontier: { id: string; no: number }[] = [{ id, no: task.task_no }];
+  for (let depth = 1; frontier.length && depth <= 20 && found.length < 300; depth++) {
+    const ids = frontier.map((f) => f.id);
+    const noOf = new Map(frontier.map((f) => [f.id, f.no]));
+    const [kids, waiters] = await Promise.all([
+      supabaseAdmin.from("liaison_tasks").select("id, task_no, title, status, project_id, parent_task_id").in("parent_task_id", ids).eq("is_deleted", false),
+      supabaseAdmin.from("liaison_tasks").select("id, task_no, title, status, project_id, depends_on_task_id").in("depends_on_task_id", ids).eq("is_deleted", false),
+    ]);
+    const next: { id: string; no: number }[] = [];
+    const add = (rows: Record<string, unknown>[] | null, link: "Sub-task" | "Waits on it", key: string) => {
+      for (const r of rows || []) {
+        const rid = String(r.id);
+        if (seen.has(rid)) continue;
+        seen.add(rid);
+        const node = { id: rid, task_no: Number(r.task_no), title: String(r.title || ""), status: String(r.status || ""), project_id: String(r.project_id) };
+        found.push({ node, link, of: noOf.get(String(r[key])) ?? task.task_no, depth });
+        next.push({ id: rid, no: node.task_no });
+      }
+    };
+    add(kids.data as Record<string, unknown>[] | null, "Sub-task", "parent_task_id");
+    add(waiters.data as Record<string, unknown>[] | null, "Waits on it", "depends_on_task_id");
+    frontier = next;
+  }
+
+  const canDel = new Map<string, boolean>();
+  for (const pid of new Set([task.project_id, ...found.map((f) => f.node.project_id)])) {
+    canDel.set(pid, inScope(ctx, pid) && (await canLiaison(ctx.userId, "LIAISON_TASK_DELETE", { project_id: pid })));
+  }
+
+  const [{ count: logs }, { data: stageRow }] = await Promise.all([
+    supabaseAdmin.from("liaison_daily_work_logs").select("id", { count: "exact", head: true }).eq("task_id", id).eq("is_deleted", false),
+    supabaseAdmin.from("liaison_case_stages").select("seq, name, kase:liaison_cases(case_no)").eq("task_id", id).limit(1).maybeSingle(),
+  ]);
+  const kase = stageRow ? (Array.isArray(stageRow.kase) ? stageRow.kase[0] : stageRow.kase) : null;
+
+  return ok({
+    taskId: id,
+    taskNo: task.task_no,
+    title: task.title,
+    canDeleteTask: canDel.get(task.project_id) ?? false,
+    blockers: found
+      .sort((a, b) => b.depth - a.depth || a.node.task_no - b.node.task_no)
+      .map((f) => ({ id: f.node.id, taskNo: f.node.task_no, title: f.node.title, status: f.node.status, link: f.link, of: f.of, canDelete: canDel.get(f.node.project_id) ?? false })),
+    dailyLogs: logs || 0,
+    stage: stageRow ? `${(kase as { case_no?: string } | null)?.case_no || "Milestone"} · Step ${stageRow.seq} ${stageRow.name || ""}`.trim() : null,
+  });
 }
 
 /* ------------------------------------------------------------------ */

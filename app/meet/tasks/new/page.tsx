@@ -11,7 +11,7 @@ export default async function NewMeetTaskPage({ searchParams }: { searchParams: 
   const data = await getNewTaskFormData(sp.point);
   const back = sp.back && sp.back.startsWith("/meet") ? sp.back : "/meet/tasks";
   return (
-    <div className="mx-auto max-w-5xl space-y-5 pb-6">
+    <div className="w-full space-y-5 pb-6">
       <div className="space-y-2 border-b border-border pb-4">
         <BackLink href={back} label="Back" />
         <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading">New task</h1>

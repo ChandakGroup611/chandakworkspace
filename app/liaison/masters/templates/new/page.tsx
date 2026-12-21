@@ -15,7 +15,7 @@ export default async function NewLiaisonTemplatePage() {
   const can = ctx.data.permissions.includes("LIAISON_TEMPLATE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   if (!can) return <EmptyState kind="empty" title="Your role cannot change saved routes" description="Ask your liaison admin to add it." />;
   return (
-    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+    <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="New saved route"
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes", href: "/liaison/masters/templates" }, { label: "New saved route" }]}

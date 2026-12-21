@@ -27,7 +27,7 @@ export default async function NewLiaisonMilestonePage({
   if (!lookups.data.projects.length) return <EmptyState kind="empty" title="No projects yet" description="Add a project in Masters first." />;
   const canManageTemplates = perms.includes("LIAISON_TEMPLATE_CREATE") || perms.includes("LIAISON_MANAGE");
   return (
-    <div className="mx-auto max-w-6xl space-y-3 pb-6">
+    <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Create milestone"
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Milestones", href: "/liaison/milestones" }, { label: "Create milestone" }]}

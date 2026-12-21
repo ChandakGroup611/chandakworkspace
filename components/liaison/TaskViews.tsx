@@ -10,6 +10,7 @@ import { DndContext, PointerSensor, TouchSensor, useDraggable, useDroppable, use
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
+import { DeleteTaskButton } from "./DeleteTaskButton";
 import { deleteLiaisonTask, restoreLiaisonTask, setLiaisonTaskStatus, type DeletedTaskRow, type TaskListRow } from "@/lib/actions/liaison";
 import { TASK_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
@@ -21,26 +22,6 @@ import { DueChip, PriorityBadge, fmtDate } from "./bits";
 /* ------------------------------------------------------------------ */
 
 export function TaskRowActions({ taskId, taskNo, title, canEdit, canDelete }: { taskId: string; taskNo: number; title: string; canEdit: boolean; canDelete: boolean }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-
-  function remove() {
-    start(async () => {
-      const why = await promptAction({
-        title: `Delete T-${taskNo}?`,
-        description: `"${title}" leaves every list. Its audit log is kept and it stays recoverable in Recycle bin.`,
-        label: "Reason",
-        tone: "danger",
-        confirmLabel: "Delete",
-      });
-      if (!why) return;
-      const res = await deleteLiaisonTask(taskId, why);
-      if (!res.success) return void showActionError(res.error);
-      toast.success(`T-${taskNo} deleted`);
-      router.refresh();
-    });
-  }
-
   if (!canEdit && !canDelete) return null;
 
   return (
@@ -54,18 +35,8 @@ export function TaskRowActions({ taskId, taskNo, title, canEdit, canDelete }: { 
           <Pencil className="h-4 w-4" aria-hidden />
         </Link>
       )}
-      {canDelete && (
-        <AppButton
-          size="icon"
-          variant="ghost"
-          className="text-danger-text hover:bg-danger/10"
-          aria-label={`Delete T-${taskNo}`}
-          disabled={pending}
-          onClick={remove}
-        >
-          <Trash2 className="h-4 w-4" aria-hidden />
-        </AppButton>
-      )}
+      {/* Delete first lists the sub-tasks and waiting tasks to remove, in order (21 Dec 2026) */}
+      {canDelete && <DeleteTaskButton taskId={taskId} taskNo={taskNo} title={title} />}
     </div>
   );
 }
