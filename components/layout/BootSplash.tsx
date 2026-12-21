@@ -2,16 +2,14 @@
 /* ui-audit-allow hex-literal: the opening screen is always gold on dark, in every theme (owner, 7 Dec 2026) */
 
 /**
- * Opening screen of the installed app (owner, 7 Dec 2026): the Chandak pyramid (loader style C)
- * in shiny gold on a dark background, building and turning for about two seconds when the app is launched from
- * the home screen. It carries on seamlessly from the phone's own splash (dark background + the
+ * Opening screen (owner, 7 Dec 2026; badge since 22 Dec 2026): the Chandak 40-years badge, drawn as a
+ * sharp vector (public/chandak-40-badge.svg) in shiny gold on a dark background, with a turning gold
+ * ring and a sheen, for about three seconds. It carries on seamlessly from the phone's own splash (dark background + the
  * gold app icon, see app/manifest.ts). Shown once when the installed app is launched, and once
  * right after every sign-in (password or Microsoft), on phones and laptops alike. Never on /login. Styles: app/styles/loader.css (.gp-*, .cw-boot).
  */
 import React, { useEffect } from "react";
 
-const GOLD = ["#8a5a12", "#a8701a", "#c28a22", "#d9a52e", "#e9bd45", "#f5d36a", "#fde58f"];
-const PX = 150;
 
 // Runs in <head> before the page paints, so the app never flashes before the opening screen.
 const script = `(function(){try{
@@ -54,27 +52,13 @@ export function BootSplash() {
     };
   }, []);
 
-  const t = Math.round(PX * 0.095);
-  const step = Math.round(PX * 0.118);
   return (
     <div className="cw-boot" aria-hidden>
-      <div style={{ position: "relative", width: PX * 2, height: PX * 1.7 }}>
-        <div className="gp-iso gp-spin" style={{ bottom: Math.round(PX * 0.5) }}>
-          <div className="gp-glow" style={{ "--sz": `${Math.round(PX * 1.7)}px` } as React.CSSProperties} />
-          {GOLD.map((c, i) => (
-            <div
-              key={c}
-              className="gp-b"
-              style={{ "--sz": `${Math.round(PX * (1 - i * 0.13))}px`, "--t": `${t}px`, "--z": `${i * step}px`, "--c": c, "--sd": `${i * 0.08}s`, "--i": i } as React.CSSProperties}
-            >
-              <div className="gp-fs" />
-              <div className="gp-fe" />
-              <div className="gp-tp" />
-            </div>
-          ))}
-        </div>
+      <div className="cw-boot-emblem">
+        <span className="cw-boot-glow" />
+        <span className="cw-boot-ring" />
+        <span className="cw-boot-badge" />
       </div>
-      <div className="cw-boot-word">CHANDAK</div>
       <div className="cw-boot-motto">PROMISES MADE. PROMISES KEPT.</div>
     </div>
   );

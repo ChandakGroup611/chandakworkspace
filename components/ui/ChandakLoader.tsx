@@ -10,12 +10,13 @@ export interface ChandakLoaderProps {
   className?: string;
 }
 
+// Badge is the sharp vector 40-years mark (public/chandak-40-badge.svg, 22 Dec 2026), sized to fill most of the ring.
 const sizeConfig = {
   xs: { box: 'h-8 w-8', img: 'h-6 w-6', ring: 'h-8 w-8' },
-  sm: { box: 'h-12 w-12', img: 'h-8 w-8', ring: 'h-12 w-12' },
-  md: { box: 'h-16 w-16', img: 'h-11 w-11', ring: 'h-16 w-16' },
-  lg: { box: 'h-24 w-24', img: 'h-16 w-16', ring: 'h-24 w-24' },
-  xl: { box: 'h-32 w-32', img: 'h-24 w-24', ring: 'h-32 w-32' },
+  sm: { box: 'h-12 w-12', img: 'h-9 w-9', ring: 'h-12 w-12' },
+  md: { box: 'h-16 w-16', img: 'h-12 w-12', ring: 'h-16 w-16' },
+  lg: { box: 'h-24 w-24', img: 'h-[76px] w-[76px]', ring: 'h-24 w-24' },
+  xl: { box: 'h-32 w-32', img: 'h-[104px] w-[104px]', ring: 'h-32 w-32' },
 };
 
 export default function ChandakLoader({
@@ -28,7 +29,8 @@ export default function ChandakLoader({
   const currentSize = sizeConfig[size] || sizeConfig.md;
 
   const content = (
-    <div className={`flex flex-col items-center justify-center gap-4 ${className}`}>
+    <div role="status" aria-live="polite" className={`flex flex-col items-center justify-center gap-4 ${className}`}>
+      {!title && !subtitle && <span className="sr-only">Loading</span>}
       {/* 40-Years Logo Animated Badge */}
       <div className={`relative flex items-center justify-center ${currentSize.box}`}>
         {/* Ambient background ring using tokens */}
@@ -38,20 +40,8 @@ export default function ChandakLoader({
         <div className={`absolute inset-0 rounded-full border-2 border-transparent border-t-primary border-r-primary/40 animate-spin ${currentSize.ring}`} />
         
         {/* 40-Years Logo Icon */}
-        <div className="relative z-10 flex items-center justify-center rounded-full bg-surface border border-border p-1.5 shadow-sm">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/chandak-40-icon.png"
-            alt="Chandak"
-            className={`${currentSize.img} object-contain`}
-            style={{ imageRendering: '-webkit-optimize-contrast' }}
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (target.src.endsWith(".png")) {
-                target.src = "/chandak-40-icon.svg";
-              }
-            }}
-          />
+        <div className="relative z-10 flex items-center justify-center rounded-full border border-border bg-surface p-1 shadow-sm">
+          <span className={`cw-badge ${currentSize.img}`} aria-hidden />
         </div>
       </div>
 

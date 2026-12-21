@@ -104,3 +104,30 @@ html.cw-boot-out .cw-boot { opacity: 0; pointer-events: none; }
   animation: cwl-show 0.35s ease-out both;
 }
 .cw-handoff-line { font: 500 13px/1 var(--font-inter, system-ui), sans-serif; letter-spacing: 0.08em; color: #cdb57a; opacity: 0; animation: cwl-show 0.5s ease-out 0.5s both; }
+
+/* The 40-years badge as a sharp vector in any colour (22 Dec 2026): a CSS mask over the colour. */
+.cw-badge {
+  display: inline-block;
+  background-color: var(--text-primary);
+  -webkit-mask: url("/chandak-40-badge.svg") center / contain no-repeat;
+  mask: url("/chandak-40-badge.svg") center / contain no-repeat;
+}
+
+/* Opening screen emblem: the 40-years badge in shiny gold, a turning gold ring, a soft glow. */
+.cw-boot-emblem { position: relative; width: min(62vw, 236px); height: min(62vw, 236px); display: flex; align-items: center; justify-content: center;
+  animation: cw-emblem-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+@keyframes cw-emblem-in { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: none; } }
+.cw-boot-glow { position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(245, 211, 106, 0.22), transparent 70%);
+  animation: gp-pulse 2.8s ease-in-out 0.9s infinite; }
+.cw-boot-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(245, 211, 106, 0.16); border-top-color: #f5d36a; border-right-color: rgba(245, 211, 106, 0.55);
+  animation: cw-ring 1.6s linear infinite; }
+@keyframes cw-ring { to { transform: rotate(360deg); } }
+.cw-boot-badge { position: relative; width: 84%; height: 84%;
+  background: linear-gradient(115deg, #b98a2e 0%, #e9c46a 30%, #fff1c2 46%, #f2d27a 56%, #c9952f 100%) 0 0 / 260% 100%;
+  -webkit-mask: url("/chandak-40-badge.svg") center / contain no-repeat;
+  mask: url("/chandak-40-badge.svg") center / contain no-repeat;
+  animation: cw-badge-sheen 3.2s ease-in-out 0.6s infinite; }
+@keyframes cw-badge-sheen { 0%, 20% { background-position: 100% 0; } 70%, 100% { background-position: 0 0; } }
+.cw-boot-motto { margin-top: 26px; }
+@media (min-width: 640px) { .cw-boot-emblem { width: 280px; height: 280px; } }
+@media (prefers-reduced-motion: reduce) { .cw-boot-emblem, .cw-boot-glow, .cw-boot-ring, .cw-boot-badge { animation: none !important; } }
