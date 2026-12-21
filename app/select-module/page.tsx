@@ -15,7 +15,8 @@ import {
   Loader2,
   ShieldCheck,
   Video,
-  Wallet, Landmark } from "lucide-react";
+  Wallet, Landmark, CheckCircle2 } from "lucide-react";
+import { AppButton } from "@/components/ui/AppButton";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
 import {
@@ -371,115 +372,101 @@ export default function SelectModulePage() {
     el?.focus();
   };
 
-  const tower = (code: string, idx: number, on: boolean, w: number, scale: number, grow: number) => {
-    const look = moduleLook(code);
-    const Icon = getModuleMeta(code).icon;
-    const h = Math.round(look.height * scale) + (on ? grow : 0);
-    return (
-      <div
-        className={`m3d-tw${on ? " is-on" : ""}`}
-        style={{ "--c": look.glow, "--w": `${w}px`, "--h": `${h}px`, "--d": `${idx * 90}ms` } as React.CSSProperties}
-      >
-        <div className="m3d-pad" />
-        <div className="m3d-fs" />
-        <div className="m3d-fe" />
-        <div className="m3d-top">
-          <span className="m3d-roof">
-            <Icon style={{ width: Math.round(w * 0.42), height: Math.round(w * 0.42) }} strokeWidth={2.2} aria-hidden />
-          </span>
-        </div>
-      </div>
-    );
+  // Gentle 3D tilt toward the pointer (no re-render: CSS variables on the card itself)
+  const tilt = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== "mouse") return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    el.style.setProperty("--ry", `${((x - 0.5) * 10).toFixed(2)}deg`);
+    el.style.setProperty("--rx", `${((0.5 - y) * 8).toFixed(2)}deg`);
+    el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
+    el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+  };
+  const untilt = (e: React.PointerEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    el.style.setProperty("--rx", "0deg");
+    el.style.setProperty("--ry", "0deg");
+  };
+  const lookVars = (code: string) => {
+    const l = moduleLook(code);
+    return { "--mc-ink": l.ink, "--mc-glow": l.glow } as React.CSSProperties;
   };
 
   return (
-    <div className="m3d flex w-full flex-col">
-      <div className="m3d-stars" aria-hidden />
-      <header className="relative flex w-full items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-8 sm:py-4">
+    <div className="flex min-h-dvh w-full flex-col bg-background text-foreground">
+      <header className="flex w-full items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <Image
             src="/Chandak_Group_Official_Logo.png"
             alt="Chandak Group"
             width={160}
             height={36}
-            className="h-7 w-auto object-contain brightness-0 invert sm:h-8"
+            className="h-8 w-auto object-contain dark:brightness-0 dark:invert"
             priority
           />
-          <span className="hidden h-5 w-px bg-white/20 sm:block" aria-hidden />
-          <span className="m3d-muted hidden text-[13.5px] sm:inline">Chandak Workspace</span>
+          <span className="hidden h-5 w-px bg-border sm:block" aria-hidden />
+          <span className="hidden text-[13px] font-medium text-subtle sm:inline">Chandak Workspace</span>
         </div>
         {data?.userFullName && (
-          <div className="flex items-center gap-2.5 text-[13.5px]">
-            <span className="m3d-soft hidden sm:inline">
-              {data.userFullName}
-              {data.isAdmin ? " · Admin" : ""}
-            </span>
-            <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full m3d-avatar text-[12.5px] font-bold sm:h-9 sm:w-9"
-              title={data.userFullName}
-              aria-hidden
-            >
+          <div className="flex items-center gap-2.5 text-[13px]">
+            <span className="hidden font-medium text-foreground sm:inline">{data.userFullName}</span>
+            {data.isAdmin && <span className="hidden rounded bg-sunken px-1.5 text-[12px] leading-5 text-subtle sm:inline">Admin</span>}
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary text-[12.5px] font-bold text-primary-foreground" title={data.userFullName} aria-hidden>
               {initials || "?"}
             </span>
           </div>
         )}
       </header>
 
-      <main className="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-4 pb-32 pt-4 sm:px-8 lg:pb-6 lg:pt-5">
-        <div className="lg:px-4">
-          <div className="m3d-muted text-[12.5px] sm:text-[13px]">
+      <main className="mc-main mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-32 pt-8 sm:px-6 lg:pb-6">
+        <div className="mb-5 text-center">
+          <div className="text-[12.5px] text-muted">
             {greeting}
             <span className="hidden sm:inline"> · {todayLine}</span>
           </div>
-          <h1 className="m3d-h1 mt-1 text-[24px] font-extrabold tracking-[-0.02em] text-white sm:text-[34px]">
-            <span className="sm:hidden">Where to today?</span>
-            <span className="hidden sm:inline">Where do you want to work today?</span>
-          </h1>
-          {!loading && sortedModules.length > 0 && (
-            <p className="m3d-sub m3d-muted mt-1 hidden text-[14.5px] sm:block">
-              {sortedModules.length} {sortedModules.length === 1 ? "module" : "modules"} on your access · switch any time from the sidebar
-            </p>
-          )}
+          <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.01em] text-heading sm:text-[24px]">Choose a module</h1>
+          <p className="mc-sub mt-1 text-[14px] text-subtle">You can switch modules any time from the sidebar.</p>
         </div>
 
         {loading ? (
-          <div className="flex h-[300px] items-end justify-center gap-6 pb-16" aria-busy="true" aria-label="Loading modules">
-            {[110, 150, 90, 170, 120, 140, 100].map((h, i) => (
-              <div key={i} className="m3d-ghost" style={{ height: h, animationDelay: `${i * 120}ms` }} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true" aria-label="Loading modules">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="theme-card-structural h-[150px] animate-pulse p-5">
+                <div className="mb-4 h-10 w-10 rounded-md bg-sunken" />
+                <div className="mb-2 h-4 w-2/3 rounded bg-sunken" />
+                <div className="h-3 w-full rounded bg-sunken" />
+              </div>
             ))}
           </div>
         ) : sortedModules.length === 0 ? (
-          <div className="m3d-panel mx-auto mt-16 max-w-md p-8 text-center" style={{ "--c": "var(--m3d-accent)" } as React.CSSProperties}>
-            <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-full m3d-lock">
+          <div className="theme-card-structural mx-auto max-w-md p-8 text-center">
+            <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-warning-soft text-warning-text">
               <Lock className="h-5 w-5" aria-hidden />
             </div>
-            <h2 className="text-[16px] font-semibold text-white">No modules loaded</h2>
-            <p className="m3d-soft mt-1 text-[13.5px]">Try again, or see which modules you have access to.</p>
+            <h2 className="text-[15px] font-semibold text-heading">No modules loaded</h2>
+            <p className="mt-1 text-[13.5px] text-muted">Try again, or see which modules you have access to.</p>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
-              <button type="button" onClick={() => loadModules()} className="m3d-chip min-h-10 px-4 text-[13.5px] font-medium">
+              <AppButton variant="outline" size="sm" onClick={() => loadModules()}>
                 Try again
-              </button>
-              <button
-                type="button"
-                onClick={() => router.replace("/no-access")}
-                className="m3d-cta min-h-10 rounded-xl px-4 text-[13.5px] font-semibold"
-                style={{ "--c": "var(--m3d-accent)" } as React.CSSProperties}
-              >
+              </AppButton>
+              <AppButton variant="primary" size="sm" onClick={() => router.replace("/no-access")}>
                 View access status
-              </button>
+              </AppButton>
             </div>
           </div>
         ) : (
           <>
-            {/* Laptop: the skyline */}
             <div
               role="radiogroup"
               aria-label="Modules"
               onKeyDown={onGroupKey}
-              className="mt-2 hidden flex-wrap justify-center gap-1.5 lg:flex"
+              className="mc-grid grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5"
             >
-              {sortedModules.map((module, idx) => {
+              {sortedModules.map((module) => {
                 const look = moduleLook(module.code, module.name);
+                const Icon = getModuleMeta(module.code).icon;
                 const on = selectedModuleCode === module.code;
                 return (
                   <button
@@ -492,200 +479,137 @@ export default function SelectModulePage() {
                     title={`${module.name} · double-click to open`}
                     onClick={() => setSelectedModuleCode(module.code)}
                     onDoubleClick={() => handleEnterWorkspace(module.code)}
-                    className={`m3d-cell${on ? " is-on" : ""}`}
-                    style={{ "--c": look.glow } as React.CSSProperties}
+                    onPointerMove={tilt}
+                    onPointerLeave={untilt}
+                    style={lookVars(module.code)}
+                    className={`mc-card flex flex-col rounded-[12px] border bg-surface p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5 ${
+                      on ? "is-on border-primary ring-1 ring-primary" : "border-border shadow-sm hover:border-border-active"
+                    }`}
                   >
-                    <span className="m3d-scene" aria-hidden>
-                      <span className="m3d-iso">{tower(module.code, idx, on, 74, 1, 34)}</span>
-                    </span>
-                    {module.is_default && (
-                      <span className="m3d-default absolute left-1/2 top-2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full px-2 text-[12px] font-semibold leading-5">
-                        <Star className="h-3 w-3 fill-current" aria-hidden /> Default
+                    <span className="mb-3 flex items-start justify-between gap-2">
+                      <span className="mc-icon inline-flex h-10 w-10 items-center justify-center rounded-[10px]">
+                        <Icon className="h-5 w-5" strokeWidth={2.2} aria-hidden />
                       </span>
-                    )}
-                    <span className="m3d-name -mt-1.5 text-center text-[14.5px] font-bold leading-snug text-white">{look.name}</span>
-                    <span className="m3d-muted mt-0.5 w-full truncate text-center text-[12.5px]">{look.tagline}</span>
+                      <span className={`mc-lift inline-flex h-5 w-5 items-center justify-center rounded-full border ${on ? "border-primary bg-primary text-primary-foreground" : "border-border-active"}`} aria-hidden>
+                        {on && <Check className="h-3.5 w-3.5" />}
+                      </span>
+                    </span>
+                    <span className="mc-lift theme-label mb-0.5 truncate">{look.tagline}</span>
+                    <span className="mc-lift flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-snug text-heading">
+                      {look.name}
+                      {module.is_default && (
+                        <span className="inline-flex items-center gap-1 rounded bg-sunken px-1.5 text-[12px] font-medium leading-5 text-subtle">
+                          <Star className="h-3 w-3 fill-warning text-warning" aria-hidden /> Default
+                        </span>
+                      )}
+                    </span>
+                    {module.description && <span className="mc-desc mc-lift mt-1 line-clamp-2 text-[13px] text-muted">{module.description}</span>}
                   </button>
                 );
               })}
             </div>
 
-            {/* Phone and tablet: mini skyline + one row per module */}
-            <div className="lg:hidden">
-              <div className="-mt-2 flex justify-center gap-1 overflow-hidden" aria-hidden>
-                {sortedModules.map((module, idx) => (
-                  <div key={module.id} className="m3d-mini">
-                    <div className="m3d-iso">{tower(module.code, idx, selectedModuleCode === module.code, 34, 0.55, 18)}</div>
-                  </div>
-                ))}
-              </div>
-              <div role="radiogroup" aria-label="Modules" onKeyDown={onGroupKey} className="mx-auto flex max-w-xl flex-col gap-2">
-                {sortedModules.map((module) => {
-                  const look = moduleLook(module.code, module.name);
-                  const Icon = getModuleMeta(module.code).icon;
-                  const on = selectedModuleCode === module.code;
-                  return (
-                    <button
-                      key={module.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      tabIndex={on ? 0 : -1}
-                      data-code={module.code}
-                      onClick={() => setSelectedModuleCode(module.code)}
-                      onDoubleClick={() => handleEnterWorkspace(module.code)}
-                      className={`m3d-row${on ? " is-on" : ""}`}
-                      style={{ "--c": look.glow } as React.CSSProperties}
-                    >
-                      <span className="m3d-cube">
-                        <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-[14.5px] font-bold text-white">
-                          <span className="truncate">{look.name}</span>
-                          {module.is_default && (
-                            <span className="inline-flex shrink-0 items-center gap-1 m3d-default rounded-full px-1.5 text-[12px] font-semibold leading-5">
-                              <Star className="h-3 w-3 fill-current" aria-hidden /> Default
-                            </span>
-                          )}
-                        </span>
-                        <span className="m3d-muted block truncate text-[12.5px]">{look.tagline}</span>
-                      </span>
-                      <span className="m3d-radio" aria-hidden>
-                        {on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Details of the chosen module + open */}
+            {/* The chosen module: open it, or jump straight to one of its pages */}
             {selectedModuleObj && selectedLook && (
-              <div
-                className="m3d-panel mx-auto mt-3 w-full max-w-xl p-4 sm:p-5 lg:mx-4 lg:mt-2 lg:w-auto lg:max-w-none lg:px-6 lg:py-4"
-                style={{ "--c": selectedLook.glow } as React.CSSProperties}
-              >
+              <div className="theme-card-structural mt-4 p-4 sm:p-5" style={lookVars(selectedModuleObj.code)}>
                 <div className="flex items-center gap-4">
-                  <span
-                    className="hidden h-[52px] w-[52px] shrink-0 items-center justify-center m3d-ink rounded-[14px] sm:inline-flex"
-                    style={{ background: selectedLook.glow, boxShadow: `0 8px 24px color-mix(in srgb, ${selectedLook.glow} 60%, transparent)` }}
-                  >
-                    <SelectedIcon className="h-[26px] w-[26px]" strokeWidth={2.2} aria-hidden />
+                  <span className="mc-icon hidden h-11 w-11 shrink-0 items-center justify-center rounded-[10px] sm:inline-flex" style={{ transform: "none" }}>
+                    <SelectedIcon className="h-5 w-5" strokeWidth={2.2} aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="m3d-muted text-[12.5px]">
+                    <div className="text-[12.5px] text-muted">
                       {selectedLook.tagline}
                       {selectedModuleObj.is_default ? " · your default" : ""}
                     </div>
-                    <div className="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-white sm:text-[22px]">{selectedLook.name}</div>
-                    {selectedModuleObj.description && (
-                      <p className="m3d-soft mt-0.5 line-clamp-2 text-[13.5px] leading-snug">{selectedModuleObj.description}</p>
+                    <div className="text-[17px] font-semibold leading-tight text-heading">{selectedLook.name}</div>
+                    {getModuleMeta(selectedModuleObj.code).features.length > 0 && (
+                      <div className="mc-feat mt-1.5 hidden flex-wrap gap-x-4 gap-y-1 sm:flex">
+                        {getModuleMeta(selectedModuleObj.code).features.map((f) => (
+                          <span key={f} className="inline-flex items-center gap-1.5 text-[12.5px] text-subtle">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
+                            {f}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
                   <div className="hidden shrink-0 flex-col items-end gap-1.5 lg:flex">
-                    <button
+                    <AppButton
                       type="button"
+                      variant="primary"
+                      size="lg"
                       onClick={() => handleEnterWorkspace()}
                       disabled={submitting || !selectedModuleCode}
-                      className="m3d-cta inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-[15px] font-bold"
+                      isLoading={submitting}
+                      rightIcon={submitting ? undefined : <ArrowRight className="h-4 w-4" />}
                     >
-                      {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                       {submitting ? "Opening…" : launchLabel}
-                      {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
-                    </button>
-                    <label className="m3d-soft flex cursor-pointer items-center gap-2 text-[13px]">
-                      <input
-                        type="checkbox"
-                        checked={rememberDefault}
-                        onChange={(e) => setRememberDefault(e.target.checked)}
-                        className="h-4 w-4 cursor-pointer"
-                        style={{ accentColor: selectedLook.glow }}
-                      />
+                    </AppButton>
+                    <label className="flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
+                      <input type="checkbox" checked={rememberDefault} onChange={(e) => setRememberDefault(e.target.checked)} className="h-4 w-4 cursor-pointer" />
                       Open automatically next time
                     </label>
                   </div>
                 </div>
+                <label className="mt-3 flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px] text-foreground lg:hidden">
+                  <input type="checkbox" checked={rememberDefault} onChange={(e) => setRememberDefault(e.target.checked)} className="h-[18px] w-[18px] cursor-pointer" />
+                  Open this module automatically next time
+                </label>
                 {errorMsg && (
-                  <div role="alert" className="mt-3 rounded-lg m3d-error px-3 py-2 text-[13px]">
+                  <div role="alert" className="mt-3 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-danger-text">
                     {errorMsg}
                   </div>
                 )}
-                <div className="m3d-row2 mt-3 flex flex-wrap items-center gap-2.5">
-                  {getModuleMeta(selectedModuleObj.code).features.map((f) => (
-                    <span key={f} className="m3d-chip m3d-feat hidden sm:inline-block">
-                      <Check className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
-                      {f}
-                    </span>
-                  ))}
-                  <label className="m3d-soft flex min-h-10 cursor-pointer items-center gap-2.5 text-[13.5px] lg:hidden">
-                    <input
-                      type="checkbox"
-                      checked={rememberDefault}
-                      onChange={(e) => setRememberDefault(e.target.checked)}
-                      className="h-[18px] w-[18px] cursor-pointer"
-                      style={{ accentColor: selectedLook.glow }}
-                    />
-                    Open this module automatically next time
-                  </label>
-                </div>
-              </div>
-            )}
-
-            {/* Jump straight in: shortcuts into the chosen module (uses the space under the panel) */}
-            {selectedModuleObj && selectedLook && (SHORTCUTS[selectedModuleObj.code] || []).length > 0 && (
-              <div
-                className="m3d-jump m3d-panel mx-auto mt-3 w-full max-w-xl p-4 lg:mx-4 lg:w-auto lg:max-w-none lg:px-6"
-                style={{ "--c": selectedLook.glow } as React.CSSProperties}
-              >
-                <div className="mb-2.5 flex items-baseline justify-between gap-3">
-                  <span className="text-[14px] font-bold text-white">Jump straight in</span>
-                  <span className="m3d-muted hidden text-[12.5px] sm:inline">Opens {selectedLook.name} at that page</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                  {SHORTCUTS[selectedModuleObj.code].map((sc) => {
-                    const Ico = sc.icon;
-                    return (
-                      <button
-                        key={sc.href}
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleEnterWorkspace(selectedModuleObj.code, false, sc.href)}
-                        className="m3d-jump-item group"
-                      >
-                        <span className="m3d-jump-ico">
-                          <Ico className="h-4 w-4" aria-hidden />
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-left text-[13.5px] font-semibold text-white">{sc.label}</span>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-50 transition-opacity group-hover:opacity-100" aria-hidden />
-                      </button>
-                    );
-                  })}
-                </div>
+                {(SHORTCUTS[selectedModuleObj.code] || []).length > 0 && (
+                  <div className="mc-jump mt-3 border-t border-border pt-3">
+                    <div className="mb-2 text-[12.5px] font-medium text-subtle">Jump straight in</div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                      {SHORTCUTS[selectedModuleObj.code].map((sc) => {
+                        const Ico = sc.icon;
+                        return (
+                          <button
+                            key={sc.href}
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleEnterWorkspace(selectedModuleObj.code, false, sc.href)}
+                            className="group flex min-h-10 items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-left transition-colors hover:border-border-active hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                          >
+                            <span className="mc-jump-ico inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
+                              <Ico className="h-4 w-4" aria-hidden />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground">{sc.label}</span>
+                            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted opacity-60 transition-opacity group-hover:opacity-100" aria-hidden />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             {/* Phone: the open button stays under the thumb */}
             {selectedLook && (
-              <div className="m3d-dock lg:hidden">
-                <button
+              <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-surface/95 px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
+                <AppButton
                   type="button"
+                  variant="primary"
+                  size="lg"
                   onClick={() => handleEnterWorkspace()}
                   disabled={submitting || !selectedModuleCode}
-                  className="m3d-cta mx-auto flex h-[50px] w-full max-w-xl items-center justify-center gap-2 rounded-[14px] text-[15px] font-bold"
-                  style={{ "--c": selectedLook.glow } as React.CSSProperties}
+                  isLoading={submitting}
+                  rightIcon={submitting ? undefined : <ArrowRight className="h-4 w-4" />}
+                  className="w-full"
                 >
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                   {submitting ? "Opening…" : launchLabel}
-                  {!submitting && <ArrowRight className="h-4 w-4" aria-hidden />}
-                </button>
+                </AppButton>
               </div>
             )}
           </>
         )}
       </main>
 
-      <footer className="m3d-foot m3d-muted relative hidden w-full py-2.5 text-center text-[12px] lg:block">© {new Date().getFullYear()} Chandak Group</footer>
+      <footer className="mc-foot hidden w-full border-t border-border py-3 text-center text-[12px] text-muted lg:block">© {new Date().getFullYear()} Chandak Group</footer>
     </div>
   );
 }
