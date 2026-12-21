@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -110,7 +111,7 @@ export default function GlobalSettingsPage() {
             </AppCardHeader>
             <AppCardContent className="p-6 space-y-6">
               {loading ? (
-                <div className="text-muted animate-pulse">Loading governance state…</div>
+                <ChandakLoader size="md" subtitle="Loading settings…" />
               ) : (
                 <>
                   <div className="flex items-center justify-between p-5 border border-border rounded-lg bg-surface hover:border-danger-border transition-colors">

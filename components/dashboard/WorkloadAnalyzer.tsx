@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from "@/components/ui/AppCard";
@@ -61,9 +62,7 @@ export default function WorkloadAnalyzer({ userId, onClose }: { userId: string, 
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-muted animate-pulse font-mono">
-            Analyzing operational bandwidth matrix…
-          </div>
+          <div className="flex py-12 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Working out the workload…" /></div>
         ) : (
           <div className="space-y-6">
             

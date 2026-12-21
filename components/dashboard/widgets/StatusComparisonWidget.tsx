@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useMemo } from "react";
 import { BarChart3 } from "lucide-react";
 import { BaseWidget } from "./BaseWidget";
@@ -52,7 +53,7 @@ export function StatusComparisonWidget({ kpis }: StatusComparisonWidgetProps) {
     return null;
   };
 
-  if (!kpis?.monthlyTrends) return <div className="h-full w-full bg-surface/50 rounded-lg animate-pulse" />;
+  if (!kpis?.monthlyTrends) return <div className="flex h-full min-h-[120px] w-full items-center justify-center"><ChandakLoader size="sm" /></div>;
 
   return (
     <BaseWidget 

@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
@@ -150,7 +151,7 @@ export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskI
       </div>
 
       {loading ? (
-        <div className="py-8 text-center text-xs text-muted animate-pulse">Loading timeline…</div>
+        <div className="flex py-8 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading timeline…" /></div>
       ) : (
         <div className="relative border-l border-border dark:border-border ml-3 space-y-6">
           {logs.map((log, idx) => (

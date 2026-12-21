@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState } from "react";
 import { useDashboardConfig } from "@/hooks/useDashboardConfig";
 import { WidgetRegistry } from "./WidgetRegistry";
@@ -91,7 +92,7 @@ export function DashboardEngine({
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center h-64 text-sm text-muted-foreground animate-pulse">Loading Next-Gen Layout…</div>;
+    return <div className="flex h-64 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading the dashboard…" /></div>;
   }
 
   // Active widgets ordered by user preference (Executive smart digest & SLA ticker hidden per dashboard cleanup)

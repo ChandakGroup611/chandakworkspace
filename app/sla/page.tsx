@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppCard, AppCardHeader, AppCardTitle, AppCardContent } from "@/components/ui/AppCard";
 import { AppBadge } from "@/components/ui/AppBadge";
@@ -197,8 +198,8 @@ export default function SLAPage() {
 
             <div className="flex-1">
               {loading ? (
-                <div className="space-y-2 p-4" aria-busy="true" aria-label="Loading timers">
-                  {[0, 1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-md bg-sunken" />)}
+                <div className="flex justify-center p-8" aria-busy="true" aria-label="Loading timers">
+                  <ChandakLoader size="md" />
                 </div>
               ) : filteredSlas.length === 0 ? (
                 <EmptyState

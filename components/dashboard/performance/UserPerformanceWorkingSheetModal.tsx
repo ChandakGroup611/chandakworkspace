@@ -302,7 +302,7 @@ export function UserPerformanceWorkingSheetModal({
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 custom-scrollbar">
           
           {loading && !data && (
-            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground animate-pulse">
+            <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
               <ChandakLoader size="md" />
               <p className="text-sm font-medium">Aggregating cross-module activities and performance ratios…</p>
             </div>

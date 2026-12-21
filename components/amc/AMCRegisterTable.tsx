@@ -5,6 +5,7 @@
  * Type chips, status tabs, search and department / vendor filters; each row shows the end date
  * with days left, seats and the next pending payment. Row actions: Renew, History, Edit, Delete.
  */
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -214,7 +215,7 @@ export function AMCRegisterTable({
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-[14px] text-muted">Loading…</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-[14px] text-muted"><ChandakLoader size="sm" /></td></tr>
             ) : rows.length === 0 ? (
               <tr><td colSpan={7} className="px-4 py-10 text-center text-[14px] text-muted">Nothing matches.</td></tr>
             ) : (
@@ -317,7 +318,7 @@ export function AMCRegisterTable({
       </div>
       <ul className="space-y-2.5 md:hidden">
         {loading ? (
-          <li className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-[14px] text-muted">Loading…</li>
+          <li className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-[14px] text-muted"><ChandakLoader size="sm" /></li>
         ) : rows.length === 0 ? (
           <li className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-[14px] text-muted">Nothing matches.</li>
         ) : (

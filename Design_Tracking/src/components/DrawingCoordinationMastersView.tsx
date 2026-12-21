@@ -1,6 +1,7 @@
 "use client";
 /* ui-audit-allow hex-literal: HTML5 color input expects #rrggbb hex string default state */
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { Check, Edit2, Plus, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -251,7 +252,7 @@ export function DrawingCoordinationMastersView() {
 
       <div className="bg-surface border border-border rounded-xl overflow-hidden">
         {loading ? (
-          <p className="py-8 text-center text-muted-foreground">Loading…</p>
+          <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>
         ) : (
           <table className="w-full text-left border-collapse">
             <thead className="bg-sunken border-b border-border text-xs text-muted-foreground">

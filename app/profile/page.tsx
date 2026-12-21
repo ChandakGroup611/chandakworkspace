@@ -1,4 +1,5 @@
 import React from "react";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { Metadata } from "next";
 import UserProfileEditor from "@/components/settings/UserProfileEditor";
 
@@ -21,7 +22,7 @@ export default function ProfilePage() {
       </header>
 
       {/* Profile Editor Component */}
-      <React.Suspense fallback={<div className="h-40 w-full animate-pulse bg-surface/5 rounded-lg" />}>
+      <React.Suspense fallback={<div className="flex h-40 w-full items-center justify-center"><ChandakLoader size="sm" /></div>}>
         <UserProfileEditor />
       </React.Suspense>
     </div>

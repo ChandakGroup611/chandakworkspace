@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState, useTransition } from "react";
 import { toast } from "react-toastify";
 import { MessageSquare } from "lucide-react";
@@ -19,7 +20,7 @@ export default function CommentsPanel({ entityType, entityId }: { entityType: "p
         <MessageSquare className="h-4 w-4" aria-hidden /> Comments {list && list.length > 0 ? `· ${list.length}` : ""}
       </h2>
       {list === null ? (
-        <p className="text-[13px] text-muted">Loading…</p>
+        <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>
       ) : list.length === 0 ? (
         <p className="text-[13px] text-muted">No comments yet.</p>
       ) : (

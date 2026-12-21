@@ -12,6 +12,7 @@
  * server places it on the standard 1600 x 900 canvas (same size, same baseline for every model).
  * If the in-browser cut-out isn't possible, the server's standard cut-out is used instead.
  */
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { Check, FlipHorizontal2, ImagePlus, Images, Loader2, RefreshCw, Search, Trash2, Upload } from "lucide-react";
@@ -321,7 +322,7 @@ function ModelEditor({ row }: { row: ModelRow }) {
         </div>
         {candidates === null ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-[4/3] animate-pulse rounded-md bg-sunken" />)}
+            <div className="col-span-full flex justify-center py-10"><ChandakLoader size="md" /></div>
           </div>
         ) : candidates.length ? (
           <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">

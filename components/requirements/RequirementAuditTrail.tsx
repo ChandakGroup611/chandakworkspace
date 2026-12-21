@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState } from 'react';
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from '@/components/ui/AppCard';
 import { useTheme } from '@/components/theme/ThemeProvider';
@@ -36,7 +37,7 @@ export function RequirementAuditTrail({ requirementId }: { requirementId: string
   }, [requirementId, supabase]);
 
   if (loading) {
-    return <div className="animate-pulse h-32 bg-surface dark:bg-surface rounded-xl"></div>;
+    return <div className="flex h-32 w-full items-center justify-center"><ChandakLoader size="sm" /></div>;
   }
 
   const getEventIcon = (type: string) => {

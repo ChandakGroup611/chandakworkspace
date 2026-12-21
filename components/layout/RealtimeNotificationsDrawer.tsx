@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -565,10 +566,8 @@ export default function RealtimeNotificationsDrawer() {
             {/* Feed List */}
             <div className="flex-1 space-y-2.5 pb-4 overflow-y-auto pr-0.5">
               {loading ? (
-                <div className="space-y-2.5 py-2">
-                  {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="h-24 rounded-lg animate-pulse border bg-surface border-border" />
-                  ))}
+                <div className="flex justify-center py-12">
+                  <ChandakLoader size="md" />
                 </div>
               ) : items.length === 0 ? (
                 <div className="text-center py-12 space-y-2 text-muted">

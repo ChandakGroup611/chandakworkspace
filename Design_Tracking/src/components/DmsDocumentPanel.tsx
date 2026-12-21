@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, Download, EyeOff, History, Link2, Lock, Pencil, Star, Trash2, Unlock, Upload, XCircle } from "lucide-react";
 import { toast } from "react-toastify";
@@ -167,7 +168,7 @@ export function DmsDocumentPanel({ documentId, folders = [], folderDocs = [], in
   };
 
   if (error) return <div className="p-4 text-xs text-danger-text">{error}</div>;
-  if (!doc) return <div className="p-4 text-xs text-muted-foreground">Loading…</div>;
+  if (!doc) return <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>;
 
   const r = doc.rights || ({} as NonNullable<DmsDocumentSummary["rights"]>);
   const canWrite = !!(r.edit || r.upload);

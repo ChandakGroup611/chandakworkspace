@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "react-toastify";
 import { Paperclip, Upload } from "lucide-react";
@@ -47,7 +48,7 @@ export default function FilesPanel({ entityType, entityId, title = "Files", canA
         )}
       </div>
       {list === null ? (
-        <p className="text-[13px] text-muted">Loading…</p>
+        <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>
       ) : list.length === 0 ? (
         <p className="text-[13px] text-muted">No files yet.</p>
       ) : (

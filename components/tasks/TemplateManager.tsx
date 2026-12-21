@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 
 import React, { useState, useEffect } from "react";
@@ -128,7 +129,7 @@ export default function TemplateManager({ workspaceId, onClose }: { workspaceId:
 
           <div className="space-y-3">
             {isLoading ? (
-              <div className="p-8 text-center text-muted text-sm animate-pulse">Loading templates…</div>
+              <div className="flex py-8 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading templates…" /></div>
             ) : templates.length === 0 && !isCreating ? (
               <div className="p-8 text-center border rounded-xl border-border dark:border-border text-muted text-sm">
                 No templates found in this workspace. Create one above!

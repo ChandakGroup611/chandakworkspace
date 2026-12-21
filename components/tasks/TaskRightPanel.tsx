@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -8,15 +9,15 @@ import { MessageCircle, ActivitySquare, Clock } from "lucide-react";
 // Dynamically import heavy modules so they don't block initial SSR or JS bundle
 const TaskRealtimeChat = dynamic(() => import("@/components/tasks/TaskRealtimeChat"), { 
   ssr: false, 
-  loading: () => <div className="p-6 rounded-xl border-border/50 bg-surface/50 dark:border-border animate-pulse h-96 flex items-center justify-center text-muted text-xs font-bold">Loading realtime communications…</div> 
+  loading: () => <div className="flex h-96 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading realtime communications…" /></div> 
 });
 
 const TaskActivityTimeline = dynamic(() => import("@/components/tasks/TaskActivityTimeline"), { 
-  loading: () => <div className="p-6 rounded-xl border-border/50 bg-surface/50 dark:border-border animate-pulse h-96 flex items-center justify-center text-muted text-xs font-bold">Loading relational timeline…</div> 
+  loading: () => <div className="flex h-96 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading relational timeline…" /></div> 
 });
 
 const TaskTimeLogs = dynamic(() => import("@/components/tasks/TaskTimeLogs"), { 
-  loading: () => <div className="p-6 rounded-xl border-border/50 bg-surface/50 dark:border-border animate-pulse h-96 flex items-center justify-center text-muted text-xs font-bold">Loading time logs…</div> 
+  loading: () => <div className="flex h-96 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading time logs…" /></div> 
 });
 
 export default function TaskRightPanel({ taskId, onUpdate }: { taskId: string; onUpdate?: () => void }) {

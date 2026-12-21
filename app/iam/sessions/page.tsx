@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
@@ -93,24 +94,11 @@ export default function SessionManagement() {
             </AppTableHeader>
             <AppTableBody>
               {loading ? (
-                [...Array(5)].map((_, i) => (
-                  <AppTableRow key={`skeleton-${i}`} className="animate-pulse border-b border-border/20">
-                    <AppTableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-border/40" />
-                        <div className="space-y-2">
-                          <div className="h-3 w-24 bg-border/40 rounded-full" />
-                          <div className="h-2 w-32 bg-border/30 rounded-full" />
-                        </div>
-                      </div>
-                    </AppTableCell>
-                    <AppTableCell><div className="h-3 w-20 bg-border/40 rounded-full" /></AppTableCell>
-                    <AppTableCell><div className="h-3 w-32 bg-border/40 rounded-full" /></AppTableCell>
-                    <AppTableCell><div className="h-3 w-24 bg-border/40 rounded-full" /></AppTableCell>
-                    <AppTableCell><div className="h-3 w-16 bg-border/40 rounded-full" /></AppTableCell>
-                    <AppTableCell className="text-right"><div className="h-8 w-24 bg-border/40 rounded-lg ml-auto" /></AppTableCell>
-                  </AppTableRow>
-                ))
+                <AppTableRow>
+                  <AppTableCell colSpan={99}>
+                    <div className="flex justify-center py-10"><ChandakLoader size="md" /></div>
+                  </AppTableCell>
+                </AppTableRow>
               ) : filteredSessions.length === 0 ? (
                 <AppTableRow>
                   <AppTableCell colSpan={6} className="h-64">

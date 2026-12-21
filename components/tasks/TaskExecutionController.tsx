@@ -57,12 +57,12 @@ const getSafeExternalUrl = (url: string | undefined | null) => {
 
 const TaskRealtimeChat = dynamic(() => import("@/components/tasks/TaskRealtimeChat"), {
   ssr: false,
-  loading: () => <div className="p-6 text-center theme-data-value text-muted animate-pulse">Loading realtime chat…</div>
+  loading: () => <div className="flex py-6 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading realtime chat…" /></div>
 });
 
 const TaskActivityTimeline = dynamic(() => import("@/components/tasks/TaskActivityTimeline"), {
   ssr: false,
-  loading: () => <div className="p-6 text-center theme-data-value text-muted animate-pulse">Loading audit timeline…</div>
+  loading: () => <div className="flex py-6 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading audit timeline…" /></div>
 });
 
 const TaskCreationWizard = dynamic(() => import("@/components/tasks/TaskCreationWizard"), {
@@ -72,7 +72,7 @@ const TaskCreationWizard = dynamic(() => import("@/components/tasks/TaskCreation
 
 const TaskTimeLogs = dynamic(() => import("@/components/tasks/TaskTimeLogs"), {
   ssr: false,
-  loading: () => <div className="p-6 text-center theme-data-value text-muted animate-pulse">Loading time logs…</div>
+  loading: () => <div className="flex py-6 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading time logs…" /></div>
 });
 const ReactQuill = dynamic(() => import('react-quill-new'), { ssr: false });
 import 'react-quill-new/dist/quill.snow.css';
@@ -90,7 +90,7 @@ const RichTextEditor = ({ value, onChange, readOnly = false, placeholder = "" }:
   }, []);
 
   if (!mounted) {
-    return <div className="p-4 rounded-xl animate-pulse theme-card-structural h-36 text-xs font-semibold text-muted flex items-center justify-center">Loading editor…</div>;
+    return <div className="flex h-36 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading editor…" /></div>;
   }
 
   return (

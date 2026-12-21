@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useMemo } from "react";
 import { ShieldAlert } from "lucide-react";
 import { BaseWidget } from "./BaseWidget";
@@ -45,7 +46,7 @@ export function RiskIntelligenceWidget({ kpis }: RiskIntelligenceWidgetProps) {
     return null;
   };
 
-  if (!kpis?.risk) return <div className="h-full w-full bg-surface/50 rounded-lg animate-pulse" />;
+  if (!kpis?.risk) return <div className="flex h-full min-h-[120px] w-full items-center justify-center"><ChandakLoader size="sm" /></div>;
 
   return (
     <BaseWidget 

@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, Edit2, ExternalLink, Link2, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
@@ -323,7 +324,7 @@ export const ExpectedDeliverablesView: React.FC<ExpectedDeliverablesViewProps> =
             </thead>
             <tbody className="divide-y divide-border">
               {loading ? (
-                <tr><td colSpan={6} className="py-8 text-center text-muted-foreground">Loading…</td></tr>
+                <tr><td colSpan={6} className="py-8 text-center text-muted-foreground"><ChandakLoader size="sm" /></td></tr>
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={6} className="py-8 text-center text-muted-foreground">No expected deliverables configured yet.</td></tr>
               ) : (

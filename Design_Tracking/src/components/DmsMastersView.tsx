@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Tag, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
@@ -50,7 +51,7 @@ export function DmsMastersView({ workspaceId }: { workspaceId: string }) {
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
       <aside className="lg:col-span-4 space-y-2">
         {tables === null ? (
-          <p className="text-muted-foreground">Loading…</p>
+          <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>
         ) : tables.length === 0 ? (
           <p className="text-muted-foreground">No master tables yet.</p>
         ) : (

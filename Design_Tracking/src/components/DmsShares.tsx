@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Copy, ExternalLink, Link2, ShieldAlert, ShieldOff, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
@@ -396,7 +397,7 @@ function AccessLog({ shareId }: { shareId: string }) {
     fetchShareAccessLogAction(shareId).then((r) => (r.success ? setRows(r.entries) : setError(r.error)));
   }, [shareId]);
   if (error) return <p className="text-danger-text">{error}</p>;
-  if (!rows) return <p className="text-muted-foreground">Loading…</p>;
+  if (!rows) return <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>;
   if (!rows.length) return <p className="text-muted-foreground">Nobody has opened this link yet.</p>;
   return (
     <ul className="space-y-1">
@@ -538,7 +539,7 @@ function PolicyEditor({ onClose }: { onClose: () => void }) {
       </div>
     );
   }
-  if (!p) return <p className="text-muted-foreground">Loading…</p>;
+  if (!p) return <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>;
   const num = (k: keyof SharePolicy) => (e: React.ChangeEvent<HTMLInputElement>) => setP({ ...p, [k]: Number(e.target.value) });
   return (
     <form
@@ -691,7 +692,7 @@ export function DmsSharesView() {
       {editPolicy && <PolicyEditor onClose={() => setEditPolicy(false)} />}
       {error && <p className="text-danger-text">{error}</p>}
       {!shares ? (
-        <p className="text-muted-foreground">Loading…</p>
+        <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>
       ) : !rows.length ? (
         <div className="text-center py-10 text-muted-foreground space-y-1">
           <ExternalLink className="h-6 w-6 mx-auto stroke-1" />
