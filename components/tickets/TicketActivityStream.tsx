@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { 
@@ -420,8 +421,7 @@ export function TicketActivityStream({ ticket }: TicketActivityStreamProps) {
   if (loading && activities.length === 0) {
     return (
       <div className="flex items-center justify-center gap-2 py-10">
-        <Loader2 className="h-5 w-5 animate-spin text-muted" aria-hidden />
-        <span className="text-[13px] text-muted">Loading activity timeline…</span>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading activity timeline…" /></div>
       </div>
     );
   }

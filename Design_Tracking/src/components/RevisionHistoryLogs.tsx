@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useMemo, useEffect } from "react";
 import { DrawingItem } from "../types";
 import { MatrixAuditLog } from "../types/masterTypes";
@@ -936,7 +937,7 @@ export const RevisionHistoryLogs: React.FC<RevisionHistoryProps> = ({
             </div>
 
             {loadingFieldAudit ? (
-              <p className="py-8 text-center text-muted-foreground">Loading field-level changes…</p>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading field-level changes…" /></div>
             ) : fieldAuditRows.length === 0 ? (
               <p className="py-8 text-center text-muted-foreground">No field audit entries found for this drawing yet.</p>
             ) : (

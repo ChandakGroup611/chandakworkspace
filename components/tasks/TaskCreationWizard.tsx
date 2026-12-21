@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 
 import React, { useState, useEffect } from "react";
@@ -534,8 +535,7 @@ export default function TaskCreationWizard({ workspaceId, initialParentTaskId, i
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {initLoading && (
             <div role="status" className="flex items-center gap-2 rounded-lg border border-border bg-sunken px-3 py-2 text-xs text-muted">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-              <span>Loading workspace options and members…</span>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading workspace options and members…" /></div>
             </div>
           )}
           <VoiceFieldBar entityLabel={initialParentTaskId ? "Subtask" : "Task"} onApply={handleVoiceApply} />

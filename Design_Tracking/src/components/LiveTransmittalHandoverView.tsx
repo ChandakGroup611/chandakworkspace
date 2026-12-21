@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Send,
@@ -314,7 +315,7 @@ export function LiveTransmittalHandoverView({
         </AppCardHeader>
         <AppCardContent>
           {loading ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">Loading transmittals...</p>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading transmittals…" /></div>
           ) : filtered.length === 0 ? (
             <EmptyState
               kind="empty"

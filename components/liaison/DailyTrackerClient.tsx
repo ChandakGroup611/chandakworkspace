@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -811,7 +812,7 @@ export function DailyTrackerClient({
           </DialogHeader>
           <div className="space-y-3">
             {subLoading ? (
-              <p className="py-4 text-center text-[13px] text-muted">Loading sub-tasks...</p>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading sub-tasks…" /></div>
             ) : subtasks.length === 0 ? (
               <p className="py-2 text-[13px] text-muted">No sub-tasks added yet.</p>
             ) : (
@@ -893,7 +894,7 @@ export function DailyTrackerClient({
             Tick the tasks you worked on today, set their status, and write what you did in each half of the day. The task's project, milestone, stage, priority and dates are copied for you.
           </p>
           {quickLoading ? (
-            <p className="py-6 text-center text-[13px] text-muted">Loading open tasks...</p>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading open tasks…" /></div>
           ) : quickTasks.length === 0 ? (
             <p className="py-6 text-center text-[13px] text-muted">
               {quickWho === data.me ? "You have no open tasks to update." : "This person has no open tasks to update."}

@@ -452,8 +452,7 @@ export function SubscriptionClient() {
 
             {loadingHistory ? (
               <div className="flex items-center justify-center gap-2 py-12">
-                <ChandakLoader size="sm" />
-                <span className="text-xs text-muted">Loading subscription history…</span>
+                <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading subscription history…" /></div>
               </div>
             ) : auditLogs.length === 0 ? (
               <div className="rounded-lg border border-border bg-surface p-12 text-center">

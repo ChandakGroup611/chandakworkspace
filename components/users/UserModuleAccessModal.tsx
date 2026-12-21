@@ -352,8 +352,7 @@ export function UserModuleAccessModal({
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-              <ChandakLoader size="sm" />
-              <span className="text-xs">Loading module entitlements...</span>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading module entitlements…" /></div>
             </div>
           ) : (
             <>

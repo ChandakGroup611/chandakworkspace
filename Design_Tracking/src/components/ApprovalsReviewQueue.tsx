@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { DrawingItem } from "../types";
@@ -837,8 +838,7 @@ export const ApprovalsReviewQueue: React.FC<ApprovalsReviewQueueProps> = ({
 
         {loadingDetail ? (
           <div className="bg-surface border border-border rounded-xl p-10 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            <span>Loading approval workspace…</span>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading approval workspace…" /></div>
           </div>
         ) : (
           <div className="bg-surface border border-border rounded-xl shadow-xs">

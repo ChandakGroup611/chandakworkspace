@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronRight,
@@ -314,7 +315,7 @@ export const AuditDatasetExplorer: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
           {loadingMeta ? (
-            <span className="text-xs text-muted">Loading datasets...</span>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading datasets…" /></div>
           ) : (
             datasetsMeta.map((ds) => {
               const active = activeDataset === ds.key && !activePreset;
@@ -482,7 +483,7 @@ export const AuditDatasetExplorer: React.FC = () => {
         <div className="overflow-x-auto rounded-lg border border-border">
           {loadingView ? (
             <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted">
-              <Loader2 className="w-4 h-4 animate-spin" /> Loading cached dataset rows...
+              <ChandakLoader size="sm" subtitle="Loading cached dataset rows…" />
             </div>
           ) : viewData && !viewData.ok ? (
             <div className="p-6 text-center text-xs" style={{ color: "var(--status-fail, #dc2626)" }}>

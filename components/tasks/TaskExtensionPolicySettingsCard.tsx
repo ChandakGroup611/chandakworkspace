@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { ShieldCheck, Save, Loader2 } from "lucide-react";
@@ -79,7 +80,7 @@ export function TaskExtensionPolicySettingsCard() {
 
       {loading ? (
         <div className="py-6 flex items-center gap-2 text-xs text-muted">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading policy…
+          <ChandakLoader size="sm" subtitle="Loading policy…" />
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-4">

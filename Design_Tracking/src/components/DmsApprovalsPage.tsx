@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,7 +49,7 @@ export const DmsApprovalsPage: React.FC = () => {
 
       <div className="bg-surface border border-border rounded-xl p-4 shadow-xs">
         {loadingWs ? (
-          <p className="py-8 text-center text-xs text-muted-foreground">Loading DMS document approval queue…</p>
+          <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading DMS document approval queue…" /></div>
         ) : !workspaceId ? (
           <p className="py-8 text-center text-xs text-muted-foreground">DMS workspace not initialized.</p>
         ) : (

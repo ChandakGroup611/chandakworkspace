@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useMemo } from "react";
 import { X, Search, Users, Loader2, Check, Building } from "lucide-react";
 import {
@@ -216,8 +217,7 @@ export function NewGroupModal({
           <div className="flex-1 overflow-y-auto divide-y divide-border/40 max-h-[35vh]">
             {loadingUsers ? (
               <div className="py-8 flex flex-col items-center justify-center gap-2 text-muted text-xs">
-                <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                <span>Loading colleagues...</span>
+                <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading colleagues…" /></div>
               </div>
             ) : filteredUsers.length === 0 ? (
               <div className="py-8 text-center text-muted text-xs">

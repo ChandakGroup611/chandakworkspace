@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import { createClient } from "@/utils/supabase/client";
@@ -100,7 +101,7 @@ export function CityManagerModal({ stateName, onClose, onCityChanged }: CityMana
       >
         <div className="max-h-[60vh] overflow-y-auto">
           {loading ? (
-            <div className="text-center py-8 text-xs text-muted">Loading cities…</div>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading cities…" /></div>
           ) : cities.length === 0 ? (
             <div className="text-center py-8 text-xs text-muted">No cities registered for this state yet.</div>
           ) : (

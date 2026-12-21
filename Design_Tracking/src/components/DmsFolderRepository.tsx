@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1633,7 +1634,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               {docsError ? (
                 <p className="col-span-full py-10 text-center text-xs text-muted-foreground">{docsError}</p>
               ) : isLoadingDocuments ? (
-                <p className="col-span-full py-10 text-center text-xs text-muted-foreground">Loading folder documents…</p>
+                <div className="flex w-full justify-center py-6 col-span-full"><ChandakLoader size="sm" subtitle="Loading folder documents…" /></div>
               ) : displayedDocuments.length === 0 ? (
                 <div className="col-span-full py-10 text-center text-xs text-muted-foreground">
                   {favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}
@@ -1761,7 +1762,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               {docsError ? (
                 <p className="col-span-full py-10 text-center text-xs text-muted-foreground">{docsError}</p>
               ) : isLoadingDocuments ? (
-                <p className="col-span-full py-10 text-center text-xs text-muted-foreground">Loading gallery…</p>
+                <div className="flex w-full justify-center py-6 col-span-full"><ChandakLoader size="sm" subtitle="Loading gallery…" /></div>
               ) : displayedDocuments.length === 0 ? (
                 <div className="col-span-full py-10 text-center text-xs text-muted-foreground">
                   {favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}
@@ -1860,7 +1861,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
             {docsError ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{docsError}</p>
             ) : isLoadingDocuments ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Loading folder documents…</p>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading folder documents…" /></div>
             ) : displayedDocuments.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 {favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}

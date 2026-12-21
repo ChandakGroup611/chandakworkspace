@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { useAudit } from '../../context/AuditContext';
 import { RiskBadge, StatusBadge } from '../common/Badge';
 import {
@@ -771,9 +772,7 @@ CONFIDENTIAL — STRICTLY FOR CHANDAK GROUP AUDIT COMMITTEE ONLY
           </h3>
 
           {insightsLoading ? (
-            <div className="p-3 rounded bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-muted)]">
-              Loading AI cluster root causes and weekly signal metrics...
-            </div>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading AI cluster root causes and weekly signal metrics…" /></div>
           ) : clusters.length === 0 ? (
             <div className="p-3 rounded bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-secondary)]">
               No exception clusters (&gt;= 5 related items) detected in current scope.

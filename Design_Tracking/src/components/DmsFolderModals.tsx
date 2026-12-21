@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import {
@@ -669,7 +670,7 @@ export function DmsFolderInfoAuditDrawer({
       size="md"
     >
       {loading ? (
-        <p className="py-12 text-center text-xs text-muted-foreground">Loading folder details &amp; activity log…</p>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading folder details &amp; activity log…" /></div>
       ) : error ? (
         <div className="rounded-lg border border-danger-border bg-danger-soft p-3 text-xs text-danger-text">{error}</div>
       ) : data ? (

@@ -115,8 +115,7 @@ export function AMCHistoryTab({ amcId }: AMCHistoryTabProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-12">
-        <ChandakLoader size="sm" />
-        <span className="text-[13px] text-muted">Loading audit history…</span>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading audit history…" /></div>
       </div>
     );
   }

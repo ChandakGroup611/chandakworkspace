@@ -379,8 +379,7 @@ export default function TaskRealtimeChat({ taskId }: { taskId: string }) {
       >
         {loading ? (
           <div className="flex items-center justify-center py-10 gap-2 text-muted">
-            <ChandakLoader size="sm" />
-            <span className="text-xs font-bold">Loading messages…</span>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading messages…" /></div>
           </div>
         ) : messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-muted space-y-2 opacity-50 py-8">

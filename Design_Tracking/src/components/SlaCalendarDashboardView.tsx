@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Calendar,
@@ -225,7 +226,7 @@ export function SlaCalendarDashboardView() {
         </AppCardHeader>
         <AppCardContent>
           {loading ? (
-            <p className="text-sm text-muted-foreground py-6 text-center">Loading SLA trackers...</p>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading SLA trackers…" /></div>
           ) : trackers.length === 0 ? (
             <EmptyState kind="empty" title="No active drawing trackers" description="Approved drawings in coordination appear here." />
           ) : (

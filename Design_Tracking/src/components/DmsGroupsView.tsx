@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -506,7 +507,7 @@ export function DmsGroupsView() {
       )}
 
       {loading ? (
-        <p className="py-8 text-center text-muted-foreground">Loading groups…</p>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading groups…" /></div>
       ) : filteredGroups.length === 0 ? (
         <div className="py-12 text-center text-muted-foreground space-y-2 border border-border bg-sunken/30 rounded-lg">
           <Users className="h-7 w-7 mx-auto stroke-1" />

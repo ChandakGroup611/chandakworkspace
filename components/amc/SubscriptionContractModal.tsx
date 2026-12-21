@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { 
   X, 
@@ -875,7 +876,7 @@ export function SubscriptionContractModal({
 
                 {/* Existing Attachments with View, Download & Delete */}
                 {loadingAttachments ? (
-                  <p className="pt-2 text-xs text-muted">Loading uploaded documents…</p>
+                  <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading uploaded documents…" /></div>
                 ) : existingAttachments.length > 0 && (
                   <div className="mt-3 pt-2">
                     <span className="text-[11.5px] font-semibold text-foreground block mb-2">Uploaded documents ({existingAttachments.length})</span>

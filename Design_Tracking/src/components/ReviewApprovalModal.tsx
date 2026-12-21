@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { DrawingItem } from "../types";
@@ -410,7 +411,7 @@ export const ReviewApprovalModal: React.FC<ReviewApprovalModalProps> = ({ drawin
       <div className="space-y-6 max-w-7xl mx-auto w-full">
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground p-6">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading the review record…
+            <ChandakLoader size="sm" subtitle="Loading the review record…" />
           </div>
         ) : loadError ? (
           <div className="p-4 rounded-lg border border-danger-border bg-danger-soft text-danger-text text-xs flex gap-2">

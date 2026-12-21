@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, BarChart3, RefreshCw } from "lucide-react";
@@ -95,7 +96,7 @@ export const DesignCockpitView: React.FC = () => {
       )}
 
       {loading && !data ? (
-        <p className="py-10 text-center text-muted-foreground">Loading Design Management Cockpit…</p>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading Design Management Cockpit…" /></div>
       ) : data ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* 1. Expected vs Actual & 2. Package Progress */}

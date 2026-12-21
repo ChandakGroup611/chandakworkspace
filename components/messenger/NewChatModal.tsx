@@ -129,8 +129,7 @@ export function NewChatModal({
         <div className="flex-1 overflow-y-auto divide-y divide-border/50 max-h-[50vh]">
           {loadingUsers ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted text-sm">
-              <ChandakLoader size="sm" />
-              <span>Loading Chandak Workspace colleagues...</span>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading Chandak Workspace colleagues…" /></div>
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="py-12 text-center text-muted text-sm">

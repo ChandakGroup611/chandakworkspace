@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState } from "react";
 import { Check, ShieldCheck } from "lucide-react";
 import { toast } from "react-toastify";
@@ -47,7 +48,7 @@ export function DmsShareSettingsView() {
   };
 
   if (loading) {
-    return <p className="py-8 text-center text-xs text-muted-foreground">Loading share settings…</p>;
+    return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading share settings…" /></div>;
   }
 
   return (

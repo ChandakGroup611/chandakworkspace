@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { Loader2, Save } from "lucide-react";
@@ -115,8 +116,7 @@ export function GlobalTaskStatusesEditor({
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Loading global Task Statuses…
+        <ChandakLoader size="sm" subtitle="Loading global Task Statuses…" />
       </div>
     );
   }

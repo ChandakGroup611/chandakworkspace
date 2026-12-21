@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 import React, { useState, useEffect } from "react";
 import { fetchSprints, fetchTasksByWorkspace, updateTaskProgress } from "@/lib/actions/workspaces";
@@ -134,7 +135,7 @@ export function SprintBoard({ workspaceId, currentUser, onNewSprint }: { workspa
     }
   };
 
-  if (loading) return <div className="p-10 text-center text-[13.5px] text-muted" role="status">Loading sprints…</div>;
+  if (loading) return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading sprints…" /></div>;
 
   const activeSprints = sprints.filter(s => s.status !== 'CLOSED');
 

@@ -3660,7 +3660,7 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             <div className="flex-1 overflow-y-auto py-2 space-y-2.5">
               {loadingRecurringRules ? (
                 <div className="flex items-center justify-center py-10 text-xs text-muted gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Loading recurring schedules…
+                  <ChandakLoader size="sm" subtitle="Loading recurring schedules…" />
                 </div>
               ) : recurringRules.length === 0 ? (
                 <p className="py-10 text-center text-xs text-muted">

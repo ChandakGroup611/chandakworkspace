@@ -2248,8 +2248,7 @@ export default function TaskExecutionController({
                     <div className="mt-4 space-y-4 max-h-[300px] overflow-y-auto pr-2 scrollbar-thin">
                       {remarksHistoryLoading ? (
                         <div className="flex items-center justify-center py-6 gap-2">
-                          <Loader2 className="h-4 w-4 animate-spin text-muted" aria-hidden />
-                          <span className="text-[13px] text-muted">Loading remarks…</span>
+                          <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading remarks…" /></div>
                         </div>
                       ) : remarksHistory.length === 0 ? (
                         <div className="py-6 text-center text-[13px] text-muted">
@@ -2581,7 +2580,7 @@ export default function TaskExecutionController({
                     )}
                     {isLoadingTab && !isChecklistsLoaded ? (
                       <div className="py-6 text-center text-[13px] text-muted flex items-center justify-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" /> Loading checklist…
+                        <ChandakLoader size="sm" subtitle="Loading checklist…" />
                       </div>
                     ) : task.checklists && task.checklists.length > 0 ? (
                       <div className="space-y-2">
@@ -2650,7 +2649,7 @@ export default function TaskExecutionController({
                     )}
                     {isLoadingTab && !isAttachmentsLoaded ? (
                       <div className="py-6 text-center text-[13px] text-muted flex items-center justify-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" /> Loading attachments…
+                        <ChandakLoader size="sm" subtitle="Loading attachments…" />
                       </div>
                     ) : task.attachments && task.attachments.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

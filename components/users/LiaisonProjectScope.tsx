@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useState } from "react";
 import { listLiaisonProjectsForAccess } from "@/lib/actions/liaison";
 
@@ -24,7 +25,7 @@ export function LiaisonProjectScope({ value, onChange }: { value: string[]; onCh
     <div className="ml-6 mt-2.5 space-y-1.5 rounded-lg border border-border bg-surface p-2.5 text-[12px]">
       <div className="font-semibold text-foreground">Liaison projects</div>
       {error && <p className="text-danger-text">{error}</p>}
-      {!error && projects === null && <p className="text-muted">Loading projects…</p>}
+      {!error && projects === null && <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading projects…" /></div>}
       {projects && projects.length === 0 && <p className="text-muted">No Liaison projects yet. Add them in Liaison Tracker, Masters.</p>}
       {projects && projects.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

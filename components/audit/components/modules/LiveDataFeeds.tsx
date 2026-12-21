@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -721,7 +722,7 @@ export const LiveDataFeeds: React.FC = () => {
       {liveSummaryLoading && !liveSummary ? (
         <div className="cal-card p-8 flex items-center justify-center gap-2" style={{ color: "var(--text-muted)" }}>
           <Loader2 size={18} className="animate-spin" />
-          <span>Loading live checks…</span>
+          <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading live checks…" /></div>
         </div>
       ) : (
         <div className="flex flex-col gap-5">
@@ -779,7 +780,7 @@ export const LiveDataFeeds: React.FC = () => {
           {loadingExceptions ? (
             <div className="p-8 flex items-center justify-center gap-2" style={{ color: "var(--text-muted)" }}>
               <Loader2 size={18} className="animate-spin" />
-              <span>Loading rule exceptions…</span>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading rule exceptions…" /></div>
             </div>
           ) : exceptionsError ? (
             <div className="p-5 flex flex-wrap items-center justify-between gap-2" style={{ color: "var(--status-fail, #b91c1c)" }}>

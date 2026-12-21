@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "react-toastify";
@@ -281,7 +282,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
             </AppCardHeader>
             <AppCardContent className="max-h-[460px] overflow-y-auto divide-y divide-border p-0">
               {loadingTree ? (
-                <p className="p-6 text-center text-xs text-muted-foreground">Loading folder hierarchy…</p>
+                <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading folder hierarchy…" /></div>
               ) : transferableFolders.length === 0 ? (
                 <p className="p-6 text-center text-xs text-muted-foreground">
                   No subfolders available to transfer under your current permissions.
@@ -419,7 +420,7 @@ export function DmsTransferView({ workspaceId = "CHANDAK_CORP" }: { workspaceId?
             </AppCardHeader>
             <AppCardContent className="max-h-[460px] overflow-y-auto divide-y divide-border p-0">
               {loadingDocs ? (
-                <p className="p-6 text-center text-xs text-muted-foreground">Loading documents…</p>
+                <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading documents…" /></div>
               ) : filteredDocs.length === 0 ? (
                 <p className="p-6 text-center text-xs text-muted-foreground">No documents found in this folder.</p>
               ) : (

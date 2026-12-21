@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -53,7 +54,7 @@ export function DmsRecycleBinView({ workspaceId, onRestored }: { workspaceId: st
     }
   };
 
-  if (!items) return <p className="py-12 text-center text-xs text-muted-foreground">Loading the recycle bin…</p>;
+  if (!items) return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading the recycle bin…" /></div>;
   if (!items.length) return <p className="py-12 text-center text-xs text-muted-foreground">The recycle bin is empty.</p>;
 
   return (
@@ -197,7 +198,7 @@ export function DmsQcQueueView({
     load();
   }, [load]);
 
-  if (!items) return <p className="py-12 text-center text-xs text-muted-foreground">Loading document &amp; folder approval queue…</p>;
+  if (!items) return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading document &amp; folder approval queue…" /></div>;
 
   const visibleItems = scopeFolderOnly && folderId ? items.filter((x) => x.folderId === folderId) : items;
   const visibleQaFolders = scopeFolderOnly && folderId ? qaFolders.filter((f) => f.folderId === folderId) : qaFolders;

@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
@@ -403,7 +404,7 @@ export function DmsIndexGroupsMasterView({ workspaceId }: { workspaceId?: string
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-xs text-muted-foreground">Loading DMS index groups…</div>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading DMS index groups…" /></div>
       ) : filteredGroups.length === 0 ? (
         <EmptyState
           title="No index groups yet"

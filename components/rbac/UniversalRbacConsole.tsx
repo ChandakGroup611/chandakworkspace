@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
@@ -491,8 +492,7 @@ export function UniversalRbacConsole({
       {/* Main Content */}
       {loading ? (
         <div className="flex items-center justify-center rounded-lg border border-border bg-surface py-16 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          Loading permission hierarchy...
+          <ChandakLoader size="sm" subtitle="Loading permission hierarchy…" />
         </div>
       ) : activeTab === "matrix" && manifest && activeDraft ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">

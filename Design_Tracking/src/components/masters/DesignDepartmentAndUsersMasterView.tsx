@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { Building2, Check, Edit2, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "react-toastify";
@@ -238,7 +239,7 @@ export function DesignDepartmentAndUsersMasterView() {
 
       {/* Department Grid */}
       {loading ? (
-        <div className="text-xs text-muted-foreground py-6">Loading Design departments…</div>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading Design departments…" /></div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {filteredDepts.map((d) => (

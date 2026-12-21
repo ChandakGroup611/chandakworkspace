@@ -18772,8 +18772,7 @@ export default function FleetDeskHost({
                     >
                       {fetchingEditPortal ? (
                         <>
-                          <RefreshCw className="h-3.5 w-3.5 animate-spin text-theme-btn-primary" />
-                          <span>Fetching…</span>
+                          <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Fetching…" /></div>
                         </>
                       ) : (
                         <>
@@ -25339,8 +25338,7 @@ export default function FleetDeskHost({
 
                 {loadingPolicyHistory ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-3">
-                    <ChandakLoader size="md" />
-                    <span className="text-xs text-muted-foreground font-medium">Loading vehicle policy history…</span>
+                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading vehicle policy history…" /></div>
                   </div>
                 ) : vehiclePoliciesHistory.length === 0 ? (
                   <div className="py-12 text-center rounded-xl border border-border bg-sunken bg-surface p-6 space-y-3">
@@ -25960,8 +25958,7 @@ export default function FleetDeskHost({
 
                 {loadingPucHistory ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-3">
-                    <ChandakLoader size="md" />
-                    <span className="text-xs text-muted-foreground font-medium">Loading vehicle PUC history…</span>
+                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading vehicle PUC history…" /></div>
                   </div>
                 ) : vehiclePucHistory.length === 0 ? (
                   <div className="py-12 text-center rounded-xl border border-border bg-sunken bg-surface p-6 space-y-3">
@@ -26202,8 +26199,7 @@ export default function FleetDeskHost({
 
                 {loadingSpecHistory ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-3">
-                    <ChandakLoader size="md" />
-                    <span className="text-xs text-muted-foreground font-medium">Loading specification history…</span>
+                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading specification history…" /></div>
                   </div>
                 ) : vehicleSpecHistory.length === 0 ? (
                   <div className="py-12 text-center rounded-xl border border-border bg-sunken bg-surface p-6 space-y-3">
@@ -26376,8 +26372,7 @@ export default function FleetDeskHost({
         >
               {loadingUnifiedTimeline ? (
                 <div className="py-16 text-center space-y-3">
-                  <ChandakLoader size="md" />
-                  <p className="text-sm text-muted-foreground">Loading vehicle renewal lineage & vouchers…</p>
+                  <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading vehicle renewal lineage & vouchers…" /></div>
                 </div>
               ) : renewalsActiveTab === "TIMELINE" ? (
                 <div>

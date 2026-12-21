@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 import React, { useState, useEffect } from "react";
 import { 
@@ -630,8 +631,7 @@ export function TicketWorkspaceConsole({
               <div className="mt-4 max-h-[360px] space-y-4 overflow-y-auto pr-1">
                 {loadingRemarksHistory ? (
                   <div className="flex items-center justify-center gap-2 py-6">
-                    <Loader2 className="h-4 w-4 animate-spin text-muted" aria-hidden />
-                    <span className="text-[13px] text-muted">Loading remarks…</span>
+                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading remarks…" /></div>
                   </div>
                 ) : remarksHistory.length === 0 ? (
                   <div className="py-6 text-center text-[13px] text-muted">No remarks yet.</div>

@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useMemo, useEffect } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppBadge } from "@/components/ui/AppBadge";
@@ -340,9 +341,7 @@ export default function AccessMatrixClient({ moduleRoles, users }: AccessMatrixC
                     </h3>
 
                     {loadingUserAccess ? (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
-                        Loading user module entitlements...
-                      </div>
+                      <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading user module entitlements…" /></div>
                     ) : userAccessList.length === 0 ? (
                       <div className="py-6 text-center text-sm text-muted-foreground bg-surface rounded-lg border border-border">
                         No explicit module roles assigned. User has zero module access.

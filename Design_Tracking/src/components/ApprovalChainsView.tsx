@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { Plus, Trash2, UserCheck, Workflow } from "lucide-react";
@@ -141,7 +142,7 @@ export function ApprovalChainsView() {
     }
   };
 
-  if (loading && !data) return <p className="py-10 text-center text-sm text-muted-foreground">Loading approval chains…</p>;
+  if (loading && !data) return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading approval chains…" /></div>;
   if (!data) return null;
 
   return (

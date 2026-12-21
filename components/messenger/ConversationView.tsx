@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { toast } from "react-toastify";
 
@@ -632,8 +633,7 @@ export function ConversationView({
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
         {loading ? (
           <div className="flex items-center justify-center py-16 text-muted text-xs gap-2">
-            <Loader2 className="h-4 w-4 animate-spin text-accent" />
-            <span>Loading conversation...</span>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading conversation…" /></div>
           </div>
         ) : displayedMessages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-muted">

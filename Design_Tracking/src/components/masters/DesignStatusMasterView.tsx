@@ -1,6 +1,7 @@
 "use client";
 /* ui-audit-allow hex-literal: HTML5 color input expects #rrggbb hex string default state */
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useState } from "react";
 import { Activity, Check, Edit2, Plus, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
@@ -228,7 +229,7 @@ export function DesignStatusMasterView() {
       </form>
 
       {loading ? (
-        <div className="text-xs text-muted-foreground py-6">Loading Design statuses…</div>
+        <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading Design statuses…" /></div>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-surface">
           <table className="w-full text-xs text-left">

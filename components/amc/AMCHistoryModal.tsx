@@ -144,8 +144,7 @@ export function AMCHistoryModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-muted">
-              <ChandakLoader size="md" />
-              <p className="text-xs">Loading audit trail…</p>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading audit trail…" /></div>
             </div>
           ) : logs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-muted space-y-2">

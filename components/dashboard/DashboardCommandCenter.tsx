@@ -1,6 +1,7 @@
 /* eslint-disable */
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, Profiler, useMemo } from "react";
 import dynamic from 'next/dynamic';
 import './dashboard.css'; // The extracted and scoped CSS
@@ -433,7 +434,7 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   };
 
   if (!mounted) {
-    return <div style={{ padding: '2rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>Loading the command center…</div>;
+    return <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading the command center…" /></div>;
   }
 
   // Filters beyond the scope chips (1 Dec 2026): inline on laptops, in the Filters sheet on phones and tablets

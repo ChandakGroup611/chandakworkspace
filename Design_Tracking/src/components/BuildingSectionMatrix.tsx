@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useMemo, useEffect } from "react";
 import { 
   Eye, 
@@ -888,7 +889,7 @@ export const BuildingSectionMatrix: React.FC<BuildingSectionMatrixProps> = ({
               </div>
 
               {cellDetailLoading ? (
-                <p className="text-xs text-muted-foreground py-4 text-center">Loading revision history…</p>
+                <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading revision history…" /></div>
               ) : cellDetailRevisions.length === 0 ? (
                 <div className="p-3 rounded-lg bg-sunken border border-border text-xs text-muted-foreground">
                   {String(selectedCell.drawingId || "").startsWith("cell-")
