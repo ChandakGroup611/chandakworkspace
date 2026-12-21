@@ -12,13 +12,14 @@ import { onRenderCallback } from "@/utils/performance/profiler-utils";
 import { performanceGovernor, DegradationStage } from "@/utils/performance/PerformanceGovernanceEngine";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { AppButton } from "@/components/ui/AppButton";
+import { AppBadge } from "@/components/ui/AppBadge";
 import { Download, Plus, LayoutDashboard, Briefcase, Sparkles, Building2, Users, UserCheck, Printer, UserPlus, Settings2, SlidersHorizontal } from "lucide-react";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
 import { ResetFiltersButton } from "@/components/ui/ResetFiltersButton";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "@/components/ui/BottomSheet";
-import { computeOperationalHealth, getDashboardDrilldownHref } from "@/lib/dashboard/metric-filters";
+import { computeOperationalHealth, getDashboardDrilldownHref, getRecordHref } from "@/lib/dashboard/metric-filters";
 
 const SCOPE_OPTIONS = [
   { value: "Tickets", label: "Tickets" },
@@ -875,6 +876,245 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                           {diag ? `${diag.missingOwnerCount} unassigned · ${diag.missingDueDateCount} no due` : `${heroHealth.unassigned} unassigned`}
                         </span>
                       </button>
+                    </div>
+                  );
+                })()}
+
+                {/* Overview: Team Workload, Workspace Health & Management Attention Centre */}
+                {(() => {
+                  const rootTasks = filteredMetrics.filter((m) => m.module === "Tasks");
+
+                  // Team / Employee workload (root tasks only — zero subtask double-counting)
+                  const empMap = new Map<string, { name: string; dept: string; total: number; done: number; open: number; overdue: number; escalated: number }>();
+                  for (const m of rootTasks) {
+                    const key = m.userId || "unassigned";
+                    const cur = empMap.get(key) || {
+                      name: m.user || "Unassigned",
+                      dept: m.departmentName || "General",
+                      total: 0,
+                      done: 0,
+                      open: 0,
+                      overdue: 0,
+                      escalated: 0,
+                    };
+                    cur.total++;
+                    if (m.status === "Resolved") cur.done++;
+                    else {
+                      cur.open++;
+                      if (m.isOverdue) cur.overdue++;
+                      if (m.isEscalated) cur.escalated++;
+                    }
+                    empMap.set(key, cur);
+                  }
+                  const teamRows = Array.from(empMap.values())
+                    .sort((a, b) => b.overdue - a.overdue || b.open - a.open)
+                    .slice(0, 8);
+
+                  // Workspace / Project delivery health (root tasks only)
+                  const wsMap = new Map<string, { name: string; total: number; done: number; open: number; overdue: number; escalated: number; extended: number }>();
+                  for (const m of rootTasks) {
+                    const key = m.workspaceName || "General";
+                    const cur = wsMap.get(key) || { name: key, total: 0, done: 0, open: 0, overdue: 0, escalated: 0, extended: 0 };
+                    cur.total++;
+                    if (m.status === "Resolved") cur.done++;
+                    else {
+                      cur.open++;
+                      if (m.isOverdue) cur.overdue++;
+                      if (m.isEscalated) cur.escalated++;
+                    }
+                    if (Number(m.extensionCount || 0) > 0 || m.isExtended) cur.extended++;
+                    wsMap.set(key, cur);
+                  }
+                  const wsRows = Array.from(wsMap.values())
+                    .sort((a, b) => b.overdue - a.overdue || b.total - a.total)
+                    .slice(0, 8);
+
+                  // Management Attention Centre (prioritized operational risks)
+                  const attentionRows = filteredMetrics
+                    .filter((m) => m.status !== "Resolved" && (m.isEscalated || m.isOverdue || Number(m.pendingExtensionCount || 0) > 0 || Number(m.extensionCount || 0) >= 2 || m.isUnassigned))
+                    .sort((a, b) => {
+                      const s = (x: any) =>
+                        (x.isEscalated ? 100 : 0) +
+                        (Number(x.pendingExtensionCount || 0) > 0 ? 75 : 0) +
+                        (String(x.priority || "").toLowerCase() === "critical" ? 60 : 0) +
+                        (x.isOverdue ? 40 : 0) +
+                        (Number(x.extensionCount || 0) >= 2 ? 30 : 0);
+                      return s(b) - s(a);
+                    })
+                    .slice(0, 8);
+
+                  return (
+                    <div className="mb-4 grid grid-cols-1 xl:grid-cols-2 gap-4">
+                      {/* Workspace & Project Delivery Health */}
+                      <section className="rounded-xl border border-border bg-surface overflow-hidden shadow-xs">
+                        <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-[13.5px] font-semibold text-foreground">Workspace delivery health</h3>
+                            <p className="text-[11px] text-muted">Root tasks only (zero subtask double-counting)</p>
+                          </div>
+                          <span className="text-[11px] text-muted tabular-nums">{wsRows.length} workspaces</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[480px] text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-border bg-sunken/30 text-[11px] text-muted">
+                                <th className="py-2 px-3 font-semibold">Workspace</th>
+                                <th className="py-2 px-2 font-semibold text-right">Done / Total</th>
+                                <th className="py-2 px-2 font-semibold text-right">Overdue</th>
+                                <th className="py-2 px-2 font-semibold text-right">Ext.</th>
+                                <th className="py-2 px-3 font-semibold text-right">Health</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/60">
+                              {wsRows.length === 0 ? (
+                                <tr><td colSpan={5} className="py-6 text-center text-muted">No workspace tasks in scope.</td></tr>
+                              ) : wsRows.map((w) => {
+                                const pctDone = w.total > 0 ? Math.round((w.done / w.total) * 100) : 0;
+                                const overdueRatio = w.open > 0 ? w.overdue / w.open : 0;
+                                const health = w.escalated > 0 || overdueRatio >= 0.5 ? "Critical" : w.overdue > 0 ? "At risk" : "Healthy";
+                                return (
+                                  <tr
+                                    key={w.name}
+                                    onClick={() => router.push("/workspaces/tasks")}
+                                    className="cursor-pointer hover:bg-surface-hover transition-colors"
+                                  >
+                                    <td className="py-2 px-3 font-medium text-foreground max-w-[180px] truncate">{w.name}</td>
+                                    <td className="py-2 px-2 text-right tabular-nums text-muted">
+                                      <span className="text-foreground font-semibold">{w.done}</span>/{w.total} ({pctDone}%)
+                                    </td>
+                                    <td className={cn("py-2 px-2 text-right tabular-nums font-semibold", w.overdue > 0 ? "text-danger-text" : "text-muted")}>
+                                      {w.overdue}
+                                    </td>
+                                    <td className="py-2 px-2 text-right tabular-nums text-muted">{w.extended}</td>
+                                    <td className="py-2 px-3 text-right">
+                                      <AppBadge variant={health === "Critical" ? "danger" : health === "At risk" ? "warning" : "success"}>
+                                        {health}
+                                      </AppBadge>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+
+                      {/* Team & Employee Workload */}
+                      <section className="rounded-xl border border-border bg-surface overflow-hidden shadow-xs">
+                        <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-[13.5px] font-semibold text-foreground">Team workload distribution</h3>
+                            <p className="text-[11px] text-muted">Top members by overdue &amp; open root tasks</p>
+                          </div>
+                          <span className="text-[11px] text-muted tabular-nums">{teamRows.length} members</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[480px] text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-border bg-sunken/30 text-[11px] text-muted">
+                                <th className="py-2 px-3 font-semibold">Employee</th>
+                                <th className="py-2 px-2 font-semibold text-right">Open</th>
+                                <th className="py-2 px-2 font-semibold text-right">Done</th>
+                                <th className="py-2 px-2 font-semibold text-right">Overdue</th>
+                                <th className="py-2 px-3 font-semibold text-right">Rate</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/60">
+                              {teamRows.length === 0 ? (
+                                <tr><td colSpan={5} className="py-6 text-center text-muted">No assigned tasks in scope.</td></tr>
+                              ) : teamRows.map((e) => {
+                                const rate = e.total > 0 ? Math.round((e.done / e.total) * 100) : 0;
+                                return (
+                                  <tr
+                                    key={e.name}
+                                    onClick={() => openSlice("open", `${e.name} workload`)}
+                                    className="cursor-pointer hover:bg-surface-hover transition-colors"
+                                  >
+                                    <td className="py-2 px-3 max-w-[190px]">
+                                      <span className="font-medium text-foreground block truncate">{e.name}</span>
+                                      <span className="text-[10.5px] text-muted block truncate">{e.dept}</span>
+                                    </td>
+                                    <td className="py-2 px-2 text-right tabular-nums text-foreground font-semibold">{e.open}</td>
+                                    <td className="py-2 px-2 text-right tabular-nums text-success-text">{e.done}</td>
+                                    <td className={cn("py-2 px-2 text-right tabular-nums font-semibold", e.overdue > 0 ? "text-danger-text" : "text-muted")}>
+                                      {e.overdue}
+                                    </td>
+                                    <td className="py-2 px-3 text-right tabular-nums text-muted">{rate}%</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+
+                      {/* Management Attention Centre */}
+                      <section className="xl:col-span-2 rounded-xl border border-border bg-surface overflow-hidden shadow-xs">
+                        <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+                          <div>
+                            <h3 className="text-[13.5px] font-semibold text-foreground">Management attention centre</h3>
+                            <p className="text-[11px] text-muted">Prioritized operational risks (escalated, pending extensions, critical overdue, unassigned)</p>
+                          </div>
+                          <AppBadge variant={attentionRows.length > 0 ? "danger" : "success"}>
+                            {attentionRows.length} items
+                          </AppBadge>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[680px] text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-border bg-sunken/30 text-[11px] text-muted">
+                                <th className="py-2 px-3 font-semibold">Code</th>
+                                <th className="py-2 px-3 font-semibold">Title</th>
+                                <th className="py-2 px-3 font-semibold">Workspace</th>
+                                <th className="py-2 px-3 font-semibold">Owner</th>
+                                <th className="py-2 px-3 font-semibold">Risk</th>
+                                <th className="py-2 px-3 font-semibold text-right">Due status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/60">
+                              {attentionRows.length === 0 ? (
+                                <tr><td colSpan={6} className="py-6 text-center text-muted">No critical risks in current scope.</td></tr>
+                              ) : attentionRows.map((row) => {
+                                const riskLabel = row.isEscalated
+                                  ? "Escalated"
+                                  : Number(row.pendingExtensionCount || 0) > 0
+                                    ? "Pending ext."
+                                    : row.isUnassigned
+                                      ? "Unassigned"
+                                      : Number(row.extensionCount || 0) >= 2
+                                        ? `Extended ${row.extensionCount}×`
+                                        : "Overdue";
+                                return (
+                                  <tr
+                                    key={`attn-${row.module}-${row.id}`}
+                                    onClick={() => router.push(getRecordHref(row, "/?view=overview"))}
+                                    className="cursor-pointer hover:bg-surface-hover transition-colors"
+                                  >
+                                    <td className="py-2 px-3 font-mono text-[11px] text-muted whitespace-nowrap">{row.code || "—"}</td>
+                                    <td className="py-2 px-3 font-medium text-foreground max-w-[260px] truncate">{row.title}</td>
+                                    <td className="py-2 px-3 text-muted whitespace-nowrap">{row.workspaceName || row.module}</td>
+                                    <td className="py-2 px-3 text-muted whitespace-nowrap">{row.user || "Unassigned"}</td>
+                                    <td className="py-2 px-3 whitespace-nowrap">
+                                      <AppBadge variant={riskLabel === "Escalated" || riskLabel === "Overdue" ? "danger" : "warning"}>
+                                        {riskLabel}
+                                      </AppBadge>
+                                    </td>
+                                    <td className="py-2 px-3 text-right whitespace-nowrap tabular-nums text-muted">
+                                      {row.daysRemaining === null || row.daysRemaining === undefined
+                                        ? "—"
+                                        : row.daysRemaining < 0
+                                          ? `${Math.abs(row.daysRemaining)}d overdue`
+                                          : row.daysRemaining === 0
+                                            ? "Today"
+                                            : `${row.daysRemaining}d left`}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
                     </div>
                   );
                 })()}
