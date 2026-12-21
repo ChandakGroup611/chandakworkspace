@@ -20,14 +20,14 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#ffffff",
     categories: ["business", "productivity"],
     icons: [
-      { src: "/app-icon-gold-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/app-icon-gold-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/app-icon-gold-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/app-icon-40-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/app-icon-40-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/app-icon-40-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "My tasks", url: "/workspaces/tasks", icons: [{ src: "/app-icon-gold-192.png", sizes: "192x192" }] },
-      { name: "Tickets", url: "/tickets", icons: [{ src: "/app-icon-gold-192.png", sizes: "192x192" }] },
-      { name: "My support portal", url: "/support", icons: [{ src: "/app-icon-gold-192.png", sizes: "192x192" }] },
+      { name: "My tasks", url: "/workspaces/tasks", icons: [{ src: "/app-icon-40-192.png", sizes: "192x192" }] },
+      { name: "Tickets", url: "/tickets", icons: [{ src: "/app-icon-40-192.png", sizes: "192x192" }] },
+      { name: "My support portal", url: "/support", icons: [{ src: "/app-icon-40-192.png", sizes: "192x192" }] },
     ],
   };
 }
