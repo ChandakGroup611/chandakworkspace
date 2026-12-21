@@ -136,9 +136,15 @@ export function MyPortfolioSection() {
   const { data, isLoading, isFetching, refetch, error } = useQuery({
     queryKey: ["portfolio", "live_metrics"],
     queryFn: async () => {
-      const res = await fetchLivePortfolioData();
-      if (res.error) throw new Error(res.error);
-      return res;
+      // Use GET API route so My Portfolio never waits in Next.js's serial Server Action queue
+      const res = await fetch("/api/dashboard/portfolio", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+      return json;
     },
     refetchInterval: 120000,
     staleTime: 60000,

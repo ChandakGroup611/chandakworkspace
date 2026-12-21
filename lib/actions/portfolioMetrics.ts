@@ -314,7 +314,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       visibleTaskIdsAll.length > 0
         ? supabaseAdmin
             .from("task_escalations")
-            .select("id, task_id, level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
+            .select("id, task_id, escalation_level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
             .in("task_id", visibleTaskIdsAll)
             .order("created_at", { ascending: false })
             .limit(2000)
@@ -448,7 +448,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         requestedDueDate: latestExt?.requested_end_date || null,
         approvedDueDate: latestExt?.approved_end_date || null,
         isEscalated: Boolean(activeEsc) || status === "Escalated",
-        escalationLevel: activeEsc?.level || null,
+        escalationLevel: activeEsc?.escalation_level || null,
         escalationStatus: activeEsc?.status || taskEscRows[0]?.status || null,
         escalationReason: activeEsc?.reason || null,
         escalationAgeDays: activeEsc?.created_at
