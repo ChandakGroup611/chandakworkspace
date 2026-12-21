@@ -1,37 +1,19 @@
 import { NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { scimError, scimJson, verifyScimBearerRequest } from "@/lib/auth/scim-auth";
+import {
+  SCIM_USER_SELECT,
+  buildScimUserMasterUpdate,
+  extractScimAttributesFromPayload,
+  toScimUser,
+} from "@/lib/auth/scim-users";
 
 export const dynamic = "force-dynamic";
 
-function toScimUser(row: any) {
-  const fullName = String(row.full_name || row.email || "");
-  const parts = fullName.trim().split(/\s+/);
-  const givenName = parts[0] || "";
-  const familyName = parts.length > 1 ? parts.slice(1).join(" ") : "";
-
-  return {
-    schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
-    id: row.id,
-    externalId: row.microsoft_id || row.user_code || row.id,
-    userName: row.email,
-    name: {
-      formatted: fullName,
-      givenName,
-      familyName,
-    },
-    emails: row.email ? [{ value: row.email, type: "work", primary: true }] : [],
-    active: Boolean(row.is_active) && !row.is_deleted,
-    meta: {
-      resourceType: "User",
-      created: row.created_at || undefined,
-      lastModified: row.updated_at || undefined,
-    },
-  };
-}
-
 function parseScimFilter(filterRaw: string): { field: "email" | "externalId"; value: string } | null {
-  const m = filterRaw.trim().match(/^(userName|externalId)\s+eq\s+["']([^"']+)["']$/i);
+  const m = filterRaw
+    .trim()
+    .match(/^(userName|externalId|emails(?:\[[^\]]+\])?\.value)\s+eq\s+["']([^"']+)["']$/i);
   if (!m) return null;
   const field = m[1].toLowerCase() === "externalid" ? "externalId" : "email";
   return { field, value: m[2].trim() };
@@ -48,15 +30,13 @@ export async function GET(req: NextRequest) {
 
   let query = supabaseAdmin
     .from("user_master")
-    .select("id, full_name, email, user_code, microsoft_id, is_active, is_deleted, created_at, updated_at", {
-      count: "exact",
-    })
+    .select(SCIM_USER_SELECT, { count: "exact" })
     .eq("tenant_id", auth.tenantId)
     .eq("is_deleted", false);
 
   if (filter) {
     if (filter.field === "email") {
-      query = query.ilike("email", filter.value);
+      query = query.or(`email.ilike.${filter.value},user_principal_name.ilike.${filter.value}`);
     } else {
       query = query.or(`microsoft_id.eq.${filter.value},user_code.eq.${filter.value}`);
     }
@@ -92,51 +72,45 @@ export async function POST(req: NextRequest) {
     return scimError(400, "Invalid JSON payload.");
   }
 
-  const primaryEmail =
-    String(
-      body?.userName ||
-        (Array.isArray(body?.emails) ? body.emails.find((e: any) => e?.primary)?.value || body.emails[0]?.value : "") ||
-        ""
-    )
-      .trim()
-      .toLowerCase();
+  const attrs = extractScimAttributesFromPayload(body);
+  const primaryEmail = attrs.email || "";
 
   if (!primaryEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(primaryEmail)) {
     return scimError(400, "A valid email address in userName is required.");
   }
 
-  const formattedName = String(
-    body?.name?.formatted ||
-      [body?.name?.givenName, body?.name?.familyName].filter(Boolean).join(" ") ||
-      body?.displayName ||
-      primaryEmail.split("@")[0]
-  )
-    .trim()
-    .slice(0, 120);
+  const active = attrs.active !== false;
+  const formattedName = attrs.fullName || primaryEmail.split("@")[0];
 
-  const active = body?.active !== false;
-  const externalId = body?.externalId ? String(body.externalId).trim().slice(0, 160) : null;
-
-  const { data: existing } = await supabaseAdmin
-    .from("user_master")
-    .select("id, email, full_name, user_code, microsoft_id, is_active, is_deleted, created_at, updated_at")
-    .eq("tenant_id", auth.tenantId)
-    .ilike("email", primaryEmail)
-    .maybeSingle();
+  // Match existing user by externalId (microsoft_id) first, then case-insensitive email
+  let existing: any = null;
+  if (attrs.externalId) {
+    const { data: byExt } = await supabaseAdmin
+      .from("user_master")
+      .select(SCIM_USER_SELECT)
+      .eq("tenant_id", auth.tenantId)
+      .eq("microsoft_id", attrs.externalId)
+      .maybeSingle();
+    if (byExt) existing = byExt;
+  }
+  if (!existing) {
+    const { data: byEmail } = await supabaseAdmin
+      .from("user_master")
+      .select(SCIM_USER_SELECT)
+      .eq("tenant_id", auth.tenantId)
+      .ilike("email", primaryEmail)
+      .maybeSingle();
+    if (byEmail) existing = byEmail;
+  }
 
   if (existing) {
+    const updatePayload = await buildScimUserMasterUpdate({ ...attrs, active, fullName: formattedName }, existing);
     const { data: updated, error: updErr } = await supabaseAdmin
       .from("user_master")
-      .update({
-        full_name: formattedName,
-        is_active: active,
-        is_deleted: false,
-        microsoft_id: externalId ?? existing.microsoft_id,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updatePayload)
       .eq("id", existing.id)
       .eq("tenant_id", auth.tenantId)
-      .select("id, full_name, email, user_code, microsoft_id, is_active, is_deleted, created_at, updated_at")
+      .select(SCIM_USER_SELECT)
       .single();
 
     if (updErr || !updated) {
@@ -160,27 +134,43 @@ export async function POST(req: NextRequest) {
 
   const userId = createdAuth.user.id;
   const userCode = `USR-${userId.slice(0, 8).toUpperCase()}`;
+  const extraPayload = await buildScimUserMasterUpdate({ ...attrs, active, fullName: formattedName }, { id: userId });
 
-  const { data: masterRow, error: masterErr } = await supabaseAdmin
+  // Trigger on auth.users creates the initial user_master row with password_hash = 'OAUTH_USER'.
+  // Update first to preserve trigger defaults; fall back to insert only if trigger did not fire.
+  let { data: masterRow, error: masterErr } = await supabaseAdmin
     .from("user_master")
-    .upsert(
-      {
+    .update({
+      tenant_id: auth.tenantId,
+      email: primaryEmail,
+      user_code: userCode,
+      is_deleted: false,
+      ...extraPayload,
+    })
+    .eq("id", userId)
+    .select(SCIM_USER_SELECT)
+    .maybeSingle();
+
+  if (!masterErr && !masterRow) {
+    const insertRes = await supabaseAdmin
+      .from("user_master")
+      .insert({
         id: userId,
         tenant_id: auth.tenantId,
         email: primaryEmail,
-        full_name: formattedName,
         user_code: userCode,
-        microsoft_id: externalId,
-        is_active: active,
+        password_hash: "OAUTH_USER",
         is_deleted: false,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    )
-    .select("id, full_name, email, user_code, microsoft_id, is_active, is_deleted, created_at, updated_at")
-    .single();
+        ...extraPayload,
+      })
+      .select(SCIM_USER_SELECT)
+      .single();
+    masterRow = insertRes.data;
+    masterErr = insertRes.error;
+  }
 
   if (masterErr || !masterRow) {
+    await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
     return scimError(500, "Failed to persist SCIM user in user_master.");
   }
 

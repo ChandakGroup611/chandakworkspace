@@ -357,12 +357,27 @@ export default function OrganizationSettingsClient() {
           </AppCardTitle>
         </AppCardHeader>
         <AppCardContent className="space-y-4">
-          <div className="rounded border border-border bg-sunken p-3 text-xs text-muted">
-            <div>
-              Users Endpoint: <code className="text-foreground">{siteUrl}/api/scim/v2/Users</code>
+          <div className="space-y-1.5 rounded border border-border bg-sunken p-3 text-xs text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                Entra SCIM Tenant URL (Base URL):{" "}
+                <code className="break-all font-semibold text-foreground">{siteUrl}/api/scim/v2</code>
+              </div>
+              <AppButton
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => copyText(`${siteUrl}/api/scim/v2`)}
+                leftIcon={<Copy className="h-3.5 w-3.5" />}
+              >
+                Copy Tenant URL
+              </AppButton>
             </div>
-            <div>
-              Groups Endpoint: <code className="text-foreground">{siteUrl}/api/scim/v2/Groups</code>
+            <div className="min-w-0">
+              Users Endpoint: <code className="break-all text-foreground">{siteUrl}/api/scim/v2/Users</code>
+            </div>
+            <div className="min-w-0">
+              Groups Endpoint: <code className="break-all text-foreground">{siteUrl}/api/scim/v2/Groups</code>
             </div>
           </div>
 

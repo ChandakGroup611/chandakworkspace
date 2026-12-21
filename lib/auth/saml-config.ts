@@ -307,6 +307,7 @@ export function buildVendorHandoffMarkdown(sp: SamlSpEndpoints, state?: Partial<
 | Logout URL (Optional) | ${sp.logoutUrl} | Single Logout (HTTP-Redirect) |
 | SP Metadata XML | Download from Settings → Microsoft & identity → Service provider (SP) | Public SP metadata only |
 | Unique User Identifier (Name ID) | user.mail (${sp.nameIdFormat}) | Primary email identifier |
+| SCIM 2.0 Tenant URL (Directory Sync) | ${sp.siteUrl}/api/scim/v2 | Issue Secret Token in Settings → Organization |
 
 ### Required Attributes & Claims (Entra ID → Attributes & Claims)
 - \`${state?.claims?.objectIdentifier || DEFAULT_SAML_CLAIMS.objectIdentifier}\` → \`user.objectid\` (Required stable link key)
@@ -365,6 +366,8 @@ export function buildVendorHandoffCsv(sp: SamlSpEndpoints, state?: Partial<SamlC
     ["SP Details", "Sign-on URL", "Share to Vendor", sp.loginUrl, "N/A", "SP-initiated SAML login"],
     ["SP Details", "Logout URL (optional)", "Share to Vendor", sp.logoutUrl, "N/A", "Optional SLO endpoint"],
     ["SP Details", "NameID Format", "Share to Vendor", sp.nameIdFormat, "N/A", "Set Unique User Identifier to user.mail"],
+    ["SCIM Provisioning", "Tenant URL (SCIM 2.0 Endpoint)", "Share to Vendor", `${sp.siteUrl}/api/scim/v2`, "N/A", "Pair with Secret Token from Settings -> Organization -> SCIM 2.0"],
+    ["SCIM Provisioning", "Secret Token (Bearer)", "Share to Vendor", "Issue once in Settings -> Organization", "N/A", "Never store raw token in git; rotate in ERP anytime"],
     ["SP Claims", "Object Identifier (OID)", "Share to Vendor", state?.claims?.objectIdentifier || DEFAULT_SAML_CLAIMS.objectIdentifier, "N/A", "Source: user.objectid"],
     ["SP Claims", "Tenant ID (TID)", "Share to Vendor", state?.claims?.tenantId || DEFAULT_SAML_CLAIMS.tenantId, "N/A", "Source: user.tenantid"],
     ["SP Claims", "Email Address", "Share to Vendor", state?.claims?.email || DEFAULT_SAML_CLAIMS.email, "N/A", "Source: user.mail"],
