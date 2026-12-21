@@ -2307,7 +2307,7 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     .select(`
       id, subject, task_code, created_at, updated_at, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, status_id, priority_id, workspace_id, created_by, assigned_to, parent_task_id, is_deleted, custom_fields,
       title:subject,
-      status:status_master(name:status_name, code:status_code, status_color, is_closed, is_terminal),
+      status:status_master(name:status_name, code:status_code, status_color, is_closed, is_terminal, status_category),
       priority:priority_master(name:priority_name, code:priority_code, priority_color),
       department:departments(id, name),
       participants:task_participants(user_id, participation_role),

@@ -18,13 +18,16 @@ export default function LiveDashboardWrapper({ initialMetrics, initialKpis, init
   const isOverviewActive = searchParams.get("view") === "overview";
   const hasInitialData = Boolean(initialMetrics && initialMetrics.length > 0);
 
+  const forceFreshRef = React.useRef(false);
   // Only fetch Overview metrics when Overview is actually open (default landing is My Portfolio).
   // Eliminates the blocking double-waterfall after login.
   const { data, isFetching, refetch } = useQuery({
     queryKey: ["dashboard", "metrics"],
     queryFn: async () => {
+      const fresh = forceFreshRef.current;
+      forceFreshRef.current = false;
       // Bypass Next.js serial Server Action queue via dedicated GET route
-      const res = await fetch("/api/dashboard/overview", {
+      const res = await fetch(fresh ? "/api/dashboard/overview?fresh=1" : "/api/dashboard/overview", {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
@@ -51,7 +54,12 @@ export default function LiveDashboardWrapper({ initialMetrics, initialKpis, init
   const refreshComponent = (
     <button
       type="button"
-      onClick={() => (isOverviewActive ? refetch() : undefined)}
+      onClick={() => {
+        if (isOverviewActive) {
+          forceFreshRef.current = true;
+          refetch();
+        }
+      }}
       disabled={isFetching}
       title="Click to refresh live metrics"
       className="flex items-center gap-2 px-2.5 py-1 theme-card-structural rounded-full hover:opacity-80 transition-all cursor-pointer select-none border border-border/40"

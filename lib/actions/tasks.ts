@@ -1,5 +1,6 @@
 "use server";
 import { getCachedUser } from "@/lib/auth/cached-user";
+import { invalidateDashboardCache } from "@/lib/cache/scoped-ttl-cache";
 
 import { supabaseAdmin } from '@/lib/supabase/service_role';
 import { revalidatePath } from 'next/cache';
@@ -536,7 +537,9 @@ export async function createTask(payload: {
           );
         }
         revalidatePath("/workspaces");
+    invalidateDashboardCache();
         revalidatePath("/workspaces/tasks");
+        invalidateDashboardCache();
         return {
           success: true,
           scheduledOnly: true,
@@ -1038,6 +1041,7 @@ export async function changeTaskStatus(
     revalidatePath('/workspaces/tasks', 'page');
     revalidatePath('/tasks', 'layout');
     revalidatePath(`/tasks/${taskId}`, 'page');
+    invalidateDashboardCache();
   } catch {}
 
   return { success: true, data: { status_id: targetStatus.id, status_name: newName, comment: insertedComment } };
@@ -1734,6 +1738,7 @@ export async function deleteTask(taskId: string) {
       .is('actor_id', null);
 
     revalidatePath("/workspaces");
+    invalidateDashboardCache();
     return { success: true, batchId };
   } catch (e: any) {
     return { error: e.message };
@@ -2451,8 +2456,7 @@ export async function propagateTaskDependencies(taskId: string) {
     if (reqTasks && reqTasks.length > 0) {
       const { recalculateRequirementCompletion } = await import('@/lib/actions/requirements');
       const { applyRequirementStatusTransition } = await import('@/lib/repositories/requirements');
-      const cookieStore = await cookies();
-      const { data: { user } } = await createClient(cookieStore).auth.getUser().catch(() => ({ data: { user: null } }));
+      const { user } = await getCachedUser();
 
       for (const reqTask of reqTasks) {
         await recalculateRequirementCompletion(reqTask.requirement_id);
@@ -3750,6 +3754,7 @@ export async function stopTaskRecurrence(ruleId: string): Promise<{ success?: bo
     }
 
     revalidatePath("/workspaces");
+    invalidateDashboardCache();
     revalidatePath("/workspaces/tasks");
     return { success: true };
   } catch (err: any) {
@@ -4122,6 +4127,7 @@ export async function extendTaskDueDate({
     revalidatePath(`/tasks/${taskId}`);
     revalidatePath("/workspaces/tasks");
     revalidatePath("/workspaces");
+    invalidateDashboardCache();
     revalidatePath("/workspaces/reports");
     revalidatePath("/sla");
 
