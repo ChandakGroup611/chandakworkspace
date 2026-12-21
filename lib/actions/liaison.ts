@@ -849,6 +849,11 @@ export interface TaskFilters {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** "a,b" → ["a","b"]: list filters can carry several values, as a comma list in the URL (21 Dec 2026). */
+function splitList(v?: string | null): string[] {
+  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : [];
+}
+const uuidList = (v?: string | null) => splitList(v).filter((x) => UUID_RE.test(x));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** "2026-12-07..2026-12-13" → India-midnight bounds for a timestamp column, or null when the text is not a range. */
@@ -897,7 +902,8 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
       .order("due_date", { ascending: true })
       .order("id", { ascending: true });
     if (ctx.projectIds) q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
-    if (filters.project_id && UUID_RE.test(filters.project_id)) q = q.eq("project_id", filters.project_id);
+    const projectIds = uuidList(filters.project_id);
+    if (projectIds.length) q = q.in("project_id", projectIds);
     if (filters.case_id && UUID_RE.test(filters.case_id)) q = q.eq("case_id", filters.case_id);
     // A "done in this period" list is about done work, so the status filter does not apply to it.
     if (completed) q = q.eq("status", "Done").gte("completed_at", completed.gte).lt("completed_at", completed.lt);
@@ -905,17 +911,23 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
     else if (filters.status && filters.status !== "all") q = q.eq("status", filters.status);
     if (created) q = q.gte("created_at", created.gte).lt("created_at", created.lt);
     if (filters.owner === "me") q = q.or(`owner_id.eq.${ctx.userId},co_owner_ids.cs.{${ctx.userId}}`);
-    else if (filters.owner && UUID_RE.test(filters.owner)) q = q.eq("owner_id", filters.owner);
-    if (filters.authority === "none") q = q.is("authority_id", null);
-    else if (filters.authority && UUID_RE.test(filters.authority)) q = q.eq("authority_id", filters.authority);
-    if (filters.priority && filters.priority !== "all") q = q.eq("priority", filters.priority);
+    else if (uuidList(filters.owner).length) q = q.in("owner_id", uuidList(filters.owner));
+    // authority: several picks, where "none" means "no authority"
+    const auth = splitList(filters.authority);
+    const authIds = auth.filter((x) => UUID_RE.test(x));
+    if (auth.includes("none") && authIds.length) q = q.or(`authority_id.is.null,authority_id.in.(${authIds.join(",")})`);
+    else if (auth.includes("none")) q = q.is("authority_id", null);
+    else if (authIds.length) q = q.in("authority_id", authIds);
+    const prios = splitList(filters.priority).filter((x) => x !== "all");
+    if (prios.length) q = q.in("priority", prios);
     if (filters.due === "overdue") q = q.lt("due_date", today).neq("status", "Done");
     if (filters.due === "upcoming") q = q.gte("due_date", today);
     if (filters.due === "today") q = q.eq("due_date", today);
     if (filters.due === "week") q = q.gte("due_date", today).lte("due_date", weekEnd);
     if (filters.due === "fortnight") q = q.gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, 14) || today);
     if (filters.due === "attention") q = q.neq("status", "Done").or(`due_date.lt.${today},and(priority.eq.High,due_date.gte.${today},due_date.lte.${weekEnd})`);
-    if (filters.task_type && (TASK_TYPES as readonly string[]).includes(filters.task_type)) q = q.eq("task_type", filters.task_type);
+    const types = splitList(filters.task_type).filter((x) => (TASK_TYPES as readonly string[]).includes(x));
+    if (types.length) q = q.in("task_type", types);
     if (filters.q?.trim()) {
       const text = filters.q.trim();
       const no = /^t-?(\d+)$/i.exec(text) || /^(\d+)$/.exec(text);
@@ -3373,12 +3385,15 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
       .map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
-  const projectFilter = filters.project && UUID_RE.test(filters.project) ? filters.project : "";
+  // project and person can each hold several ids (comma list); kept as a comma list for the links
+  const projectPick = uuidList(filters.project);
+  const projectFilter = projectPick.join(",");
   // A personal view is always one's own work, so the owner filter is for team views only.
-  const ownerFilter = ctx.view !== "user" && filters.owner && UUID_RE.test(filters.owner) ? filters.owner : "";
-  const all = everyTask.filter((t) => (!projectFilter || t.project_id === projectFilter) && (!ownerFilter || t.owner_id === ownerFilter || t.co_owner_ids.includes(ownerFilter)));
-  const ownerCaseIds = ownerFilter ? new Set(all.map((t) => t.case_id).filter(Boolean)) : null;
-  const cases = everyCase.filter((c) => (!projectFilter || c.project_id === projectFilter) && (!ownerCaseIds || ownerCaseIds.has(c.id)));
+  const ownerPick = ctx.view !== "user" ? uuidList(filters.owner) : [];
+  const ownerFilter = ownerPick.join(",");
+  const all = everyTask.filter((t) => (!projectPick.length || projectPick.includes(t.project_id)) && (!ownerPick.length || ownerPick.some((o) => t.owner_id === o || t.co_owner_ids.includes(o))));
+  const ownerCaseIds = ownerPick.length ? new Set(all.map((t) => t.case_id).filter(Boolean)) : null;
+  const cases = everyCase.filter((c) => (!projectPick.length || projectPick.includes(c.project_id)) && (!ownerCaseIds || ownerCaseIds.has(c.id)));
   const today = todayIST();
   const weekEnd = addDaysYYYYMMDD(today, 7) || today;
   // "This week" for done work = the last 7 days including today, India dates.

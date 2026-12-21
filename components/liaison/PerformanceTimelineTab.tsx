@@ -10,6 +10,7 @@ import { AppBadge } from "@/components/ui/AppBadge";
 import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonPerformanceTimelineLog } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
+import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
@@ -59,26 +60,26 @@ export function PerformanceTimelineTab({
   const [mode, setMode] = useState<"list" | "date" | "task">("list");
   const [query, setQuery] = useState("");
   const [loggedOnly, setLoggedOnly] = useState(false);
-  const [kind, setKind] = useState<"" | WorkOrigin>("");
+  const [kind, setKind] = useState<string[]>([]);
   const [link, setLink] = useState<"" | WorkLink>("");
   const [halves, setHalves] = useState<"" | "both" | "missing">("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState<string[]>([]);
   const statuses = useMemo(() => Array.from(new Set(timeline.logs.map((l) => l.status))).sort(), [timeline.logs]);
-  const localFilters = [query.trim(), kind, link, halves, status].filter(Boolean).length;
+  const localFilters = [query.trim(), kind.length, link, halves, status.length].filter(Boolean).length;
   const resetLocal = () => {
     setQuery("");
-    setKind("");
+    setKind([]);
     setLink("");
     setHalves("");
-    setStatus("");
+    setStatus([]);
   };
 
   const filteredLogs = useMemo(() => {
     const q = query.trim().toLowerCase();
     return timeline.logs.filter((l) => {
-      if (kind && l.origin !== kind) return false;
+      if (!pass(kind, l.origin)) return false;
       if (link && workLinkOf(l) !== link) return false;
-      if (status && l.status !== status) return false;
+      if (!pass(status, l.status)) return false;
       if (halves === "both" && !(l.first_half_log && l.second_half_log)) return false;
       if (halves === "missing" && l.first_half_log && l.second_half_log) return false;
       if (!q) return true;
@@ -229,24 +230,9 @@ export function PerformanceTimelineTab({
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search activity, T-no, person or note" className={`${fieldClass} pl-8`} />
           </label>
           <input type="month" value={timeline.month} onChange={(e) => e.target.value && onFilterChange({ month: e.target.value })} aria-label="Month" className={fieldClass} />
-          <select value={projectId} onChange={(e) => onFilterChange({ projectId: e.target.value })} aria-label="Project" className={fieldClass}>
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-          <select value={userId} onChange={(e) => onFilterChange({ userId: e.target.value })} aria-label="Person" className={fieldClass}>
-            <option value="">Everyone</option>
-            {people.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </select>
-          <select value={kind} onChange={(e) => setKind(e.target.value as "" | WorkOrigin)} aria-label="Kind of work" className={fieldClass}>
-            <option value="">Any kind</option>
-            {WORK_ORIGIN_OPTIONS.map((o) => (
-              <option key={o.id} value={o.id}>{o.label}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Project" allLabel="All projects" noun="projects" value={splitIds(projectId)} onChange={(v) => onFilterChange({ projectId: joinIds(v) })} options={projects.map((p) => ({ id: p.id, label: p.name }))} />
+          <MultiPick ariaLabel="Person" allLabel="Everyone" noun="people" value={splitIds(userId)} onChange={(v) => onFilterChange({ userId: joinIds(v) })} options={people.map((u) => ({ id: u.id, label: u.name }))} />
+          <MultiPick ariaLabel="Kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />
           <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Linked to" className={fieldClass}>
             <option value="">Linked to anything</option>
             <option value="milestone">A milestone</option>
@@ -257,12 +243,7 @@ export function PerformanceTimelineTab({
             <option value="both">Both halves written</option>
             <option value="missing">A half is missing</option>
           </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" className={fieldClass}>
-            <option value="">Any status</option>
-            {statuses.map((st) => (
-              <option key={st} value={st}>{st}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Status" allLabel="Any status" noun="statuses" value={status} onChange={setStatus} options={statuses.map((x) => ({ id: x, label: x }))} />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">

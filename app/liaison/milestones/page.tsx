@@ -22,18 +22,23 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const canEdit = ctx.data.permissions.includes("LIAISON_CASE_EDIT") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const canDelete = ctx.data.permissions.includes("LIAISON_CASE_DELETE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   // One way to start one: the full planner (saved route, stages, approvers). Old "?new=1" links go there.
-  if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""));
+  if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project && !sp.project.includes(",") ? `?project=${encodeURIComponent(sp.project)}` : ""));
   // Same filters the dashboard links use: status=open (not closed or dropped), a project, behind=1 (a stage past its plan).
   const status = sp.status || "all";
   const q = (sp.q || "").trim().toLowerCase();
+  // project, owner and type can each hold several values (comma list)
+  const list = (v?: string) => (v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []);
+  const pickProject = list(sp.project);
+  const pickOwner = list(sp.owner);
+  const pickType = list(sp.type);
   const rows = res.data.filter(
     (c) =>
       (status === "all" || (status === "open" ? c.status !== "Closed" && c.status !== "Dropped" : c.status === status)) &&
-      (!sp.project || c.project_id === sp.project) &&
+      (!pickProject.length || pickProject.includes(c.project_id)) &&
       (sp.behind !== "1" || c.overdue_stages > 0) &&
       (sp.with !== "authority" || c.ball_is_authority) &&
-      (!sp.owner || c.owner_name === sp.owner) &&
-      (!sp.type || c.type_name === sp.type) &&
+      (!pickOwner.length || pickOwner.includes(c.owner_name || "")) &&
+      (!pickType.length || pickType.includes(c.type_name || "")) &&
       (!q || `${c.case_no} ${c.title} ${c.project_name} ${c.owner_name || ""} ${c.current_stage || ""} ${c.ball || ""}`.toLowerCase().includes(q))
   );
   const distinct = (xs: (string | null)[]) => Array.from(new Set(xs.filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b));
@@ -62,9 +67,9 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         resultLabel={`${rows.length} milestone${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...CASE_STATUSES.map((s) => ({ id: s, label: s }))] },
-          { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
-          { name: "owner", label: "Owner", type: "select", value: sp.owner, anyLabel: "Any owner", options: owners.map((o) => ({ id: o, label: o })) },
-          ...(types.length ? [{ name: "type", label: "Type", type: "select" as const, value: sp.type, anyLabel: "Any type", options: types.map((t) => ({ id: t, label: t })) }] : []),
+          { name: "project", label: "Project", type: "multi", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+          { name: "owner", label: "Owner", type: "multi", value: sp.owner, anyLabel: "Any owner", options: owners.map((o) => ({ id: o, label: o })) },
+          ...(types.length ? [{ name: "type", label: "Type", type: "multi" as const, value: sp.type, anyLabel: "Any type", options: types.map((t) => ({ id: t, label: t })) }] : []),
           { name: "behind", label: "Plan", type: "select", value: sp.behind, anyLabel: "On plan or behind", options: [{ id: "1", label: "Behind plan" }] },
           { name: "with", label: "Who has the ball", type: "select", value: sp.with, anyLabel: "Anyone", options: [{ id: "authority", label: "An authority" }] },
         ]}

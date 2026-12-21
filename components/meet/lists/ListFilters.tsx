@@ -3,6 +3,32 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { MultiPick, joinIds, splitIds } from "@/components/ui/MultiPick";
+
+/** A multi field inside the GET form: the picks ride in a hidden input; the form submits when the list closes. */
+function MultiField({ f, live }: { f: FilterField; live: boolean }) {
+  const [vals, setVals] = useState<string[]>(splitIds(f.value));
+  const ref = React.useRef<HTMLInputElement>(null);
+  const sent = React.useRef(joinIds(splitIds(f.value)));
+  return (
+    <>
+      <input ref={ref} type="hidden" name={f.name} value={joinIds(vals)} />
+      <MultiPick
+        ariaLabel={f.label}
+        allLabel={f.anyLabel || "Any"}
+        noun={f.label.toLowerCase()}
+        options={f.options || []}
+        value={vals}
+        onChange={setVals}
+        onOpenChange={(open) => {
+          if (open || !live || joinIds(vals) === sent.current) return;
+          sent.current = joinIds(vals);
+          ref.current?.form?.requestSubmit();
+        }}
+      />
+    </>
+  );
+}
 
 /**
  * Filter bar for the Meet list pages. It's a plain GET form, so filters live in the URL
@@ -14,7 +40,8 @@ import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 export interface FilterField {
   name: string;
   label: string;
-  type: "select" | "date";
+  /** "multi": tick several options; sent as one comma list (project=a,b) */
+  type: "select" | "date" | "multi";
   value?: string;
   options?: { id: string; label: string }[];
   /** Label for the empty option ("Any"). Omit to have no empty option. */
@@ -95,7 +122,13 @@ export default function ListFilters({
               className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-[12.5px] font-medium text-background"
               aria-label={`Remove filter ${f.label}`}
             >
-              {f.type === "select" ? (f.options || []).find((o) => o.id === f.value)?.label || f.value : `${f.label}: ${f.value}`}
+              {f.type === "multi"
+                ? splitIds(f.value).length === 1
+                  ? (f.options || []).find((o) => o.id === f.value)?.label || f.value
+                  : `${f.label}: ${splitIds(f.value).length}`
+                : f.type === "select"
+                  ? (f.options || []).find((o) => o.id === f.value)?.label || f.value
+                  : `${f.label}: ${f.value}`}
               <X className="h-3.5 w-3.5" aria-hidden />
             </Link>
           ))}
@@ -130,7 +163,9 @@ export default function ListFilters({
           {fields.map((f) => (
             <label key={f.name} className="min-w-0 sm:min-w-[140px] sm:flex-[0_1_200px]">
               <span className="mb-1 block text-[12px] font-medium text-muted">{f.label}</span>
-              {f.type === "select" ? (
+              {f.type === "multi" ? (
+                <MultiField key={f.value || ""} f={f} live={!sheetOpen} />
+              ) : f.type === "select" ? (
                 <select name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} h-10 w-full sm:h-9`}>
                   {f.anyLabel !== undefined && <option value="">{f.anyLabel}</option>}
                   {(f.options || []).map((o) => (

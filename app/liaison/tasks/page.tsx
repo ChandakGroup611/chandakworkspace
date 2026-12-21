@@ -60,7 +60,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
   const people = lookupsPeople(lookupsRes);
   // A person picked from a chart may not be in the "Whose" list (left the module): keep them selectable.
   const ownerOptions = [{ id: "me", label: "Mine" }, { id: "all", label: "Everyone's" }, ...people];
-  if (filters.owner && !ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: "Selected person" });
+  if (filters.owner && !ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: filters.owner.includes(",") ? "Selected people" : "Selected person" });
   const rangeNote = rangeLabel("Created", sp.created) || rangeLabel("Done", sp.completed);
   const [res, lookups, deleted] = await Promise.all([
     showDeleted ? listLiaisonTasks({ ...filters, status: "all" }) : listLiaisonTasks(filters),
@@ -113,7 +113,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         fields={[
           { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: defaultOwner, options: ownerOptions },
           { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: defaultStatus, options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }, ...(canDelete ? [{ id: "deleted", label: "Deleted" }] : [])] },
-          { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+          { name: "project", label: "Project", type: "multi", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
           {
             name: "milestone",
             label: "Milestone",
@@ -121,13 +121,13 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
             value: sp.milestone,
             anyLabel: "Any milestone",
             options: lookups.success
-              ? lookups.data.cases.filter((c) => !sp.project || c.project_id === sp.project).map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` }))
+              ? lookups.data.cases.filter((c) => !sp.project || sp.project.split(",").includes(c.project_id)).map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` }))
               : [],
           },
-          { name: "type", label: "Type", type: "select", value: sp.type, anyLabel: "Any type", options: TASK_TYPES.map((t) => ({ id: t, label: t })) },
+          { name: "type", label: "Type", type: "multi", value: sp.type, anyLabel: "Any type", options: TASK_TYPES.map((t) => ({ id: t, label: t })) },
           { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "upcoming", label: "Not yet due" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }, { id: "fortnight", label: "Next 14 days" }, { id: "attention", label: "Needs attention" }] },
-          { name: "authority", label: "Authority", type: "select", value: sp.authority, anyLabel: "Any authority", options: [{ id: "none", label: "No authority" }, ...(lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [])] },
-          { name: "priority", label: "Priority", type: "select", value: sp.priority, anyLabel: "Any priority", options: PRIORITIES.map((p) => ({ id: p, label: p })) },
+          { name: "authority", label: "Authority", type: "multi", value: sp.authority, anyLabel: "Any authority", options: [{ id: "none", label: "No authority" }, ...(lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [])] },
+          { name: "priority", label: "Priority", type: "multi", value: sp.priority, anyLabel: "Any priority", options: PRIORITIES.map((p) => ({ id: p, label: p })) },
           { name: "approval", label: "Approval", type: "select", value: sp.approval, anyLabel: "Any", options: [{ id: "pending", label: "Waiting for approval" }] },
         ]}
       />

@@ -168,6 +168,11 @@ async function notifyDaily(
   }
 }
 
+/** "a,b" → ["a","b"]: list filters arrive as a comma list in the URL (21 Dec 2026). */
+function splitList(v?: string | null): string[] {
+  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : [];
+}
+
 export async function readExtendedSettingsRaw(): Promise<LiaisonExtendedSettings> {
   const { data } = await supabaseAdmin
     .from("core_module_settings")
@@ -2551,8 +2556,10 @@ export async function getLiaisonUserPerformance(filters?: {
   workingDays = Math.max(1, workingDays);
 
   const projects = (projRows || []) as { id: string; name: string }[];
-  const visibleProjectIds =
-    filters?.projectId && inScope(ctx, filters.projectId) ? [filters.projectId] : projects.map((p) => p.id);
+  // project and person filters can hold several ids (comma list from the URL)
+  const pickProjects = splitList(filters?.projectId).filter((id) => inScope(ctx, id));
+  const pickUsers = splitList(filters?.userId);
+  const visibleProjectIds = pickProjects.length ? pickProjects : projects.map((p) => p.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
 
   const projIn = visibleProjectIds.length ? visibleProjectIds : none;
@@ -2618,11 +2625,12 @@ export async function getLiaisonUserPerformance(filters?: {
   }
 
   const eligibleUsers = scopedUsers.filter((u) => {
-    if (filters?.userId && u.id !== filters.userId) return false;
-    if (filters?.projectId) {
+    if (pickUsers.length && !pickUsers.includes(u.id)) return false;
+    if (pickProjects.length) {
       const st = String(u.scope?.type || "all").toLowerCase();
       if (st === "projects" && Array.isArray(u.scope?.project_ids)) {
-        return u.scope.project_ids.map(String).includes(filters.projectId);
+        const mine = u.scope.project_ids.map(String);
+        return pickProjects.some((id) => mine.includes(id));
       }
     }
     return true;
@@ -2638,7 +2646,7 @@ export async function getLiaisonUserPerformance(filters?: {
       return compDate >= fromDate && compDate <= toDate;
     });
 
-    if (!userTasks.length && (u.role_code === "STANDARD" || filters?.userId !== u.id)) {
+    if (!userTasks.length && (u.role_code === "STANDARD" || !pickUsers.includes(u.id))) {
       if (!activeTasks.length && !closedTasks.length) continue;
     }
 
@@ -2797,9 +2805,9 @@ export async function getLiaisonUserPerformance(filters?: {
     // People who can work in the chosen project, for the Person filter.
     people: scopedUsers
       .filter((u) => {
-        if (!filters?.projectId) return true;
+        if (!pickProjects.length) return true;
         const st = String(u.scope?.type || "all").toLowerCase();
-        return !(st === "projects" && Array.isArray(u.scope?.project_ids)) || u.scope.project_ids.map(String).includes(filters.projectId);
+        return !(st === "projects" && Array.isArray(u.scope?.project_ids)) || pickProjects.some((id) => (u.scope?.project_ids as string[]).map(String).includes(id));
       })
       .map((u) => ({ id: u.id, name: u.full_name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
@@ -3545,8 +3553,10 @@ export async function getLiaisonPerformanceTimeline(filters?: {
   if (ctx.projectIds) {
     q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
   }
-  if (filters?.projectId) q = q.eq("project_id", filters.projectId);
-  if (filters?.userId) q = q.eq("user_id", filters.userId);
+  const pickProjects = splitList(filters?.projectId);
+  const pickUsers = splitList(filters?.userId);
+  if (pickProjects.length) q = q.in("project_id", pickProjects);
+  if (pickUsers.length) q = q.in("user_id", pickUsers);
 
   const { data: rawLogs, error } = await q;
   if (error) return fail(error.message);
