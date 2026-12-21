@@ -32,7 +32,7 @@ export default async function EditMeetingPage({ params }: { params: Promise<{ id
     .maybeSingle();
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full">
       <ScheduleMeetingForm masters={masters} currentUserId={auth.userId} meeting={meeting} nextSession={(next as any) || null} />
     </div>
   );

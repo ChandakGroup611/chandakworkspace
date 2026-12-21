@@ -15,7 +15,7 @@ export default async function NewMeetingPage() {
   const masters = await getMeetingMasters();
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full">
       <ScheduleMeetingForm masters={masters} currentUserId={auth.userId} />
     </div>
   );
