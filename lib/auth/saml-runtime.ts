@@ -10,6 +10,7 @@ import {
   syncExistingUserFromMicrosoft,
 } from "@/lib/auth/microsoft-graph";
 import { moduleOfPath } from "@/lib/module-gate";
+import { isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 import {
   DEFAULT_SAML_CLAIMS,
   inspectX509Certificate,
@@ -1223,6 +1224,19 @@ export async function completeSamlSignInResponse(params: {
     return NextResponse.redirect(`${redirectOrigin}/login?error=account-disabled`, { status: 303 });
   }
 
+  const candidateEmail = identity.email || userRecord.email || identity.upn;
+  if (!isAllowedCorporateEmail(candidateEmail)) {
+    await recordSamlRuntimeEvent({
+      actor: candidateEmail || identity.objectIdentifier,
+      event: "SAML login blocked (non-corporate domain)",
+      outcome: "Rejected",
+      authSuccess: false,
+      failureReason: "Non-@chandakgroup.com email blocked",
+      detail: `Blocked SAML sign-in for non-corporate domain: ${candidateEmail || "-"}.`,
+    });
+    return NextResponse.redirect(`${redirectOrigin}/login?error=invalid-domain`, { status: 303 });
+  }
+
   // 2. Safely update profile & link keys ONLY (never mutate role_id, user_roles, user_modules, user_module_access)
   const nowIso = new Date().toISOString();
   const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
@@ -1318,22 +1332,49 @@ export async function completeSamlSignInResponse(params: {
     isSuperAdmin = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(roleCode);
   }
 
-  const { data: userModuleRows } = await supabaseAdmin
-    .from("user_modules")
-    .select("module_id, is_default, module:modules_master(id, code, route_path, is_active)")
-    .eq("user_id", userRecord.id);
+  const [{ data: userModuleRows }, { data: umaRows }] = await Promise.all([
+    supabaseAdmin
+      .from("user_modules")
+      .select("module_id, is_default, module:modules_master(id, code, route_path, is_active)")
+      .eq("user_id", userRecord.id),
+    supabaseAdmin
+      .from("user_module_access")
+      .select("module_code, scope, is_default")
+      .eq("user_id", userRecord.id),
+  ]);
 
   const assignedModules: { code: string; route: string; is_default: boolean }[] = [];
+  const seenModCodes = new Set<string>();
+  const resolveRouteForCode = (code: string, fallbackRoute?: string | null) => {
+    let route = fallbackRoute || "/";
+    if (code === "TASK_WORKFLOW" && (route === "/workspaces/tasks" || !route)) route = "/";
+    if (code === "VEHICLE_DESK" && (!route || route === "/vehicle/dashboard")) route = "/vehicle";
+    if (code === "DESIGN_TRACKING" && (!route || route === "/design/dashboard")) route = "/design/matrix";
+    if (code === "DASHBOARDS" && !route) route = "/dashboards";
+    return route;
+  };
+
   for (const row of userModuleRows || []) {
     const mod = row.module as any;
-    if (mod && mod.is_active) {
-      let route = mod.route_path || "/";
-      if (mod.code === "TASK_WORKFLOW" && (route === "/workspaces/tasks" || !route)) route = "/";
-      if (mod.code === "VEHICLE_DESK" && (!route || route === "/vehicle/dashboard")) route = "/vehicle";
-      if (mod.code === "DESIGN_TRACKING" && (!route || route === "/design/dashboard")) route = "/design/matrix";
-      if (mod.code === "DASHBOARDS" && !route) route = "/dashboards";
-      assignedModules.push({ code: mod.code, route, is_default: Boolean(row.is_default) });
+    if (mod && mod.is_active && !seenModCodes.has(mod.code)) {
+      seenModCodes.add(mod.code);
+      assignedModules.push({
+        code: mod.code,
+        route: resolveRouteForCode(mod.code, mod.route_path),
+        is_default: Boolean(row.is_default),
+      });
     }
+  }
+  for (const row of umaRows || []) {
+    const code = String((row as any).module_code || "");
+    const scopeType = String((row as any).scope?.type || "all").toLowerCase();
+    if (!code || scopeType === "none" || seenModCodes.has(code)) continue;
+    seenModCodes.add(code);
+    assignedModules.push({
+      code,
+      route: resolveRouteForCode(code, null),
+      is_default: Boolean((row as any).is_default),
+    });
   }
 
   let destination = "/select-module";

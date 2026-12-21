@@ -4,6 +4,7 @@ import { createClient as createServerClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 
 // Admin client that uses service role key to bypass RLS and perform Auth updates
 const getAdminClient = () => {
@@ -89,8 +90,11 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
       .single();
 
     if (isCallerAdmin) {
-      if (payload.email && payload.email !== existingUser?.email) {
-        authUpdates.email = payload.email;
+      if (payload.email && payload.email.trim().toLowerCase() !== String(existingUser?.email || "").trim().toLowerCase()) {
+        if (!isAllowedCorporateEmail(payload.email)) {
+          return { success: false, error: CORPORATE_DOMAIN_ERROR };
+        }
+        authUpdates.email = payload.email.trim().toLowerCase();
       }
       if (password && password.trim()) {
         authUpdates.password = password.trim();
@@ -223,6 +227,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     // ── CREATE NEW USER ──
     if (!isCallerAdmin) {
       return { success: false, error: "Unauthorized: you need the 'create users' permission to add user records." };
+    }
+    if (!isAllowedCorporateEmail(payload?.email)) {
+      return { success: false, error: CORPORATE_DOMAIN_ERROR };
     }
     const targetPassword = password || "DefaultWelcomePass123!";
 
@@ -696,6 +703,280 @@ export async function deleteUserAction(userId: string) {
   return { success: true };
 }
 
+/** Bulk soft-deletes eligible user records (skipping active history holders, caller, and protected Super Admins). */
+export async function bulkDeleteUsersAction(rawUserIds: string[]): Promise<{
+  success: boolean;
+  deletedCount?: number;
+  skippedCount?: number;
+  skippedDetails?: Array<{ id: string; email: string; reason: string }>;
+  error?: string;
+}> {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+  if (authError || !authUser) {
+    return { success: false, error: "Unauthenticated request." };
+  }
+
+  const { hasPermission } = await import("@/lib/permissions");
+  const isCallerSuper = await hasPermission(authUser.id, "SUPER_ADMIN");
+  const isCallerAdmin =
+    isCallerSuper ||
+    (await hasPermission(authUser.id, "USERS_DELETE")) ||
+    (await hasPermission(authUser.id, "USERS_MANAGE"));
+
+  if (!isCallerAdmin) {
+    return { success: false, error: "Unauthorized: you need 'delete users' permission." };
+  }
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { success: false, error: "Missing SUPABASE_SERVICE_ROLE_KEY." };
+  }
+
+  const uniqueIds = Array.from(
+    new Set(
+      (rawUserIds || [])
+        .map((x) => String(x || "").trim())
+        .filter((x) => /^[0-9a-fA-F-]{36}$/.test(x) && x !== authUser.id)
+    )
+  );
+  if (uniqueIds.length === 0) {
+    return { success: false, error: "Select at least one valid user (other than yourself)." };
+  }
+
+  const adminClient = getAdminClient();
+  const { data: targetRows, error: fetchErr } = await adminClient
+    .from("user_master")
+    .select("id, email, is_deleted, role:roles(code)")
+    .in("id", uniqueIds);
+
+  if (fetchErr) {
+    return { success: false, error: fetchErr.message };
+  }
+
+  const skippedDetails: Array<{ id: string; email: string; reason: string }> = [];
+  const candidateIds: string[] = [];
+  const emailById = new Map<string, string>();
+
+  for (const row of targetRows || []) {
+    const uid = String((row as any).id);
+    const email = String((row as any).email || uid);
+    emailById.set(uid, email);
+    if ((row as any).is_deleted) continue;
+
+    const roleObj = Array.isArray((row as any).role) ? (row as any).role[0] : (row as any).role;
+    const roleCode = String(roleObj?.code || "").toUpperCase();
+    if (!isCallerSuper && ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(roleCode)) {
+      skippedDetails.push({ id: uid, email, reason: "Protected Super Admin account" });
+      continue;
+    }
+    candidateIds.push(uid);
+  }
+
+  const historySet = new Set<string>();
+  const batchSize = 50;
+  for (let i = 0; i < candidateIds.length; i += batchSize) {
+    const batch = candidateIds.slice(i, i + batchSize);
+    const csv = batch.join(",");
+    const [tRes, tpRes, aeRes, tkRes, rqRes, dmsRes, drwRes, mtRes, msgRes] = await Promise.all([
+      adminClient.from("tasks").select("assigned_to, created_by").or(`assigned_to.in.(${csv}),created_by.in.(${csv})`),
+      adminClient.from("task_participants").select("user_id").in("user_id", batch),
+      adminClient.from("activity_events").select("performed_by").in("performed_by", batch),
+      adminClient.from("tickets").select("creator_id, assignee_id").or(`creator_id.in.(${csv}),assignee_id.in.(${csv})`),
+      adminClient.from("requirements").select("requester_id").in("requester_id", batch),
+      adminClient.from("dms_documents").select("created_by").in("created_by", batch),
+      adminClient.from("dmac_drawings").select("created_by, approved_by").is("deleted_at", null).or(`created_by.in.(${csv}),approved_by.in.(${csv})`),
+      adminClient.from("meet_meetings").select("created_by, chair_id").or(`created_by.in.(${csv}),chair_id.in.(${csv})`),
+      adminClient.from("messenger_messages").select("sender_id").in("sender_id", batch),
+    ]);
+
+    const batchSet = new Set(batch);
+    const mark = (val?: string | null) => {
+      if (val && batchSet.has(val)) historySet.add(val);
+    };
+    for (const r of (tRes.data || []) as any[]) { mark(r.assigned_to); mark(r.created_by); }
+    for (const r of (tpRes.data || []) as any[]) mark(r.user_id);
+    for (const r of (aeRes.data || []) as any[]) mark(r.performed_by);
+    for (const r of (tkRes.data || []) as any[]) { mark(r.creator_id); mark(r.assignee_id); }
+    for (const r of (rqRes.data || []) as any[]) mark(r.requester_id);
+    for (const r of (dmsRes.data || []) as any[]) mark(r.created_by);
+    for (const r of (drwRes.data || []) as any[]) { mark(r.created_by); mark(r.approved_by); }
+    for (const r of (mtRes.data || []) as any[]) { mark(r.created_by); mark(r.chair_id); }
+    for (const r of (msgRes.data || []) as any[]) mark(r.sender_id);
+  }
+
+  const deletableIds: string[] = [];
+  for (const uid of candidateIds) {
+    if (historySet.has(uid)) {
+      skippedDetails.push({
+        id: uid,
+        email: emailById.get(uid) || uid,
+        reason: "Has historical tasks/tickets/messages (deactivate instead)",
+      });
+    } else {
+      deletableIds.push(uid);
+    }
+  }
+
+  let deletedCount = 0;
+  const nowTs = Date.now();
+  const opChunk = 10;
+
+  for (let i = 0; i < deletableIds.length; i += opChunk) {
+    const slice = deletableIds.slice(i, i + opChunk);
+    await Promise.allSettled(
+      slice.map(async (uid) => {
+        const scrambledEmail = `deleted_${nowTs}_${uid.substring(0, 8)}@adios.local`;
+        const { error: authUpdErr } = await adminClient.auth.admin.updateUserById(uid, {
+          email: scrambledEmail,
+          password: `Deleted!${Math.random()}`,
+          user_metadata: { deleted: true },
+          email_confirm: true,
+        });
+        if (
+          authUpdErr &&
+          !authUpdErr.message.includes("User not found") &&
+          !authUpdErr.message.includes("Database error loading user")
+        ) {
+          skippedDetails.push({
+            id: uid,
+            email: emailById.get(uid) || uid,
+            reason: `Auth error: ${authUpdErr.message}`,
+          });
+          return;
+        }
+
+        await Promise.allSettled([
+          adminClient.from("user_module_access").delete().eq("user_id", uid),
+          adminClient.from("user_modules").delete().eq("user_id", uid),
+          adminClient.from("user_roles").delete().eq("user_id", uid),
+        ]);
+
+        const { error: umErr } = await adminClient
+          .from("user_master")
+          .update({
+            is_deleted: true,
+            is_active: false,
+            email: scrambledEmail,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", uid);
+
+        if (umErr) {
+          skippedDetails.push({
+            id: uid,
+            email: emailById.get(uid) || uid,
+            reason: umErr.message,
+          });
+        } else {
+          deletedCount++;
+        }
+      })
+    );
+  }
+
+  revalidatePath("/users");
+  revalidatePath("/workspaces");
+  revalidatePath("/tasks");
+
+  return {
+    success: true,
+    deletedCount,
+    skippedCount: skippedDetails.length,
+    skippedDetails,
+  };
+}
+
+/** Bulk deactivates selected users cleanly and revokes active auth sessions. */
+export async function bulkDeactivateUsersAction(rawUserIds: string[]): Promise<{
+  success: boolean;
+  deactivatedCount?: number;
+  error?: string;
+}> {
+  const cookieStore = await cookies();
+  const supabase = createServerClient(cookieStore);
+  const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+  if (authError || !authUser) {
+    return { success: false, error: "Unauthenticated request." };
+  }
+
+  const { hasPermission, invalidatePermissionCache } = await import("@/lib/permissions");
+  const { invalidateModuleAccessCache } = await import("@/lib/permissions/module-access");
+  const isCallerSuper = await hasPermission(authUser.id, "SUPER_ADMIN");
+  const isCallerAdmin =
+    isCallerSuper ||
+    (await hasPermission(authUser.id, "USERS_UPDATE")) ||
+    (await hasPermission(authUser.id, "USERS_DELETE")) ||
+    (await hasPermission(authUser.id, "USERS_MANAGE"));
+
+  if (!isCallerAdmin) {
+    return { success: false, error: "Unauthorized: missing user update permission." };
+  }
+
+  const uniqueIds = Array.from(
+    new Set(
+      (rawUserIds || [])
+        .map((x) => String(x || "").trim())
+        .filter((x) => /^[0-9a-fA-F-]{36}$/.test(x) && x !== authUser.id)
+    )
+  );
+  if (uniqueIds.length === 0) {
+    return { success: false, error: "Select at least one valid user (other than yourself)." };
+  }
+
+  const adminClient = getAdminClient();
+  const { data: rows } = await adminClient
+    .from("user_master")
+    .select("id, role:roles(code)")
+    .in("id", uniqueIds)
+    .eq("is_deleted", false);
+
+  const targetIds = (rows || [])
+    .filter((r: any) => {
+      if (isCallerSuper) return true;
+      const roleObj = Array.isArray(r.role) ? r.role[0] : r.role;
+      return !["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes(String(roleObj?.code || "").toUpperCase());
+    })
+    .map((r: any) => String(r.id));
+
+  if (targetIds.length === 0) {
+    return { success: true, deactivatedCount: 0 };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { error: updErr } = await adminClient
+    .from("user_master")
+    .update({
+      is_active: false,
+      deactivated_at: nowIso,
+      deactivated_by: authUser.id,
+      deactivation_reason: "Bulk deactivated from User Master",
+      updated_at: nowIso,
+    })
+    .in("id", targetIds);
+
+  if (updErr) {
+    return { success: false, error: updErr.message };
+  }
+
+  for (let i = 0; i < targetIds.length; i += 10) {
+    const slice = targetIds.slice(i, i + 10);
+    await Promise.allSettled(
+      slice.map(async (uid) => {
+        invalidatePermissionCache(uid);
+        invalidateModuleAccessCache(uid);
+        await adminClient.auth.admin.updateUserById(uid, { ban_duration: "876000h" }).catch(() => {});
+        await adminClient.auth.admin.signOut(uid, "global").catch(() => {});
+      })
+    );
+  }
+
+  revalidatePath("/users");
+  revalidatePath("/workspaces");
+  revalidatePath("/tasks");
+
+  return { success: true, deactivatedCount: targetIds.length };
+}
+
 export interface InviteUserPayload {
   email: string;
   fullName?: string;
@@ -759,6 +1040,9 @@ export async function inviteUserAction(
   const email = payload.email?.trim().toLowerCase();
   if (!email || !email.includes("@")) {
     return { success: false, error: "A valid email address is required." };
+  }
+  if (!isAllowedCorporateEmail(email)) {
+    return { success: false, error: CORPORATE_DOMAIN_ERROR };
   }
 
   const fullName = payload.fullName?.trim() || "";

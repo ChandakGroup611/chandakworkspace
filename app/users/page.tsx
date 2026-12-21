@@ -20,13 +20,26 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { createClient } from "@/utils/supabase/client";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePresence } from "@/hooks/use-presence";
-import { saveUserAction, fetchUsersDashboardData, deleteUserAction, inviteUserAction, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
+import {
+  saveUserAction,
+  fetchUsersDashboardData,
+  deleteUserAction,
+  bulkDeleteUsersAction,
+  bulkDeactivateUsersAction,
+  inviteUserAction,
+  fetchUserModulesAction,
+  fetchUserDashboardsAction,
+} from "@/lib/actions/users";
 import { getMicrosoftSyncModeAction, syncAllUsersFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
+import { isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { assignUserModules } from "@/lib/actions/module-switcher";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { UserInviteWizardModal } from "@/components/users/UserInviteWizardModal";
 import { UserModuleAccessModal } from "@/components/users/UserModuleAccessModal";
+import { formatTenantDate } from "@/lib/utils/date-utils";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { useConfirmDialog } from "@/components/ui/useConfirmDialog";
 import {
   Users,
   UserPlus,
@@ -63,7 +76,8 @@ import {
   Video,
   Landmark,
   MessageSquare,
-  ShieldCheck
+  ShieldCheck,
+  SlidersHorizontal
 } from "lucide-react";
 
 // Initial premium fallback/mock user datasets to guarantee absolute rich presentation
@@ -132,6 +146,8 @@ interface AppUserItem {
   level2_manager_id?: string;
   level3_manager_id?: string;
   profile_photo?: string;
+  first_name?: string | null;
+  last_name?: string | null;
   job_title?: string | null;
   department_name?: string | null;
   company_name?: string | null;
@@ -139,7 +155,14 @@ interface AppUserItem {
   mobile_phone?: string | null;
   business_phone?: string | null;
   employee_id?: string | null;
+  user_principal_name?: string | null;
+  microsoft_id?: string | null;
+  ms_account_enabled?: boolean | null;
   ms_profile_synced_at?: string | null;
+  assigned_module_codes?: string[];
+  assigned_module_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
   last_login_at?: string | null;
   last_logout_at?: string | null;
   is_active: boolean;
@@ -169,6 +192,7 @@ export default function UserMasterPage() {
 
   useEffect(() => {
     setMounted(true);
+    document.title = "People · Chandak Workspace";
     getMicrosoftSyncModeAction().then((m) => setSamlOnlySync(Boolean(m?.samlOnly))).catch(() => {});
   }, []);
 
@@ -178,10 +202,7 @@ export default function UserMasterPage() {
   const [currentUserProfile, setCurrentUserProfile] = useState<AppUserItem | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Real-time presence tracking via server-side heartbeat
-  const allUserIds = useMemo(() => users.map(u => u.id), [users]);
-  const presenceMap = usePresence(allUserIds);
+  const [askConfirm, confirmDialog] = useConfirmDialog();
 
   // Helper to determine if current logged in user has administrative privileges
   const [serverIsSuperAdmin, setServerIsSuperAdmin] = useState<boolean | null>(null);
@@ -198,10 +219,17 @@ export default function UserMasterPage() {
   const [roles, setRoles] = useState<any[]>([]);
   const [availableAssets, setAvailableAssets] = useState<any[]>([]);
 
-  // Filtering strings
+  // Filtering & sorting strings
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [departmentFilter, setDepartmentFilter] = useState<string>("ALL");
+  const [domainFilter, setDomainFilter] = useState<"ALL" | "CHANDAK" | "NON_CHANDAK">("ALL");
+  const [syncFilter, setSyncFilter] = useState<"ALL" | "SYNCED" | "NEEDS_MODULES" | "PENDING_SYNC">("ALL");
+  const [sortBy, setSortBy] = useState<"SYNCED_DESC" | "CREATED_DESC" | "NAME_ASC">("SYNCED_DESC");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
+  const [bulkWorking, setBulkWorking] = useState(false);
 
   // Smart delete/deactivate states
   const [deleteInspectUser, setDeleteInspectUser] = useState<AppUserItem | null>(null);
@@ -450,20 +478,32 @@ export default function UserMasterPage() {
       if (!data || !data.users || data.users.length === 0) {
         const { data: { user: clientAuth } } = await supabase.auth.getUser();
         if (clientAuth) {
-          const [dbUsersRes, deptsRes, desigsRes, rolesRes] = await Promise.all([
-            supabase.from("user_master").select("id, user_code, full_name, email, profile_photo, is_active, reporting_level, manager_id, level2_manager_id, level3_manager_id, department_id, designation_id, role_id, is_deleted").eq("is_deleted", false),
+          const [dbUsersRes, deptsRes, desigsRes, rolesRes, moduleAccessRes] = await Promise.all([
+            supabase.from("user_master").select("id, user_code, full_name, first_name, last_name, email, profile_photo, is_active, reporting_level, manager_id, level2_manager_id, level3_manager_id, department_id, designation_id, role_id, job_title, department_name, employee_id, mobile_phone, business_phone, company_name, office_location, user_principal_name, microsoft_id, ms_profile_synced_at, created_at, updated_at, is_deleted").eq("is_deleted", false),
             supabase.from("departments").select("id, code, name").eq("is_deleted", false),
             supabase.from("designations").select("id, code, name, department_id").eq("is_deleted", false),
-            supabase.from("roles").select("id, code, name").eq("is_deleted", false)
+            supabase.from("roles").select("id, code, name").eq("is_deleted", false),
+            supabase.from("user_module_access").select("user_id, module_code, scope")
           ]);
 
-          const myDbUser = (dbUsersRes.data || []).find((u: any) => u.id === clientAuth.id || (clientAuth.email && u.email?.toLowerCase() === clientAuth.email.toLowerCase()));
+          const modMap = new Map<string, Set<string>>();
+          for (const m of (moduleAccessRes.data || []) as any[]) {
+            if (!m?.user_id || !m?.module_code || String(m?.scope?.type || "all").toLowerCase() === "none") continue;
+            if (!modMap.has(m.user_id)) modMap.set(m.user_id, new Set());
+            modMap.get(m.user_id)!.add(m.module_code);
+          }
+          const enrichedFallbackUsers = (dbUsersRes.data || []).map((u: any) => {
+            const codes = Array.from(modMap.get(u.id) || []);
+            return { ...u, assigned_module_codes: codes, assigned_module_count: codes.length };
+          });
+
+          const myDbUser = enrichedFallbackUsers.find((u: any) => u.id === clientAuth.id || (clientAuth.email && u.email?.toLowerCase() === clientAuth.email.toLowerCase()));
           const myRole = (rolesRes.data || []).find((r: any) => r.id === myDbUser?.role_id);
           const isSuperRole = myRole?.code === 'SUPER_ADMIN' || myRole?.code === 'ROLE_ADMIN' || myDbUser?.role_id === 'cd5be727-8785-482e-855e-b8494b51d93b' || myDbUser?.role_id === 'admin-role-id';
           const resolvedIsSuper = isSuperAdmin || isSuperRole || hasPermission('SUPER_ADMIN');
 
           data = {
-            users: dbUsersRes.data || [],
+            users: enrichedFallbackUsers,
             authUser: clientAuth,
             isSuperAdmin: resolvedIsSuper,
             userRights: {
@@ -759,27 +799,215 @@ export default function UserMasterPage() {
     }
   };
 
-  // Custom multi-parameter view list filter
-  const filteredUsers = users.filter(usr => {
-    const q = searchQuery.toLowerCase();
-    const matchQuery =
-      (usr.full_name || "").toLowerCase().includes(q) ||
-      (usr.user_code || "").toLowerCase().includes(q) ||
-      (usr.email || "").toLowerCase().includes(q) ||
-      (usr.departmentObj?.name || "").toLowerCase().includes(q) ||
-      (usr.designationObj?.name || "").toLowerCase().includes(q) ||
-      (usr.roleObj?.name || "").toLowerCase().includes(q) ||
-      (usr.managerObj?.full_name || "").toLowerCase().includes(q);
+  const summaryStats = useMemo(() => {
+    const activeCount = users.filter((u) => u.is_active).length;
+    const disabledCount = users.length - activeCount;
+    const syncedUsers = users.filter((u) => Boolean(u.ms_profile_synced_at));
+    const needsModulesCount = users.filter(
+      (u) => u.is_active && (u.assigned_module_count ?? u.assigned_module_codes?.length ?? 0) === 0
+    ).length;
+    const pendingSyncCount = users.filter((u) => u.is_active && !u.ms_profile_synced_at).length;
+    const nonChandakCount = users.filter((u) => !isAllowedCorporateEmail(u.email)).length;
 
-    const matchDept = departmentFilter === "ALL" || usr.department_id === departmentFilter;
+    let latestSyncIso: string | null = null;
+    for (const u of syncedUsers) {
+      if (!u.ms_profile_synced_at) continue;
+      if (!latestSyncIso || new Date(u.ms_profile_synced_at).getTime() > new Date(latestSyncIso).getTime()) {
+        latestSyncIso = u.ms_profile_synced_at;
+      }
+    }
 
-    if (!matchDept) return false;
+    return {
+      total: users.length,
+      activeCount,
+      disabledCount,
+      syncedCount: syncedUsers.length,
+      latestSyncText: latestSyncIso ? formatTenantDate(latestSyncIso, { withTime: true }) : "—",
+      needsModulesCount,
+      pendingSyncCount,
+      nonChandakCount,
+    };
+  }, [users]);
 
-    if (statusFilter === "ALL") return matchQuery;
-    if (statusFilter === "ACTIVE") return matchQuery && usr.is_active;
-    if (statusFilter === "DISABLED") return matchQuery && !usr.is_active;
-    return matchQuery;
-  });
+  // Custom multi-parameter view list filter + deterministic sorting
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = users.filter((usr) => {
+      const modCount = usr.assigned_module_count ?? usr.assigned_module_codes?.length ?? 0;
+      const matchQuery =
+        !q ||
+        (usr.full_name || "").toLowerCase().includes(q) ||
+        (usr.first_name || "").toLowerCase().includes(q) ||
+        (usr.last_name || "").toLowerCase().includes(q) ||
+        (usr.user_code || "").toLowerCase().includes(q) ||
+        (usr.email || "").toLowerCase().includes(q) ||
+        (usr.user_principal_name || "").toLowerCase().includes(q) ||
+        (usr.employee_id || "").toLowerCase().includes(q) ||
+        (usr.mobile_phone || "").toLowerCase().includes(q) ||
+        (usr.business_phone || "").toLowerCase().includes(q) ||
+        (usr.job_title || "").toLowerCase().includes(q) ||
+        (usr.department_name || "").toLowerCase().includes(q) ||
+        (usr.office_location || "").toLowerCase().includes(q) ||
+        (usr.company_name || "").toLowerCase().includes(q) ||
+        (usr.departmentObj?.name || "").toLowerCase().includes(q) ||
+        (usr.designationObj?.name || "").toLowerCase().includes(q) ||
+        (usr.roleObj?.name || "").toLowerCase().includes(q) ||
+        (usr.managerObj?.full_name || "").toLowerCase().includes(q);
+
+      if (!matchQuery) return false;
+      if (departmentFilter !== "ALL" && usr.department_id !== departmentFilter) return false;
+
+      if (domainFilter === "CHANDAK" && !isAllowedCorporateEmail(usr.email)) return false;
+      if (domainFilter === "NON_CHANDAK" && isAllowedCorporateEmail(usr.email)) return false;
+
+      if (syncFilter === "SYNCED" && !usr.ms_profile_synced_at) return false;
+      if (syncFilter === "PENDING_SYNC" && usr.ms_profile_synced_at) return false;
+      if (syncFilter === "NEEDS_MODULES" && (!usr.is_active || modCount > 0)) return false;
+
+      if (statusFilter === "ACTIVE" && !usr.is_active) return false;
+      if (statusFilter === "DISABLED" && usr.is_active) return false;
+
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "NAME_ASC") {
+        return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+      }
+      if (sortBy === "CREATED_DESC") {
+        const tA = new Date(a.created_at || 0).getTime();
+        const tB = new Date(b.created_at || 0).getTime();
+        if (tB !== tA) return tB - tA;
+        return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+      }
+      // Default: SYNCED_DESC (recently Entra-synced / created first)
+      const tA = new Date(a.ms_profile_synced_at || a.created_at || 0).getTime();
+      const tB = new Date(b.ms_profile_synced_at || b.created_at || 0).getTime();
+      if (tB !== tA) return tB - tA;
+      return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+    });
+  }, [users, searchQuery, departmentFilter, domainFilter, syncFilter, statusFilter, sortBy]);
+
+  const PAGE_SIZE = 50;
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedUsers = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredUsers.slice(start, start + PAGE_SIZE);
+  }, [filteredUsers, safePage]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, departmentFilter, domainFilter, syncFilter, statusFilter, sortBy]);
+
+  // Track presence only for currently visible rows (<= 50)
+  const visibleUserIds = useMemo(() => paginatedUsers.map((u) => u.id), [paginatedUsers]);
+  const presenceMap = usePresence(visibleUserIds);
+
+  const selectablePageUsers = useMemo(
+    () => paginatedUsers.filter((u) => u.id !== currentUserProfile?.id),
+    [paginatedUsers, currentUserProfile?.id]
+  );
+  const allPageSelected =
+    selectablePageUsers.length > 0 && selectablePageUsers.every((u) => selectedUserIds.has(u.id));
+
+  const toggleUserSelection = (userId: string) => {
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  };
+
+  const toggleSelectCurrentPage = () => {
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        for (const u of selectablePageUsers) next.delete(u.id);
+      } else {
+        for (const u of selectablePageUsers) next.add(u.id);
+      }
+      return next;
+    });
+  };
+
+  const selectAllFiltered = () => {
+    setSelectedUserIds(
+      new Set(filteredUsers.filter((u) => u.id !== currentUserProfile?.id).map((u) => u.id))
+    );
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = Array.from(selectedUserIds);
+    if (ids.length === 0) return;
+    const ok = await askConfirm({
+      title: `Bulk delete ${ids.length} ${ids.length === 1 ? "person" : "people"}?`,
+      description:
+        "Selected accounts with no historical tasks, tickets, or messages will be archived and removed from People. Accounts with existing records are skipped safely.",
+      confirmLabel: "Bulk delete",
+      tone: "danger",
+    });
+    if (!ok) return;
+
+    setBulkWorking(true);
+    try {
+      const res = await bulkDeleteUsersAction(ids);
+      if (!res.success) {
+        triggerToast(res.error || "Bulk delete failed.", true);
+        return;
+      }
+      const deleted = res.deletedCount ?? 0;
+      const skipped = res.skippedCount ?? 0;
+      triggerToast(
+        skipped > 0
+          ? `Deleted ${deleted} account(s). Skipped ${skipped} account(s) that have historical activity (deactivate them instead).`
+          : `Deleted ${deleted} account(s) from User Master.`,
+        deleted === 0 && skipped > 0
+      );
+      setSelectedUserIds(new Set());
+      await fetchUsersDirectory();
+    } catch (err: any) {
+      triggerToast(err?.message || "Bulk delete failed.", true);
+    } finally {
+      setBulkWorking(false);
+    }
+  };
+
+  const handleBulkDeactivate = async () => {
+    const ids = Array.from(selectedUserIds);
+    if (ids.length === 0) return;
+    const ok = await askConfirm({
+      title: `Deactivate ${ids.length} ${ids.length === 1 ? "account" : "accounts"}?`,
+      description:
+        "Selected users will be marked disabled and signed out immediately while preserving their history.",
+      confirmLabel: "Deactivate",
+      tone: "danger",
+    });
+    if (!ok) return;
+
+    setBulkWorking(true);
+    try {
+      const res = await bulkDeactivateUsersAction(ids);
+      if (!res.success) {
+        triggerToast(res.error || "Bulk deactivate failed.", true);
+        return;
+      }
+      triggerToast(`Deactivated ${res.deactivatedCount ?? 0} account(s).`);
+      setSelectedUserIds(new Set());
+      await fetchUsersDirectory();
+    } catch (err: any) {
+      triggerToast(err?.message || "Bulk deactivate failed.", true);
+    } finally {
+      setBulkWorking(false);
+    }
+  };
+
+  const activeFilterCount =
+    (departmentFilter !== "ALL" ? 1 : 0) +
+    (domainFilter !== "ALL" ? 1 : 0) +
+    (syncFilter !== "ALL" ? 1 : 0) +
+    (statusFilter !== "ALL" ? 1 : 0);
 
 
   if (!mounted || permsLoading || loading) {
@@ -799,15 +1027,18 @@ export default function UserMasterPage() {
   return (
     <div className="space-y-6 animate-in fade-in-50 duration-150 w-full font-sans">
       {/* Platform Page Header */}
-      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b ${"border-border"
-        }`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-border">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className={`text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading ${""}`}>People</h1>
-            <AppBadge variant="info">Identity directory</AppBadge>
+            <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.01em] text-heading">People</h1>
+            {samlOnlySync ? (
+              <AppBadge variant="success">SAML 2.0 &amp; SCIM auto-sync active</AppBadge>
+            ) : (
+              <AppBadge variant="info">Identity directory</AppBadge>
+            )}
           </div>
-          <p className={`text-xs ${"text-muted"}`}>
-            Everyone with a Chandak Workspace account: department, designation, manager, role and status.
+          <p className="text-xs text-muted">
+            Everyone with a Chandak Workspace account: Entra profile details, department, reporting manager, modules, and status.
           </p>
         </div>
 
@@ -818,7 +1049,7 @@ export default function UserMasterPage() {
             leftIcon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-accent-soft-text" : ""}`} />}
             onClick={fetchUsersDirectory}
           >
-            Refresh directory
+            Refresh
           </AppButton>
           {(canUpdateUsers || isSuperAdmin) && !samlOnlySync && (
             <AppButton
@@ -904,26 +1135,70 @@ export default function UserMasterPage() {
         </div>
       )}
 
+      {/* Summary Tiles */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          onClick={() => { setSyncFilter("ALL"); setDomainFilter("ALL"); setStatusFilter("ALL"); }}
+          className={`text-left rounded-xl border p-3.5 transition-colors bg-surface ${syncFilter === "ALL" && domainFilter === "ALL" && statusFilter === "ALL" ? "border-primary/40 ring-1 ring-primary/20" : "border-border hover:bg-sunken/50"}`}
+        >
+          <span className="text-xs text-muted block">Total people</span>
+          <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">{summaryStats.total}</span>
+          <span className="text-[11.5px] text-muted">{summaryStats.activeCount} active · {summaryStats.disabledCount} disabled</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSyncFilter((prev) => (prev === "SYNCED" ? "ALL" : "SYNCED"))}
+          className={`text-left rounded-xl border p-3.5 transition-colors bg-surface ${syncFilter === "SYNCED" ? "border-info-border bg-info-soft/40 ring-1 ring-info-border" : "border-border hover:bg-sunken/50"}`}
+        >
+          <span className="text-xs text-muted block">Entra synced</span>
+          <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">{summaryStats.syncedCount}</span>
+          <span className="text-[11.5px] text-muted truncate block">Latest: {summaryStats.latestSyncText}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSyncFilter((prev) => (prev === "NEEDS_MODULES" ? "ALL" : "NEEDS_MODULES"))}
+          className={`text-left rounded-xl border p-3.5 transition-colors ${syncFilter === "NEEDS_MODULES" ? "border-warning-border bg-warning-soft/60 ring-1 ring-warning-border" : summaryStats.needsModulesCount > 0 ? "border-warning-border bg-warning-soft/30 hover:bg-warning-soft/50" : "border-border bg-surface hover:bg-sunken/50"}`}
+        >
+          <span className="text-xs text-muted block">Needs module access</span>
+          <span className={`text-xl font-bold tabular-nums block mt-0.5 ${summaryStats.needsModulesCount > 0 ? "text-warning-text" : "text-foreground"}`}>
+            {summaryStats.needsModulesCount}
+          </span>
+          <span className="text-[11.5px] text-muted">Active accounts with 0 modules</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDomainFilter((prev) => (prev === "NON_CHANDAK" ? "ALL" : "NON_CHANDAK"))}
+          className={`text-left rounded-xl border p-3.5 transition-colors ${domainFilter === "NON_CHANDAK" ? "border-danger-border bg-danger-soft/60 ring-1 ring-danger-border" : summaryStats.nonChandakCount > 0 ? "border-danger-border bg-danger-soft/20 hover:bg-danger-soft/40" : "border-border bg-surface hover:bg-sunken/50"}`}
+        >
+          <span className="text-xs text-muted block">Non-@chandakgroup.com</span>
+          <span className={`text-xl font-bold tabular-nums block mt-0.5 ${summaryStats.nonChandakCount > 0 ? "text-danger-text" : "text-foreground"}`}>
+            {summaryStats.nonChandakCount}
+          </span>
+          <span className="text-[11.5px] text-muted">Click to review &amp; bulk delete</span>
+        </button>
+      </div>
+
       {/* Full Width List Display Shell */}
       <div className="w-full flex flex-col gap-6">
         {/* Main Spanning List View */}
         <div className="w-full flex flex-col space-y-4">
-          <AppCard className={`flex-1 flex flex-col justify-start lg:overflow-hidden ${"border-border"
-            }`}>
+          <AppCard className="flex-1 flex flex-col justify-start lg:overflow-hidden border-border">
             {/* Unified Filter Box Header */}
             <div className="bg-surface/5 p-3 rounded-t-xl border-b border-border flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
-                <div className="space-y-0.5">
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Directory
-                  </h2>
-                  <span className="text-[11px] text-muted">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-sm font-semibold text-foreground">Directory</h2>
+                  <span className="text-xs text-muted tabular-nums">
                     {filteredUsers.length} {filteredUsers.length === 1 ? "person" : "people"}
                   </span>
                 </div>
 
-                {/* Status Switcher Tabs */}
-                <div role="group" aria-label="Account status" className="flex items-center gap-1 p-1 rounded-lg bg-sunken">
+                {/* Status Switcher Tabs (desktop) */}
+                <div role="group" aria-label="Account status" className="hidden sm:flex items-center gap-1 p-1 rounded-lg bg-sunken">
                   {(["ALL", "ACTIVE", "DISABLED"] as const).map(flt => (
                     <AppButton variant="ghost"
                       key={flt}
@@ -935,36 +1210,275 @@ export default function UserMasterPage() {
                           : "text-subtle font-medium hover:text-foreground"
                         }`}
                     >
-                      {flt === "ALL" ? "All" : flt === "ACTIVE" ? "Active" : "Disabled"}
+                      {flt === "ALL" ? `All (${summaryStats.total})` : flt === "ACTIVE" ? `Active (${summaryStats.activeCount})` : `Disabled (${summaryStats.disabledCount})`}
                     </AppButton>
                   ))}
                 </div>
               </div>
 
-              {/* Dynamic Quick Text Search bar and Department Filter */}
-              <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 mt-1 border-t border-border">
-                <div className="relative w-full sm:w-1/4 max-w-[200px] shrink-0">
-                  <select
-                    value={departmentFilter}
-                    onChange={(e) => setDepartmentFilter(e.target.value)}
-                    className="w-full h-9 text-xs pl-3 pr-8 rounded-lg border bg-surface border-border appearance-none focus:outline-none focus:ring-2 focus:ring-ring text-subtle dark:text-muted"
+              {/* Search + Filters */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
+                <div className="flex-1 min-w-[200px]">
+                  <AppInput
+                    placeholder="Search name, email, phone, employee ID, job title, UIN, department…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    leftIcon={<Search className="h-3.5 w-3.5" />}
+                    className="w-full h-10 sm:h-9 text-xs bg-surface"
+                  />
+                </div>
+
+                {/* Phone & tablet bottom-sheet trigger */}
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMobileFiltersOpen(true)}
+                  leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                  className="lg:hidden min-h-10 sm:min-h-9 shrink-0"
+                >
+                  Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
+                </AppButton>
+
+                {/* Desktop dropdowns */}
+                <div className="hidden lg:flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <select
+                      aria-label="Filter by domain"
+                      value={domainFilter}
+                      onChange={(e) => setDomainFilter(e.target.value as any)}
+                      className="h-9 text-xs pl-3 pr-8 rounded-lg border bg-surface border-border appearance-none focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
+                    >
+                      <option value="ALL">All domains</option>
+                      <option value="CHANDAK">@chandakgroup.com</option>
+                      <option value="NON_CHANDAK">Non-@chandakgroup.com ({summaryStats.nonChandakCount})</option>
+                    </select>
+                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted pointer-events-none" />
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      aria-label="Filter by sync state"
+                      value={syncFilter}
+                      onChange={(e) => setSyncFilter(e.target.value as any)}
+                      className="h-9 text-xs pl-3 pr-8 rounded-lg border bg-surface border-border appearance-none focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
+                    >
+                      <option value="ALL">All sync states</option>
+                      <option value="SYNCED">Entra synced</option>
+                      <option value="NEEDS_MODULES">Needs modules</option>
+                      <option value="PENDING_SYNC">Pending sync</option>
+                    </select>
+                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted pointer-events-none" />
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      aria-label="Filter by department"
+                      value={departmentFilter}
+                      onChange={(e) => setDepartmentFilter(e.target.value)}
+                      className="h-9 text-xs pl-3 pr-8 rounded-lg border bg-surface border-border appearance-none focus:outline-none focus:ring-2 focus:ring-ring text-foreground max-w-[160px]"
+                    >
+                      <option value="ALL">All departments</option>
+                      {departments.map(d => (
+                        <option key={d.id} value={d.id}>{d.name || d.code}</option>
+                      ))}
+                    </select>
+                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted pointer-events-none" />
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      aria-label="Sort directory"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as any)}
+                      className="h-9 text-xs pl-3 pr-8 rounded-lg border bg-surface border-border appearance-none focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
+                    >
+                      <option value="SYNCED_DESC">Sort: Recently synced</option>
+                      <option value="CREATED_DESC">Sort: Newest added</option>
+                      <option value="NAME_ASC">Sort: Name A–Z</option>
+                    </select>
+                    <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted pointer-events-none" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Active Filter Chips */}
+              {(activeFilterCount > 0 || searchQuery.trim()) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {domainFilter !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => setDomainFilter("ALL")}
+                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
+                    >
+                      <span>{domainFilter === "CHANDAK" ? "@chandakgroup.com" : "Non-@chandakgroup.com"}</span>
+                      <X className="h-3 w-3 text-muted" />
+                    </button>
+                  )}
+                  {syncFilter !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => setSyncFilter("ALL")}
+                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
+                    >
+                      <span>{syncFilter === "SYNCED" ? "Entra synced" : syncFilter === "NEEDS_MODULES" ? "Needs modules" : "Pending sync"}</span>
+                      <X className="h-3 w-3 text-muted" />
+                    </button>
+                  )}
+                  {departmentFilter !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => setDepartmentFilter("ALL")}
+                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
+                    >
+                      <span>{departments.find(d => d.id === departmentFilter)?.name || "Department"}</span>
+                      <X className="h-3 w-3 text-muted" />
+                    </button>
+                  )}
+                  {statusFilter !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter("ALL")}
+                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
+                    >
+                      <span>{statusFilter === "ACTIVE" ? "Active" : "Disabled"}</span>
+                      <X className="h-3 w-3 text-muted" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => { setSearchQuery(""); setDomainFilter("ALL"); setSyncFilter("ALL"); setDepartmentFilter("ALL"); setStatusFilter("ALL"); }}
+                    className="text-xs font-medium text-accent-soft-text hover:underline px-1.5"
                   >
+                    Reset
+                  </button>
+                </div>
+              )}
+
+              {/* Bulk Selection Bar */}
+              {(canDeleteUsers || canUpdateUsers) && selectedUserIds.size > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-accent-soft/50 px-3 py-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {selectedUserIds.size} selected
+                    </span>
+                    {allPageSelected && filteredUsers.length > paginatedUsers.length && selectedUserIds.size < filteredUsers.filter((u) => u.id !== currentUserProfile?.id).length && (
+                      <AppButton
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={selectAllFiltered}
+                        className="h-auto p-0 text-xs font-semibold text-accent-soft-text"
+                      >
+                        Select all {filteredUsers.filter((u) => u.id !== currentUserProfile?.id).length} matching people
+                      </AppButton>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canUpdateUsers && (
+                      <AppButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={bulkWorking}
+                        onClick={handleBulkDeactivate}
+                      >
+                        Deactivate selected
+                      </AppButton>
+                    )}
+                    {canDeleteUsers && (
+                      <AppButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={bulkWorking}
+                        leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                        onClick={handleBulkDelete}
+                        className="text-danger-text border-danger-border hover:bg-danger-soft"
+                      >
+                        {bulkWorking ? "Deleting..." : "Bulk delete"}
+                      </AppButton>
+                    )}
+                    <AppButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={bulkWorking}
+                      onClick={() => setSelectedUserIds(new Set())}
+                    >
+                      Clear
+                    </AppButton>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Mobile Filter Bottom Sheet */}
+            <BottomSheet
+              open={mobileFiltersOpen}
+              onOpenChange={setMobileFiltersOpen}
+              title="Filter people"
+              action={
+                <AppButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => { setDomainFilter("ALL"); setSyncFilter("ALL"); setDepartmentFilter("ALL"); setStatusFilter("ALL"); setSortBy("SYNCED_DESC"); }}
+                >
+                  Reset
+                </AppButton>
+              }
+              footer={
+                <AppButton type="button" variant="primary" className="w-full min-h-11" onClick={() => setMobileFiltersOpen(false)}>
+                  Show {filteredUsers.length} {filteredUsers.length === 1 ? "person" : "people"}
+                </AppButton>
+              }
+            >
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-medium text-muted block mb-1.5">Email domain</label>
+                  <select value={domainFilter} onChange={(e) => setDomainFilter(e.target.value as any)} className="w-full h-11 rounded-lg border border-border bg-surface px-3 text-base">
+                    <option value="ALL">All domains</option>
+                    <option value="CHANDAK">@chandakgroup.com only</option>
+                    <option value="NON_CHANDAK">Non-@chandakgroup.com ({summaryStats.nonChandakCount})</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted block mb-1.5">Account status</label>
+                  <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full h-11 rounded-lg border border-border bg-surface px-3 text-base">
+                    <option value="ALL">All ({summaryStats.total})</option>
+                    <option value="ACTIVE">Active ({summaryStats.activeCount})</option>
+                    <option value="DISABLED">Disabled ({summaryStats.disabledCount})</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted block mb-1.5">Entra &amp; setup state</label>
+                  <select value={syncFilter} onChange={(e) => setSyncFilter(e.target.value as any)} className="w-full h-11 rounded-lg border border-border bg-surface px-3 text-base">
+                    <option value="ALL">All sync states</option>
+                    <option value="SYNCED">Entra synced ({summaryStats.syncedCount})</option>
+                    <option value="NEEDS_MODULES">Needs modules ({summaryStats.needsModulesCount})</option>
+                    <option value="PENDING_SYNC">Pending sync ({summaryStats.pendingSyncCount})</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted block mb-1.5">Department</label>
+                  <select value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)} className="w-full h-11 rounded-lg border border-border bg-surface px-3 text-base">
                     <option value="ALL">All departments</option>
                     {departments.map(d => (
                       <option key={d.id} value={d.id}>{d.name || d.code}</option>
                     ))}
                   </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted pointer-events-none" />
                 </div>
-                <AppInput
-                  placeholder="Search across all fields (Name, UIN, Email, Dept, Designation, Role, Manager)…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  leftIcon={<Search className="h-3.5 w-3.5" />}
-                  className="w-full h-9 text-xs bg-surface"
-                />
+                <div>
+                  <label className="text-xs font-medium text-muted block mb-1.5">Sort by</label>
+                  <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="w-full h-11 rounded-lg border border-border bg-surface px-3 text-base">
+                    <option value="SYNCED_DESC">Recently synced</option>
+                    <option value="CREATED_DESC">Newest added</option>
+                    <option value="NAME_ASC">Name A–Z</option>
+                  </select>
+                </div>
               </div>
-            </div>
+            </BottomSheet>
 
             {/* Main Output List Table */}
             <div className="p-0 flex-1 flex flex-col">
@@ -973,164 +1487,265 @@ export default function UserMasterPage() {
                   <ChandakLoader
                     size="md"
                     title="Syncing enterprise directory…"
-                    subtitle="Loading active staff personnel & role credentials"
+                    subtitle="Loading people, Entra details & module access"
                   />
                 </div>
               ) : filteredUsers.length === 0 ? (
                 <div className="text-center py-16 px-4 space-y-2">
                   <Users className="h-8 w-8 text-muted mx-auto stroke-1" />
-                  <p className={`text-xs font-medium text-muted`}>
-                    No active staff personnel correspond to selected keyword tags.
+                  <p className="text-xs font-medium text-muted">
+                    No people match the current search or filters.
                   </p>
-                  <p className="text-xs text-muted">
-                    Click 'register user account' above to input authentic credentials.
-                  </p>
+                  <AppButton
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setSearchQuery(""); setDomainFilter("ALL"); setSyncFilter("ALL"); setDepartmentFilter("ALL"); setStatusFilter("ALL"); }}
+                  >
+                    Reset filters
+                  </AppButton>
                 </div>
               ) : (
-                <AppTableContainer className="rounded-none border-none">
-                  <AppTable cardsOnPhone>
-                    <AppTableHeader>
-                      <tr>
-                        <AppTableHead className="w-14 text-center px-2"><span className="sr-only">Photo</span></AppTableHead>
-                        <AppTableHead>Person</AppTableHead>
-                        <AppTableHead>Department</AppTableHead>
-                        <AppTableHead className="w-28 text-center">Account status</AppTableHead>
-                        <AppTableHead>System role</AppTableHead>
-                        <AppTableHead>Reporting manager</AppTableHead>
-                        <AppTableHead>Unique code (UIN)</AppTableHead>
-                        <AppTableHead className="text-right w-32 shrink-0 pr-4">Actions</AppTableHead>
-                      </tr>
-                    </AppTableHeader>
-                    <AppTableBody>
-                      {filteredUsers.map((usr) => {
-                        const isSelected = selectedUser?.id === usr.id;
-                        return (
-                          <AppTableRow
-                            key={usr.id}
-                            onClick={() => handleInspectUser(usr)}
-                            className={`cursor-pointer group transition-colors ${isSelected
-                                ? ("bg-accent-soft")
-                                : ("hover:bg-sunken")
-                              }`}
-                          >
-                            <AppTableCell className="w-14 px-2">
-                              <div className="relative w-8 h-8 mx-auto">
-                                <div className={`absolute inset-0 flex items-center justify-center rounded-full text-[11px] font-medium ${"bg-sunken text-foreground"
-                                  }`}>
-                                  {usr.full_name?.substring(0, 2) || "NA"}
+                <>
+                  <AppTableContainer className="rounded-none border-none">
+                    <AppTable cardsOnPhone>
+                      <AppTableHeader>
+                        <tr>
+                          {(canDeleteUsers || canUpdateUsers) && (
+                            <AppTableHead className="w-10 px-3">
+                              <input
+                                type="checkbox"
+                                aria-label="Select all people on this page"
+                                checked={allPageSelected}
+                                onChange={toggleSelectCurrentPage}
+                                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                              />
+                            </AppTableHead>
+                          )}
+                          <AppTableHead>Person</AppTableHead>
+                          <AppTableHead>Contact &amp; ID</AppTableHead>
+                          <AppTableHead>Department &amp; title</AppTableHead>
+                          <AppTableHead>Entra sync &amp; modules</AppTableHead>
+                          <AppTableHead>Manager &amp; role</AppTableHead>
+                          <AppTableHead className="text-right w-24 shrink-0 pr-3">Actions</AppTableHead>
+                        </tr>
+                      </AppTableHeader>
+                      <AppTableBody>
+                        {paginatedUsers.map((usr) => {
+                          const isSelected = selectedUser?.id === usr.id;
+                          const isChecked = selectedUserIds.has(usr.id);
+                          const modCount = usr.assigned_module_count ?? usr.assigned_module_codes?.length ?? 0;
+                          const displayPhone = usr.mobile_phone || usr.business_phone;
+                          const displayDept = usr.departmentObj?.name || usr.department_name;
+                          const syncedDateText = usr.ms_profile_synced_at
+                            ? formatTenantDate(usr.ms_profile_synced_at, { withTime: true })
+                            : null;
+                          const domainValid = isAllowedCorporateEmail(usr.email);
+
+                          return (
+                            <AppTableRow
+                              key={usr.id}
+                              onClick={() => handleInspectUser(usr)}
+                              className={`cursor-pointer group transition-colors ${isChecked ? "bg-accent-soft/60" : isSelected ? "bg-accent-soft" : "hover:bg-sunken"}`}
+                            >
+                              {(canDeleteUsers || canUpdateUsers) && (
+                                <AppTableCell className="w-10 px-3" onClick={(e) => e.stopPropagation()}>
+                                  {usr.id !== currentUserProfile?.id ? (
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Select ${usr.full_name || usr.email}`}
+                                      checked={isChecked}
+                                      onChange={() => toggleUserSelection(usr.id)}
+                                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                                    />
+                                  ) : null}
+                                </AppTableCell>
+                              )}
+
+                              <AppTableCell>
+                                <div className="flex items-start gap-2.5 min-w-0">
+                                  <div className="relative w-8 h-8 shrink-0 mt-0.5">
+                                    <div className="absolute inset-0 flex items-center justify-center rounded-full text-[11px] font-medium bg-sunken text-foreground">
+                                      {usr.full_name?.substring(0, 2) || "NA"}
+                                    </div>
+                                    <img
+                                      src={usr.profile_photo || getInitialsAvatarUrl(usr.full_name)}
+                                      alt={usr.full_name}
+                                      className="absolute inset-0 w-8 h-8 rounded-full object-cover shadow-none ring-1 ring-transparent group-hover:ring-border transition-all z-10"
+                                      onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
+                                    />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <span className="text-sm font-semibold text-foreground block truncate max-w-[160px]">
+                                      {usr.full_name}
+                                    </span>
+                                    <span className="truncate max-w-[175px] text-muted text-[12px] block">
+                                      {usr.email}
+                                    </span>
+                                    <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${usr.is_active ? "bg-success-soft text-success-text" : "bg-sunken text-muted"}`}>
+                                        {usr.is_active ? "Active" : "Disabled"}
+                                      </span>
+                                      {usr.user_code && (
+                                        <span className="text-[10.5px] font-mono text-muted-foreground">
+                                          {usr.user_code}
+                                        </span>
+                                      )}
+                                      {!domainValid && (
+                                        <span className="rounded bg-danger-soft text-danger-text px-1.5 py-0.5 text-[10px] font-semibold">
+                                          External
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
                                 </div>
-                                <img
-                                  src={usr.profile_photo || getInitialsAvatarUrl(usr.full_name)}
-                                  alt={usr.full_name}
-                                  className="absolute inset-0 w-8 h-8 rounded-full object-cover shadow-none ring-1 ring-transparent group-hover:ring-border transition-all z-10"
-                                  onError={(e) => { (e.target as HTMLImageElement).style.opacity = '0'; }}
-                                />
-                              </div>
-                            </AppTableCell>
+                              </AppTableCell>
 
-                            <AppTableCell>
-                              <span className={`text-sm font-semibold text-foreground block`}>
-                                {usr.full_name}
-                              </span>
-                              <span className="truncate max-w-[260px] text-muted text-[12.5px] block">
-                                {usr.email}
-                              </span>
-                              {(usr.office_location || usr.employee_id) && (
-                                <span className="truncate max-w-[260px] text-muted-foreground text-[11px] block">
-                                  {[usr.employee_id ? `ID: ${usr.employee_id}` : null, usr.office_location].filter(Boolean).join(" • ")}
+                              <AppTableCell>
+                                <span className="text-[12.5px] text-foreground tabular-nums block">
+                                  {displayPhone || "—"}
                                 </span>
-                              )}
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              <span className="block truncate max-w-[180px] text-foreground text-[13px]">{usr.departmentObj?.name || usr.department_name || "Global Scope"}</span>
-                              <span className="block truncate max-w-[180px] text-[12.5px] text-muted">
-                                {usr.designationObj?.name || usr.job_title || "General Assignee"}
-                              </span>
-                            </AppTableCell>
-
-                            <AppTableCell className="w-28 text-center">
-                              <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-block ${usr.is_active
-                                  ? ("bg-success-soft text-success-text")
-                                  : ("bg-sunken text-muted")
-                                }`}>
-                                {usr.is_active ? "Active" : "Disabled"}
-                              </span>
-                            </AppTableCell>
-
-
-                            <AppTableCell>
-                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${usr.roleObj?.code?.toUpperCase() === "SUPER_ADMIN" ? "bg-warning-soft text-warning-text" : "bg-sunken text-subtle"
-                                }`}>
-                                {usr.roleObj?.name || "Standard Profile"}
-                              </span>
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              <span className="text-[13px] text-foreground whitespace-nowrap block">
-                                {usr.managerObj?.full_name || "Self / Root"}
-                              </span>
-                              <span className="text-[11px] font-medium text-muted">
-                                {usr.reporting_level || "L1"}
-                              </span>
-                            </AppTableCell>
-
-                            <AppTableCell>
-                              {usr.user_code ? (
-                                <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-mono tracking-wide whitespace-nowrap bg-sunken text-muted`}>
-                                  {usr.user_code}
+                                <span className="text-[11.5px] text-muted block tabular-nums">
+                                  {usr.employee_id ? `Emp ID: ${usr.employee_id}` : usr.office_location || "—"}
                                 </span>
-                              ) : (
-                                <span className="text-[11px] text-muted italic">NA</span>
-                              )}
-                            </AppTableCell>
+                              </AppTableCell>
 
-                            <AppTableCell className="text-right w-32 shrink-0 pr-4" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex items-center justify-end gap-1.5">
-                                {canUpdateUsers && (
-                                  <AppButton aria-label="Assign workspace modules" variant="secondary"
-                                    type="button"
-                                    onClick={() => handleOpenModuleModal(usr)}
-                                    className="p-1.5 rounded-lg transition-all text-accent-soft-text dark:text-muted-foreground bg-surface/80 dark:bg-surface hover:bg-accent-soft border border-border shadow-2xs"
-                                    title="Assign workspace modules"
-                                  >
-                                    <Layers className="h-4 w-4" />
-                                  </AppButton>
+                              <AppTableCell>
+                                {displayDept ? (
+                                  <span className="block truncate max-w-[130px] text-foreground font-medium text-[12.5px]">
+                                    {displayDept}
+                                  </span>
+                                ) : (
+                                  <span className="inline-block rounded-full bg-sunken border border-border px-2 py-0.5 text-[11px] font-medium text-muted">
+                                    Unassigned
+                                  </span>
                                 )}
-                                {(canUpdateUsers || usr.id === currentUserProfile?.id) && (
-                                  <AppButton aria-label="Edit user profile" variant="secondary"
-                                    type="button"
-                                    onClick={() => router.push("/users/" + usr.id)}
-                                    className={`p-1.5 rounded-lg transition-all ${"text-muted hover:text-accent-soft-text hover:bg-accent-soft border border-transparent hover:border-border"
-                                      }`}
-                                    title="Edit user profile"
-                                  >
-                                    <Edit3 className="h-4 w-4" />
-                                  </AppButton>
-                                )}
-                                {canDeleteUsers && usr.id !== currentUserProfile?.id && (
-                                  <AppButton aria-label="Remove user" variant="secondary"
-                                    type="button"
-                                    onClick={() => initiateDeleteCheck(usr)}
-                                    className={`p-1.5 rounded-lg transition-all ${"text-muted hover:text-danger-text hover:bg-danger-soft border border-transparent hover:border-danger-border"
-                                      }`}
-                                    title="Remove user"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </AppButton>
-                                )}
-                              </div>
-                            </AppTableCell>
-                          </AppTableRow>
-                        );
-                      })}
-                    </AppTableBody>
-                  </AppTable>
-                </AppTableContainer>
+                                <span className="block truncate max-w-[140px] text-[11.5px] text-muted mt-0.5">
+                                  {usr.designationObj?.name || (usr.job_title ? `${usr.job_title} (Entra)` : "—")}
+                                </span>
+                              </AppTableCell>
+
+                              <AppTableCell>
+                                <div className="flex flex-col items-start gap-1">
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {syncedDateText ? (
+                                      <span className="inline-block rounded-full bg-info-soft text-info-text border border-info-border px-2 py-0.5 text-[11px] font-semibold">
+                                        Synced
+                                      </span>
+                                    ) : (
+                                      <span className="inline-block rounded-full bg-sunken text-muted px-2 py-0.5 text-[11px] font-medium">
+                                        Pending
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        if (canUpdateUsers) {
+                                          e.stopPropagation();
+                                          handleOpenModuleModal(usr);
+                                        }
+                                      }}
+                                      className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold border ${modCount > 0 ? "bg-sunken border-border text-foreground" : "bg-warning-soft text-warning-text border-warning-border"}`}
+                                    >
+                                      {modCount > 0 ? `${modCount} mod` : "Needs modules"}
+                                    </button>
+                                  </div>
+                                  {syncedDateText && (
+                                    <span className="text-[11px] text-muted whitespace-nowrap">
+                                      {syncedDateText}
+                                    </span>
+                                  )}
+                                </div>
+                              </AppTableCell>
+
+                              <AppTableCell>
+                                <span className="text-[12.5px] text-foreground truncate max-w-[120px] block">
+                                  {usr.managerObj?.full_name || "—"}
+                                </span>
+                                <span className="text-[11px] text-muted block truncate max-w-[125px]">
+                                  {usr.roleObj?.name || "Standard User"} · {usr.reporting_level || "L1"}
+                                </span>
+                              </AppTableCell>
+
+                              <AppTableCell className="text-right w-24 shrink-0 pr-3" onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center justify-end gap-1">
+                                  {canUpdateUsers && (
+                                    <AppButton aria-label="Assign workspace modules" variant="secondary"
+                                      type="button"
+                                      onClick={() => handleOpenModuleModal(usr)}
+                                      className="p-1.5 rounded-lg transition-all text-accent-soft-text dark:text-muted-foreground bg-surface/80 dark:bg-surface hover:bg-accent-soft border border-border shadow-2xs min-h-10 min-w-10 sm:min-h-8 sm:min-w-8"
+                                      title="Assign workspace modules"
+                                    >
+                                      <Layers className="h-3.5 w-3.5" />
+                                    </AppButton>
+                                  )}
+                                  {(canUpdateUsers || usr.id === currentUserProfile?.id) && (
+                                    <AppButton aria-label="Edit user profile" variant="secondary"
+                                      type="button"
+                                      onClick={() => router.push("/users/" + usr.id)}
+                                      className="p-1.5 rounded-lg transition-all text-muted hover:text-accent-soft-text hover:bg-accent-soft border border-transparent hover:border-border min-h-10 min-w-10 sm:min-h-8 sm:min-w-8"
+                                      title="Edit user profile"
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                    </AppButton>
+                                  )}
+                                  {canDeleteUsers && usr.id !== currentUserProfile?.id && (
+                                    <AppButton aria-label="Remove user" variant="secondary"
+                                      type="button"
+                                      onClick={() => initiateDeleteCheck(usr)}
+                                      className="p-1.5 rounded-lg transition-all text-muted hover:text-danger-text hover:bg-danger-soft border border-transparent hover:border-danger-border min-h-10 min-w-10 sm:min-h-8 sm:min-w-8"
+                                      title="Remove user"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </AppButton>
+                                  )}
+                                </div>
+                              </AppTableCell>
+                            </AppTableRow>
+                          );
+                        })}
+                      </AppTableBody>
+                    </AppTable>
+                  </AppTableContainer>
+
+                  {/* Pagination Footer */}
+                  {filteredUsers.length > PAGE_SIZE && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted">
+                      <span className="tabular-nums">
+                        Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredUsers.length)} of {filteredUsers.length} people
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <AppButton
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={safePage <= 1}
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        >
+                          Previous
+                        </AppButton>
+                        <span className="tabular-nums px-2 text-foreground font-medium">
+                          Page {safePage} of {totalPages}
+                        </span>
+                        <AppButton
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        >
+                          Next
+                        </AppButton>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </AppCard>
         </div>
+
+        {confirmDialog}
 
 
 

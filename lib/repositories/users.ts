@@ -34,7 +34,7 @@ export async function checkIsSuperAdmin(userId: string): Promise<boolean> {
 
 export async function getVisibleUsers(userId: string, isSuperAdminOverride?: boolean) {
   // Fetch ALL users and authorization context CONCURRENTLY to eliminate any sequential query building
-  const [profileRes, rolesRes, permsRes, usersRes] = await Promise.all([
+  const [profileRes, rolesRes, permsRes, usersRes, moduleAccessRes] = await Promise.all([
     supabaseAdmin.from("user_master").select("id, email, role_id, role:roles(code)").eq("id", userId).maybeSingle(),
     supabaseAdmin.from("user_roles").select("role:roles!inner(code)").eq("user_id", userId),
     supabaseAdmin.from("user_permissions_snapshot").select("permission_code").eq("user_id", userId),
@@ -78,11 +78,16 @@ export async function getVisibleUsers(userId: string, isSuperAdminOverride?: boo
         ms_manager_email,
         ms_account_enabled,
         ms_profile_synced_at,
+        created_at,
+        updated_at,
         department:departments(name),
         designation:designations!fk_user_master_designation(name),
         role:roles(name)
       `)
-      .eq('is_deleted', false)
+      .eq('is_deleted', false),
+    supabaseAdmin
+      .from('user_module_access')
+      .select('user_id, module_code, scope')
   ]);
 
   let isSuperAdmin = isSuperAdminOverride ?? false;
@@ -120,23 +125,49 @@ export async function getVisibleUsers(userId: string, isSuperAdminOverride?: boo
 
   if (usersRes.error) throw usersRes.error;
 
+  const moduleMap = new Map<string, Set<string>>();
+  for (const row of moduleAccessRes.data || []) {
+    const uid = String((row as any).user_id || "");
+    const code = String((row as any).module_code || "");
+    const scopeType = String((row as any).scope?.type || "all").toLowerCase();
+    if (!uid || !code || scopeType === "none") continue;
+    if (!moduleMap.has(uid)) moduleMap.set(uid, new Set());
+    moduleMap.get(uid)!.add(code);
+  }
+
+  const enrichedUsers = (usersRes.data || []).map((u: any) => {
+    const codes = Array.from(moduleMap.get(u.id) || []);
+    return {
+      ...u,
+      assigned_module_codes: codes,
+      assigned_module_count: codes.length,
+    };
+  });
+
+  // Sort newly synced / newly created records first, then alphabetical by full_name
+  enrichedUsers.sort((a: any, b: any) => {
+    const tA = new Date(a.ms_profile_synced_at || a.created_at || 0).getTime();
+    const tB = new Date(b.ms_profile_synced_at || b.created_at || 0).getTime();
+    if (tB !== tA) return tB - tA;
+    return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+  });
+
   // Policy (as defined in IAM): Super Admin, or anyone with a user-management permission
   // (USERS_VIEW / USERS_CREATE / USERS_UPDATE / USERS_DELETE / USERS_MANAGE), sees the whole user list;
   // everyone else sees only their own profile.
   const USER_ADMIN_PERMS = ['USERS_VIEW', 'USERS_CREATE', 'USERS_UPDATE', 'USERS_DELETE', 'USERS_MANAGE'];
   const canViewAll = isSuperAdmin || !!permsRes.data?.some(p => USER_ADMIN_PERMS.includes(p.permission_code));
   if (canViewAll) {
-    return usersRes.data || [];
+    return enrichedUsers;
   }
 
   // Fallback: restrict to own profile only
-  const allUsers = usersRes.data || [];
-  const selfById = allUsers.filter(u => u.id === userId);
+  const selfById = enrichedUsers.filter(u => u.id === userId);
   if (selfById.length > 0) return selfById;
 
   const myEmail = profileRes.data?.email;
   if (myEmail) {
-    const selfByEmail = allUsers.filter(u => u.email?.toLowerCase() === myEmail.toLowerCase());
+    const selfByEmail = enrichedUsers.filter(u => u.email?.toLowerCase() === myEmail.toLowerCase());
     if (selfByEmail.length > 0) return selfByEmail;
   }
 

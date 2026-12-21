@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { scimError, scimJson, verifyScimBearerRequest } from "@/lib/auth/scim-auth";
+import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 import {
   SCIM_USER_SELECT,
   applyScimPatchOperations,
@@ -94,7 +95,11 @@ export async function PATCH(
   const operations: Array<{ op?: string; path?: string; value?: any }> = Array.isArray(body?.Operations)
     ? body.Operations
     : [];
-  const updated = await applyUpdateToTenantUser(id, auth.tenantId, existing, applyScimPatchOperations(operations));
+  const patchAttrs = applyScimPatchOperations(operations);
+  if (patchAttrs.email && !isAllowedCorporateEmail(patchAttrs.email)) {
+    return scimError(403, CORPORATE_DOMAIN_ERROR);
+  }
+  const updated = await applyUpdateToTenantUser(id, auth.tenantId, existing, patchAttrs);
   if (!updated) return scimError(404, "User not found in tenant.");
 
   return scimJson(toScimUser(updated));
@@ -118,7 +123,11 @@ export async function PUT(
   const existing = await loadTenantUser(id, auth.tenantId);
   if (!existing) return scimError(404, "User not found in tenant.");
 
-  const updated = await applyUpdateToTenantUser(id, auth.tenantId, existing, extractScimAttributesFromPayload(body));
+  const putAttrs = extractScimAttributesFromPayload(body);
+  if (putAttrs.email && !isAllowedCorporateEmail(putAttrs.email)) {
+    return scimError(403, CORPORATE_DOMAIN_ERROR);
+  }
+  const updated = await applyUpdateToTenantUser(id, auth.tenantId, existing, putAttrs);
   if (!updated) return scimError(404, "User not found in tenant.");
 
   return scimJson(toScimUser(updated));

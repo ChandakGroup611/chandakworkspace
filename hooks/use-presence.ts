@@ -84,18 +84,30 @@ export function usePresence(userIds: string[]): Map<string, PresenceInfo> {
           return;
         }
 
-        const { data, error } = await supabase
-          .from("user_master")
-          .select("id, last_active_at")
-          .in("id", validUserIds);
+        const chunkSize = 40;
+        const chunks: string[][] = [];
+        for (let i = 0; i < validUserIds.length; i += chunkSize) {
+          chunks.push(validUserIds.slice(i, i + chunkSize));
+        }
 
-        if (error) {
-          console.error("[usePresence] Failed to fetch presence:", error.message);
+        const results = await Promise.all(
+          chunks.map((chunk) =>
+            supabase
+              .from("user_master")
+              .select("id, last_active_at")
+              .in("id", chunk)
+          )
+        );
+
+        const firstErr = results.find((r) => r.error)?.error;
+        if (firstErr) {
+          console.error("[usePresence] Failed to fetch presence:", firstErr.message);
           return;
         }
 
-        if (!cancelled && data) {
-          setPresenceMap(buildPresenceMap(data));
+        const mergedRows = results.flatMap((r) => r.data || []);
+        if (!cancelled) {
+          setPresenceMap(buildPresenceMap(mergedRows));
         }
       } catch (err) {
         console.error("[usePresence] Fetch error:", err);

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { scimError, scimJson, verifyScimBearerRequest } from "@/lib/auth/scim-auth";
+import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 import {
   SCIM_USER_SELECT,
   buildScimUserMasterUpdate,
@@ -77,6 +78,9 @@ export async function POST(req: NextRequest) {
 
   if (!primaryEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(primaryEmail)) {
     return scimError(400, "A valid email address in userName is required.");
+  }
+  if (!isAllowedCorporateEmail(primaryEmail)) {
+    return scimError(403, CORPORATE_DOMAIN_ERROR);
   }
 
   const active = attrs.active !== false;

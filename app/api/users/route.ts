@@ -29,17 +29,19 @@ export async function GET(request: NextRequest) {
     }
 
     // 1. Try standard Next.js cookie store
-    try {
-      const cookieStore = await cookies();
-      const supabaseServer = createClient(cookieStore);
-      const { data } = await supabaseServer.auth.getUser();
-      user = data?.user || null;
-      if (!user) {
-        const { data: sessionData } = await supabaseServer.auth.getSession();
-        user = sessionData?.session?.user || null;
+    if (!user) {
+      try {
+        const cookieStore = await cookies();
+        const supabaseServer = createClient(cookieStore);
+        const { data } = await supabaseServer.auth.getUser();
+        user = data?.user || null;
+        if (!user) {
+          const { data: sessionData } = await supabaseServer.auth.getSession();
+          user = sessionData?.session?.user || null;
+        }
+      } catch (e) {
+        // Fallback to request-based client
       }
-    } catch (e) {
-      // Fallback to request-based client
     }
 
     // 2. Fallback to request headers/cookies if server client did not resolve user

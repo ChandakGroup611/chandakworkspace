@@ -7,6 +7,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { inviteUserAction, InviteUserPayload } from "@/lib/actions/users";
+import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 import { fetchDesignDepartmentsAction, type DesignDepartmentMasterRow } from "@/lib/actions/design-masters";
 import { lookupMicrosoftUserPreviewAction } from "@/lib/actions/microsoft-identity";
 import type { MicrosoftGraphProfile } from "@/lib/auth/microsoft-graph";
@@ -191,7 +192,9 @@ export function UserInviteWizardModal({
       if (!res.success) {
         setMsPreview(null);
         setMsPhotoPreview(null);
-        setMsLookupNote(res.error || "Could not query Microsoft Entra ID.");
+        if (force || !res.permissionDenied) {
+          setMsLookupNote(res.error || "Could not query Microsoft Entra ID.");
+        }
         return;
       }
       if (!res.found || !res.profile) {
@@ -274,6 +277,10 @@ export function UserInviteWizardModal({
     if (step === 1) {
       if (!email.trim() || !email.includes("@")) {
         setErrorMsg("Please provide a valid corporate email address.");
+        return false;
+      }
+      if (!isAllowedCorporateEmail(email)) {
+        setErrorMsg(CORPORATE_DOMAIN_ERROR);
         return false;
       }
       if (!departmentId) {

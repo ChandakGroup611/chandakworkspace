@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { syncMicrosoftUserToMaster } from '@/lib/auth/microsoft-graph';
 import { supabaseAdmin } from '@/lib/supabase/service_role';
 import { moduleOfPath } from '@/lib/module-gate';
+import { isAllowedCorporateEmail } from '@/lib/auth/domain-validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -105,16 +106,29 @@ export async function GET(request: Request) {
         isSuperAdmin = ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN'].includes(roleCode);
       }
 
-      // Step 3: Fetch authoritative assigned modules from user_modules
-      const { data: userModuleRows } = await supabaseAdmin
-        .from('user_modules')
-        .select('module_id, is_default, module:modules_master(id, code, route_path, is_active)')
-        .eq('user_id', sessionData.user.id);
+      if (!isSuperAdmin && !isAllowedCorporateEmail(userRecord.email)) {
+        await supabase.auth.signOut();
+        return NextResponse.redirect(`${redirectOrigin}/login?error=invalid-domain`);
+      }
+
+      // Step 3: Fetch authoritative assigned modules from user_modules and user_module_access
+      const [{ data: userModuleRows }, { data: umaRows }] = await Promise.all([
+        supabaseAdmin
+          .from('user_modules')
+          .select('module_id, is_default, module:modules_master(id, code, route_path, is_active)')
+          .eq('user_id', sessionData.user.id),
+        supabaseAdmin
+          .from('user_module_access')
+          .select('module_code, scope, is_default')
+          .eq('user_id', sessionData.user.id),
+      ]);
 
       const assignedModules: { code: string; route: string; is_default: boolean }[] = [];
+      const seenModCodes = new Set<string>();
       for (const row of userModuleRows || []) {
         const mod = row.module as any;
-        if (mod && mod.is_active) {
+        if (mod && mod.is_active && !seenModCodes.has(mod.code)) {
+          seenModCodes.add(mod.code);
           let route = mod.route_path || '/';
           if (mod.code === 'TASK_WORKFLOW' && (route === '/workspaces/tasks' || !route)) route = '/';
           if (mod.code === 'VEHICLE_DESK' && (!route || route === '/vehicle/dashboard')) route = '/vehicle';
@@ -126,6 +140,21 @@ export async function GET(request: Request) {
             is_default: Boolean(row.is_default),
           });
         }
+      }
+      for (const row of umaRows || []) {
+        const code = String((row as any).module_code || '');
+        const scopeType = String((row as any).scope?.type || 'all').toLowerCase();
+        if (!code || scopeType === 'none' || seenModCodes.has(code)) continue;
+        seenModCodes.add(code);
+        let route = '/';
+        if (code === 'VEHICLE_DESK') route = '/vehicle';
+        if (code === 'DESIGN_TRACKING') route = '/design/matrix';
+        if (code === 'DASHBOARDS') route = '/dashboards';
+        assignedModules.push({
+          code,
+          route,
+          is_default: Boolean((row as any).is_default),
+        });
       }
 
       // Step 4: Strict Module Resolution (Non-negotiable governance)

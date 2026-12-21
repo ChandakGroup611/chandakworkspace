@@ -201,7 +201,9 @@ export default function LoginPage() {
         } else if (finalError === "account-deleted") {
           setErrorMsg("Your account has been deleted. Please contact your administrator.");
         } else if (finalError === "no-module-access") {
-          setErrorMsg("You do not currently have access to any active workspace modules. Please contact your administrator for module assignment.");
+          setErrorMsg("Your account has not been invited or granted workspace module access yet. Ask your administrator to send an invite.");
+        } else if (finalError === "invalid-domain") {
+          setErrorMsg("Only @chandakgroup.com corporate email addresses are allowed to sign in.");
         } else if (finalError === "auth-network-error") {
           setErrorMsg("Connection to the authentication server was interrupted. Click Continue with Microsoft to retry, or sign in with email & password.");
         } else if (finalError === "auth-callback-failed") {

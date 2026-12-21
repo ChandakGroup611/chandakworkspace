@@ -131,6 +131,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
   }, []);
 
   if (!mounted) return null;
+  if (/^\/users\/[^/]+$/.test(pathname)) return null;
   let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : pathname.startsWith("/liaison") ? "liaison" : "task";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {

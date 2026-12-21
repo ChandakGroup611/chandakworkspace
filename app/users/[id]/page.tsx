@@ -10,6 +10,9 @@ import { saveUserAction, fetchUsersDashboardData, fetchUserModulesAction, fetchU
 import { getMicrosoftSyncModeAction, syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { assignUserModules } from "@/lib/actions/module-switcher";
+import { UserModuleAccessModal } from "@/components/users/UserModuleAccessModal";
+import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
+import { formatTenantDate } from "@/lib/utils/date-utils";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import {
   ArrowLeft,
@@ -148,13 +151,19 @@ export default function UserFormPage() {
   const [roles, setRoles] = useState<any[]>([]);
   const [availableAssets, setAvailableAssets] = useState<any[]>([]);
   const [availableManagers, setAvailableManagers] = useState<any[]>([]);
+  const [moduleRoles, setModuleRoles] = useState<any[]>([]);
+  const [designProjects, setDesignProjects] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const [designTowers, setDesignTowers] = useState<Array<{ id: string; project_id: string; tower_name: string }>>([]);
+  const [auditProjects, setAuditProjects] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [isRealSuperAdmin, setIsRealSuperAdmin] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   // Module Entitlements
   const [availableModules, setAvailableModules] = useState<any[]>([]);
-  const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>(["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]);
+  const [selectedModuleCodes, setSelectedModuleCodes] = useState<string[]>(
+    isEditingMode ? [] : ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING"]
+  );
   const [selectedDashboards, setSelectedDashboards] = useState<string[]>([]);
   const [defaultModuleCode, setDefaultModuleCode] = useState<string>("TASK_WORKFLOW");
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -201,6 +210,10 @@ export default function UserFormPage() {
       setDesignations(data.designations || []);
       setRoles(data.roles || []);
       setAvailableAssets(data.assets || []);
+      setModuleRoles((data as any).moduleRoles || []);
+      setDesignProjects((data as any).designProjects || []);
+      setDesignTowers((data as any).designTowers || []);
+      setAuditProjects((data as any).auditProjects || (data as any).designProjects || []);
 
       const systemModules = (data as any).modules || [];
       setAvailableModules(systemModules);
@@ -216,7 +229,7 @@ export default function UserFormPage() {
       const myRole = data.roles?.find((r: any) => r.id === me?.role_id);
       const rights = (data as any).userRights || {};
       const isRealSuper = !!(data.isSuperAdmin || myRole?.code?.toUpperCase() === "SUPER_ADMIN");
-      const canManageUsers = isRealSuper || !!rights.canManage;
+      const canManageUsers = isRealSuper || !!rights.canManage || !!rights.canUpdate;
       setIsRealSuperAdmin(isRealSuper);
       setIsSuperAdmin(canManageUsers);
 
@@ -235,6 +248,7 @@ export default function UserFormPage() {
       if (isEditingMode) {
         const userToEdit = rawUsers.find((u: any) => u.id === id);
         if (userToEdit) {
+          document.title = `${userToEdit.full_name || "Person details"} · People · Chandak Workspace`;
           setFormFullName(userToEdit.full_name || "");
           setFormUserCode(userToEdit.user_code || "");
           setFormEmail(userToEdit.email || "");
@@ -249,20 +263,30 @@ export default function UserFormPage() {
           setFormIsActive(userToEdit.is_active ?? true);
           setMsDirectoryProfile(userToEdit);
 
+          const repoModuleCodes: string[] = Array.isArray((userToEdit as any).assigned_module_codes)
+            ? (userToEdit as any).assigned_module_codes
+            : [];
+          setSelectedModuleCodes(repoModuleCodes);
+
           const userAssets = data.assets
             ? data.assets.filter((a: any) => a.assigned_user_id === userToEdit.id).map((a: any) => a.asset_tag || a.code)
             : ((userToEdit as any).assigned_assets || []);
 
           setFormAssignedAssets((userAssets).join(", "));
+        } else {
+          document.title = "Person details · People · Chandak Workspace";
         }
 
-        // Fetch assigned modules
+        // Fetch assigned modules & dashboards
         try {
           const [userModules, userDashboards]: [any[], any[]] = await Promise.all([
             fetchUserModulesAction(id) as any,
             fetchUserDashboardsAction(id) as any
           ]);
           setSelectedDashboards(userDashboards && userDashboards.length > 0 ? userDashboards : []);
+          const repoCodes: string[] = Array.isArray((userToEdit as any)?.assigned_module_codes)
+            ? (userToEdit as any).assigned_module_codes
+            : [];
           if (userModules && userModules.length > 0) {
             const assignedCodes: string[] = userModules
               .map((m: any) => {
@@ -271,22 +295,25 @@ export default function UserFormPage() {
               })
               .filter(Boolean);
 
-            if (assignedCodes.length > 0) {
-              setSelectedModuleCodes(assignedCodes);
-              const defaultEntry = userModules.find((m: any) => m.is_default);
-              const defaultModObj = defaultEntry ? (Array.isArray(defaultEntry.module) ? defaultEntry.module[0] : defaultEntry.module) : null;
-              const defaultMod = defaultModObj?.code;
-              if (defaultMod && assignedCodes.includes(defaultMod)) {
-                setDefaultModuleCode(defaultMod);
-              } else {
-                setDefaultModuleCode(assignedCodes[0]);
-              }
+            const mergedCodes = Array.from(new Set([...repoCodes, ...assignedCodes]));
+            setSelectedModuleCodes(mergedCodes);
+            const defaultEntry = userModules.find((m: any) => m.is_default);
+            const defaultModObj = defaultEntry ? (Array.isArray(defaultEntry.module) ? defaultEntry.module[0] : defaultEntry.module) : null;
+            const defaultMod = defaultModObj?.code;
+            if (defaultMod && mergedCodes.includes(defaultMod)) {
+              setDefaultModuleCode(defaultMod);
+            } else if (mergedCodes.length > 0) {
+              setDefaultModuleCode(mergedCodes[0]);
             }
+          } else {
+            setSelectedModuleCodes(repoCodes);
+            if (repoCodes.length > 0) setDefaultModuleCode(repoCodes[0]);
           }
         } catch (mErr) {
           console.error("Failed to load user module entitlements:", mErr);
         }
       } else {
+        document.title = "Register account · People · Chandak Workspace";
         // New user: grant all active modules with TASK_WORKFLOW as default
         const allCodes = systemModules.map((m: any) => m.code);
         if (allCodes.length > 0) {
@@ -341,6 +368,10 @@ export default function UserFormPage() {
     setErrorAlert(null);
 
     if (!isEditingMode) {
+      if (!isAllowedCorporateEmail(formEmail)) {
+        setErrorAlert(CORPORATE_DOMAIN_ERROR);
+        return;
+      }
       if (!formPassword) {
         setErrorAlert("Password is required for newly provisioned user accounts.");
         return;
@@ -355,7 +386,7 @@ export default function UserFormPage() {
       }
     }
 
-    if (selectedModuleCodes.length === 0) {
+    if (!isEditingMode && selectedModuleCodes.length === 0) {
       setErrorAlert("At least one workspace module must be enabled for this user.");
       return;
     }
@@ -374,10 +405,12 @@ export default function UserFormPage() {
       level2_manager_id: formLevel2ManagerId || null,
       level3_manager_id: formLevel3ManagerId || null,
       assigned_assets: formAssignedAssets.split(",").map(a => a.trim()).filter(Boolean),
-      module_codes: selectedModuleCodes,
-      default_module_code: defaultModuleCode || selectedModuleCodes[0] || "TASK_WORKFLOW",
-      dashboard_keys: selectedDashboards
     };
+    if (!isEditingMode || selectedModuleCodes.length > 0) {
+      payload.module_codes = selectedModuleCodes;
+      payload.default_module_code = defaultModuleCode || selectedModuleCodes[0] || "TASK_WORKFLOW";
+      payload.dashboard_keys = selectedDashboards;
+    }
 
     setSaving(true);
     try {
@@ -409,60 +442,187 @@ export default function UserFormPage() {
     );
   }
 
+  const activeDepartmentName =
+    departments.find((d) => d.id === formDeptId)?.name || msDirectoryProfile?.department_name || null;
+  const entraPhone = msDirectoryProfile?.mobile_phone || msDirectoryProfile?.business_phone || null;
+  const lastSyncedFormatted = msDirectoryProfile?.ms_profile_synced_at
+    ? formatTenantDate(msDirectoryProfile.ms_profile_synced_at, { withTime: true })
+    : null;
+
   return (
-    <div className="w-full pb-12 animate-in fade-in slide-in-from-bottom-4 duration-150">
-      <div className="-mx-4 md:-mx-6 -mt-4 md:-mt-6 sticky -top-4 md:-top-6 z-50 bg-surface border-b border-border shadow-sm px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between mb-6">
-        <div className="flex items-center gap-4">
-          <AppButton aria-label="Back"
-            variant="outline"
-            size="icon"
-            onClick={() => router.push("/users")}
-            className="rounded-full shadow-sm !h-10 !w-10"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </AppButton>
-          <div>
-            <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading ">
-              {isEditingMode ? "Update Identity Record" : "Register New Account"}
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Provide necessary organizational and system access details
-            </p>
+    <div className="w-full pb-24 sm:pb-12 animate-in fade-in slide-in-from-bottom-4 duration-150">
+      {/* Record Hero Card */}
+      <div className="mx-0 sm:mx-2 lg:mx-4 mb-6 rounded-xl border border-border bg-surface shadow-sm overflow-hidden">
+        <div className="h-1 w-full bg-gradient-to-r from-primary via-primary/80 to-primary/50" />
+        <div className="p-4 sm:p-6">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted mb-2">
+            <button
+              type="button"
+              onClick={() => router.push("/users")}
+              className="inline-flex items-center gap-1.5 font-semibold text-accent-soft-text hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to People</span>
+            </button>
+            {isEditingMode && (
+              <>
+                {formUserCode && (
+                  <>
+                    <span>·</span>
+                    <span className="font-mono">{formUserCode}</span>
+                  </>
+                )}
+                {formEmail && (
+                  <>
+                    <span>·</span>
+                    <span className="break-all">{formEmail}</span>
+                  </>
+                )}
+                {lastSyncedFormatted && (
+                  <>
+                    <span>·</span>
+                    <span>Last synced {lastSyncedFormatted}</span>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-[22px] sm:text-[26px] font-bold tracking-[-0.01em] text-heading break-words">
+                {isEditingMode ? (formFullName || "Person details") : "Register new account"}
+              </h1>
+              {isEditingMode && (
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${formIsActive ? "bg-success-soft text-success-text border border-success-border" : "bg-danger-soft text-danger-text border border-danger-border"}`}>
+                    {formIsActive ? "Active" : "Suspended"}
+                  </span>
+                  {selectedModuleCodes.length === 0 ? (
+                    <span className="inline-flex items-center rounded-full bg-warning-soft text-warning-text border border-warning-border px-2.5 py-0.5 text-xs font-semibold">
+                      Needs modules
+                    </span>
+                  ) : msDirectoryProfile?.ms_profile_synced_at ? (
+                    <span className="inline-flex items-center rounded-full bg-info-soft text-info-text border border-info-border px-2.5 py-0.5 text-xs font-semibold">
+                      Entra synced
+                    </span>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            <div className="hidden sm:flex flex-wrap items-center gap-2.5 shrink-0">
+              {isSuperAdmin && (
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  onClick={() => setAssignModalOpen(true)}
+                  className="px-4 h-10 font-semibold flex items-center gap-2"
+                >
+                  <Layers className="h-4 w-4 text-accent-soft-text" />
+                  <span>Assign modules ({selectedModuleCodes.length})</span>
+                </AppButton>
+              )}
+              <AppButton
+                type="button"
+                variant="outline"
+                onClick={() => router.push("/users")}
+                className="px-5 h-10 font-semibold"
+              >
+                Cancel
+              </AppButton>
+              <AppButton
+                onClick={handleSubmit}
+                disabled={saving || (!isSuperAdmin && !isEditingMode)}
+                className="bg-primary hover:bg-theme-btn-primary-secondary text-white px-6 h-10 gap-2 shadow-sm font-semibold"
+              >
+                {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                <span>{saving ? "Saving..." : "Save changes"}</span>
+              </AppButton>
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          {isSuperAdmin && (
-            <AppButton
-              type="button"
-              variant="outline"
-              onClick={() => setAssignModalOpen(true)}
-              className="px-4 h-10 font-semibold flex items-center gap-2 border-border bg-surface/60 dark:bg-surface text-foreground dark:text-muted-foreground hover:bg-accent-soft transition-all shadow-xs cursor-pointer"
-              title="Configure and assign workspace modules"
-            >
-              <Layers className="h-4 w-4 text-accent-soft-text dark:text-muted-foreground" />
-              <span>Assign modules ({selectedModuleCodes.length})</span>
-            </AppButton>
-          )}
-          <AppButton
-            variant="outline"
-            onClick={() => router.push("/users")}
-            className="px-6 h-10 font-semibold"
-          >
-            Cancel
-          </AppButton>
-          <AppButton
-            onClick={handleSubmit}
-            disabled={saving || (!isSuperAdmin && !isEditingMode)}
-            className="bg-primary hover:bg-theme-btn-primary-secondary text-white px-8 h-10 gap-2 shadow-sm font-semibold"
-          >
-            {saving ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            <span>{saving ? "Committing..." : "Commit Record"}</span>
-          </AppButton>
-        </div>
+
+        {/* 5-item Fact Strip */}
+        {isEditingMode && msDirectoryProfile && (
+          <div className="grid grid-cols-2 lg:grid-cols-5 border-t border-border bg-sunken/40">
+            <div className="p-3 sm:px-5 border-b lg:border-b-0 border-r border-border">
+              <span className="text-[11.5px] text-muted block">Entra job title</span>
+              <span className="text-[13px] font-semibold text-foreground break-words block mt-0.5">
+                {msDirectoryProfile.job_title || "—"}
+              </span>
+            </div>
+            <div className="p-3 sm:px-5 border-b lg:border-b-0 lg:border-r border-border">
+              <span className="text-[11.5px] text-muted block">Employee ID</span>
+              <span className="text-[13px] font-semibold text-foreground tabular-nums block mt-0.5">
+                {msDirectoryProfile.employee_id || "—"}
+              </span>
+            </div>
+            <div className="p-3 sm:px-5 border-b lg:border-b-0 border-r border-border">
+              <span className="text-[11.5px] text-muted block">Mobile / work phone</span>
+              <span className="text-[13px] font-semibold text-foreground tabular-nums block mt-0.5">
+                {entraPhone || "—"}
+              </span>
+            </div>
+            <div className="p-3 sm:px-5 border-b lg:border-b-0 lg:border-r border-border">
+              <span className="text-[11.5px] text-muted block">Department</span>
+              <span className={`text-[13px] font-semibold block mt-0.5 ${activeDepartmentName ? "text-foreground" : "text-warning-text"}`}>
+                {activeDepartmentName || "Not mapped yet"}
+              </span>
+            </div>
+            <div className="p-3 sm:px-5 col-span-2 lg:col-span-1">
+              <span className="text-[11.5px] text-muted block">Workspace modules</span>
+              <span className={`text-[13px] font-semibold block mt-0.5 ${selectedModuleCodes.length === 0 ? "text-warning-text" : "text-foreground"}`}>
+                {selectedModuleCodes.length === 0
+                  ? "0 enabled (setup required)"
+                  : `${selectedModuleCodes.length} enabled`}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Interactive Assign Modules Modal Dialog */}
-      {assignModalOpen && (
+      {/* Action-required banner for newly provisioned SCIM users without module access */}
+      {isEditingMode && isSuperAdmin && selectedModuleCodes.length === 0 && (
+        <div className="mx-0 sm:mx-2 lg:mx-4 mb-6 rounded-xl border border-warning-border bg-warning-soft p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-warning-text">
+          <div>
+            <strong className="font-semibold block text-sm">Action required for this Entra-synced account</strong>
+            <span>Assign at least one workspace module and map their ERP Department / Manager so they appear in module pickers and can start working.</span>
+          </div>
+          <AppButton
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setAssignModalOpen(true)}
+            className="border-warning-border bg-surface text-foreground font-semibold shrink-0"
+          >
+            Assign modules now
+          </AppButton>
+        </div>
+      )}
+
+      {/* Module Assignment Modal */}
+      {isEditingMode ? (
+        <UserModuleAccessModal
+          isOpen={assignModalOpen}
+          onClose={() => setAssignModalOpen(false)}
+          onSuccess={() => {
+            setSuccessAlert("Workspace module access updated.");
+            fetchInitialData();
+          }}
+          user={{
+            id,
+            full_name: formFullName || formEmail || "User",
+            email: formEmail,
+          }}
+          moduleRoles={moduleRoles}
+          departments={departments}
+          designProjects={designProjects}
+          designTowers={designTowers}
+          auditProjects={auditProjects}
+          isCallerSuperAdmin={Boolean(isRealSuperAdmin || isSuperAdmin)}
+        />
+      ) : assignModalOpen && (
         <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--overlay)] p-4 animate-in fade-in duration-200">
           <div className="bg-surface border border-border w-full max-w-xl rounded-lg shadow-lg overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
             <div className="p-5 border-b border-border bg-surface/50 flex items-center justify-between">
@@ -787,11 +947,11 @@ export default function UserFormPage() {
                 </div>
 
                 {/* Identity Inputs Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div>
                     <label className={labelStyle}>Full name *</label>
                     <input
-                      placeholder="e.g. Sarah chen"
+                      placeholder="e.g. Sarah Chen"
                       value={formFullName}
                       onChange={(e) => setFormFullName(e.target.value)}
                       required
@@ -811,6 +971,47 @@ export default function UserFormPage() {
                       className={inputStyle}
                     />
                   </div>
+
+                  {isEditingMode && msDirectoryProfile && (
+                    <>
+                      <div>
+                        <label className={labelStyle}>First name (Entra)</label>
+                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground flex items-center">
+                          {msDirectoryProfile.first_name || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelStyle}>Last name (Entra)</label>
+                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground flex items-center">
+                          {msDirectoryProfile.last_name || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelStyle}>Mobile phone (Entra)</label>
+                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground tabular-nums flex items-center">
+                          {msDirectoryProfile.mobile_phone || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelStyle}>Work phone (Entra)</label>
+                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground tabular-nums flex items-center">
+                          {msDirectoryProfile.business_phone || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelStyle}>Employee ID (Entra)</label>
+                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground tabular-nums flex items-center">
+                          {msDirectoryProfile.employee_id || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelStyle}>Office / company (Entra)</label>
+                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground flex items-center">
+                          {[msDirectoryProfile.office_location, msDirectoryProfile.company_name].filter(Boolean).join(" · ") || "—"}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </AppCardContent>
             </AppCard>
@@ -818,9 +1019,16 @@ export default function UserFormPage() {
             {/* SECTION 2: Organization Alignment */}
             <AppCard className={`overflow-hidden transition-all border-border`}>
               <AppCardHeader className={"bg-surface/50 pb-4"}>
-                <div className="flex items-center gap-2">
-                  <Briefcase className="h-5 w-5 text-warning-text" />
-                  <AppCardTitle className="text-lg">Organisation alignment</AppCardTitle>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Briefcase className="h-5 w-5 text-warning-text" />
+                    <AppCardTitle className="text-lg">Organisation alignment</AppCardTitle>
+                  </div>
+                  {isEditingMode && msDirectoryProfile && (msDirectoryProfile.job_title || msDirectoryProfile.department_name) && (
+                    <span className="text-xs text-muted-foreground">
+                      Entra title: <strong className="text-foreground">{msDirectoryProfile.job_title || "—"}</strong> · Entra dept: <strong className="text-foreground">{msDirectoryProfile.department_name || "—"}</strong>
+                    </span>
+                  )}
                 </div>
               </AppCardHeader>
               <AppCardContent className="p-6">
@@ -933,42 +1141,18 @@ export default function UserFormPage() {
               </AppCardContent>
             </AppCard>
 
-            {/* SECTION 2B: Microsoft 365 Directory Profile (Synced As-Is) */}
+            {/* SECTION 2B: Entra Directory Identity & Remaining Claims (Synced As-Is) */}
             {isEditingMode && msDirectoryProfile && (() => {
               const groups: Array<{ title: string; fields: Array<[string, any]> }> = [
                 {
-                  title: "Work & Organization",
+                  title: "Entra directory identity",
                   fields: [
-                    ["Job title (Microsoft)", msDirectoryProfile.job_title],
-                    ["Department (Microsoft)", msDirectoryProfile.department_name],
-                    ["Company", msDirectoryProfile.company_name],
-                    ["Office location", msDirectoryProfile.office_location],
-                    ["Employee ID", msDirectoryProfile.employee_id],
+                    ["Microsoft UPN", msDirectoryProfile.user_principal_name],
+                    ["Microsoft Object / External ID", msDirectoryProfile.microsoft_id],
+                    ["Mail nickname", msDirectoryProfile.mail_nickname],
                     ["Employee type", msDirectoryProfile.employee_type],
                     ["Reporting manager (Microsoft)", msDirectoryProfile.ms_manager_name],
                     ["Manager email (Microsoft)", msDirectoryProfile.ms_manager_email],
-                  ],
-                },
-                {
-                  title: "Contact & Location",
-                  fields: [
-                    ["Work phone", msDirectoryProfile.business_phone],
-                    ["Mobile phone", msDirectoryProfile.mobile_phone],
-                    ["Street address", msDirectoryProfile.street_address],
-                    ["City", msDirectoryProfile.city],
-                    ["State", msDirectoryProfile.state],
-                    ["Postal code", msDirectoryProfile.postal_code],
-                    ["Country", msDirectoryProfile.country],
-                  ],
-                },
-                {
-                  title: "Entra Directory Identity",
-                  fields: [
-                    ["First name", msDirectoryProfile.first_name],
-                    ["Last name", msDirectoryProfile.last_name],
-                    ["Microsoft UPN", msDirectoryProfile.user_principal_name],
-                    ["Microsoft Object ID", msDirectoryProfile.microsoft_id],
-                    ["Mail nickname", msDirectoryProfile.mail_nickname],
                     ["Preferred language", msDirectoryProfile.preferred_language],
                     ["Usage location", msDirectoryProfile.usage_location],
                     [
@@ -979,6 +1163,16 @@ export default function UserFormPage() {
                           : "Disabled"
                         : null,
                     ],
+                  ],
+                },
+                {
+                  title: "Address (Entra)",
+                  fields: [
+                    ["Street address", msDirectoryProfile.street_address],
+                    ["City", msDirectoryProfile.city],
+                    ["State", msDirectoryProfile.state],
+                    ["Postal code", msDirectoryProfile.postal_code],
+                    ["Country", msDirectoryProfile.country],
                   ],
                 },
               ];
@@ -995,11 +1189,11 @@ export default function UserFormPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <ShieldCheck className="h-5 w-5 text-success-text" />
-                        <AppCardTitle className="text-lg">Microsoft 365 profile (synced as-is)</AppCardTitle>
+                        <AppCardTitle className="text-lg">Entra directory identity (synced as-is)</AppCardTitle>
                       </div>
-                      {msDirectoryProfile.ms_profile_synced_at && (
+                      {lastSyncedFormatted && (
                         <span className="text-xs text-muted-foreground">
-                          Last synced: {new Date(msDirectoryProfile.ms_profile_synced_at).toLocaleString()}
+                          Last synced: {lastSyncedFormatted}
                         </span>
                       )}
                     </div>
@@ -1026,7 +1220,7 @@ export default function UserFormPage() {
                     ) : (
                       <p className="text-xs text-muted-foreground">
                         {samlOnlySync
-                          ? "No SAML attributes synced yet — details populate automatically when this user signs in via Entra SAML."
+                          ? "No Entra attributes synced yet — details populate automatically via Entra SCIM provisioning or SAML login."
                           : 'No Microsoft Entra attributes have been synced for this account yet. Use "Fetch from Microsoft" above to pull live details as-is.'}
                       </p>
                     )}
@@ -1357,6 +1551,28 @@ export default function UserFormPage() {
 
           </div>
         </form>
+      </div>
+
+      {/* Sticky Phone Action Bar */}
+      <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
+        {isSuperAdmin && (
+          <AppButton
+            type="button"
+            variant="outline"
+            onClick={() => setAssignModalOpen(true)}
+            className="flex-1 min-h-11 font-semibold"
+          >
+            Modules ({selectedModuleCodes.length})
+          </AppButton>
+        )}
+        <AppButton
+          type="button"
+          onClick={handleSubmit}
+          disabled={saving || (!isSuperAdmin && !isEditingMode)}
+          className="flex-1 min-h-11 bg-primary hover:bg-theme-btn-primary-secondary text-white font-semibold"
+        >
+          {saving ? "Saving..." : "Save changes"}
+        </AppButton>
       </div>
     </div>
   );
