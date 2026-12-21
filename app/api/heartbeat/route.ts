@@ -64,17 +64,22 @@ export async function POST(request: NextRequest) {
       const urlEvent = request.nextUrl.searchParams.get("event");
       if (urlEvent) event = urlEvent;
     }
+    if (!sessionToken) {
+      const urlTok = request.nextUrl.searchParams.get("sessionToken");
+      if (urlTok) sessionToken = urlTok;
+    }
 
-    // Verify session token integrity to enforce single active session per user
+    // Verify this session token is still one of the user's allowed (up to 2) active sessions
     if (sessionToken && event !== "tab_close") {
-      const { data: activeRec } = await supabaseAdmin
+      const { data: activeRows } = await supabaseAdmin
         .from("active_sessions")
         .select("session_token")
-        .eq("user_id", user.id)
-        .maybeSingle();
+        .eq("user_id", user.id);
 
-      if (activeRec && activeRec.session_token && activeRec.session_token !== sessionToken) {
-        console.warn(`[Heartbeat] Concurrent login detected for user ${user.id}. Stale token: ${sessionToken}, Active: ${activeRec.session_token}`);
+      const activeList = activeRows || [];
+      const hasCurrent = activeList.some((r: any) => r.session_token === sessionToken);
+      if (activeList.length > 0 && !hasCurrent) {
+        console.warn(`[Heartbeat] Session evicted or superseded for user ${user.id}. Token: ${sessionToken}`);
         return NextResponse.json(
           { ok: false, error: "concurrent_session" },
           { status: 401 }
@@ -85,52 +90,87 @@ export async function POST(request: NextRequest) {
     const now = new Date().toISOString();
 
     if (event === "tab_close") {
-      // User is closing their last tab — force offline immediately by backdating last_active_at
+      // User is closing this browser's tab — backdate/close ONLY this session_token; keep peer session alive
       const forcedOfflineTime = new Date(Date.now() - 120000 - 1000).toISOString();
-      const { error } = await supabaseAdmin
-        .from("user_master")
-        .update({ 
-          last_active_at: forcedOfflineTime, 
-          last_logout_at: now 
-        })
-        .eq("id", user.id);
+      if (sessionToken) {
+        await supabaseAdmin
+          .from("active_sessions")
+          .update({ last_active_at: forcedOfflineTime })
+          .eq("user_id", user.id)
+          .eq("session_token", sessionToken);
 
-      // Also update active_sessions and auth_session_logs
-      await supabaseAdmin
+        await supabaseAdmin
+          .from("auth_session_logs")
+          .update({ last_activity: now, is_active: false })
+          .eq("user_id", user.id)
+          .eq("session_token", sessionToken);
+      } else {
+        await supabaseAdmin
+          .from("active_sessions")
+          .update({ last_active_at: forcedOfflineTime })
+          .eq("user_id", user.id);
+      }
+
+      // Only mark user_master offline if NO other session for this user has recent activity
+      const cutoffIso = new Date(Date.now() - 120000).toISOString();
+      let otherActiveQuery = supabaseAdmin
         .from("active_sessions")
-        .update({ last_active_at: forcedOfflineTime })
-        .eq("user_id", user.id);
-
-      await supabaseAdmin
-        .from("auth_session_logs")
-        .update({ last_activity: now, is_active: false })
+        .select("session_token")
         .eq("user_id", user.id)
-        .eq("is_active", true);
+        .gt("last_active_at", cutoffIso);
+      if (sessionToken) {
+        otherActiveQuery = otherActiveQuery.neq("session_token", sessionToken);
+      }
+      const { data: peerActive } = await otherActiveQuery;
 
-      if (error) {
-        console.error("[Heartbeat] tab_close update error:", error.message);
-        return NextResponse.json(
-          { ok: false, error: error.message },
-          { status: 500 }
-        );
+      if (!peerActive || peerActive.length === 0) {
+        const { error } = await supabaseAdmin
+          .from("user_master")
+          .update({
+            last_active_at: forcedOfflineTime,
+            last_logout_at: now,
+          })
+          .eq("id", user.id);
+
+        if (error) {
+          console.error("[Heartbeat] tab_close update error:", error.message);
+          return NextResponse.json(
+            { ok: false, error: error.message },
+            { status: 500 }
+          );
+        }
       }
     } else {
-      // Regular heartbeat — update last_active_at in user_master, active_sessions, and auth_session_logs
+      // Regular heartbeat — update last_active_at for this user + specific session_token
       const { error } = await supabaseAdmin
         .from("user_master")
         .update({ last_active_at: now })
         .eq("id", user.id);
 
-      await supabaseAdmin
-        .from("active_sessions")
-        .update({ last_active_at: now })
-        .eq("user_id", user.id);
+      if (sessionToken) {
+        await supabaseAdmin
+          .from("active_sessions")
+          .update({ last_active_at: now })
+          .eq("user_id", user.id)
+          .eq("session_token", sessionToken);
 
-      await supabaseAdmin
-        .from("auth_session_logs")
-        .update({ last_activity: now, is_active: true })
-        .eq("user_id", user.id)
-        .eq("is_active", true);
+        await supabaseAdmin
+          .from("auth_session_logs")
+          .update({ last_activity: now, is_active: true })
+          .eq("user_id", user.id)
+          .eq("session_token", sessionToken);
+      } else {
+        await supabaseAdmin
+          .from("active_sessions")
+          .update({ last_active_at: now })
+          .eq("user_id", user.id);
+
+        await supabaseAdmin
+          .from("auth_session_logs")
+          .update({ last_activity: now, is_active: true })
+          .eq("user_id", user.id)
+          .eq("is_active", true);
+      }
 
       if (error) {
         console.error("[Heartbeat] update error:", error.message);

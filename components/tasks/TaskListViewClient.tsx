@@ -22,7 +22,7 @@ import { Loader2, Eye, Filter, Search, Users, Calendar, CalendarClock, AlertTria
 import Link from "next/link";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { deleteTask, getTaskStatuses, updateTaskStatusInline, updateTask, getDepartments, executeTaskBatchOperation, createTask, getTaskRecurrenceRules, stopTaskRecurrence } from "@/lib/actions/tasks";
-import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
+import { classifyTaskStatusBucket, isClosedTaskStatus } from "@/lib/tasks/status-utils";
 import { formatRecurrenceDateDisplay, RECURRENCE_PERIOD_LABELS, type RecurrenceFrequency } from "@/lib/tasks/recurrence-dates";
 import { fetchTasksByWorkspace, fetchAllTasks, fetchWorkspaces, fetchPriorities } from "@/lib/actions/workspaces";
 import { createClient } from "@/utils/supabase/client";
@@ -157,26 +157,12 @@ export const isTaskCompleted = (t: any): boolean => {
 
 export const isTaskInProgress = (t: any): boolean => {
   if (!t || !t.status) return false;
-  if (isTaskCompleted(t)) return false;
-  const code = (t.status.code || t.status.status_code || "").toUpperCase().replace(/[\s_-]+/g, "");
-  const name = (t.status.name || t.status.status_name || "").toLowerCase();
-  return (
-    code === "INPROGRESS" ||
-    code === "WORKINPROGRESS" ||
-    code === "WIP" ||
-    code === "PROGRESS" ||
-    code === "UNDERREVIEW" ||
-    code === "INREVIEW" ||
-    name.includes("progress") ||
-    name.includes("wip") ||
-    name.includes("review") ||
-    name.includes("working")
-  );
+  return classifyTaskStatusBucket(t.status) === "active";
 };
 
 export const isTaskOpen = (t: any): boolean => {
   if (!t || !t.status) return false;
-  return !isTaskCompleted(t) && !isTaskInProgress(t);
+  return classifyTaskStatusBucket(t.status) === "not_started";
 };
 
 /** Sentence case for column names coming from the report config ("Created At" → "Created"). */
@@ -1526,7 +1512,17 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
 
       const statusPool = inlineStatuses.length > 0 ? inlineStatuses : masterStatuses;
       const stMaster = statusPool.find(s => s.id === inlineNewStatus);
-      const mappedStatus = stMaster ? { name: stMaster.name, code: stMaster.code, status_color: stMaster.color, is_closed: stMaster.is_closed, is_terminal: stMaster.is_terminal } : undefined;
+      const mappedStatus = stMaster
+        ? {
+            name: stMaster.name,
+            code: stMaster.code,
+            status_color: stMaster.color,
+            is_closed: stMaster.is_closed,
+            is_terminal: stMaster.is_terminal,
+            is_reopen: stMaster.is_reopen,
+            status_category: stMaster.status_category,
+          }
+        : undefined;
 
       setTasks(prev => prev.map(t => t.id === inlineTask.id ? { ...t, status_id: inlineNewStatus, status: mappedStatus || t.status } : t));
       setStatusModalOpen(false);

@@ -264,6 +264,7 @@ const MASTER_UNIQUENESS_SPEC: Record<string, {
   nameField?: string;
   parentKey?: string;
   hasScope?: boolean;
+  scopeTypeField?: string;
   hasSoftDelete?: boolean;
 }> = {
   issue_types: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
@@ -276,8 +277,8 @@ const MASTER_UNIQUENESS_SPEC: Record<string, {
   software_submodules: { codeField: "code", nameField: "name", parentKey: "module_id", hasScope: true, hasSoftDelete: true },
   departments: { codeField: "code", nameField: "name", hasScope: true, hasSoftDelete: true },
   designations: { codeField: "code", nameField: "name", parentKey: "department_id", hasScope: true, hasSoftDelete: true },
-  status_master: { codeField: "status_code", nameField: "status_name", hasScope: true, hasSoftDelete: true },
-  priority_master: { codeField: "priority_code", nameField: "priority_name", hasScope: true, hasSoftDelete: true },
+  status_master: { codeField: "status_code", nameField: "status_name", hasScope: true, scopeTypeField: "scope_type", hasSoftDelete: true },
+  priority_master: { codeField: "priority_code", nameField: "priority_name", hasScope: true, scopeTypeField: "scope_type", hasSoftDelete: true },
   company_master: { codeField: "company_code", nameField: "company_name", hasScope: false, hasSoftDelete: true },
   fleet_insurance_vendors: { codeField: "code", nameField: "name", hasScope: false, hasSoftDelete: true },
   vendor_master: { nameField: "name", hasScope: false, hasSoftDelete: false },
@@ -310,6 +311,11 @@ async function assertNoDuplicateMasterRecord(
   const effectiveScope = spec.hasScope
     ? (payload.scope_id !== undefined ? payload.scope_id : existingRecord?.scope_id ?? null)
     : null;
+  const effectiveScopeType = spec.scopeTypeField
+    ? (payload[spec.scopeTypeField] !== undefined
+        ? payload[spec.scopeTypeField]
+        : existingRecord?.[spec.scopeTypeField] ?? null)
+    : undefined;
   const effectiveParent = spec.parentKey
     ? (payload[spec.parentKey] !== undefined ? payload[spec.parentKey] : existingRecord?.[spec.parentKey] ?? null)
     : null;
@@ -323,6 +329,11 @@ async function assertNoDuplicateMasterRecord(
     q = effectiveScope !== null && effectiveScope !== undefined && effectiveScope !== ""
       ? q.eq("scope_id", effectiveScope)
       : q.is("scope_id", null);
+  }
+  if (spec.scopeTypeField && effectiveScopeType !== undefined) {
+    q = effectiveScopeType !== null && effectiveScopeType !== ""
+      ? q.eq(spec.scopeTypeField, effectiveScopeType)
+      : q.is(spec.scopeTypeField, null);
   }
   if (spec.parentKey) {
     q = effectiveParent !== null && effectiveParent !== undefined && effectiveParent !== ""

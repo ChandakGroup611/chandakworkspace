@@ -41,8 +41,11 @@ export default function ClientSessionManager() {
   const sendHeartbeat = useCallback(async (event: "heartbeat" | "tab_close" = "heartbeat") => {
     try {
       if (event === "tab_close") {
-        // Use sendBeacon for tab close — it's fire-and-forget and survives page unload
-        const url = `/api/heartbeat?event=tab_close`;
+        // Use sendBeacon for tab close — scope specifically to this browser's session token
+        const tok = typeof window !== "undefined" ? localStorage.getItem("app_session_token") : null;
+        const url = tok
+          ? `/api/heartbeat?event=tab_close&sessionToken=${encodeURIComponent(tok)}`
+          : `/api/heartbeat?event=tab_close`;
         if (navigator.sendBeacon) {
           navigator.sendBeacon(url);
         } else {
@@ -89,7 +92,7 @@ export default function ClientSessionManager() {
             const supabase = createClient();
             clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
             if (isConcurrent) {
-              toast.warning("Your account was logged into on another device or browser.", {
+              toast.warning("Your session ended because you exceeded the 2 concurrent sessions limit or this session was signed out.", {
                 position: "top-center",
                 autoClose: 4000
               });
@@ -354,7 +357,7 @@ export default function ClientSessionManager() {
               }
             }
 
-            // Subscribe to active_sessions changes (Admin kill OR Concurrent Login on another device/browser)
+            // Subscribe to active_sessions changes (Admin kill OR 3rd concurrent login evicting this session)
             const channelName = `active_sessions_${user.id}_${Math.random().toString(36).substring(7)}`;
             const channel = supabase
               .channel(channelName)
@@ -363,26 +366,25 @@ export default function ClientSessionManager() {
                 { event: "*", schema: "public", table: "active_sessions", filter: `user_id=eq.${user.id}` },
                 async (payload: any) => {
                   const currentToken = typeof window !== "undefined" ? localStorage.getItem("app_session_token") : null;
-                  
+
                   if (payload.eventType === "DELETE") {
-                    // Admin killed session from IAM
+                    const deletedToken = payload.old?.session_token;
+                    // Peer session was evicted or closed — only sign out THIS browser if our token was removed
+                    if (deletedToken && currentToken && deletedToken !== currentToken) {
+                      return;
+                    }
+                    if (!deletedToken && currentToken) {
+                      // Re-verify against /api/heartbeat if replica identity wasn't attached
+                      const checkRes = await fetch("/api/heartbeat", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ event: "heartbeat", sessionToken: currentToken }),
+                      }).catch(() => null);
+                      if (checkRes && checkRes.ok) return;
+                    }
                     try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
                     clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
-                    window.location.href = "/login?reason=terminated";
-                  } else if (payload.eventType === "UPDATE" || payload.eventType === "INSERT") {
-                    const newSessionToken = payload.new?.session_token;
-                    if (newSessionToken && currentToken && newSessionToken !== currentToken) {
-                      console.warn("[SessionManager] Active session superseded by another login. Terminating.");
-                      toast.error("You have been logged out because your account was logged in on another device or browser.", {
-                        position: "top-center",
-                        autoClose: 4000
-                      });
-                      try { sessionStorage.removeItem(SESSION_REGISTERED_KEY); } catch {}
-                      clearDesignBrowserCache(); await supabase.auth.signOut().catch(() => {});
-                      setTimeout(() => {
-                        window.location.href = "/login?reason=concurrent_login";
-                      }, 500);
-                    }
+                    window.location.href = "/login?reason=concurrent_login";
                   }
                 }
               )

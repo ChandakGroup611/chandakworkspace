@@ -304,7 +304,7 @@ function buildValidationReport(raw: StoredSamlRecord, sp: SamlSpEndpoints): Saml
     summary: hasFail
       ? "Configuration contains invalid values. Fix highlighted fields before SAML activation."
       : configComplete
-      ? "Vendor Entra details & X.509 certificate verified. Ready for Phase 4 runtime ACS wiring when approved."
+      ? "Vendor Entra details & X.509 certificate verified. Runtime SAML SP endpoints (/api/auth/saml/*) are ready."
       : "Configuration saved safely. Waiting for remaining vendor Entra ID values; Microsoft 365 OIDC continues uninterrupted.",
     checks,
   };

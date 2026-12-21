@@ -7,6 +7,7 @@ export interface CustomStatusItemInput {
   name: string;
   color: string;
   category: StatusCategory;
+  is_reopen?: boolean;
 }
 
 export interface StatusTemplateRecord {
@@ -25,11 +26,32 @@ export const STATUS_GROUPS: Array<{
   key: StatusCategory;
   label: string;
   subtitle: string;
+  impactSummary: string;
 }> = [
-  { key: "not_started", label: "Not started", subtitle: "Initial queue (default status)" },
-  { key: "active", label: "Active", subtitle: "In progress & review stages" },
-  { key: "done", label: "Done", subtitle: "Completed / no action needed (counts closed)" },
-  { key: "closed", label: "Closed", subtitle: "Final closed state" },
+  {
+    key: "not_started",
+    label: "Not started",
+    subtitle: "Initial queue (default status)",
+    impactSummary: "Auto-assigned to new tasks, counted under Open KPI & overdue checks.",
+  },
+  {
+    key: "active",
+    label: "Active",
+    subtitle: "In progress & review stages",
+    impactSummary: "Counted under In progress KPI; supports review & overdue tracking.",
+  },
+  {
+    key: "done",
+    label: "Done",
+    subtitle: "Action not required / cannot be done (freezes & counts closed)",
+    impactSummary: "Stops overdue/SLA, counts Completed, freezes edits until reopened by Owner/Admin.",
+  },
+  {
+    key: "closed",
+    label: "Closed",
+    subtitle: "Final closed / complete state",
+    impactSummary: "Stops overdue/SLA, counts Completed, freezes edits until reopened by Owner/Admin.",
+  },
 ];
 
 export const PRESET_STATUS_COLORS = [
@@ -79,12 +101,16 @@ export function inferStatusCategory(row: {
   return "active";
 }
 
-export function flagsForStatusCategory(category: StatusCategory, isFirstNotStarted: boolean) {
+export function flagsForStatusCategory(
+  category: StatusCategory,
+  isFirstNotStarted: boolean,
+  isReopen = false
+) {
   switch (category) {
     case "not_started":
-      return { is_default: isFirstNotStarted, is_closed: false, is_terminal: false, is_reopen: false };
+      return { is_default: isFirstNotStarted, is_closed: false, is_terminal: false, is_reopen: isReopen };
     case "active":
-      return { is_default: false, is_closed: false, is_terminal: false, is_reopen: false };
+      return { is_default: false, is_closed: false, is_terminal: false, is_reopen: isReopen };
     case "done":
       return { is_default: false, is_closed: true, is_terminal: false, is_reopen: false };
     case "closed":

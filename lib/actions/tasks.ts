@@ -912,17 +912,18 @@ export async function changeTaskStatus(
     return { success: false, error: "You do not have permission to transition this task status. Only the Task Assignee/Owner, Assigned Executives (Primary/Executor), or Super Admin can edit the status." };
   }
 
-  // Freeze rule (R1): If task is currently Closed, only Super Admin and Task Owner/Assignee can reopen/transition it
-  const isCurrentClosed = currentStatus && (currentStatus.is_closed || currentStatus.is_terminal);
+  // Freeze rule (R1): If task is currently Done or Closed, only Super Admin and Task Owner/Assignee can reopen/transition it
+  const { isClosedTaskStatus } = await import('@/lib/tasks/status-utils');
+  const isCurrentClosed = Boolean(currentStatus && isClosedTaskStatus(currentStatus));
   if (isCurrentClosed) {
     const canReopenClosed = isSuperAdmin || (task.assigned_to === userId || task.owner_id === userId);
     if (!canReopenClosed) {
-      return { success: false, error: "This task is strictly frozen because it is Closed. Only Super Admins and the Task Assignee (Task Owner) can reopen it." };
+      return { success: false, error: "This task is frozen because it is Done/Closed. Only Super Admins and the Task Assignee (Task Owner) can reopen it." };
     }
   }
 
-  // Sub-task blocker rule (R2): Cannot close main task if any non-deleted sub-task is not closed
-  const isTargetClosed = targetStatus.is_closed || targetStatus.is_terminal;
+  // Sub-task blocker rule (R2): Cannot mark main task Done or Closed if any non-deleted sub-task is still open
+  const isTargetClosed = isClosedTaskStatus(targetStatus);
   if (isTargetClosed) {
     const { data: subTasks } = await supabaseAdmin
       .from('tasks')
@@ -934,10 +935,10 @@ export async function changeTaskStatus(
       const subStatusIds = [...new Set(subTasks.map((st: any) => st.status_id).filter(Boolean))];
       const { data: subStatuses } = await supabaseAdmin
         .from('status_master')
-        .select('id, is_closed, is_terminal')
+        .select('id, status_code, status_name, status_category, is_closed, is_terminal')
         .in('id', subStatusIds);
 
-      const closedMap = new Map((subStatuses || []).map((s: any) => [s.id, s.is_closed || s.is_terminal]));
+      const closedMap = new Map((subStatuses || []).map((s: any) => [s.id, isClosedTaskStatus(s)]));
       const openSubtask = subTasks.find((st: any) => !closedMap.get(st.status_id));
       if (openSubtask) {
         return { success: false, error: `Cannot complete task. Blocked by incomplete sub-task: "${openSubtask.subject}"` };
@@ -1180,7 +1181,7 @@ export async function getTaskDetails(taskId: string) {
     ] = await Promise.all([
       supabaseAdmin.from('tasks').select(`
         *,
-        status:status_master(id, name:status_name, code:status_code, is_closed),
+        status:status_master(id, name:status_name, code:status_code, is_closed, is_terminal, is_default, is_reopen, status_category),
         priority:priority_master(id, name:priority_name, color:priority_color),
         department:departments(id, name),
         workspace:workspaces(id, name:workspace_name, workspace_owner_id, members:workspace_members(user_id, role, is_deleted))
@@ -1206,7 +1207,7 @@ export async function getTaskDetails(taskId: string) {
         extended_end_date,
         extended_days,
         extension_count,
-        status:status_master(id, name:status_name, code:status_code, color:status_color, is_closed),
+        status:status_master(id, name:status_name, code:status_code, color:status_color, is_closed, is_terminal, is_default, is_reopen, status_category),
         priority:priority_master(id, name:priority_name, color:priority_color)
       `).eq('parent_task_id', taskId).eq('is_deleted', false).order('created_at', { ascending: true }),
       userId ? import('@/lib/permissions').catch(() => null) : Promise.resolve(null)
@@ -1738,23 +1739,26 @@ export async function deleteTask(taskId: string) {
   }
 };
 
-export async function resolveTask(taskId: string) {
-  // If active Resolved status exists, keep using it; otherwise use Need to Check (Decision D1)
-  const { data: statuses } = await supabaseAdmin
-    .from('status_master')
-    .select('id, status_code, status_name')
-    .eq('scope_type', 'TASK')
-    .eq('is_active', true)
-    .eq('is_deleted', false);
+async function loadScopedTaskStatuses(taskId: string) {
+  const { data: tRow } = await supabaseAdmin
+    .from('tasks')
+    .select('workspace_id')
+    .eq('id', taskId)
+    .maybeSingle();
+  const { resolveTaskStatusesForWorkspace } = await import('@/lib/tasks/workspace-statuses');
+  const resolved = await resolveTaskStatusesForWorkspace(tRow?.workspace_id || null);
+  return resolved.statuses || [];
+}
 
-  if (!statuses || statuses.length === 0) {
+export async function resolveTask(taskId: string) {
+  const statuses = await loadScopedTaskStatuses(taskId);
+  if (statuses.length === 0) {
     return { error: "No active task statuses configured." };
   }
 
-  const reviewStatus = statuses.find(s => s.status_code.toUpperCase() === 'RESOLVED')
-    || statuses.find(s => s.status_code.toUpperCase() === 'NEED TO CHECK')
-    || statuses.find(s => s.status_name.toUpperCase() === 'NEED TO CHECK')
-    || statuses.find(s => s.status_name.toUpperCase() === 'RESOLVED');
+  const reviewStatus =
+    statuses.find((s) => s.code.toUpperCase() === 'RESOLVED' || s.name.toUpperCase() === 'RESOLVED') ||
+    statuses.find((s) => s.code.toUpperCase() === 'NEED TO CHECK' || s.name.toUpperCase() === 'NEED TO CHECK');
 
   if (!reviewStatus) {
     return { error: "No active review/resolved status configured for TASK scope." };
@@ -1764,18 +1768,14 @@ export async function resolveTask(taskId: string) {
 }
 
 export async function approveTask(taskId: string) {
-  const { data: statuses } = await supabaseAdmin
-    .from('status_master')
-    .select('id, is_closed, is_terminal, status_code')
-    .eq('scope_type', 'TASK')
-    .eq('is_active', true)
-    .eq('is_deleted', false);
-
-  if (!statuses || statuses.length === 0) {
+  const statuses = await loadScopedTaskStatuses(taskId);
+  if (statuses.length === 0) {
     return { error: "No active task statuses found to approve task." };
   }
 
-  const closedStatus = statuses.find(s => s.is_closed || s.is_terminal);
+  const closedStatus =
+    statuses.find((s) => s.status_category === 'closed') ||
+    statuses.find((s) => s.status_category === 'done' || s.is_closed || s.is_terminal);
   if (!closedStatus) {
     return { error: "No active closed status configured for TASK scope." };
   }
@@ -1784,21 +1784,22 @@ export async function approveTask(taskId: string) {
 }
 
 export async function reopenTask(taskId: string) {
-  const { data: statuses } = await supabaseAdmin
-    .from('status_master')
-    .select('id, is_reopen, is_default, status_code')
-    .eq('scope_type', 'TASK')
-    .eq('is_active', true)
-    .eq('is_deleted', false);
-
-  if (!statuses || statuses.length === 0) {
+  const statuses = await loadScopedTaskStatuses(taskId);
+  if (statuses.length === 0) {
     return { error: "No active task statuses found to reopen task." };
   }
 
-  const reopenStatus = statuses.find(s => s.is_reopen)
-    || statuses.find(s => s.is_default)
-    || statuses.find(s => ['WORK INPROGRESS', 'TO DO', 'OPEN', 'NEW'].includes(s.status_code.toUpperCase()))
-    || statuses[0];
+  const openCandidates = statuses.filter(
+    (s) => s.status_category === 'not_started' || s.status_category === 'active'
+  );
+  const pool = openCandidates.length > 0 ? openCandidates : statuses;
+
+  const reopenStatus =
+    pool.find((s) => s.is_reopen) ||
+    pool.find((s) => s.status_category === 'active' && ['WORK INPROGRESS', 'IN PROGRESS', 'WORK IN PROGRESS'].includes(s.code.toUpperCase())) ||
+    pool.find((s) => s.is_default) ||
+    pool.find((s) => s.status_category === 'not_started') ||
+    pool[0];
 
   return changeTaskStatus(taskId, reopenStatus.id);
 }

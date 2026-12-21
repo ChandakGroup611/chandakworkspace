@@ -31,6 +31,16 @@ export default function LoginPage() {
   
   const [loading, setLoading] = useState(false);
   const [ssoLoading, setSsoLoading] = useState(false);
+  const [samlLoading, setSamlLoading] = useState(false);
+  const [samlConfig, setSamlConfig] = useState<{
+    samlEnabled: boolean;
+    preserveMicrosoft365Sso: boolean;
+    defaultAuthMethod: "OIDC_MICROSOFT_365" | "SAML_ENTRA_ID" | "BOTH_VISIBLE";
+  }>({
+    samlEnabled: false,
+    preserveMicrosoft365Sso: true,
+    defaultAuthMethod: "OIDC_MICROSOFT_365",
+  });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<{ type: 'warning' | 'info' | 'error'; title: string; description: string } | null>(null);
@@ -67,6 +77,18 @@ export default function LoginPage() {
     if (typeof window !== "undefined" && "Notification" in window) {
       setNotifPerm(Notification.permission);
     }
+    fetch("/api/auth/saml/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data.samlEnabled === "boolean") {
+          setSamlConfig({
+            samlEnabled: data.samlEnabled,
+            preserveMicrosoft365Sso: data.preserveMicrosoft365Sso !== false,
+            defaultAuthMethod: data.defaultAuthMethod || "OIDC_MICROSOFT_365",
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Where to go after sign-in. Rules (lib/module-gate.ts): one module → open it; a saved default →
@@ -186,6 +208,18 @@ export default function LoginPage() {
           setErrorMsg("Microsoft sign-in could not be completed. Please click Continue with Microsoft to try again.");
         } else if (finalError.includes("otp_expired") || finalError.includes("expired") || finalError === "invitation-expired" || finalError === "invitation-error") {
           setErrorMsg("This invitation link is invalid, expired, or has already been used. Please contact your administrator to request a new invitation link.");
+        } else if (finalError === "saml-disabled") {
+          setErrorMsg("SAML 2.0 sign-in is currently on standby. Sign in with Microsoft 365 SSO or email & password.");
+        } else if (finalError === "saml-not-configured") {
+          setErrorMsg("SAML 2.0 configuration is incomplete or certificate expired. Please contact your administrator.");
+        } else if (finalError === "saml-invalid-signature" || finalError === "saml-tenant-mismatch" || finalError === "saml-issuer-mismatch" || finalError === "saml-audience-mismatch" || finalError === "saml-destination-mismatch") {
+          setErrorMsg("SAML identity verification failed security checks. Please try again or contact your IT administrator.");
+        } else if (finalError === "saml-expired") {
+          setErrorMsg("The SAML authentication response expired before completion. Please try signing in again.");
+        } else if (finalError === "saml-replay") {
+          setErrorMsg("This SAML response was already used. Please initiate a fresh sign-in.");
+        } else if (finalError.startsWith("saml-")) {
+          setErrorMsg("Microsoft Entra SAML sign-in could not be completed. Please try again or use Microsoft 365 SSO.");
         } else {
           setErrorMsg(`Authentication failed: ${finalError.replace(/\+/g, ' ')}`);
         }
@@ -218,8 +252,8 @@ export default function LoginPage() {
         }
         setNoticeMsg({
           type: "warning",
-          title: "Session transferred",
-          description: "You were logged out because your account was logged in on another device or browser. To continue on this device, please sign in."
+          title: "Session limit reached (2 max)",
+          description: "This session was signed out because your account reached the 2 concurrent sessions limit on another device/browser, or was ended remotely. Sign in to continue here."
         });
         clearUrlKeepNext();
       } else if (isTimeout) {
@@ -390,6 +424,17 @@ export default function LoginPage() {
       setErrorMsg(err?.message || "Couldn't start Microsoft sign-in. Try again.");
       setSsoLoading(false);
     }
+  };
+
+  const handleSamlLogin = () => {
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setSamlLoading(true);
+    const searchParams = new URLSearchParams(window.location.search);
+    const rawNext = cleanNext(searchParams.get("next"));
+    const next = rawNext && rawNext !== "/" && !rawNext.includes("/select-module") ? rawNext : "/";
+    try { sessionStorage.setItem("cw_boot_next", "1"); } catch {}
+    window.location.assign(`/api/auth/saml/login?next=${encodeURIComponent(next)}`);
   };
 
   if (handoff || isOAuthCallback) {
@@ -575,35 +620,65 @@ export default function LoginPage() {
               <span className="flex-1 border-t border-border"></span>
             </div>
 
-            <div className={`order-1 lg:order-none ${formMotion.item}`} style={{ "--d": 5 } as React.CSSProperties}>
-            <AppButton
-              type="button"
-              variant="secondary"
-              onClick={handleMicrosoftLogin}
-              disabled={ssoLoading}
-              isLoading={ssoLoading}
-              size="lg"
-              className="w-full"
-            >
-              {ssoLoading ? (
-                "Connecting to Microsoft…"
-              ) : (
-                <div className="flex items-center gap-2">
-                  {/* ui-audit-ignore-next-line Microsoft brand mark must keep its own colours */}
-                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 21 21" aria-hidden>
-                    {/* ui-audit-ignore-next-line Microsoft brand colours */}
-                    <path fill="#f25022" d="M1 1h9v9H1z"/>
-                    {/* ui-audit-ignore-next-line Microsoft brand colours */}
-                    <path fill="#00a4ef" d="M1 11h9v9H1z"/>
-                    {/* ui-audit-ignore-next-line Microsoft brand colours */}
-                    <path fill="#7fba00" d="M11 1h9v9h-9z"/>
-                    {/* ui-audit-ignore-next-line Microsoft brand colours */}
-                    <path fill="#ffb900" d="M11 11h9v9h-9z"/>
-                  </svg>
-                  <span>Continue with Microsoft</span>
-                </div>
-              )}
-            </AppButton>
+            <div className={`order-1 lg:order-none space-y-2.5 ${formMotion.item}`} style={{ "--d": 5 } as React.CSSProperties}>
+            {(() => {
+              const useSamlPrimary = samlConfig.samlEnabled && samlConfig.defaultAuthMethod === "SAML_ENTRA_ID";
+              const showPrimaryMsButton =
+                useSamlPrimary ||
+                samlConfig.preserveMicrosoft365Sso ||
+                !samlConfig.samlEnabled ||
+                samlConfig.defaultAuthMethod === "OIDC_MICROSOFT_365";
+              const primaryBusy = useSamlPrimary ? samlLoading : ssoLoading;
+
+              return (
+                <>
+                  {showPrimaryMsButton && (
+                    <AppButton
+                      type="button"
+                      variant="secondary"
+                      onClick={useSamlPrimary ? handleSamlLogin : handleMicrosoftLogin}
+                      disabled={ssoLoading || samlLoading}
+                      isLoading={primaryBusy}
+                      size="lg"
+                      className="w-full"
+                    >
+                      {primaryBusy ? (
+                        "Connecting to Microsoft…"
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          {/* ui-audit-ignore-next-line Microsoft brand mark must keep its own colours */}
+                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 21 21" aria-hidden>
+                            {/* ui-audit-ignore-next-line Microsoft brand colours */}
+                            <path fill="#f25022" d="M1 1h9v9H1z"/>
+                            {/* ui-audit-ignore-next-line Microsoft brand colours */}
+                            <path fill="#00a4ef" d="M1 11h9v9H1z"/>
+                            {/* ui-audit-ignore-next-line Microsoft brand colours */}
+                            <path fill="#7fba00" d="M11 1h9v9h-9z"/>
+                            {/* ui-audit-ignore-next-line Microsoft brand colours */}
+                            <path fill="#ffb900" d="M11 11h9v9h-9z"/>
+                          </svg>
+                          <span>Continue with Microsoft</span>
+                        </div>
+                      )}
+                    </AppButton>
+                  )}
+                  {samlConfig.samlEnabled && samlConfig.defaultAuthMethod === "BOTH_VISIBLE" && (
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      onClick={handleSamlLogin}
+                      disabled={samlLoading || ssoLoading}
+                      isLoading={samlLoading}
+                      size="lg"
+                      className="w-full"
+                      leftIcon={samlLoading ? undefined : <ShieldCheck className="h-4 w-4 text-accent" />}
+                    >
+                      {samlLoading ? "Redirecting to Entra SAML…" : "Sign in with Microsoft Entra (SAML)"}
+                    </AppButton>
+                  )}
+                </>
+              );
+            })()}
             </div>
             </div>
 

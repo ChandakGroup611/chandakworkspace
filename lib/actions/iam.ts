@@ -382,66 +382,15 @@ export async function registerUserSession(sessionToken: string, userAgent?: stri
       "127.0.0.1";
     const clientUserAgent = userAgent || headersList.get("user-agent") || "Unknown Device";
 
-    const now = new Date().toISOString();
+    const { registerConcurrentUserSession } = await import("@/lib/auth/session-limit");
+    const result = await registerConcurrentUserSession({
+      userId: user.id,
+      sessionToken,
+      ipAddress,
+      userAgent: clientUserAgent,
+    });
 
-    // 1. Upsert into active_sessions table
-    await supabaseAdmin
-      .from("active_sessions")
-      .upsert({
-        user_id: user.id,
-        session_token: sessionToken,
-        last_active_at: now
-      }, { onConflict: "user_id" });
-
-    // 2. Mark any other session tokens for this user as inactive in auth_session_logs
-    await supabaseAdmin
-      .from("auth_session_logs")
-      .update({ is_active: false })
-      .eq("user_id", user.id)
-      .neq("session_token", sessionToken);
-
-    // 3. Upsert / insert active session log
-    const { data: existingLog } = await supabaseAdmin
-      .from("auth_session_logs")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("session_token", sessionToken)
-      .maybeSingle();
-
-    if (existingLog) {
-      await supabaseAdmin
-        .from("auth_session_logs")
-        .update({
-          ip_address: ipAddress,
-          user_agent: clientUserAgent,
-          last_activity: now,
-          is_active: true
-        })
-        .eq("id", existingLog.id);
-    } else {
-      await supabaseAdmin
-        .from("auth_session_logs")
-        .insert([{
-          user_id: user.id,
-          session_token: sessionToken,
-          ip_address: ipAddress,
-          user_agent: clientUserAgent,
-          login_time: now,
-          last_activity: now,
-          is_active: true
-        }]);
-    }
-
-    // 4. Update user_master last_login_at and last_active_at
-    await supabaseAdmin
-      .from("user_master")
-      .update({
-        last_login_at: now,
-        last_active_at: now
-      })
-      .eq("id", user.id);
-
-    return { success: true };
+    return { success: true, activeCount: result.activeCount };
   } catch (err: any) {
     console.error("[IAM] registerUserSession error:", err);
     return { success: false, error: err.message };
@@ -463,29 +412,12 @@ export async function checkActiveSessionConflict(userId: string, currentSessionT
       if (!canInspect) return { hasConflict: false };
     }
 
-    const { data: activeSession } = await supabaseAdmin
-      .from("active_sessions")
-      .select("session_token, last_active_at")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (!activeSession || !activeSession.session_token) {
-      return { hasConflict: false };
-    }
-
-    // If the client already has the exact same session token, it's the same browser session
-    if (currentSessionToken && activeSession.session_token === currentSessionToken) {
-      return { hasConflict: false };
-    }
-
-    // Check if the session is within 24 hours
-    const lastActive = activeSession.last_active_at ? new Date(activeSession.last_active_at).getTime() : 0;
-    const now = Date.now();
-    const isRecent = (now - lastActive) < 24 * 60 * 60 * 1000;
-
+    const { inspectConcurrentSessionState } = await import("@/lib/auth/session-limit");
+    const state = await inspectConcurrentSessionState(userId, currentSessionToken);
     return {
-      hasConflict: isRecent,
-      lastActiveAt: activeSession.last_active_at
+      hasConflict: state.hasConflict,
+      activeCount: state.activeCount,
+      lastActiveAt: state.existingSession?.lastActiveAt,
     };
   } catch (err) {
     return { hasConflict: false };
@@ -530,15 +462,27 @@ export async function killSession(sessionId: string) {
   }
 
   if (sessionLog) {
-    await supabase
+    let deleteQuery = supabase
       .from("active_sessions")
       .delete()
       .eq("user_id", sessionLog.user_id);
+    if (sessionLog.session_token) {
+      deleteQuery = deleteQuery.eq("session_token", sessionLog.session_token);
+    }
+    await deleteQuery;
 
-    // Revoke Supabase Auth refresh/JWT tokens immediately for this user
-    await supabase.auth.admin.signOut(sessionLog.user_id, "global").catch((err) => {
-      console.warn("[IAM] auth.admin.signOut non-fatal warning:", err);
-    });
+    // Only sign out Supabase JWTs globally if no remaining active session exists for this user
+    const { data: remaining } = await supabase
+      .from("active_sessions")
+      .select("session_token")
+      .eq("user_id", sessionLog.user_id)
+      .limit(1);
+
+    if (!remaining || remaining.length === 0) {
+      await supabase.auth.admin.signOut(sessionLog.user_id, "global").catch((err) => {
+        console.warn("[IAM] auth.admin.signOut non-fatal warning:", err);
+      });
+    }
   }
 
   revalidatePath("/iam/sessions");

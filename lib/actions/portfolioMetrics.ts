@@ -199,7 +199,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       const [visTasks, visTickets, visReqs, visWs] = await Promise.all([
         getVisibleTasks(
           userId,
-          `id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name, is_closed), priority_id, priority:priority_master(priority_name), end_date, start_date, parent_task_id`,
+          `id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name, is_closed, is_terminal, status_category), priority_id, priority:priority_master(priority_name), end_date, start_date, parent_task_id`,
           { limit: 1000 }
         ),
         getVisibleTickets(

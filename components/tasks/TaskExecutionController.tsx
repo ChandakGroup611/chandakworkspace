@@ -38,6 +38,7 @@ import { useRouter } from "next/navigation";
 import { ExperienceProvider } from "@/components/theme/ExperienceProvider";
 import { usePermissions } from "@/hooks/usePermissions";
 import { EntityExtensionBanners } from "@/components/approvals/EntityExtensionBanners";
+import { isClosedTaskStatus } from "@/lib/tasks/status-utils";
 
 
 import dynamic from 'next/dynamic';
@@ -1297,12 +1298,12 @@ export default function TaskExecutionController({
   const currentStatusCode = task.status?.code || "ST_OPEN";
   const progressPercentage = task.progress_percentage || 0;
 
-  const isFrozen = task.status?.is_closed;
+  const isFrozen = isClosedTaskStatus(task.status);
 
   // Allow unfreezing if the task is frozen and the user is staging a status change to an open status
   const targetStatusId = pendingStatus || currentStatusCode;
   const targetStatusObj = statuses.find(s => (s.code || s.status_code || s.id) === targetStatusId);
-  const isEffectivelyFrozen = isFrozen ? (pendingStatus ? !targetStatusObj?.is_closed : true) : false;
+  const isEffectivelyFrozen = isFrozen ? (pendingStatus ? isClosedTaskStatus(targetStatusObj) : true) : false;
 
   const currentUid = userId || task.currentUserId;
   const isSuperAdmin = task.currentUserIsSuperAdmin || hasPermission("SUPER_ADMIN") || roleCode === "SUPER_ADMIN";
@@ -1350,13 +1351,7 @@ export default function TaskExecutionController({
   // Status stage calculations (Decision D1, D2, D3)
   const curCode = (task.status?.code || task.status?.status_code || currentStatusCode || '').toUpperCase();
   const curName = (task.status?.name || task.status?.status_name || '').toUpperCase();
-  const isClosedTask = Boolean(
-    task.status?.is_closed ||
-    task.status?.is_terminal ||
-    ["CLOSED", "DONE", "COMPLETED", "RESOLVED", "ACTION NOT REQUIRED", "ACTION CANNOT BE DONE", "NOT APPLICABLE", "CANCELLED"].some(
-      (k) => curCode.includes(k) || curName.includes(k)
-    )
-  );
+  const isClosedTask = isClosedTaskStatus(task.status);
 
   const isReviewStage = !isClosedTask && (curCode === 'NEED TO CHECK' || curName === 'NEED TO CHECK' || curCode === 'RESOLVED' || curCode === 'ST_RESOLVED' || curName === 'RESOLVED');
   const isInProgressStage = !isClosedTask && !isReviewStage && (curCode.includes('INPROGRESS') || curCode.includes('IN PROGRESS') || curCode === 'ST_IN_PROGRESS' || curName.includes('IN PROGRESS'));

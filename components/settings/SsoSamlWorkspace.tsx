@@ -495,7 +495,7 @@ export default function SsoSamlWorkspace() {
           <div className="flex items-start gap-3 rounded-lg border border-info-border bg-info-soft p-3.5 text-[13px] text-info-text">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <strong>Microsoft 365 OIDC protection active:</strong> Save and validate SAML parameters here at any time. Your existing Microsoft Entra OIDC SSO and Email+Password login stay live until vendor details are received and runtime SAML login is approved for cutover.
+              <strong>Microsoft 365 OIDC protection active:</strong> Save and validate SAML parameters here at any time. Your existing Microsoft Entra OIDC SSO and Email+Password login stay live alongside SAML until an approved cutover.
             </div>
           </div>
 
@@ -563,8 +563,8 @@ export default function SsoSamlWorkspace() {
                     onChange={(e) => setState((p) => ({ ...p, samlEnabled: e.target.value === "enabled" }))}
                     className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-base sm:text-sm text-foreground focus:outline-none focus:border-border-active"
                   >
-                    <option value="standby">Standby (Configure &amp; store details cleanly; OIDC active)</option>
-                    <option value="enabled">Enabled (Ready for SAML sign-in option once runtime active)</option>
+                    <option value="standby">Standby (Store details safely; OIDC active)</option>
+                    <option value="enabled">Enabled (Live on /login &amp; /api/auth/saml/login)</option>
                   </select>
                 </div>
 
@@ -621,9 +621,9 @@ export default function SsoSamlWorkspace() {
                     }
                     className="h-10 w-full rounded-lg border border-input bg-surface px-3 text-base sm:text-sm text-foreground focus:outline-none focus:border-border-active"
                   >
-                    <option value="OIDC_MICROSOFT_365">Microsoft 365 SSO (OIDC) — current default</option>
-                    <option value="SAML_ENTRA_ID">Microsoft Entra ID (SAML 2.0)</option>
-                    <option value="BOTH_VISIBLE">Show both OIDC and SAML equally</option>
+                    <option value="OIDC_MICROSOFT_365">Single Microsoft button uses OIDC (SAML ready on /api/auth/saml/login)</option>
+                    <option value="SAML_ENTRA_ID">Single Microsoft button uses SAML 2.0 (Entra cutover)</option>
+                    <option value="BOTH_VISIBLE">Show two buttons on /login (OIDC + SAML — pilot only)</option>
                   </select>
                 </div>
 

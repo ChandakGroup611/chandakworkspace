@@ -370,6 +370,10 @@ const PUBLIC_OR_SIGNED_API_ROUTES = new Set([
   "app/api/scim/v2/Users/route.ts", // SHA-256 hashed SCIM 2.0 bearer token verified against public.scim_tokens
   "app/api/scim/v2/Users/[id]/route.ts", // SHA-256 hashed SCIM 2.0 bearer token verified against public.scim_tokens
   "app/api/scim/v2/Groups/route.ts", // SHA-256 hashed SCIM 2.0 bearer token verified against public.scim_tokens
+  "app/api/auth/saml/metadata/route.ts", // Public SAML 2.0 SP Metadata XML endpoint (zero private keys/PII)
+  "app/api/auth/saml/status/route.ts", // Public non-secret login UI SSO capability flags
+  "app/api/auth/saml/login/route.ts", // SP-initiated SAML AuthnRequest redirect with HMAC-signed RelayState
+  "app/api/auth/saml/acs/route.ts", // Signed SAML 2.0 ACS POST callback verified via sealed Entra X.509 cert + XMLDSig
 ]);
 
 function walkApiRoutes(dir, out = []) {

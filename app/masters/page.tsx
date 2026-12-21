@@ -25,6 +25,13 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { createClient } from "@/utils/supabase/client";
 import { sanitizeErrorMessage } from "@/lib/utils";
 import ChandakLoader from "@/components/ui/ChandakLoader";
+import { GlobalTaskStatusesEditor } from "@/components/workspaces/GlobalTaskStatusesEditor";
+import {
+  STATUS_GROUPS,
+  flagsForStatusCategory,
+  inferStatusCategory,
+  type StatusCategory,
+} from "@/lib/tasks/status-category-meta";
 import { 
   Database, 
   Search, 
@@ -162,6 +169,10 @@ function MastersPageContent() {
   const [formModule, setFormModule] = useState("tickets");
   const [formScopeId, setFormScopeId] = useState<string | number | null>("e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1");
   const [formColor, setFormColor] = useState<string>("#808080"); // ui-audit-ignore colour-picker default must be a hex value
+  const [formStatusCategory, setFormStatusCategory] = useState<StatusCategory>("active");
+  const [formIsDefault, setFormIsDefault] = useState(false);
+  const [formIsReopen, setFormIsReopen] = useState(false);
+  const [taskStatusViewMode, setTaskStatusViewMode] = useState<"table" | "grouped">("table");
 
   const searchParams = useSearchParams();
   useEffect(() => {
@@ -362,6 +373,9 @@ function MastersPageContent() {
     setFormModule("tickets");
     setFormScopeId(currentConfig.scopeId || null);
     setFormColor("#808080"); // ui-audit-ignore colour-picker default must be a hex value
+    setFormStatusCategory("active");
+    setFormIsDefault(false);
+    setFormIsReopen(false);
     setShowModal(true);
   };
 
@@ -385,6 +399,9 @@ function MastersPageContent() {
     setFormModule(rec.module || "tickets");
     setFormScopeId(rec.scope_id || null);
     setFormColor(rec.status_color || rec.priority_color || "#808080"); // ui-audit-ignore colour-picker default must be a hex value
+    setFormStatusCategory(inferStatusCategory(rec));
+    setFormIsDefault(Boolean(rec.is_default));
+    setFormIsReopen(Boolean(rec.is_reopen));
     setShowModal(true);
   };
 
@@ -454,6 +471,16 @@ function MastersPageContent() {
         payload.scope_id = null;
         payload.module = 'workspaces';
         payload.scope_type = 'TASK';
+        payload.status_category = formStatusCategory;
+        const catFlags = flagsForStatusCategory(
+          formStatusCategory,
+          formStatusCategory === "not_started" ? formIsDefault : false,
+          formIsReopen
+        );
+        payload.is_default = catFlags.is_default;
+        payload.is_closed = catFlags.is_closed;
+        payload.is_terminal = catFlags.is_terminal;
+        payload.is_reopen = catFlags.is_reopen;
       } else if (formScopeId === 'e1f8e8e8-e1e1-4e1e-a1e1-e1e1e1e1e1e1') {
         payload.module = 'infra';
         payload.scope_type = 'INFRA';
@@ -820,13 +847,39 @@ function MastersPageContent() {
             {/* Unified Filter Box Header */}
             <div className="bg-surface dark:bg-surface/5 p-4 flex flex-col gap-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <h2 className="text-lg font-semibold text-foreground tracking-tight">
                     {currentConfig.label}
                   </h2>
                   <AppBadge variant="info" className="font-mono text-[11px] border border-border-active">
                     {activeTab.replace(/_/g, ' ')}
                   </AppBadge>
+                  {activeTab === "task_workflow_states" && (
+                    <div className="inline-flex rounded-lg border border-border bg-sunken p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setTaskStatusViewMode("table")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                          taskStatusViewMode === "table"
+                            ? "bg-surface text-foreground shadow-xs"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Table view
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTaskStatusViewMode("grouped")}
+                        className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                          taskStatusViewMode === "grouped"
+                            ? "bg-surface text-foreground shadow-xs"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Grouped editor
+                      </button>
+                    </div>
+                  )}
                 </div>
                 
                 {/* Dynamic Quick Text Search bar */}
@@ -844,7 +897,12 @@ function MastersPageContent() {
 
             {/* Table / Mobile Cards Output Array Container */}
             <div className="p-4 flex-1 overflow-y-auto">
-              {loading ? (
+              {activeTab === "task_workflow_states" && taskStatusViewMode === "grouped" ? (
+                <GlobalTaskStatusesEditor
+                  canEdit={hasPermission("MASTERS_UPDATE") || hasPermission("MASTERS_CREATE")}
+                  onApplied={() => fetchRecords()}
+                />
+              ) : loading ? (
                 <div className="py-16 flex flex-col items-center justify-center">
                   <ChandakLoader
                     size="md"
@@ -985,7 +1043,9 @@ function MastersPageContent() {
                                   <AppTableHead>Asset tag</AppTableHead>
                                 )}
                                 {currentConfig.table === "status_master" && (
-                                  <AppTableHead>Module scope</AppTableHead>
+                                  <AppTableHead>
+                                    {(currentConfig as any).scopeType === "TASK" ? "Lifecycle group" : "Module scope"}
+                                  </AppTableHead>
                                 )}
                                 <AppTableHead className="text-center">Status</AppTableHead>
                                 <AppTableHead className="text-right">Actions</AppTableHead>
@@ -1002,20 +1062,32 @@ function MastersPageContent() {
                                   <AppTableCell>
                                     <div className="space-y-0.5">
                                       <div className="flex items-center gap-2">
+                                        {(rec.status_color || rec.priority_color) && (
+                                          <span
+                                            className="h-2.5 w-2.5 rounded-full shrink-0 border border-border"
+                                            style={{ backgroundColor: rec.status_color || rec.priority_color }}
+                                          />
+                                        )}
                                         <span className={`font-semibold text-xs block ${"text-foreground"}`}>{rec.name}</span>
-                                        <span className={`text-[0.65rem] font-semibold px-1 rounded border tracking-tighter ${
-                                          rec.scope_id === 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2'
-                                            ? "text-accent-soft-text border-border-active bg-accent-soft"
-                                            : rec.scope_id === 'e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3'
-                                            ? "text-warning-text border-warning-border bg-warning-soft"
-                                            : "text-accent-soft-text border-border-active bg-accent-soft"
-                                        }`}>
-                                          {rec.scope_id === 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2'
-                                            ? "FLAG 2 (ERP)"
-                                            : rec.scope_id === 'e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3'
-                                            ? "FLAG 3 (OTHERS)"
-                                            : "FLAG 1 (INFRA)"}
-                                        </span>
+                                        {currentConfig.category === "WORKSPACE TASKS" ? (
+                                          <span className="text-[0.65rem] font-semibold px-1.5 py-0.5 rounded border border-border-active bg-accent-soft text-accent-soft-text">
+                                            TASK
+                                          </span>
+                                        ) : (
+                                          <span className={`text-[0.65rem] font-semibold px-1 rounded border tracking-tighter ${
+                                            rec.scope_id === 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2'
+                                              ? "text-accent-soft-text border-border-active bg-accent-soft"
+                                              : rec.scope_id === 'e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3'
+                                              ? "text-warning-text border-warning-border bg-warning-soft"
+                                              : "text-accent-soft-text border-border-active bg-accent-soft"
+                                          }`}>
+                                            {rec.scope_id === 'e2f8e8e8-e2e2-4e2e-a2e2-e2e2e2e2e2e2'
+                                              ? "FLAG 2 (ERP)"
+                                              : rec.scope_id === 'e3f8e8e8-e3e3-4e3e-a3e3-e3e3e3e3e3e3'
+                                              ? "FLAG 3 (OTHERS)"
+                                              : "FLAG 1 (INFRA)"}
+                                          </span>
+                                        )}
                                       </div>
                                       {rec.description && (
                                         <span className={`text-xs block whitespace-normal break-words text-muted`}>{rec.description}</span>
@@ -1065,11 +1137,35 @@ function MastersPageContent() {
 
                                   {currentConfig.table === "status_master" && (
                                     <AppTableCell>
-                                      <span className={`text-xs font-mono font-semibold px-2 py-0.5 rounded border ${
-                                        "text-accent-soft-text bg-accent-soft border-border-active"
-                                      }`}>
-                                        {(rec.module || "Universal").replace(/_/g, ' ')}
-                                      </span>
+                                      {(currentConfig as any).scopeType === "TASK" ? (() => {
+                                        const cat = inferStatusCategory(rec);
+                                        const lbl = STATUS_GROUPS.find((g) => g.key === cat)?.label || cat;
+                                        return (
+                                          <div className="flex flex-wrap items-center gap-1">
+                                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                                              cat === "closed"
+                                                ? "border-success-border bg-success-soft text-success-text"
+                                                : cat === "done"
+                                                  ? "border-info-border bg-info-soft text-info-text"
+                                                  : cat === "not_started"
+                                                    ? "border-warning-border bg-warning-soft text-warning-text"
+                                                    : "border-border-active bg-accent-soft text-accent-soft-text"
+                                            }`}>
+                                              {lbl}
+                                            </span>
+                                            {rec.is_default && (
+                                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sunken text-muted">Default</span>
+                                            )}
+                                            {rec.is_reopen && (
+                                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sunken text-muted">Reopen</span>
+                                            )}
+                                          </div>
+                                        );
+                                      })() : (
+                                        <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded border text-accent-soft-text bg-accent-soft border-border-active">
+                                          {(rec.module || "Universal").replace(/_/g, ' ')}
+                                        </span>
+                                      )}
                                     </AppTableCell>
                                   )}
 
@@ -1227,6 +1323,61 @@ function MastersPageContent() {
                   }`}
                 />
               </div>
+
+              {/* Task Status Lifecycle Category & Reopen Flags (Option A) */}
+              {activeTab === "task_workflow_states" && (
+                <div className="space-y-3 p-3.5 rounded-xl border border-border bg-sunken/40">
+                  <div className="space-y-1.5">
+                    <label className="text-[0.8rem] font-semibold text-foreground block">
+                      Status group (Task &amp; KPI impact) <span className="text-danger-text">*</span>
+                    </label>
+                    <select
+                      value={formStatusCategory}
+                      onChange={(e) => {
+                        const nextCat = e.target.value as StatusCategory;
+                        setFormStatusCategory(nextCat);
+                        if (nextCat !== "not_started") setFormIsDefault(false);
+                        if (nextCat === "done" || nextCat === "closed") setFormIsReopen(false);
+                      }}
+                      className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-xs font-semibold text-foreground focus:outline-none focus:border-border-active"
+                    >
+                      {STATUS_GROUPS.map((g) => (
+                        <option key={g.key} value={g.key}>
+                          {g.label} — {g.subtitle}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-muted leading-relaxed">
+                      {STATUS_GROUPS.find((g) => g.key === formStatusCategory)?.impactSummary}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 pt-1">
+                    {formStatusCategory === "not_started" && (
+                      <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={formIsDefault}
+                          onChange={(e) => setFormIsDefault(e.target.checked)}
+                          className="h-4 w-4 accent-primary rounded"
+                        />
+                        <span>Default status for new tasks</span>
+                      </label>
+                    )}
+                    {(formStatusCategory === "not_started" || formStatusCategory === "active") && (
+                      <label className="inline-flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={formIsReopen}
+                          onChange={(e) => setFormIsReopen(e.target.checked)}
+                          className="h-4 w-4 accent-primary rounded"
+                        />
+                        <span>Use when reopening a Done/Closed task</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Color Assignment */}
               {(currentConfig.table === "status_master" || currentConfig.table === "priority_master") && (

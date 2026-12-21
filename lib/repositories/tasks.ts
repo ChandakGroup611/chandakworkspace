@@ -10,7 +10,7 @@ export async function getVisibleTasks(
   
   const defaultSelect = `
       *,
-      status:status_master(status_name, status_color, status_order, is_closed),
+      status:status_master(status_name, status_color, status_order, is_closed, is_terminal, is_default, is_reopen, status_category),
       priority:priority_master(priority_name, priority_color, min_sla_hours, max_sla_hours, warning_sla_hours, sla_start_from),
       creator:user_master!created_by(full_name, profile_photo),
       assigned_user:user_master!assigned_to(full_name, profile_photo),

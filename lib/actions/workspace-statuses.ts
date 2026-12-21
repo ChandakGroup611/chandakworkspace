@@ -253,6 +253,7 @@ export async function saveWorkspaceCustomStatusesAction(input: {
       name: String(s.name || "").trim().toUpperCase(),
       color: s.color || "#64748b",
       category: s.category,
+      is_reopen: Boolean(s.is_reopen),
     }))
     .filter((s) => s.name.length > 0);
 
@@ -277,7 +278,7 @@ export async function saveWorkspaceCustomStatusesAction(input: {
     const isDefault = !firstDefaultAssigned && idx === fallbackOpenIdx;
     if (isDefault) firstDefaultAssigned = true;
 
-    const flags = flagsForStatusCategory(item.category, isDefault);
+    const flags = flagsForStatusCategory(item.category, isDefault, Boolean(item.is_reopen));
     const baseRow = {
       status_name: item.name,
       status_code: item.name,
@@ -400,4 +401,162 @@ export async function saveTaskStatusTemplateAction(input: {
 
   if (error) return { ok: false, error: error.message };
   return { ok: true, template: inserted };
+}
+
+/** Loads Global TASK statuses (`scope_type = 'TASK'` & `scope_id IS NULL`) + templates for System Masters. */
+export async function getGlobalTaskStatusesConfigAction(): Promise<{
+  ok: boolean;
+  error?: string;
+  statuses?: CustomStatusItemInput[];
+  templates?: StatusTemplateRecord[];
+}> {
+  const cookieStore = await cookies();
+  const {
+    data: { user },
+  } = await createClient(cookieStore).auth.getUser();
+  if (!user?.id) return { ok: false, error: "Unauthenticated" };
+
+  const [rowsRes, tplRes] = await Promise.all([
+    supabaseAdmin
+      .from("status_master")
+      .select("id, status_name, status_code, status_color, status_category, status_order, is_closed, is_terminal, is_default, is_reopen")
+      .eq("scope_type", "TASK")
+      .is("scope_id", null)
+      .eq("is_active", true)
+      .eq("is_deleted", false)
+      .order("status_order", { ascending: true }),
+    supabaseAdmin
+      .from("task_status_templates")
+      .select("id, name, description, statuses, is_system")
+      .eq("is_active", true)
+      .eq("is_deleted", false)
+      .order("is_system", { ascending: false })
+      .order("name", { ascending: true }),
+  ]);
+
+  if (rowsRes.error) return { ok: false, error: rowsRes.error.message };
+
+  const statuses: CustomStatusItemInput[] = (rowsRes.data || []).map((r: any) => ({
+    id: r.id,
+    name: String(r.status_name || r.status_code).toUpperCase(),
+    color: r.status_color || "#64748b",
+    category: inferStatusCategory(r),
+    is_reopen: Boolean(r.is_reopen),
+  }));
+
+  return {
+    ok: true,
+    statuses,
+    templates: (tplRes.data || []) as StatusTemplateRecord[],
+  };
+}
+
+/** Saves the Global TASK status lifecycle (grouped by Not started / Active / Done / Closed) safely remapping removed statuses. */
+export async function saveGlobalTaskStatusesAction(input: {
+  statuses: CustomStatusItemInput[];
+}): Promise<{ ok: boolean; error?: string }> {
+  const cookieStore = await cookies();
+  const {
+    data: { user },
+  } = await createClient(cookieStore).auth.getUser();
+  if (!user?.id) return { ok: false, error: "Unauthenticated" };
+
+  const hasAuth =
+    (await hasPermission(user.id, "SUPER_ADMIN")) ||
+    (await hasPermission(user.id, "SYSTEM_MASTERS_MANAGE")) ||
+    (await hasPermission(user.id, "MASTERS_MANAGE")) ||
+    (await hasPermission(user.id, "MASTERS_UPDATE")) ||
+    (await canManageWorkspaceStatuses(user.id));
+  if (!hasAuth) {
+    return { ok: false, error: "Unauthorized: Missing permission to update Task Status Master." };
+  }
+
+  const cleaned = (input.statuses || [])
+    .map((s) => ({
+      id: s.id,
+      name: String(s.name || "").trim().toUpperCase(),
+      color: s.color || "#64748b",
+      category: s.category,
+      is_reopen: Boolean(s.is_reopen),
+    }))
+    .filter((s) => s.name.length > 0);
+
+  if (cleaned.length === 0) return { ok: false, error: "Please define at least one status." };
+  if (!cleaned.some((s) => s.category === "not_started" || s.category === "active")) {
+    return { ok: false, error: "At least one Not started or Active status is required." };
+  }
+
+  const { data: existingGlobal } = await supabaseAdmin
+    .from("status_master")
+    .select("id")
+    .eq("scope_type", "TASK")
+    .is("scope_id", null)
+    .eq("is_deleted", false);
+
+  const existingIds = (existingGlobal || []).map((r: any) => r.id);
+  const existingSet = new Set(existingIds);
+  const nowIso = new Date().toISOString();
+  const keptIds: string[] = [];
+  const savedCandidates: Array<{ id: string; code: string; category: string }> = [];
+
+  const firstNotStartedIdx = cleaned.findIndex((s) => s.category === "not_started");
+  const fallbackOpenIdx = firstNotStartedIdx >= 0 ? firstNotStartedIdx : cleaned.findIndex((s) => s.category === "active");
+
+  for (let idx = 0; idx < cleaned.length; idx++) {
+    const item = cleaned[idx];
+    const isDefault = idx === fallbackOpenIdx;
+    const flags = flagsForStatusCategory(item.category, isDefault, item.is_reopen);
+    const baseRow = {
+      status_name: item.name,
+      status_code: item.name,
+      status_color: item.color,
+      status_category: item.category,
+      status_order: idx + 1,
+      module: "workspaces",
+      scope_type: "TASK",
+      scope_id: null,
+      is_active: true,
+      is_deleted: false,
+      is_default: isDefault,
+      is_closed: flags.is_closed,
+      is_terminal: flags.is_terminal,
+      is_reopen: flags.is_reopen,
+      updated_at: nowIso,
+    };
+
+    if (item.id && existingSet.has(item.id)) {
+      const { error: updErr } = await supabaseAdmin
+        .from("status_master")
+        .update(baseRow)
+        .eq("id", item.id);
+      if (updErr) return { ok: false, error: updErr.message };
+      keptIds.push(item.id);
+      savedCandidates.push({ id: item.id, code: item.name, category: item.category });
+    } else {
+      const { data: inserted, error: insErr } = await supabaseAdmin
+        .from("status_master")
+        .insert(baseRow)
+        .select("id")
+        .single();
+      if (insErr || !inserted) return { ok: false, error: insErr?.message || "Failed to create global task status." };
+      keptIds.push(inserted.id);
+      savedCandidates.push({ id: inserted.id, code: item.name, category: item.category });
+    }
+  }
+
+  const keptSet = new Set(keptIds);
+  const removedIds = existingIds.filter((id) => !keptSet.has(id));
+  if (removedIds.length > 0) {
+    await remapOrphanedTaskStatuses(removedIds, savedCandidates);
+    await supabaseAdmin
+      .from("status_master")
+      .update({ is_deleted: true, is_active: false, updated_at: nowIso })
+      .in("id", removedIds);
+  }
+
+  revalidatePath("/masters");
+  revalidatePath("/workspaces");
+  revalidatePath("/workspaces/tasks");
+  revalidatePath("/tasks");
+  return { ok: true };
 }

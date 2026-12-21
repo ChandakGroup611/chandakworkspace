@@ -62,7 +62,8 @@ export default function SessionManagement() {
     <PageContainer>
       <PageHeader
         title="Active sessions"
-        badge={<AppBadge variant="info">Governance</AppBadge>}
+        description="Up to 2 concurrent active login sessions are allowed per user."
+        badge={<AppBadge variant="info">Governance · Max 2 / user</AppBadge>}
         actions={
           <div className="relative w-72">
             <div className="relative bg-surface border border-border rounded-lg flex items-center shadow-sm">
