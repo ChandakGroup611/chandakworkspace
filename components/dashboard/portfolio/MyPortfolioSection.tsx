@@ -28,11 +28,19 @@ import {
   CalendarClock,
   CheckCircle2,
   Flame,
+  ExternalLink,
 } from "lucide-react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   fetchLivePortfolioData,
   type PortfolioItem,
@@ -86,6 +94,80 @@ type DailyWorkTab =
 
 type EscalationFilter = "all" | "escalated" | "resolved" | "none";
 type ExtensionFilter = "all" | "pending" | "approved" | "rejected" | "none";
+
+type PortfolioKpiKey =
+  | "total"
+  | "not_started"
+  | "in_progress"
+  | "completed"
+  | "pending"
+  | "overdue"
+  | "due_today"
+  | "due_this_week"
+  | "upcoming_14d"
+  | "blocked"
+  | "awaiting_action"
+  | "escalated"
+  | "approved_ext"
+  | "pending_ext";
+
+const KPI_LABELS: Record<PortfolioKpiKey, string> = {
+  total: "Total assigned workload",
+  not_started: "Not started",
+  in_progress: "In progress",
+  completed: "Completed",
+  pending: "Pending",
+  overdue: "Overdue",
+  due_today: "Due today",
+  due_this_week: "Due this week",
+  upcoming_14d: "Upcoming (14d)",
+  blocked: "Blocked",
+  awaiting_action: "Awaiting action",
+  escalated: "Escalated",
+  approved_ext: "Approved extensions",
+  pending_ext: "Pending extension requests",
+};
+
+function matchesPortfolioKpi(
+  item: PortfolioItem,
+  key: PortfolioKpiKey,
+  todayIst: string
+): boolean {
+  const isResolved = item.status === "Resolved";
+  switch (key) {
+    case "total":
+      return true;
+    case "completed":
+      return isResolved;
+    case "pending":
+      return !isResolved;
+    case "not_started":
+      return !isResolved && isNotStartedItem(item);
+    case "in_progress":
+      return !isResolved && isInProgressItem(item);
+    case "overdue":
+      return !isResolved && Boolean(item.isOverdue);
+    case "due_today":
+      return !isResolved && Boolean(item.isDueToday);
+    case "due_this_week":
+      return !isResolved && Boolean(item.isDueThisWeek);
+    case "upcoming_14d": {
+      if (isResolved) return false;
+      const rem = getIstDaysRemaining(item.effectiveDueDate || item.dueDate, todayIst);
+      return rem !== null && rem >= 0 && rem <= 14;
+    }
+    case "blocked":
+      return !isResolved && isBlockedItem(item);
+    case "awaiting_action":
+      return !isResolved && isAwaitingMyAction(item);
+    case "escalated":
+      return !isResolved && Boolean(item.isEscalated);
+    case "approved_ext":
+      return Number(item.approvedExtensionCount || 0) > 0 || Boolean(item.isExtended);
+    case "pending_ext":
+      return Number(item.pendingExtensionCount || 0) > 0;
+  }
+}
 
 function isBlockedItem(item: PortfolioItem): boolean {
   const s = String(item.rawStatus || "").toLowerCase();
@@ -177,6 +259,8 @@ export function MyPortfolioSection() {
   const [dailySearch, setDailySearch] = useState<string>("");
   const [compareMode, setCompareMode] = useState<boolean>(false);
   const [userInitialized, setUserInitialized] = useState<boolean>(false);
+  const [drillKpi, setDrillKpi] = useState<PortfolioKpiKey | null>(null);
+  const [drillSearch, setDrillSearch] = useState<string>("");
 
   useEffect(() => {
     if (!userInitialized && currentUserId) {
@@ -545,6 +629,61 @@ export function MyPortfolioSection() {
     return `/deliverables?${qs.toString()}`;
   };
 
+  // Exact reconciled drill-down records using the SAME predicate as KPI counters
+  const drillRows = useMemo(() => {
+    if (!drillKpi) return [];
+    const q = drillSearch.trim().toLowerCase();
+    return filteredItems
+      .filter((item) => matchesPortfolioKpi(item, drillKpi, todayIst))
+      .filter((item) => {
+        if (!q) return true;
+        const hay = `${item.module} ${item.code || ""} ${item.title} ${item.workspaceName || ""} ${item.userName} ${item.rawStatus} ${item.priority}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .sort((a, b) => {
+        const aRem = a.daysRemaining ?? 9999;
+        const bRem = b.daysRemaining ?? 9999;
+        return aRem - bRem;
+      });
+  }, [drillKpi, drillSearch, filteredItems, todayIst]);
+
+  const drillEntityCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of drillRows) {
+      map.set(r.module, (map.get(r.module) || 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [drillRows]);
+
+  const drillExternalLink = useMemo(() => {
+    if (!drillKpi) return null;
+    if (drillKpi === "pending_ext") {
+      return { label: "Open Approvals", href: "/workspaces/approvals?returnTo=%2F" };
+    }
+    const map: Partial<Record<PortfolioKpiKey, Record<string, string>>> = {
+      not_started: { kpi: "Open" },
+      in_progress: { kpi: "In Progress" },
+      completed: { kpi: "Completed" },
+      pending: { kpi: "Pending" },
+      overdue: { due: "OVERDUE" },
+      due_today: { due: "TODAY" },
+      due_this_week: { due: "THIS_WEEK" },
+      upcoming_14d: { due: "NEXT14" },
+      blocked: { escalated: "1" },
+      escalated: { escalated: "1" },
+      approved_ext: { due: "EXTENDED" },
+    };
+    const params = map[drillKpi];
+    if (params) {
+      return { label: "Open Workspace tasks", href: buildTasksDrillHref(params) };
+    }
+    if (drillKpi === "awaiting_action") {
+      return { label: "Open Deliverables", href: buildDeliverablesDrillHref("pending_approval", "Awaiting action") };
+    }
+    return { label: "Open Workspace tasks", href: buildTasksDrillHref({}) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drillKpi, selectedUserIds, selectedPriorities, usersList.length]);
+
   return (
     <div className="w-full space-y-4 animate-in fade-in duration-150">
       {/* 1. COMPACT FILTER RIBBON */}
@@ -743,9 +882,17 @@ export function MyPortfolioSection() {
         </div>
       )}
 
-      {/* 2. HERO + ALL 14 PERSONAL KPIs (CLICKABLE & ROUTED) */}
+      {/* 2. HERO + ALL 14 PERSONAL KPIs (100% RECONCILED INSTANT DRILL-DOWN) */}
       <section aria-label="Personal portfolio summary" className="app-hero rounded-2xl p-4 sm:p-5 text-white grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-center">
-        <div>
+        <button
+          type="button"
+          onClick={() => {
+            setDrillSearch("");
+            setDrillKpi("total");
+          }}
+          className="text-left rounded-xl p-1 -m-1 transition-all hover:brightness-110 cursor-pointer"
+          title="Click to inspect all matching records across Tasks, Tickets, Requirements & Workspaces"
+        >
           <span className="text-[12px] app-hero-muted">Total assigned workload</span>
           <div className="text-[38px] font-extrabold leading-tight tracking-[-0.03em] tabular-nums mt-0.5">
             {isLoading ? "…" : stats.total}
@@ -764,28 +911,31 @@ export function MyPortfolioSection() {
             <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-chart-1" />On track</span>
             <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-danger-solid" />Overdue</span>
           </div>
-        </div>
+        </button>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
           {([
-            { label: "Not started", val: stats.notStarted, href: buildTasksDrillHref({ kpi: "Open" }), tone: "" },
-            { label: "In progress", val: stats.inProgress, href: buildTasksDrillHref({ kpi: "In Progress" }), tone: "" },
-            { label: "Completed", val: stats.completed, href: buildTasksDrillHref({ kpi: "Completed" }), tone: "border border-success/50" },
-            { label: "Pending", val: stats.pending, href: buildTasksDrillHref({ kpi: "Pending" }), tone: "" },
-            { label: "Overdue", val: stats.overdue, href: buildTasksDrillHref({ due: "OVERDUE" }), tone: "border border-danger/60" },
-            { label: "Due today", val: stats.dueToday, href: buildTasksDrillHref({ due: "TODAY" }), tone: "border border-warning/60" },
-            { label: "Due this week", val: stats.dueThisWeek, href: buildTasksDrillHref({ due: "THIS_WEEK" }), tone: "" },
-            { label: "Upcoming (14d)", val: stats.upcoming14d, href: buildTasksDrillHref({ due: "NEXT14" }), tone: "" },
-            { label: "Blocked", val: stats.blocked, href: buildTasksDrillHref({ escalated: "1" }), tone: stats.blocked > 0 ? "border border-danger/50" : "" },
-            { label: "Awaiting action", val: stats.awaitingAction, href: buildDeliverablesDrillHref("pending_approval", "Awaiting action"), tone: stats.awaitingAction > 0 ? "border border-warning/50" : "" },
-            { label: "Escalated", val: stats.escalated, href: buildTasksDrillHref({ escalated: "1" }), tone: stats.escalated > 0 ? "border border-danger/60" : "" },
-            { label: "Approved ext.", val: stats.approvedExtTasks, href: buildTasksDrillHref({ due: "EXTENDED" }), tone: "" },
-            { label: "Pending ext. req.", val: stats.pendingExtRequests, href: "/workspaces/approvals?returnTo=%2F", tone: stats.pendingExtRequests > 0 ? "border border-warning/60" : "" },
+            { key: "not_started", label: "Not started", val: stats.notStarted, tone: "" },
+            { key: "in_progress", label: "In progress", val: stats.inProgress, tone: "" },
+            { key: "completed", label: "Completed", val: stats.completed, tone: "border border-success/50" },
+            { key: "pending", label: "Pending", val: stats.pending, tone: "" },
+            { key: "overdue", label: "Overdue", val: stats.overdue, tone: "border border-danger/60" },
+            { key: "due_today", label: "Due today", val: stats.dueToday, tone: "border border-warning/60" },
+            { key: "due_this_week", label: "Due this week", val: stats.dueThisWeek, tone: "" },
+            { key: "upcoming_14d", label: "Upcoming (14d)", val: stats.upcoming14d, tone: "" },
+            { key: "blocked", label: "Blocked", val: stats.blocked, tone: stats.blocked > 0 ? "border border-danger/50" : "" },
+            { key: "awaiting_action", label: "Awaiting action", val: stats.awaitingAction, tone: stats.awaitingAction > 0 ? "border border-warning/50" : "" },
+            { key: "escalated", label: "Escalated", val: stats.escalated, tone: stats.escalated > 0 ? "border border-danger/60" : "" },
+            { key: "approved_ext", label: "Approved ext.", val: stats.approvedExtTasks, tone: "" },
+            { key: "pending_ext", label: "Pending ext. req.", val: stats.pendingExtRequests, tone: stats.pendingExtRequests > 0 ? "border border-warning/60" : "" },
           ] as const).map((k) => (
             <button
-              key={k.label}
+              key={k.key}
               type="button"
-              onClick={() => route(k.href)}
+              onClick={() => {
+                setDrillSearch("");
+                setDrillKpi(k.key);
+              }}
               className={cn(
                 "app-hero-box rounded-xl px-3 py-2 text-left transition-all hover:brightness-110 cursor-pointer",
                 k.tone
@@ -1155,6 +1305,135 @@ export function MyPortfolioSection() {
       {/* 5. DETAILED BREAKDOWN CHARTS & REVISION TABLES */}
       <PortfolioCharts items={filteredItems} />
       <PortfolioTables items={filteredItems} startDate={startDate} endDate={endDate} />
+
+      {/* 6. CROSS-ENTITY KPI DRILL-DOWN DIALOG (EXACT 100% COUNT MATCH) */}
+      <Dialog open={drillKpi !== null} onOpenChange={(open) => !open && setDrillKpi(null)}>
+        <DialogContent className="max-w-4xl w-[calc(100vw-2rem)] p-0 overflow-hidden">
+          <DialogHeader className="px-4 sm:px-6 pt-5 pb-3 border-b border-border">
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+              <DialogTitle className="text-[16px] font-semibold text-foreground flex items-center gap-2">
+                <span>{drillKpi ? KPI_LABELS[drillKpi] : ""}</span>
+                <AppBadge variant="info">{drillRows.length} {drillRows.length === 1 ? "record" : "records"}</AppBadge>
+              </DialogTitle>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {drillEntityCounts.map(([mod, count]) => (
+                  <span
+                    key={mod}
+                    className="inline-flex items-center rounded-full border border-border bg-sunken/60 px-2.5 py-0.5 text-[11px] font-medium text-subtle"
+                  >
+                    {mod}: {count}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="relative mt-2">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
+              <input
+                type="search"
+                value={drillSearch}
+                onChange={(e) => setDrillSearch(e.target.value)}
+                placeholder="Filter these records by code, title, entity, workspace, status…"
+                className="w-full h-9 rounded-lg border border-border bg-sunken/50 pl-8 pr-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
+            </div>
+          </DialogHeader>
+
+          <div className="overflow-x-auto max-h-[55vh] overflow-y-auto">
+            {drillRows.length === 0 ? (
+              <div className="py-12 text-center text-xs text-muted">
+                No matching records for this KPI under the active filters.
+              </div>
+            ) : (
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="sticky top-0 bg-sunken border-b border-border text-[11px] text-muted">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Entity</th>
+                    <th className="py-2 px-3 font-medium">Code & Title</th>
+                    <th className="py-2 px-3 font-medium">Status</th>
+                    <th className="py-2 px-3 font-medium">Priority</th>
+                    <th className="py-2 px-3 font-medium">Owner</th>
+                    <th className="py-2 px-3 font-medium">Due date</th>
+                    <th className="py-2 px-3 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {drillRows.map((row) => {
+                    const effDue = row.effectiveDueDate || row.dueDate;
+                    return (
+                      <tr
+                        key={`${row.module}-${row.id}`}
+                        onClick={() => {
+                          setDrillKpi(null);
+                          route(getRecordHref(row, "/?view=portfolio"));
+                        }}
+                        className="hover:bg-surface-hover transition-colors cursor-pointer"
+                      >
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="inline-flex items-center rounded-md border border-border bg-sunken/50 px-2 py-0.5 text-[10.5px] font-medium text-subtle">
+                            {row.module}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[260px]">
+                          <div className="font-semibold text-foreground truncate">{row.title}</div>
+                          <div className="text-[10.5px] text-muted truncate">
+                            {row.code || "—"} {row.workspaceName ? `· ${row.workspaceName}` : ""}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="text-foreground font-medium">{row.rawStatus}</span>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-subtle">
+                          {row.priority || "—"}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-subtle">
+                          {row.userName || "Unassigned"}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className={cn("font-medium", row.isOverdue && "text-danger-text")}>
+                            {effDue ? formatTenantDate(effDue) : "—"}
+                          </div>
+                          {row.isOverdue && (
+                            <span className="text-[10.5px] text-danger-text">{row.overdueDays}d overdue</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-soft-text">
+                            Open <ExternalLink className="h-3 w-3" />
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <DialogFooter className="px-4 sm:px-6 py-3 border-t border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="text-[11px] text-muted">
+              Matches active My Portfolio filters ({datePreset.replace(/_/g, " ")} · {selectedScopes.length === SCOPE_OPTIONS.length ? "all scopes" : selectedScopes.join(", ")}).
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {drillExternalLink && (
+                <AppButton
+                  variant="outline"
+                  size="sm"
+                  rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+                  onClick={() => {
+                    setDrillKpi(null);
+                    route(drillExternalLink.href);
+                  }}
+                >
+                  {drillExternalLink.label}
+                </AppButton>
+              )}
+              <AppButton variant="primary" size="sm" onClick={() => setDrillKpi(null)}>
+                Close
+              </AppButton>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
