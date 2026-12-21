@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useRef, useMemo } from "react";
 import { toast } from "react-toastify";
 import { 
@@ -324,7 +325,7 @@ export const MasterBulkImportModal: React.FC<MasterBulkImportModalProps> = ({
           {/* Step 3: Parsing Spinner */}
           {isParsing && (
             <div className="p-8 rounded-lg border border-border bg-sunken text-center space-y-2">
-              <RefreshCw className="h-6 w-6 text-info-text animate-spin mx-auto" />
+              <ChandakLoader size="sm" />
               <div className="text-xs font-semibold text-foreground">Parsing spreadsheet & validating schema…</div>
             </div>
           )}

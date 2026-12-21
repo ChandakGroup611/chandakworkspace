@@ -1,6 +1,7 @@
 "use client";
 
 /* ui-audit-allow emoji: sample email subjects and bodies, not app UI */
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppTable } from "@/components/ui/AppTable";
 import { AppButton } from '@/components/ui/AppButton';
@@ -640,7 +641,7 @@ export default function TemplateDesigner({ initialModule }: TemplateDesignerProp
     }
   };
 
-  if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-accent-soft-text" /></div>;
+  if (loading) return <div className="flex justify-center py-12"><ChandakLoader size="md" /></div>;
 
   // Active Template for Editor View
   const tpl = editingTemplateId ? templates.find(t => t.id === editingTemplateId) : null;

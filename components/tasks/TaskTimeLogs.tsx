@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 
 import React, { useState, useEffect } from "react";
@@ -75,7 +76,7 @@ export default function TaskTimeLogs({ taskId, onLogAdded }: { taskId: string; o
   const progressPercent = estimatedHours > 0 ? Math.min(100, (totalLogged / estimatedHours) * 100) : 0;
 
   if (loading) {
-    return <div className="p-8 text-center text-xs text-muted flex justify-center"><Loader2 className="animate-spin h-5 w-5" /></div>;
+    return <div className="p-8 text-center text-xs text-muted flex justify-center"><ChandakLoader size="sm" /></div>;
   }
 
   return (

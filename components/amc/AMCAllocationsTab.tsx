@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 
 import React, { useState, useEffect } from "react";
@@ -174,7 +175,7 @@ export function AMCAllocationsTab({ amcId, isLightMode, onUpdate }: AMCAllocatio
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {loading ? (
-              <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-accent-soft-text" /></div>
+              <div className="flex justify-center p-8"><ChandakLoader size="sm" /></div>
             ) : allocations.length === 0 ? (
               <div className="text-center p-8 text-muted italic">No licenses allocated yet.</div>
             ) : (
@@ -244,7 +245,7 @@ export function AMCAllocationsTab({ amcId, isLightMode, onUpdate }: AMCAllocatio
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {loading ? (
-              <div className="flex justify-center p-8"><Loader2 className="h-6 w-6 animate-spin text-accent-soft-text" /></div>
+              <div className="flex justify-center p-8"><ChandakLoader size="sm" /></div>
             ) : filteredUsers.length === 0 ? (
               <div className="text-center p-8 text-muted italic">No unassigned users found.</div>
             ) : (

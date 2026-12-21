@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 
 import React, { useState, useEffect, useRef, useTransition } from "react";
@@ -759,7 +760,7 @@ export default function NotesClient({ initialNotes, masters, initialKind = "all"
             <div className="flex-1 overflow-y-auto py-4 space-y-4 text-xs">
               {isSummarizing ? (
                 <div className="py-12 text-center text-muted flex flex-col items-center gap-2">
-                  <RefreshCw className="w-5 h-5 animate-spin text-theme-btn-primary" />
+                  <ChandakLoader size="sm" />
                   Generating structured summary from notes, points, and decisions...
                 </div>
               ) : summaryData ? (

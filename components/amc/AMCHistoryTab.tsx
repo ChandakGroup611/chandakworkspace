@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { 
@@ -114,7 +115,7 @@ export function AMCHistoryTab({ amcId }: AMCHistoryTabProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-12">
-        <Loader2 className="h-5 w-5 animate-spin text-muted" aria-hidden />
+        <ChandakLoader size="sm" />
         <span className="text-[13px] text-muted">Loading audit history…</span>
       </div>
     );

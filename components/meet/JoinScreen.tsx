@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -213,7 +214,7 @@ export default function JoinScreen({ ctx, initials }: { ctx: JoinContext; initia
             </div>
           ) : status === "requested" ? (
             <div role="status" className="flex flex-col items-center gap-3 rounded-xl bg-sunken px-4 py-8 text-center">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />
+              <ChandakLoader size="md" />
               <strong className="text-[16px] text-heading">Waiting for the host to let you in</strong>
               <span className="text-[13.5px] text-subtle">The host has been told you're here. Keep this page open.</span>
             </div>

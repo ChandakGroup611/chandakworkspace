@@ -1,6 +1,7 @@
 // TODO(ui-v2): migrate to tokens
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useRef, useCallback, Profiler } from "react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
@@ -393,7 +394,7 @@ export default function TicketRealtimeChat({ ticketId }: { ticketId: string }) {
       >
         {loading ? (
           <div className="flex items-center justify-center py-10 gap-2 text-muted">
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <ChandakLoader size="sm" />
             <span className="text-xs font-bold">Loading messages…</span>
           </div>
         ) : messages.length === 0 ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useMemo } from "react";
 import { LiaisonProjectScope } from "@/components/users/LiaisonProjectScope";
 import { AppButton } from "@/components/ui/AppButton";
@@ -351,7 +352,7 @@ export function UserModuleAccessModal({
         <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <ChandakLoader size="sm" />
               <span className="text-xs">Loading module entitlements...</span>
             </div>
           ) : (

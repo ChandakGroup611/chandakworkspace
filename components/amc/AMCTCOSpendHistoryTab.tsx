@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { formatDate, formatDateTime } from "@/components/ui/data";
 import React, { useState, useEffect, useMemo } from "react";
 import { CHART_THEME } from "@/components/ui/charts/chartTheme";
@@ -481,7 +482,7 @@ export function AMCTCOSpendHistoryTab({
   if (loading) {
     return (
       <div className="p-12 flex flex-col items-center justify-center space-y-3 text-muted">
-        <RefreshCw className="h-8 w-8 animate-spin text-accent-soft-text" />
+        <ChandakLoader size="md" />
         <p className="text-sm font-semibold">Aggregating total cost of ownership (TCO) ledger…</p>
       </div>
     );

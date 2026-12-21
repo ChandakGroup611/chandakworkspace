@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppButton } from '@/components/ui/AppButton';
 import { Server, Save, Loader2, ShieldAlert, Key, Zap } from "lucide-react";
@@ -110,7 +111,7 @@ export default function ProviderDashboard() {
     }
   };
 
-  if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-accent-soft-text" /></div>;
+  if (loading) return <div className="flex justify-center py-12"><ChandakLoader size="md" /></div>;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">

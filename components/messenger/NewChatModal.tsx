@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useMemo } from "react";
 import { X, Search, Loader2, Building } from "lucide-react";
 import {
@@ -128,7 +129,7 @@ export function NewChatModal({
         <div className="flex-1 overflow-y-auto divide-y divide-border/50 max-h-[50vh]">
           {loadingUsers ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted text-sm">
-              <Loader2 className="h-5 w-5 animate-spin text-accent" />
+              <ChandakLoader size="sm" />
               <span>Loading Chandak Workspace colleagues...</span>
             </div>
           ) : filteredUsers.length === 0 ? (

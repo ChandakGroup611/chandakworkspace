@@ -1,6 +1,7 @@
 // TODO(ui-v2): migrate to tokens
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { toast } from "react-toastify";
 import ExcelJS from "exceljs";
@@ -585,7 +586,7 @@ export function SystemMasterBulkImportModal({
           {/* Step 3: Parsing Spinner */}
           {isParsing && (
             <div className="p-8 rounded-lg border border-border bg-sunken text-center space-y-3">
-              <RefreshCw className="h-6 w-6 text-info-text animate-spin mx-auto" />
+              <ChandakLoader size="sm" />
               <div className="text-xs font-semibold text-foreground">Analyzing spreadsheet structure & schema…</div>
             </div>
           )}

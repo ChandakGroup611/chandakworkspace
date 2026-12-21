@@ -600,7 +600,7 @@ export default function IAMGovernanceCockpit({
           <AppCard className={cn("flex-1 overflow-hidden flex flex-col relative")}>
             {isRoleLoading && (
               <div className="absolute inset-0 bg-surface/30-[2px] flex flex-col items-center justify-center space-y-3 z-50">
-                <div className="animate-spin h-10 w-10 border-2 border-primary border-t-transparent rounded-full" />
+                <ChandakLoader size="md" />
                 <span className={cn("text-xs font-semibold animate-pulse", "text-muted")}>
                   Loading Capabilities…
                 </span>

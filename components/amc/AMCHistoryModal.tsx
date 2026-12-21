@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { 
@@ -143,7 +144,7 @@ export function AMCHistoryModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-muted">
-              <Loader2 className="h-7 w-7 animate-spin mb-3 text-theme-icon" />
+              <ChandakLoader size="md" />
               <p className="text-xs">Loading audit trail…</p>
             </div>
           ) : logs.length === 0 ? (

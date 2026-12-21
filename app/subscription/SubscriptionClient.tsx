@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { 
   Check, 
@@ -451,7 +452,7 @@ export function SubscriptionClient() {
 
             {loadingHistory ? (
               <div className="flex items-center justify-center gap-2 py-12">
-                <Loader2 className="h-5 w-5 animate-spin text-muted" aria-hidden />
+                <ChandakLoader size="sm" />
                 <span className="text-xs text-muted">Loading subscription history…</span>
               </div>
             ) : auditLogs.length === 0 ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppButton } from "@/components/ui/AppButton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -162,7 +163,7 @@ export function EditRequirementModal({ reqId, onClose, onSuccess }: EditRequirem
           )}
 
           {loading ? (
-            <div className="py-8 flex justify-center"><Loader2 className="animate-spin h-6 w-6 text-theme-icon" /></div>
+            <div className="py-8 flex justify-center"><ChandakLoader size="sm" /></div>
           ) : (
             <>
               {activeTab === 'general' && (

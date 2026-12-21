@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { useState, useEffect } from "react";
 import { AppButton } from "@/components/ui/AppButton";
 import { toast } from 'react-toastify';
@@ -216,7 +217,7 @@ export function AMCAttachmentsTab({ amcId }: { amcId: string; isLightMode?: bool
               {loading ? (
                 <AppTableRow>
                   <AppTableCell colSpan={5} className="p-8 text-center text-muted">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-accent-soft-text" />
+                    <ChandakLoader size="sm" />
                   </AppTableCell>
                 </AppTableRow>
               ) : attachments.length === 0 ? (

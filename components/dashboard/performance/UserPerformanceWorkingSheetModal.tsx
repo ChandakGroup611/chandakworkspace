@@ -1,6 +1,7 @@
 // TODO(ui-v2): migrate to tokens
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect, useMemo } from "react";
 import { 
   X, 
@@ -302,7 +303,7 @@ export function UserPerformanceWorkingSheetModal({
           
           {loading && !data && (
             <div className="flex flex-col items-center justify-center py-20 text-muted-foreground animate-pulse">
-              <RefreshCw className="w-8 h-8 animate-spin mb-3 text-primary" />
+              <ChandakLoader size="md" />
               <p className="text-sm font-medium">Aggregating cross-module activities and performance ratios…</p>
             </div>
           )}

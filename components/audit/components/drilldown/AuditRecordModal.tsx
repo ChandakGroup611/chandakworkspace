@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -192,7 +193,7 @@ export const AuditRecordModal: React.FC = () => {
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
           {loading && !record ? (
             <div className="flex flex-col items-center justify-center py-14 gap-3 text-sm text-muted">
-              <Loader2 className="w-6 h-6 animate-spin" />
+              <ChandakLoader size="sm" />
               <span>Fetching full record chain from Audit Lens cache...</span>
             </div>
           ) : error ? (

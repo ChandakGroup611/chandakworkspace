@@ -26376,7 +26376,7 @@ export default function FleetDeskHost({
         >
               {loadingUnifiedTimeline ? (
                 <div className="py-16 text-center space-y-3">
-                  <RefreshCw className="h-8 w-8 animate-spin mx-auto text-info-text" />
+                  <ChandakLoader size="md" />
                   <p className="text-sm text-muted-foreground">Loading vehicle renewal lineage & vouchers…</p>
                 </div>
               ) : renewalsActiveTab === "TIMELINE" ? (

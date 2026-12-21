@@ -17,6 +17,7 @@ import {
   Video,
   Wallet, Landmark, CheckCircle2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { getUserAllowedModules } from "@/lib/actions/module-switcher";
 import {
@@ -414,14 +415,8 @@ export default function SelectModulePage() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5" aria-busy="true" aria-label="Loading modules">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="theme-card-structural h-[150px] animate-pulse p-5">
-                <div className="mb-4 h-10 w-10 rounded-md bg-sunken" />
-                <div className="mb-2 h-4 w-2/3 rounded bg-sunken" />
-                <div className="h-3 w-full rounded bg-sunken" />
-              </div>
-            ))}
+          <div className="flex min-h-[320px] items-center justify-center" aria-busy="true" aria-label="Loading modules">
+            <ChandakLoader size="lg" subtitle="Loading your modules…" />
           </div>
         ) : sortedModules.length === 0 ? (
           <div className="theme-card-structural mx-auto max-w-md p-8 text-center">

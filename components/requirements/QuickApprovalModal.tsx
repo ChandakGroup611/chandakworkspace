@@ -1,4 +1,5 @@
 "use client";
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 
 import React, { useState } from "react";
@@ -68,7 +69,7 @@ export function QuickApprovalModal({
         
         {loading ? (
           <div className="flex justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-theme-icon" />
+            <ChandakLoader size="md" />
           </div>
         ) : reqDetails ? (
           <div className="space-y-6 pt-4">

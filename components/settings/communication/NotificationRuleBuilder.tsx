@@ -1,5 +1,6 @@
 "use client";
 
+import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
 import { AppButton } from '@/components/ui/AppButton';
 import { Plus, Trash2, Save, Filter, Users, Send, Loader2, Workflow } from "lucide-react";
@@ -142,7 +143,7 @@ export default function NotificationRuleBuilder() {
     }));
   };
 
-  if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-success-text" /></div>;
+  if (loading) return <div className="flex justify-center py-12"><ChandakLoader size="md" /></div>;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
