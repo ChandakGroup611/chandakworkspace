@@ -67,7 +67,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function fetchEnrolledWorkspaces() {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated");
 
   const isSuper = await hasPermission(user.id, "SUPER_ADMIN");
@@ -2520,7 +2520,7 @@ export async function toggleChecklistItem(itemId: string, completed: boolean) {
 
 export async function updateTaskProgress(taskId: string, progress: number) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated. Please log in.");
 
   const { data: task, error: fetchErr } = await supabaseAdmin
@@ -2603,7 +2603,7 @@ export async function fetchAssignableUsers() {
 export async function createSprint(workspaceId: string, formData: any) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated");
 
   const { canManageWorkspace } = await import("@/lib/permissions");
@@ -2677,7 +2677,7 @@ export async function fetchSprints(workspaceId: string) {
 
 export async function updateSprint(id: string, formData: any) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated. Please log in.");
 
   const { data: sprint, error: sprintErr } = await supabaseAdmin.from("sprints").select("workspace_id").eq("id", id).maybeSingle();
@@ -2705,7 +2705,7 @@ export async function updateSprint(id: string, formData: any) {
 export async function createTaskTemplate(workspaceId: string, formData: any) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated");
 
   const { canManageWorkspace } = await import("@/lib/permissions");
@@ -2747,7 +2747,7 @@ export async function fetchTaskTemplates(workspaceId: string) {
 
 export async function deleteTaskTemplate(id: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated. Please log in.");
 
   const { data: template, error: tmplErr } = await supabaseAdmin.from("task_templates").select("workspace_id, created_by").eq("id", id).maybeSingle();

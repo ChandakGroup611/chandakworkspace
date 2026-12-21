@@ -1,4 +1,5 @@
 "use server";
+import { getCachedUser } from "@/lib/auth/cached-user";
 
 import { createClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
@@ -46,7 +47,7 @@ export async function deleteNotification(notificationId: string) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
   
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthorized");
 
   // Use admin client to bypass RLS, but enforce user_id match for security
@@ -629,7 +630,7 @@ export async function deleteQueueNotification(
 ) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthorized");
 
   if (source === "task_notif") {
@@ -673,7 +674,7 @@ export async function deleteQueueNotification(
 export async function clearAllQueueNotifications() {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthorized");
 
   await Promise.all([

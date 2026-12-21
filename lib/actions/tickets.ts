@@ -1,4 +1,5 @@
 "use server";
+import { getCachedUser } from "@/lib/auth/cached-user";
 
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
@@ -24,7 +25,7 @@ export async function fetchTicketComments(ticketId: string, limit = 20, offset =
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) {
     throw new Error("Unauthenticated. Please log in first.");
   }
@@ -68,7 +69,7 @@ export async function addTicketRemark(ticketId: string, content: string): Promis
     const cookieStore = await cookies();
     const supabase = createServerClient(cookieStore);
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error: authError } = await getCachedUser();
     if (authError || !user) {
       return { success: false, error: "Unauthenticated. Please log in first." };
     }
@@ -116,7 +117,7 @@ export async function fetchTicketAuditLogs(ticketId: string, limit = 20, offset 
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) {
     throw new Error("Unauthenticated. Please log in first.");
   }
@@ -167,7 +168,7 @@ export async function changeTicketStatus(
     try {
       const cookieStore = await cookies();
       const supabase = createServerClient(cookieStore);
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user } = await getCachedUser();
       userId = user?.id || null;
     } catch {
       // Background scripts or test execution context
@@ -392,7 +393,7 @@ export async function updateTicketDetails(ticketId: string, payload: {
     const cookieStore = await cookies();
     const supabase = createServerClient(cookieStore);
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error: authError } = await getCachedUser();
     if (authError || !user) {
       return { success: false, error: "Unauthenticated. Please log in first." };
     }
@@ -734,7 +735,7 @@ export async function generateTeamsMeetingLink(ticketId: string) {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) {
     throw new Error("Unauthenticated. Please log in first.");
   }
@@ -808,7 +809,7 @@ export async function fetchTicketDashboardData(filters?: { searchQuery?: string,
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) {
     throw new Error("Unauthenticated. Please log in first.");
   }
@@ -912,7 +913,7 @@ export async function createEnterpriseTicket(payload: any) {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) throw new Error("Unauthenticated.");
 
   const hasAccess = await hasPermission(user.id, "TICKETS_CREATE");
@@ -1335,7 +1336,7 @@ export async function fetchTicketMetrics() {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) throw new Error("Unauthenticated.");
 
   const hasAccess = await hasPermission(user.id, "TICKETS_VIEW");
@@ -1437,7 +1438,7 @@ export async function linkTicket(sourceId: string, targetCode: string, relationT
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) throw new Error("Unauthenticated.");
 
   const { hasAnyPermission, canAccessTicket, isSuperAdmin } = await import('@/lib/permissions');
@@ -1543,7 +1544,7 @@ export async function fetchTicketMacros(departmentId?: string) {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { user, error: authError } = await getCachedUser();
   if (authError || !user) throw new Error("Unauthenticated.");
 
   let query = supabase.from('ticket_macros').select('id, title, content').eq('is_deleted', false);
@@ -1569,7 +1570,7 @@ export async function fetchSingleTicketDetails(ticketId: string) {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated.");
 
   const { supabaseAdmin } = await import('@/lib/supabase/service_role');
@@ -1655,7 +1656,7 @@ export async function extendTicketDueDate({
   try {
     const cookieStore = await cookies();
     const supabase = createServerClient(cookieStore);
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error: authError } = await getCachedUser();
     if (authError || !user) {
       return { success: false, error: "Unauthenticated. Please log in first." };
     }
@@ -1890,7 +1891,7 @@ export async function deleteTicket(ticketId: string, reason?: string) {
   try {
     const cookieStore = await cookies();
     const supabase = createServerClient(cookieStore);
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const { user, error: authError } = await getCachedUser();
     if (!authError && user) {
       userId = user.id;
     }
@@ -1935,7 +1936,7 @@ export async function deleteTicket(ticketId: string, reason?: string) {
 export async function fetchTicketScopes() {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return [];
   const { supabaseAdmin } = await import('@/lib/supabase/service_role');
   const { data } = await supabaseAdmin.from("ticket_scopes").select("*");

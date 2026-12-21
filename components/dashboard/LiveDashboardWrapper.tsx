@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import DashboardCommandCenter from "./DashboardCommandCenter";
-import { fetchLiveDashboardMetrics } from "@/lib/actions/dashboardMetrics";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 
@@ -24,8 +23,14 @@ export default function LiveDashboardWrapper({ initialMetrics, initialKpis, init
   const { data, isFetching, refetch } = useQuery({
     queryKey: ["dashboard", "metrics"],
     queryFn: async () => {
-      const result = await fetchLiveDashboardMetrics();
-      if (result.error) throw new Error(result.error);
+      // Bypass Next.js serial Server Action queue via dedicated GET route
+      const res = await fetch("/api/dashboard/overview", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const result = await res.json();
+      if (!res.ok || result.error) throw new Error(result.error || `HTTP ${res.status}`);
       return result;
     },
     initialData: (hasInitialData ? { data: initialMetrics, kpis: initialKpis, meta: initialMeta } : undefined) as any,

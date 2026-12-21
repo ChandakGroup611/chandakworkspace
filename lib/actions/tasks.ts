@@ -1,4 +1,5 @@
 "use server";
+import { getCachedUser } from "@/lib/auth/cached-user";
 
 import { supabaseAdmin } from '@/lib/supabase/service_role';
 import { revalidatePath } from 'next/cache';
@@ -109,7 +110,7 @@ async function validateTaskUserScope(
 export async function fetchParentTaskParticipants(parentTaskId: string): Promise<any[]> {
   if (!parentTaskId) return [];
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return [];
 
   const { data: pt } = await supabaseAdmin
@@ -204,7 +205,7 @@ export async function createTask(payload: {
     try {
       const cookieStore = await cookies();
       const supabase = createClient(cookieStore);
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user } = await getCachedUser();
       if (user?.id) creatorId = user.id;
     } catch {
       // In background scripts or test execution context
@@ -430,7 +431,7 @@ export async function createTask(payload: {
       // Prevent duplicate rapid-fire recurrence rule submission within 60s
       let dupRuleQuery = supabaseAdmin
         .from("task_recurrence_rules")
-        .select("*")
+        .select("id")
         .eq("workspace_id", finalWorkspaceId)
         .eq("subject", taskSubject)
         .eq("created_by", creatorId)
@@ -830,7 +831,7 @@ export async function changeTaskStatus(
   let userId: string | null = null;
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     userId = user?.id || null;
   } catch {
     // Background scripts or test execution context
@@ -1048,7 +1049,7 @@ export async function transitionTaskStatus(taskId: string, newStatusIdOrCode: st
 
 export async function updateNodeStatus(nodeId: string, nodeType: string, newStatusId: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   const userId = user?.id;
   if (!userId) return { error: "Unauthenticated" };
 
@@ -1109,7 +1110,7 @@ export async function logActivityEvent(moduleType: string, recordId: string, eve
 
 export async function fetchCustomFields(workspaceId: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return [];
   const { canAccessWorkspace } = await import("@/lib/permissions");
   if (!(await canAccessWorkspace(user.id, workspaceId))) return [];
@@ -1124,7 +1125,7 @@ export async function fetchCustomFields(workspaceId: string) {
 
 export async function createCustomField(workspaceId: string, fieldName: string, fieldType: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated. Please log in.");
 
   const { canManageWorkspace, hasPermission } = await import("@/lib/permissions");
@@ -1167,7 +1168,7 @@ export async function getTaskDetails(taskId: string) {
   try {
     noStore();
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
 
     const t0 = performance.now();
@@ -1411,7 +1412,7 @@ export async function getTaskDetails(taskId: string) {
 export async function getTaskChecklists(taskId: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return [];
     const { canAccessTask } = await import("@/lib/permissions");
     if (!(await canAccessTask(user.id, taskId))) return [];
@@ -1430,7 +1431,7 @@ export async function getTaskChecklists(taskId: string) {
 export async function getTaskAttachments(taskId: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return [];
     const { canAccessTask } = await import("@/lib/permissions");
     if (!(await canAccessTask(user.id, taskId))) return [];
@@ -1496,7 +1497,7 @@ export async function updateTask(taskId: string, payload: any) {
   let userId: string | null = null;
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     userId = user?.id || null;
   } catch {
     // In background scripts or test execution context
@@ -1677,7 +1678,7 @@ export async function deleteTask(taskId: string) {
     if (!task) return { error: "Task not found" };
 
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
 
     if (!userId) return { error: "Unauthenticated" };
@@ -1807,7 +1808,7 @@ export async function reopenTask(taskId: string) {
 export async function createChecklistItem(taskId: string, label: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
     if (!userId) return { error: "Unauthenticated" };
 
@@ -1846,7 +1847,7 @@ export async function createChecklistItem(taskId: string, label: string) {
 export async function initializePendingTaskAttachmentUpload(fileName: string, fileSize: number) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
     if (!userId) return { error: "Unauthenticated" };
 
@@ -1878,7 +1879,7 @@ export async function initializePendingTaskAttachmentUpload(fileName: string, fi
 export async function initializeTaskAttachmentUpload(taskId: string, fileName: string, fileSize: number) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
     if (!userId) return { error: "Unauthenticated" };
 
@@ -1917,7 +1918,7 @@ export async function initializeTaskAttachmentUpload(taskId: string, fileName: s
 export async function createTaskAttachment(taskId: string, fileName: string, base64Url: string, size: number) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
     if (!userId) return { error: "Unauthenticated" };
 
@@ -1985,7 +1986,7 @@ export async function createTaskAttachment(taskId: string, fileName: string, bas
 export async function renameTaskAttachment(taskId: string, attachmentId: string, newFileName: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return { error: "Unauthenticated" };
 
     const trimmedName = (newFileName || "").trim();
@@ -2068,7 +2069,7 @@ export async function renameTaskAttachment(taskId: string, attachmentId: string,
 export async function deleteTaskAttachment(taskId: string, attachmentId: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return { error: "Unauthenticated" };
 
     const { hasPermission, canAccessTask } = await import("@/lib/permissions");
@@ -2151,7 +2152,7 @@ export async function getTaskComments(taskId: string, limit = 20, offset = 0) {
     if (!taskId || taskId === "new") return [];
 
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return [];
 
     const { canAccessTask } = await import("@/lib/permissions");
@@ -2312,7 +2313,7 @@ async function notifyTaskRemark(taskId: string, remarkContent: string, authorId:
 export async function addTaskRemark(taskId: string, content: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     const userId = user?.id;
     if (!userId) return { error: "Unauthenticated" };
 
@@ -2378,7 +2379,7 @@ export async function updateTaskStatusInline(taskId: string, newStatusId: string
 
 export async function logTaskTime(taskId: string, hours: number, description: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) throw new Error("Unauthenticated");
 
   const { canAccessTask } = await import("@/lib/permissions");
@@ -2569,7 +2570,7 @@ export async function executeTaskBatchOperation(payload: {
   workspaceId?: string;
 }) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   const userId = user?.id;
   if (!userId) return { error: "Unauthenticated" };
 
@@ -2868,7 +2869,7 @@ export async function executeTaskBatchOperation(payload: {
 
 export async function updateTaskAssignees(taskId: string, workspaceId: string, assignees: string[], primaryAssigneeId?: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   const userId = user?.id;
   if (!userId) return { error: "Unauthenticated" };
 
@@ -3065,7 +3066,7 @@ export async function updateTaskAssignees(taskId: string, workspaceId: string, a
 
 export async function updateTaskWatchers(taskId: string, workspaceId: string, watchers: string[]) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   const userId = user?.id;
   if (!userId) return { error: "Unauthenticated" };
 
@@ -3201,7 +3202,7 @@ export async function moveTasksInBulk(payload: {
   try {
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
-    const { data: { user } } = await supabase.auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return { error: "Unauthenticated" };
 
     const { taskIds, targetWorkspaceId, targetSubWorkspaceId, targetParentTaskId, newOwnerId, newParticipantIds } = payload;
@@ -3369,7 +3370,7 @@ export async function transferTask(payload: {
     const { taskId, targetWorkspaceId, targetSubworkspaceId, newAssigneeId, newExecutors, droppedUsers, remarks } = payload;
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
-    const { data: { user } } = await supabase.auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return { error: "Unauthenticated" };
 
     const { hasPermission } = await import('@/lib/permissions');
@@ -3539,7 +3540,7 @@ export async function getTransferableWorkspaces() {
   try {
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
-    const { data: { user } } = await supabase.auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return [];
 
     const { getVisibleWorkspaces } = await import('@/lib/repositories/workspaces');
@@ -3555,7 +3556,7 @@ export async function acknowledgeTaskAmendment(taskId: string) {
   try {
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
-    const { data: { user } } = await supabase.auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return { error: "Unauthenticated" };
 
     const { hasAnyPermission, canAccessTask, isSuperAdmin } = await import('@/lib/permissions');
@@ -3612,7 +3613,7 @@ export async function acknowledgeTaskAmendment(taskId: string) {
 export async function fetchWorkspaceTasksList(workspaceId: string) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return [];
     const { canAccessWorkspace } = await import("@/lib/permissions");
     if (!(await canAccessWorkspace(user.id, workspaceId))) return [];
@@ -3634,7 +3635,7 @@ export async function fetchWorkspaceTasksList(workspaceId: string) {
 export async function assignUserToTasksBatch(userId: string, assignments: { taskId: string; role: 'primary' | 'executor' }[]) {
   try {
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user) return { error: "Unauthenticated. Please log in." };
 
     const { hasPermission } = await import("@/lib/permissions");
@@ -3708,7 +3709,7 @@ export async function stopTaskRecurrence(ruleId: string): Promise<{ success?: bo
   try {
     if (!ruleId) return { error: "Recurrence rule ID is required." };
     const cookieStore = await cookies();
-    const { data: { user } } = await createClient(cookieStore).auth.getUser();
+    const { user } = await getCachedUser();
     if (!user?.id) return { error: "Unauthenticated" };
 
     const { data: rule, error: ruleErr } = await supabaseAdmin

@@ -310,24 +310,41 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       ])
     ).slice(0, 1500);
 
-    const [escRes, extRes] = await Promise.all([
-      visibleTaskIdsAll.length > 0
-        ? supabaseAdmin
+    // Fetch escalations & due-date extensions strictly for visible records (chunked <=150 UUIDs to avoid HTTP 414)
+    const CHUNK_IDS = 150;
+    const chunkIds = (arr: string[]) => {
+      const out: string[][] = [];
+      for (let i = 0; i < arr.length; i += CHUNK_IDS) out.push(arr.slice(i, i + CHUNK_IDS));
+      return out;
+    };
+    const escChunks = chunkIds(visibleTaskIdsAll);
+    const extChunks = chunkIds(visibleEntityIdsAll);
+
+    const [escBatchResults, extBatchResults] = await Promise.all([
+      Promise.all(
+        escChunks.map((ids) =>
+          supabaseAdmin
             .from("task_escalations")
             .select("id, task_id, escalation_level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
-            .in("task_id", visibleTaskIdsAll)
+            .in("task_id", ids)
             .order("created_at", { ascending: false })
-            .limit(2000)
-        : Promise.resolve({ data: [] as any[] }),
-      visibleEntityIdsAll.length > 0
-        ? supabaseAdmin
+            .limit(500)
+        )
+      ),
+      Promise.all(
+        extChunks.map((ids) =>
+          supabaseAdmin
             .from("task_due_extension_requests")
             .select("id, entity_type, entity_id, status, original_end_date, requested_end_date, approved_end_date, reason, requested_by, approver_id, decided_by, decided_at, created_at")
-            .in("entity_id", visibleEntityIdsAll)
+            .in("entity_id", ids)
             .order("created_at", { ascending: false })
-            .limit(2000)
-        : Promise.resolve({ data: [] as any[] }),
+            .limit(500)
+        )
+      ),
     ]);
+
+    const escRes = { data: escBatchResults.flatMap((r) => r.data || []) };
+    const extRes = { data: extBatchResults.flatMap((r) => r.data || []) };
 
     const escByTask = new Map<string, any[]>();
     for (const row of escRes.data || []) {

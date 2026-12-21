@@ -1,4 +1,5 @@
 "use server";
+import { getCachedUser } from "@/lib/auth/cached-user";
 
 import { supabaseAdmin } from '@/lib/supabase/service_role';
 import { revalidatePath } from 'next/cache';
@@ -18,7 +19,7 @@ async function signedInUserId(): Promise<string | null> {
   try {
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
-    const { data: { user } } = await supabase.auth.getUser();
+    const { user } = await getCachedUser();
     return user?.id ?? null;
   } catch {
     return null;
@@ -1519,7 +1520,7 @@ export async function fetchRequirementAnalyticsData() {
 
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return [];
 
   const { hasPermission } = await import('@/lib/permissions');
@@ -1915,7 +1916,7 @@ export async function fetchRequirementApprovalFlow(reqId: string, _timestamp?: n
 
 export async function createTaskFromRequirement(reqId: string, workspaceId: string, subWorkspaceId: string | null, taskPayload: any) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return { error: "Unauthenticated" };
 
   // Import task creation logic dynamically to avoid circular dependencies if any
@@ -2045,7 +2046,7 @@ export async function fetchLinkedTasks(reqId: string) {
 
 export async function markRequirementPutToUse(reqId: string, putToUseDate: string) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return { error: 'Unauthenticated' };
   const isAuthorized = await canModifyRequirement(reqId, user.id);
   if (!isAuthorized) return { error: 'Unauthorized: You do not have permission to close this requirement.' };
@@ -2129,7 +2130,7 @@ export async function syncAmendmentToTasks(reqId: string, performedBy: string, a
 
 export async function amendRequirement(reqId: string, revisedDetails: string, needsReapproval: boolean, attachmentData?: { file_name: string, file_size: number, mime_type: string, storage_path: string }) {
   const cookieStore = await cookies();
-  const { data: { user } } = await createClient(cookieStore).auth.getUser();
+  const { user } = await getCachedUser();
   if (!user) return { error: 'Unauthenticated' };
   const isAuthorized = await canModifyRequirement(reqId, user.id);
   if (!isAuthorized) return { error: 'Unauthorized: You do not have permission to amend this requirement.' };

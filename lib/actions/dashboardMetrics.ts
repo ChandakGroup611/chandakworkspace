@@ -25,22 +25,29 @@ export async function fetchLiveDashboardMetrics() {
   const userId = user.id;
 
   try {
-    // Calculate complete enterprise hierarchical scope
-    const scope = await getUserAccessScope(userId);
-    const isSuperAdmin = scope.isSuperAdmin;
-    const userIdsForScope = scope.subordinateUserIds; // self + all direct/indirect reports
-
-    // Always fetch enrolled workspaces for personal dashboard
+    // Wave 1: run scope calculation, own workspace memberships, and own task participations in parallel
     let workspaceIds: string[] = [];
     let subWorkspaceIds: string[] = [];
     let participantTaskIds: string[] = [];
-    // 1. Get workspaces where user is enrolled or created
-    const { data: wsMembers } = await supabase
-      .from("workspace_members")
-      .select("workspace_id, workspaces!inner(id)")
-      .eq("user_id", userId)
-      .eq("is_deleted", false)
-      .eq("workspaces.is_deleted", false);
+
+    const [scope, { data: wsMembers }, { data: myTaskParticipants }] = await Promise.all([
+      getUserAccessScope(userId),
+      supabase
+        .from("workspace_members")
+        .select("workspace_id, workspaces!inner(id)")
+        .eq("user_id", userId)
+        .eq("is_deleted", false)
+        .eq("workspaces.is_deleted", false),
+      supabase
+        .from("task_participants")
+        .select("task_id, tasks!inner(id)")
+        .eq("user_id", userId)
+        .eq("tasks.is_deleted", false)
+        .limit(1000),
+    ]);
+
+    const isSuperAdmin = scope.isSuperAdmin;
+    const userIdsForScope = scope.subordinateUserIds; // self + all direct/indirect reports
 
     workspaceIds = wsMembers?.map(m => m.workspace_id) || [];
 
@@ -49,33 +56,18 @@ export async function fetchLiveDashboardMetrics() {
       userScopeChunks.push(userIdsForScope.slice(i, i + 100));
     }
 
-    const wsCreatedResults = await Promise.all(
-      userScopeChunks.map((uChunk) =>
-        supabase
-          .from("workspaces")
-          .select("id")
-          .in("created_by", uChunk)
-          .eq("is_deleted", false)
-          .limit(500)
-      )
-    );
-    for (const { data: wsCreated } of wsCreatedResults) {
-      if (wsCreated) {
-        wsCreated.forEach(w => {
-          if (!workspaceIds.includes(w.id)) workspaceIds.push(w.id);
-        });
-      }
-    }
-
-    // Get tasks where user is a participant (for scope & personal "Enrolled me" filter)
-    const myEnrolledTaskIds = new Set<string>();
-    const [{ data: myTaskParticipants }, partTaskResults] = await Promise.all([
-      supabase
-        .from("task_participants")
-        .select("task_id, tasks!inner(id)")
-        .eq("user_id", userId)
-        .eq("tasks.is_deleted", false)
-        .limit(1000),
+    // Wave 2: run subordinate workspaces and subordinate task participations in parallel
+    const [wsCreatedResults, partTaskResults] = await Promise.all([
+      Promise.all(
+        userScopeChunks.map((uChunk) =>
+          supabase
+            .from("workspaces")
+            .select("id")
+            .in("created_by", uChunk)
+            .eq("is_deleted", false)
+            .limit(500)
+        )
+      ),
       Promise.all(
         userScopeChunks.map((uChunk) =>
           supabase
@@ -87,6 +79,17 @@ export async function fetchLiveDashboardMetrics() {
         )
       ),
     ]);
+
+    for (const { data: wsCreated } of wsCreatedResults) {
+      if (wsCreated) {
+        wsCreated.forEach(w => {
+          if (!workspaceIds.includes(w.id)) workspaceIds.push(w.id);
+        });
+      }
+    }
+
+    // Get tasks where user is a participant (for scope & personal "Enrolled me" filter)
+    const myEnrolledTaskIds = new Set<string>();
     if (myTaskParticipants) {
       myTaskParticipants.forEach((p: any) => myEnrolledTaskIds.add(p.task_id));
     }
