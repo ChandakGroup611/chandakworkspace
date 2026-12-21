@@ -4,38 +4,50 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
+import {
   Users,
   Calendar,
-  Filter,
-  CheckCircle2,
   AlertTriangle,
   Clock,
   Layers,
   ArrowRight,
-  TrendingUp,
   RefreshCw,
-  SlidersHorizontal,
-  Flame,
-  FileCheck2,
-  Ticket,
-  FolderKanban,
-  CheckSquare,
-  ShieldCheck,
-  History,
   RotateCcw,
-  Sparkles,
-  ArrowUpDown
+  ArrowUpDown,
+  Search,
+  ShieldAlert,
+  CalendarClock,
+  CheckCircle2,
+  Flame,
 } from "lucide-react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { MultiSelectFilter } from "@/components/ui/MultiSelectFilter";
-import { fetchLivePortfolioData, PortfolioItem, PortfolioUser } from "@/lib/actions/portfolioMetrics";
+import {
+  fetchLivePortfolioData,
+  type PortfolioItem,
+  type PortfolioUser,
+} from "@/lib/actions/portfolioMetrics";
 import { PortfolioCharts } from "./PortfolioCharts";
 import { PortfolioTables } from "./PortfolioTables";
 import { UserComparisonMatrix } from "./UserComparisonMatrix";
 import { cn } from "@/lib/utils";
-import { computeSafeOnTimeRate, getIstTodayKey, toIstDateKey } from "@/lib/dashboard/kpi-contract";
+import {
+  computeSafeOnTimeRate,
+  getIstDaysRemaining,
+  getIstTodayKey,
+  toIstDateKey,
+} from "@/lib/dashboard/kpi-contract";
 import { getRecordHref } from "@/lib/dashboard/metric-filters";
 import { formatTenantDate } from "@/lib/utils/date-utils";
 
@@ -47,11 +59,80 @@ const SCOPE_OPTIONS = [
   { value: "Workspaces", label: "Workspaces" },
 ];
 
-type DatePreset = "this_week" | "last_week" | "this_month" | "last_month" | "last_30_days" | "custom" | "all";
+const PRIORITY_OPTIONS = [
+  { value: "Critical", label: "Critical" },
+  { value: "High", label: "High" },
+  { value: "Medium", label: "Medium" },
+  { value: "Low", label: "Low" },
+  { value: "Standard", label: "Standard" },
+];
+
+type DatePreset =
+  | "this_week"
+  | "last_week"
+  | "this_month"
+  | "last_month"
+  | "last_30_days"
+  | "custom"
+  | "all";
+
+type DailyWorkTab =
+  | "due_today"
+  | "overdue"
+  | "completed_today"
+  | "awaiting"
+  | "upcoming"
+  | "updated";
+
+type EscalationFilter = "all" | "escalated" | "resolved" | "none";
+type ExtensionFilter = "all" | "pending" | "approved" | "rejected" | "none";
+
+function isBlockedItem(item: PortfolioItem): boolean {
+  const s = String(item.rawStatus || "").toLowerCase();
+  return item.status !== "Resolved" && (s.includes("hold") || s.includes("block"));
+}
+
+function isAwaitingMyAction(item: PortfolioItem): boolean {
+  if (item.status === "Resolved") return false;
+  return Boolean(
+    item.status === "Review" ||
+      item.isEscalated ||
+      Number(item.pendingExtensionCount || 0) > 0 ||
+      isBlockedItem(item)
+  );
+}
+
+function isInProgressItem(item: PortfolioItem): boolean {
+  if (item.status === "Resolved") return false;
+  if (item.lifecycle === "not_started") return false;
+  const s = String(item.rawStatus || "").toLowerCase();
+  if (!item.lifecycle && (s === "new" || s === "to do" || s === "open" || s === "assigned" || s === "planning")) {
+    return false;
+  }
+  return true;
+}
+
+function isNotStartedItem(item: PortfolioItem): boolean {
+  if (item.status === "Resolved") return false;
+  return !isInProgressItem(item);
+}
+
+function relativeTimeLabel(iso?: string | null): string {
+  if (!iso) return "—";
+  const ms = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(ms) || ms < 0) return formatTenantDate(iso);
+  const mins = Math.floor(ms / 60000);
+  if (mins < 60) return `${Math.max(1, mins)}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  return formatTenantDate(iso);
+}
 
 export function MyPortfolioSection() {
   const router = useRouter();
-  // 1. Fetch live portfolio data via TanStack Query
+
   const { data, isLoading, isFetching, refetch, error } = useQuery({
     queryKey: ["portfolio", "live_metrics"],
     queryFn: async () => {
@@ -62,7 +143,7 @@ export function MyPortfolioSection() {
     refetchInterval: 120000,
     staleTime: 60000,
     refetchOnWindowFocus: false,
-    refetchIntervalInBackground: false
+    refetchIntervalInBackground: false,
   });
 
   const rawItems: PortfolioItem[] = data?.items || [];
@@ -73,20 +154,21 @@ export function MyPortfolioSection() {
   const canCompareUsers = Boolean(data?.canCompareUsers);
   const todayIst = data?.istTodayKey || getIstTodayKey();
 
-  // 2. Filter States
+  // Filter States
   const [datePreset, setDatePreset] = useState<DatePreset>("this_month");
   const [customStartDate, setCustomStartDate] = useState<string>("");
   const [customEndDate, setCustomEndDate] = useState<string>("");
-
-  const [selectedScopes, setSelectedScopes] = useState<string[]>(SCOPE_OPTIONS.map(s => s.value));
+  const [selectedScopes, setSelectedScopes] = useState<string[]>(SCOPE_OPTIONS.map((s) => s.value));
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
   const [selectedWorkspaces, setSelectedWorkspaces] = useState<string[]>([]);
-  const [dailyTab, setDailyTab] = useState<"due_today" | "overdue" | "completed_today" | "in_progress" | "governance">("due_today");
+  const [escalationFilter, setEscalationFilter] = useState<EscalationFilter>("all");
+  const [extensionFilter, setExtensionFilter] = useState<ExtensionFilter>("all");
+  const [dailyTab, setDailyTab] = useState<DailyWorkTab>("due_today");
+  const [dailySearch, setDailySearch] = useState<string>("");
   const [compareMode, setCompareMode] = useState<boolean>(false);
   const [userInitialized, setUserInitialized] = useState<boolean>(false);
 
-  // Default to selecting the current user initially
   useEffect(() => {
     if (!userInitialized && currentUserId) {
       setSelectedUserIds([currentUserId]);
@@ -94,108 +176,93 @@ export function MyPortfolioSection() {
     }
   }, [currentUserId, userInitialized]);
 
-  // Compute calculated start and end dates based on preset
   const { startDate, endDate } = useMemo(() => {
     const now = new Date();
-
     if (datePreset === "this_week") {
-      const day = now.getDay(); // 0 is Sunday
-      const diffToMonday = now.getDate() - day + (day === 0 ? -6 : 1);
-      const monday = new Date(now.setDate(diffToMonday));
+      const copy = new Date(now);
+      const day = copy.getDay();
+      const diffToMonday = copy.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(copy.setDate(diffToMonday));
       monday.setHours(0, 0, 0, 0);
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
       sunday.setHours(23, 59, 59, 999);
       return { startDate: monday.toISOString(), endDate: sunday.toISOString() };
     }
-
     if (datePreset === "last_week") {
-      const day = now.getDay();
-      const diffToMonday = now.getDate() - day + (day === 0 ? -6 : 1) - 7;
-      const lastMonday = new Date(now.setDate(diffToMonday));
+      const copy = new Date(now);
+      const day = copy.getDay();
+      const diffToMonday = copy.getDate() - day + (day === 0 ? -6 : 1) - 7;
+      const lastMonday = new Date(copy.setDate(diffToMonday));
       lastMonday.setHours(0, 0, 0, 0);
       const lastSunday = new Date(lastMonday);
       lastSunday.setDate(lastMonday.getDate() + 6);
       lastSunday.setHours(23, 59, 59, 999);
       return { startDate: lastMonday.toISOString(), endDate: lastSunday.toISOString() };
     }
-
     if (datePreset === "this_month") {
       const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
       const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
       return { startDate: start.toISOString(), endDate: end.toISOString() };
     }
-
     if (datePreset === "last_month") {
       const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
       const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
       return { startDate: start.toISOString(), endDate: end.toISOString() };
     }
-
     if (datePreset === "last_30_days") {
       const start = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
-      return { startDate: start.toISOString(), endDate: new Date().toISOString() };
+      return { startDate: start.toISOString(), endDate: now.toISOString() };
     }
-
     if (datePreset === "custom") {
       return {
         startDate: customStartDate ? new Date(`${customStartDate}T00:00:00+05:30`).toISOString() : null,
-        endDate: customEndDate ? new Date(`${customEndDate}T23:59:59+05:30`).toISOString() : null
+        endDate: customEndDate ? new Date(`${customEndDate}T23:59:59+05:30`).toISOString() : null,
       };
     }
-
-    return { startDate: null, endDate: null }; // "all"
+    return { startDate: null, endDate: null };
   }, [datePreset, customStartDate, customEndDate]);
 
-  // User Dropdown Options
-  const userOptions = useMemo(() => {
-    return usersList.map(u => ({
-      value: u.id,
-      label: u.fullName
-    }));
-  }, [usersList]);
-
-  // Quick Action: Select Only Me
-  const handleSelectMe = () => {
-    if (currentUserId) {
-      setSelectedUserIds([currentUserId]);
-    }
-  };
-
-  // Quick Action: Select All Users (only authorized scope)
-  const handleSelectAllUsers = () => {
-    setSelectedUserIds(usersList.map(u => u.id));
-  };
+  const userOptions = useMemo(
+    () => usersList.map((u) => ({ value: u.id, label: u.fullName })),
+    [usersList]
+  );
 
   const workspaceOptions = useMemo(() => {
     const set = new Set<string>();
-    rawItems.forEach((i) => { if (i.workspaceName) set.add(i.workspaceName); });
-    return Array.from(set).sort().map((w) => ({ value: w, label: w }));
+    rawItems.forEach((i) => {
+      if (i.workspaceName) set.add(i.workspaceName);
+    });
+    return Array.from(set)
+      .sort((a, b) => a.localeCompare(b))
+      .map((w) => ({ value: w, label: w }));
   }, [rawItems]);
 
-  const priorityOptions = [
-    { value: "Critical", label: "Critical" },
-    { value: "High", label: "High" },
-    { value: "Medium", label: "Medium" },
-    { value: "Low", label: "Low" },
-    { value: "Standard", label: "Standard" },
-  ];
+  const handleResetFilters = () => {
+    setDatePreset("this_month");
+    setCustomStartDate("");
+    setCustomEndDate("");
+    setSelectedScopes(SCOPE_OPTIONS.map((s) => s.value));
+    setSelectedPriorities([]);
+    setSelectedWorkspaces([]);
+    setEscalationFilter("all");
+    setExtensionFilter("all");
+    setDailySearch("");
+    if (currentUserId) setSelectedUserIds([currentUserId]);
+  };
 
-  // 3. Filter Items Based on Date Range, Scopes, Users, Priorities, and Workspaces
+  // Filtered items matching ALL active filters
   const filteredItems = useMemo(() => {
     const sTime = startDate ? new Date(startDate).getTime() : 0;
     const eTime = endDate ? new Date(endDate).getTime() : Number.MAX_SAFE_INTEGER;
 
-    return rawItems.filter(item => {
-      if (selectedScopes.length > 0 && !selectedScopes.includes(item.module)) {
-        return false;
-      }
-
-      if (selectedPriorities.length > 0 && !selectedPriorities.includes(item.priority)) {
-        return false;
-      }
-
-      if (selectedWorkspaces.length > 0 && (!item.workspaceName || !selectedWorkspaces.includes(item.workspaceName))) {
+    return rawItems.filter((item) => {
+      if (selectedScopes.length > 0 && !selectedScopes.includes(item.module)) return false;
+      if (selectedPriorities.length > 0 && !selectedPriorities.includes(item.priority)) return false;
+      if (
+        selectedWorkspaces.length > 0 &&
+        (!item.workspaceName || !selectedWorkspaces.includes(item.workspaceName))
+      ) {
         return false;
       }
 
@@ -203,332 +270,329 @@ export function MyPortfolioSection() {
         const matchesUser =
           (item.userId && selectedUserIds.includes(item.userId)) ||
           (item.creatorId && selectedUserIds.includes(item.creatorId));
-
         if (!matchesUser) return false;
+      }
+
+      if (escalationFilter === "escalated" && !item.isEscalated) return false;
+      if (escalationFilter === "resolved" && String(item.escalationStatus || "").toLowerCase() !== "resolved") return false;
+      if (escalationFilter === "none" && (item.isEscalated || item.escalationStatus)) return false;
+
+      if (extensionFilter === "pending" && Number(item.pendingExtensionCount || 0) === 0) return false;
+      if (extensionFilter === "approved" && Number(item.approvedExtensionCount || 0) === 0 && !item.isExtended) return false;
+      if (extensionFilter === "rejected" && Number(item.rejectedExtensionCount || 0) === 0) return false;
+      if (
+        extensionFilter === "none" &&
+        (Number(item.pendingExtensionCount || 0) > 0 ||
+          Number(item.approvedExtensionCount || 0) > 0 ||
+          Number(item.rejectedExtensionCount || 0) > 0 ||
+          item.isExtended)
+      ) {
+        return false;
       }
 
       if (startDate || endDate) {
         const cTime = new Date(item.createdAt).getTime();
         const uTime = new Date(item.updatedAt).getTime();
         const dTime = item.dueDate ? new Date(item.dueDate).getTime() : 0;
-
-        const isCreatedInPeriod = cTime >= sTime && cTime <= eTime;
-        const isUpdatedInPeriod = uTime >= sTime && uTime <= eTime;
-        const isDueInPeriod = dTime >= sTime && dTime <= eTime;
-        const isCurrentlyOverdue = item.isOverdue;
-
-        return isCreatedInPeriod || isUpdatedInPeriod || isDueInPeriod || isCurrentlyOverdue;
+        const isRelevant =
+          (cTime >= sTime && cTime <= eTime) ||
+          (uTime >= sTime && uTime <= eTime) ||
+          (dTime >= sTime && dTime <= eTime) ||
+          item.isOverdue ||
+          item.isDueToday ||
+          Number(item.pendingExtensionCount || 0) > 0 ||
+          Boolean(item.isEscalated);
+        if (!isRelevant) return false;
       }
 
       return true;
     });
-  }, [rawItems, selectedScopes, selectedPriorities, selectedWorkspaces, selectedUserIds, startDate, endDate]);
+  }, [
+    rawItems,
+    selectedScopes,
+    selectedPriorities,
+    selectedWorkspaces,
+    selectedUserIds,
+    escalationFilter,
+    extensionFilter,
+    startDate,
+    endDate,
+  ]);
 
-  // 4. Point 1 - Segregated KPI Calculations (Strict Live Data)
-  const kpis = useMemo(() => {
+  // Complete 14 Personal KPIs + Performance Metrics
+  const stats = useMemo(() => {
     const sTime = startDate ? new Date(startDate).getTime() : 0;
     const eTime = endDate ? new Date(endDate).getTime() : Number.MAX_SAFE_INTEGER;
 
-    let createdCount = 0;
-    let closedCount = 0;
-    let overdueCount = 0;
-    let dueNotCompletedCount = 0;
-    let activeCount = 0;
-    let inReviewCount = 0;
-    let onTimeCompletedCount = 0;
-    let revisionCount = 0;
-    let dueTodayCount = 0;
-    let dueThisWeekCount = 0;
-    let completedTodayCount = 0;
-    let escalatedCount = 0;
-    let pendingExtensionsCount = 0;
-    let approvedExtensionsCount = 0;
+    let notStarted = 0;
+    let inProgress = 0;
+    let completed = 0;
+    let completedInPeriod = 0;
+    let completedToday = 0;
+    let onTimeCompleted = 0;
+    let delayedCompleted = 0;
+    let completionDaysSum = 0;
+    let completionDaysCount = 0;
+    let pending = 0;
+    let overdue = 0;
+    let dueToday = 0;
+    let dueThisWeek = 0;
+    let upcoming14d = 0;
+    let blocked = 0;
+    let awaitingAction = 0;
+    let escalated = 0;
+    let approvedExtTasks = 0;
+    let pendingExtRequests = 0;
 
-    // Module specific counts for created items
-    const createdByModule: Record<string, number> = {
-      Tasks: 0,
-      "Sub Tasks": 0,
-      Tickets: 0,
-      Requirements: 0,
-      Workspaces: 0
-    };
-
-    filteredItems.forEach(item => {
-      const cTime = new Date(item.createdAt).getTime();
-      const uTime = new Date(item.updatedAt).getTime();
+    filteredItems.forEach((item) => {
       const isResolved = item.status === "Resolved";
-      const isReview = item.status === "Review";
 
-      // Created in period
-      if (cTime >= sTime && cTime <= eTime) {
-        createdCount++;
-        if (createdByModule[item.module] !== undefined) {
-          createdByModule[item.module]++;
-        }
-      }
-
-      // Closed / Resolved in period
       if (isResolved) {
-        if (toIstDateKey(item.completedAt || item.updatedAt) === todayIst) {
-          completedTodayCount++;
+        completed++;
+        const compIso = item.completedAt || item.updatedAt;
+        const compKey = toIstDateKey(compIso);
+        if (compKey === todayIst) completedToday++;
+
+        const compTime = new Date(compIso).getTime();
+        if (compTime >= sTime && compTime <= eTime) {
+          completedInPeriod++;
+          if (item.isOnTime) onTimeCompleted++;
+          else delayedCompleted++;
         }
-        if (uTime >= sTime && uTime <= eTime) {
-          closedCount++;
-          if (item.isOnTime) {
-            onTimeCompletedCount++;
-          }
+
+        const startMs = new Date(item.createdAt).getTime();
+        if (!Number.isNaN(startMs) && !Number.isNaN(compTime) && compTime >= startMs) {
+          completionDaysSum += (compTime - startMs) / (1000 * 3600 * 24);
+          completionDaysCount++;
         }
       } else {
-        if (isReview) inReviewCount++;
-        else activeCount++;
-        if (item.isDueToday) dueTodayCount++;
-        if (item.isDueThisWeek) dueThisWeekCount++;
-        if (item.isEscalated) escalatedCount++;
+        pending++;
+        if (isNotStartedItem(item)) notStarted++;
+        else inProgress++;
+
+        if (item.isOverdue) overdue++;
+        if (item.isDueToday) dueToday++;
+        if (item.isDueThisWeek) dueThisWeek++;
+
+        const rem = getIstDaysRemaining(item.effectiveDueDate || item.dueDate, todayIst);
+        if (rem !== null && rem >= 0 && rem <= 14) upcoming14d++;
+
+        if (isBlockedItem(item)) blocked++;
+        if (isAwaitingMyAction(item)) awaitingAction++;
+        if (item.isEscalated) escalated++;
       }
 
-      // Overdue
-      if (item.isOverdue) {
-        overdueCount++;
-      }
+      if (Number(item.approvedExtensionCount || 0) > 0 || item.isExtended) approvedExtTasks++;
+      pendingExtRequests += Number(item.pendingExtensionCount || 0);
+    });
 
-      // Due But Not Completed in between period
-      if (item.dueDate) {
-        const dTime = new Date(item.dueDate).getTime();
-        if (dTime >= sTime && dTime <= eTime) {
-          if (
-            (!isResolved && dTime < Date.now()) ||
-            (isResolved && item.completedAt && (toIstDateKey(item.completedAt) || "") > (toIstDateKey(item.dueDate) || ""))
-          ) {
-            dueNotCompletedCount++;
-          }
-        }
-      }
+    const onTimeRate = computeSafeOnTimeRate(onTimeCompleted, completedInPeriod);
+    const avgCompletionDays =
+      completionDaysCount > 0 ? Math.round((completionDaysSum / completionDaysCount) * 10) / 10 : null;
 
-      // Extensions & revisions
-      pendingExtensionsCount += Number(item.pendingExtensionCount || 0);
-      if (Number(item.approvedExtensionCount || 0) > 0 || item.isExtended) {
-        approvedExtensionsCount++;
-      }
-      if ((item.revisionCount && item.revisionCount > 0) || item.revisedAt || (item.originalDueDate && item.dueDate && item.originalDueDate !== item.dueDate)) {
-        revisionCount++;
+    // Weekly trend (last 4 rolling weeks of completions in IST)
+    const nowMs = Date.now();
+    const weekBuckets = [
+      { name: "W-3", onTime: 0, delayed: 0 },
+      { name: "W-2", onTime: 0, delayed: 0 },
+      { name: "W-1", onTime: 0, delayed: 0 },
+      { name: "This Wk", onTime: 0, delayed: 0 },
+    ];
+    filteredItems.forEach((item) => {
+      if (item.status !== "Resolved") return;
+      const compMs = new Date(item.completedAt || item.updatedAt).getTime();
+      if (Number.isNaN(compMs)) return;
+      const daysAgo = Math.floor((nowMs - compMs) / (1000 * 3600 * 24));
+      if (daysAgo < 0 || daysAgo >= 28) return;
+      const idx = 3 - Math.floor(daysAgo / 7);
+      if (idx >= 0 && idx <= 3) {
+        if (item.isOnTime) weekBuckets[idx].onTime++;
+        else weekBuckets[idx].delayed++;
       }
     });
 
-    const onTimeRate = computeSafeOnTimeRate(onTimeCompletedCount, closedCount);
-
     return {
-      createdCount,
-      closedCount,
-      completedTodayCount,
-      dueTodayCount,
-      dueThisWeekCount,
-      overdueCount,
-      dueNotCompletedCount,
-      activeCount,
-      inReviewCount,
+      total: filteredItems.length,
+      notStarted,
+      inProgress,
+      completed,
+      completedInPeriod,
+      completedToday,
+      onTimeCompleted,
+      delayedCompleted,
       onTimeRate,
-      escalatedCount,
-      pendingExtensionsCount,
-      approvedExtensionsCount,
-      revisionCount,
-      createdByModule
+      avgCompletionDays,
+      pending,
+      overdue,
+      dueToday,
+      dueThisWeek,
+      upcoming14d,
+      blocked,
+      awaitingAction,
+      escalated,
+      approvedExtTasks,
+      pendingExtRequests,
+      weekBuckets,
     };
   }, [filteredItems, startDate, endDate, todayIst]);
 
-  const dailyWorkRows = useMemo(() => {
+  // Actionable Daily Work rows
+  const dailyRows = useMemo(() => {
+    const q = dailySearch.trim().toLowerCase();
     const base = filteredItems.filter((item) => {
-      if (dailyTab === "due_today") return item.status !== "Resolved" && item.isDueToday;
-      if (dailyTab === "overdue") return item.isOverdue;
-      if (dailyTab === "completed_today") return item.status === "Resolved" && toIstDateKey(item.completedAt || item.updatedAt) === todayIst;
-      if (dailyTab === "in_progress") return item.status !== "Resolved";
-      return Boolean(item.isEscalated || Number(item.pendingExtensionCount || 0) > 0 || Number(item.approvedExtensionCount || 0) > 0 || item.isExtended);
+      if (dailyTab === "due_today" && !(item.status !== "Resolved" && item.isDueToday)) return false;
+      if (dailyTab === "overdue" && !item.isOverdue) return false;
+      if (
+        dailyTab === "completed_today" &&
+        !(item.status === "Resolved" && toIstDateKey(item.completedAt || item.updatedAt) === todayIst)
+      ) {
+        return false;
+      }
+      if (dailyTab === "awaiting" && !isAwaitingMyAction(item)) return false;
+      if (dailyTab === "upcoming") {
+        const rem = getIstDaysRemaining(item.effectiveDueDate || item.dueDate, todayIst);
+        if (item.status === "Resolved" || rem === null || rem < 0 || rem > 14) return false;
+      }
+      if (q) {
+        const hay = `${item.code || ""} ${item.title} ${item.workspaceName || ""} ${item.userName} ${item.rawStatus}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
-    return base.slice(0, 20);
-  }, [filteredItems, dailyTab, todayIst]);
 
-  const activeUserCount = selectedUserIds.length > 0 ? selectedUserIds.length : usersList.length;
+    if (dailyTab === "updated") {
+      return [...base]
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+        .slice(0, 25);
+    }
+    return [...base]
+      .sort((a, b) => {
+        const aRem = a.daysRemaining ?? 9999;
+        const bRem = b.daysRemaining ?? 9999;
+        return aRem - bRem;
+      })
+      .slice(0, 25);
+  }, [filteredItems, dailyTab, dailySearch, todayIst]);
+
+  // Personal Action Centre rows (urgent items needing action)
+  const actionItems = useMemo(() => {
+    return filteredItems
+      .filter(
+        (item) =>
+          item.status !== "Resolved" &&
+          (item.isEscalated ||
+            Number(item.pendingExtensionCount || 0) > 0 ||
+            isBlockedItem(item) ||
+            item.status === "Review")
+      )
+      .sort((a, b) => {
+        const score = (x: PortfolioItem) =>
+          (x.isEscalated ? 100 : 0) +
+          (Number(x.pendingExtensionCount || 0) > 0 ? 80 : 0) +
+          (isBlockedItem(x) ? 60 : 0) +
+          (x.isOverdue ? 40 : 0);
+        return score(b) - score(a);
+      })
+      .slice(0, 6);
+  }, [filteredItems]);
+
+  // Escalations & Date Extensions rows
+  const governanceRows = useMemo(() => {
+    return filteredItems
+      .filter(
+        (item) =>
+          item.isEscalated ||
+          Boolean(item.escalationStatus) ||
+          Number(item.pendingExtensionCount || 0) > 0 ||
+          Number(item.approvedExtensionCount || 0) > 0 ||
+          Number(item.rejectedExtensionCount || 0) > 0 ||
+          item.isExtended
+      )
+      .slice(0, 6);
+  }, [filteredItems]);
+
+  const pct = (n: number) => (stats.total > 0 ? `${Math.round((n / stats.total) * 100)}%` : "0%");
+  const openTrackCount = Math.max(0, stats.pending - stats.overdue);
+
+  const route = (href: string) => router.push(href);
 
   return (
-    <div className="w-full space-y-6 animate-in fade-in duration-150">
-      
-      {/* SECTION MASTER HEADER & FILTER BAR */}
-      <div className="p-5 rounded-lg border border-border shadow-sm theme-card-structural space-y-4">
-        
-        {/* Top Title & Quick Actions */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="w-full space-y-4 animate-in fade-in duration-150">
+      {/* 1. COMPACT FILTER RIBBON */}
+      <div className="rounded-xl border border-border bg-surface p-3 sm:p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            {/* The page title already says "My portfolio": this is the section heading (30 Nov 2026) */}
-            <div>
-              <h2 className="text-[15px] font-semibold text-foreground">
-                User analytics
-              </h2>
-              <p className="text-[12.5px] text-muted">
-                Your own, your team&apos;s and compared workload, with how deadlines were revised over time
-              </p>
-            </div>
+            <h2 className="text-[14.5px] font-semibold text-foreground">
+              Personal daily command centre
+            </h2>
+            <p className="text-[11.5px] text-muted">
+              Business date: {formatTenantDate(todayIst)} (IST) · Click any KPI or row to drill into its record
+            </p>
           </div>
-
-          <div className="flex items-center gap-2.5 flex-wrap">
-            
-            {/* COMPARE MODE TOGGLE BUTTON (only for managers / admins with > 1 authorized user) */}
+          <div className="flex flex-wrap items-center gap-2">
             {canCompareUsers && (
               <AppButton
                 variant={compareMode ? "primary" : "outline"}
                 size="sm"
-                leftIcon={<ArrowUpDown className="h-4 w-4" />}
-                onClick={() => setCompareMode(!compareMode)}
-                className={cn(
-                  "font-semibold transition-all shadow-sm",
-                  compareMode 
-                    ? "bg-primary ring-2 ring-ring" 
-                    : "border-border hover:border-primary"
-                )}
+                leftIcon={<ArrowUpDown className="h-3.5 w-3.5" />}
+                onClick={() => setCompareMode((p) => !p)}
               >
-                {compareMode ? "Compare Mode Active" : "Compare Users"}
-                {compareMode && (
-                  <span className="ml-1.5 px-1.5 py-0.2 bg-sunken text-subtle rounded-full text-[11px]">
-                    ON
-                  </span>
-                )}
+                {compareMode ? "Compare: On" : "Compare users"}
               </AppButton>
             )}
-
             <AppButton
               variant="outline"
               size="sm"
               leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-              onClick={() => {
-                setDatePreset("this_month");
-                setCustomStartDate("");
-                setCustomEndDate("");
-                setSelectedScopes(SCOPE_OPTIONS.map((s) => s.value));
-                setSelectedPriorities([]);
-                setSelectedWorkspaces([]);
-                if (currentUserId) setSelectedUserIds([currentUserId]);
-              }}
-              className="border-border text-xs"
+              onClick={handleResetFilters}
             >
-              Clear filters
+              Reset filters
             </AppButton>
-
-            {/* LIVE REFRESH BUTTON */}
             <AppButton
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />}
               onClick={() => refetch()}
-              className="border-border text-xs"
             >
               Refresh
             </AppButton>
-
           </div>
         </div>
 
-        <div className="h-px bg-border/50" />
-
-        {/* Granular Filters Bar */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-          
-          {/* 1. Date Range Preset */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-muted flex items-center gap-1">
-              <Calendar className="h-3 w-3 text-accent-soft-text" /> Time window
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 pt-2 border-t border-border/60">
+          <div>
+            <label className="text-[11px] font-medium text-muted flex items-center gap-1 mb-1">
+              <Calendar className="h-3 w-3" /> Time window
             </label>
             <select
               value={datePreset}
               onChange={(e) => setDatePreset(e.target.value as DatePreset)}
-              className="w-full bg-background border border-border rounded-lg px-3 py-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              className="w-full h-9 rounded-lg border border-border bg-sunken/60 px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             >
-              <option value="this_week">This week (mon - sun)</option>
+              <option value="this_month">This month</option>
+              <option value="this_week">This week</option>
               <option value="last_week">Last week</option>
-              <option value="this_month">This month (current)</option>
               <option value="last_month">Last month</option>
-              <option value="last_30_days">Last 30 days rolling</option>
-              <option value="custom">Custom date range…</option>
-              <option value="all">All time (no constraint)</option>
+              <option value="last_30_days">Last 30 days</option>
+              <option value="custom">Custom range…</option>
+              <option value="all">All time</option>
             </select>
           </div>
 
-          {/* 2. Scope / Entity Filter */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-muted flex items-center gap-1">
-              <Layers className="h-3 w-3 text-accent-soft-text" /> Entity scope
+          <div>
+            <label className="text-[11px] font-medium text-muted flex items-center gap-1 mb-1">
+              <Layers className="h-3 w-3" /> Entity scope
             </label>
             <MultiSelectFilter
               options={SCOPE_OPTIONS}
               selectedValues={selectedScopes}
               onChange={setSelectedScopes}
-              placeholder="Scope types"
+              placeholder="All scopes"
             />
           </div>
 
-          {/* 3. User Selection */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between items-center">
-              <label className="text-[11px] font-semibold text-muted flex items-center gap-1">
-                <Users className="h-3 w-3 text-accent-soft-text" /> Selected users
-              </label>
-              <div className="flex items-center gap-1 text-[11px]">
-                <button
-                  type="button"
-                  onClick={handleSelectMe}
-                  className="text-accent-soft-text hover:underline font-semibold"
-                >
-                  Only me
-                </button>
-                {canViewTeam && usersList.length > 1 && (
-                  <>
-                    <span className="text-muted">·</span>
-                    <button
-                      type="button"
-                      onClick={handleSelectAllUsers}
-                      className="text-muted hover:text-foreground"
-                    >
-                      All team ({usersList.length})
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-            <MultiSelectFilter
-              options={userOptions}
-              selectedValues={selectedUserIds}
-              onChange={setSelectedUserIds}
-              placeholder="Select users"
-            />
-          </div>
-
-          {/* 4. Active Filter Summary */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-muted flex items-center gap-1">
-              <SlidersHorizontal className="h-3 w-3 text-accent-soft-text" /> Filter scope
-            </label>
-            <div className="p-2 rounded-lg bg-background/60 border border-border text-xs flex items-center justify-between">
-              <span className="font-semibold text-foreground truncate max-w-[130px]">
-                {filteredItems.length} matching items
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent-soft text-accent-soft-text">
-                {activeUserCount} {activeUserCount === 1 ? "User" : "Users"}
-              </span>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Extra Filters: Priority & Workspace */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/40">
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-muted">Priority</label>
-            <MultiSelectFilter
-              options={priorityOptions}
-              selectedValues={selectedPriorities}
-              onChange={setSelectedPriorities}
-              placeholder="All priorities"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-[11px] font-semibold text-muted">Workspace</label>
+          <div>
+            <label className="text-[11px] font-medium text-muted mb-1 block">Workspace</label>
             <MultiSelectFilter
               options={workspaceOptions}
               selectedValues={selectedWorkspaces}
@@ -536,44 +600,173 @@ export function MyPortfolioSection() {
               placeholder="All workspaces"
             />
           </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted mb-1 block">Priority</label>
+            <MultiSelectFilter
+              options={PRIORITY_OPTIONS}
+              selectedValues={selectedPriorities}
+              onChange={setSelectedPriorities}
+              placeholder="All priorities"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted mb-1 block">Escalation</label>
+            <select
+              value={escalationFilter}
+              onChange={(e) => setEscalationFilter(e.target.value as EscalationFilter)}
+              className="w-full h-9 rounded-lg border border-border bg-sunken/60 px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="all">All</option>
+              <option value="escalated">Active escalated</option>
+              <option value="resolved">Resolved escalation</option>
+              <option value="none">Not escalated</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-medium text-muted mb-1 block">Extension</label>
+            <select
+              value={extensionFilter}
+              onChange={(e) => setExtensionFilter(e.target.value as ExtensionFilter)}
+              className="w-full h-9 rounded-lg border border-border bg-sunken/60 px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="all">All</option>
+              <option value="pending">Pending approval</option>
+              <option value="approved">Approved extended</option>
+              <option value="rejected">Rejected</option>
+              <option value="none">No extension</option>
+            </select>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11px] font-medium text-muted flex items-center gap-1">
+                <Users className="h-3 w-3" /> User
+              </label>
+              <span className="flex items-center gap-1 text-[10.5px]">
+                <AppButton
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto p-0 text-[10.5px] font-semibold text-accent-soft-text"
+                  onClick={() => currentUserId && setSelectedUserIds([currentUserId])}
+                >
+                  Me
+                </AppButton>
+                {canViewTeam && usersList.length > 1 && (
+                  <>
+                    <span className="text-muted">·</span>
+                    <AppButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-auto p-0 text-[10.5px] text-muted hover:text-foreground"
+                      onClick={() => setSelectedUserIds(usersList.map((u) => u.id))}
+                    >
+                      All ({usersList.length})
+                    </AppButton>
+                  </>
+                )}
+              </span>
+            </div>
+            <MultiSelectFilter
+              options={userOptions}
+              selectedValues={selectedUserIds}
+              onChange={setSelectedUserIds}
+              placeholder="Select user"
+            />
+          </div>
         </div>
 
-        {/* Custom Date Range Pickers (Rendered if 'custom' is active) */}
         {datePreset === "custom" && (
-          <div className="pt-3 border-t border-border/40 grid grid-cols-1 sm:grid-cols-2 gap-3 animate-in fade-in duration-300">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/60">
             <div>
-              <label className="text-[11px] font-semibold text-muted">From date</label>
+              <label className="text-[11px] font-medium text-muted block mb-1">From date</label>
               <input
                 type="date"
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
-                className="w-full mt-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
               />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-muted">To date</label>
+              <label className="text-[11px] font-medium text-muted block mb-1">To date</label>
               <input
                 type="date"
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}
-                className="w-full mt-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="w-full h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
               />
             </div>
           </div>
         )}
-
       </div>
 
-      {/* ERROR WARNING IF ANY */}
       {error && (
-        <div className="p-4 rounded-lg bg-danger-soft text-danger-text border border-danger-border text-xs flex items-center gap-2">
+        <div className="p-3.5 rounded-lg bg-danger-soft text-danger-text border border-danger-border text-xs flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>Failed to synchronize live portfolio metrics: {(error as any)?.message || "Unknown error"}</span>
+          <span>Failed to load portfolio metrics: {(error as any)?.message || "Unknown error"}</span>
         </div>
       )}
 
-      {/* POINT 4: USER COMPARISON MATRIX (SHOWN WHEN COMPARE MODE IS ACTIVE) */}
-      {compareMode && (
+      {/* 2. HERO + ALL 14 PERSONAL KPIs (CLICKABLE & ROUTED) */}
+      <section aria-label="Personal portfolio summary" className="app-hero rounded-2xl p-4 sm:p-5 text-white grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-center">
+        <div>
+          <span className="text-[12px] app-hero-muted">Total assigned workload</span>
+          <div className="text-[38px] font-extrabold leading-tight tracking-[-0.03em] tabular-nums mt-0.5">
+            {isLoading ? "…" : stats.total}
+          </div>
+          <p className="text-[12px] app-hero-muted mt-1">
+            {stats.pending} open · {stats.completed} completed · On-time:{" "}
+            <strong className="text-white">{stats.onTimeRate === null ? "—" : `${stats.onTimeRate}%`}</strong>
+          </p>
+          <div className="mt-3 flex h-2 overflow-hidden rounded-full app-hero-box">
+            <span className="h-full bg-success" style={{ width: pct(stats.completed) }} />
+            <span className="h-full bg-chart-1" style={{ width: pct(openTrackCount) }} />
+            <span className="h-full bg-danger-solid" style={{ width: pct(stats.overdue) }} />
+          </div>
+          <div className="mt-2 flex flex-wrap gap-3 text-[10.5px] app-hero-muted">
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-success" />Done</span>
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-chart-1" />On track</span>
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-danger-solid" />Overdue</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
+          {([
+            { label: "Not started", val: stats.notStarted, href: "/workspaces/tasks?slice=open", tone: "" },
+            { label: "In progress", val: stats.inProgress, href: "/workspaces/tasks?slice=open", tone: "" },
+            { label: "Completed", val: stats.completed, href: "/deliverables?slice=on_time&title=Completed", tone: "border border-success/50" },
+            { label: "Pending", val: stats.pending, href: "/workspaces/tasks?slice=open", tone: "" },
+            { label: "Overdue", val: stats.overdue, href: "/workspaces/tasks?slice=overdue", tone: "border border-danger/60" },
+            { label: "Due today", val: stats.dueToday, href: "/workspaces/tasks?slice=due_soon", tone: "border border-warning/60" },
+            { label: "Due this week", val: stats.dueThisWeek, href: "/workspaces/tasks?slice=due_soon", tone: "" },
+            { label: "Upcoming (14d)", val: stats.upcoming14d, href: "/workspaces/tasks?slice=due_soon", tone: "" },
+            { label: "Blocked", val: stats.blocked, href: "/workspaces/tasks?slice=open", tone: stats.blocked > 0 ? "border border-danger/50" : "" },
+            { label: "Awaiting action", val: stats.awaitingAction, href: "/deliverables?slice=pending_approval&title=Awaiting+action", tone: stats.awaitingAction > 0 ? "border border-warning/50" : "" },
+            { label: "Escalated", val: stats.escalated, href: "/workspaces/tasks?slice=overdue", tone: stats.escalated > 0 ? "border border-danger/60" : "" },
+            { label: "Approved ext.", val: stats.approvedExtTasks, href: "/workspaces/tasks", tone: "" },
+            { label: "Pending ext. req.", val: stats.pendingExtRequests, href: "/workspaces/approvals", tone: stats.pendingExtRequests > 0 ? "border border-warning/60" : "" },
+          ] as const).map((k) => (
+            <button
+              key={k.label}
+              type="button"
+              onClick={() => route(k.href)}
+              className={cn(
+                "app-hero-box rounded-xl px-3 py-2 text-left transition-all hover:brightness-110 cursor-pointer",
+                k.tone
+              )}
+            >
+              <span className="text-[11px] app-hero-muted block truncate">{k.label}</span>
+              <span className="text-[19px] font-bold tabular-nums block mt-0.5">{k.val}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {compareMode && canCompareUsers && (
         <UserComparisonMatrix
           items={filteredItems}
           users={usersList}
@@ -583,218 +776,353 @@ export function MyPortfolioSection() {
         />
       )}
 
-      {/* POINT 1: CLICKABLE SEGREGATED KPI METRIC CARDS (ROUTED DRILL-DOWNS) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
-        {/* KPI 1: CREATED IN PERIOD */}
-        <button
-          type="button"
-          onClick={() => router.push("/workspaces/tasks")}
-          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-primary/50 relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
-        >
-          <div className="flex justify-between items-start w-full">
+      {/* 3. MAIN SPLIT: MY DAILY WORK CENTRE + ACTION CENTRE & GOVERNANCE */}
+      <div className="grid grid-cols-1 xl:grid-cols-[1.75fr_1fr] gap-4 items-start">
+        {/* MY DAILY WORK CENTRE */}
+        <AppCard className="p-0 border border-border overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-border flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <span className="text-[11px] font-semibold text-muted">Created in period</span>
-              <div className="text-3xl font-semibold text-foreground mt-1 tracking-tight tabular-nums">
-                {kpis.createdCount}
-              </div>
+              <h3 className="text-[14px] font-semibold text-foreground">My daily work centre</h3>
+              <p className="text-[11.5px] text-muted">Click any row to open the task, ticket, or requirement directly</p>
             </div>
-            <div className="p-2.5 rounded-lg bg-accent-soft text-accent-soft-text">
-              <Sparkles className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-[11px]">
-            <span className="text-muted">{kpis.createdByModule.Tasks} tasks · {kpis.createdByModule["Sub Tasks"]} sub · {kpis.createdByModule.Tickets} tkt</span>
-            <ArrowRight className="h-3.5 w-3.5 text-muted" />
-          </div>
-        </button>
-
-        {/* KPI 2: CLOSED / COMPLETED IN PERIOD */}
-        <button
-          type="button"
-          onClick={() => router.push("/deliverables?slice=on_time&title=Completed")}
-          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-success-border relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
-        >
-          <div className="flex justify-between items-start w-full">
-            <div>
-              <span className="text-[11px] font-semibold text-success-text">Closed / completed</span>
-              <div className="text-3xl font-semibold text-success-text mt-1 tracking-tight tabular-nums">
-                {kpis.closedCount}
-              </div>
-            </div>
-            <div className="p-2.5 rounded-lg bg-success-soft text-success-text">
-              <CheckCircle2 className="h-5 w-5" />
+            <div className="relative min-w-[200px] flex-1 sm:flex-none sm:w-60">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted" />
+              <input
+                type="search"
+                value={dailySearch}
+                onChange={(e) => setDailySearch(e.target.value)}
+                placeholder="Search code, title, workspace…"
+                className="w-full h-8 rounded-lg border border-border bg-sunken/60 pl-8 pr-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+              />
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-xs">
-            <span className="text-muted flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-success-text" /> On-time rate
-            </span>
-            <span className="font-semibold text-foreground tabular-nums">
-              {kpis.onTimeRate === null ? "—" : `${kpis.onTimeRate}%`}
-            </span>
-          </div>
-        </button>
-
-        {/* KPI 3: OVERDUE TASK COUNT */}
-        <button
-          type="button"
-          onClick={() => router.push("/workspaces/tasks?slice=overdue")}
-          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-danger-border relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
-        >
-          <div className="flex justify-between items-start w-full">
-            <div>
-              <span className="text-[11px] font-semibold text-danger-text">Currently overdue</span>
-              <div className="text-3xl font-semibold text-danger-text mt-1 tracking-tight tabular-nums">
-                {kpis.overdueCount}
-              </div>
-            </div>
-            <div className="p-2.5 rounded-lg bg-danger-soft text-danger-text">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-xs">
-            <span className="text-muted">{kpis.dueTodayCount} due today · {kpis.dueThisWeekCount} this week</span>
-            <ArrowRight className="h-3.5 w-3.5 text-danger-text" />
-          </div>
-        </button>
-
-        {/* KPI 4: ESCALATIONS & EXTENSIONS */}
-        <button
-          type="button"
-          onClick={() => router.push("/workspaces/approvals")}
-          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-warning-border relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
-        >
-          <div className="flex justify-between items-start w-full">
-            <div>
-              <span className="text-[11px] font-semibold text-warning-text">Escalated / ext. pending</span>
-              <div className="text-3xl font-semibold text-warning-text mt-1 tracking-tight tabular-nums">
-                {kpis.escalatedCount} / {kpis.pendingExtensionsCount}
-              </div>
-            </div>
-            <div className="p-2.5 rounded-lg bg-warning-soft text-warning-text">
-              <Clock className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-xs">
-            <span className="text-muted">Approved ext.: <strong className="text-foreground">{kpis.approvedExtensionsCount}</strong></span>
-            <ArrowRight className="h-3.5 w-3.5 text-warning-text" />
-          </div>
-        </button>
-
-      </div>
-
-      {/* MY DAILY WORK CENTRE */}
-      <AppCard className="p-4 sm:p-5 border border-border shadow-sm theme-card-structural space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-[14px] font-semibold text-foreground">My daily work centre</h3>
-            <p className="text-xs text-muted">Live IST ({todayIst}) schedule, overdue risks, escalations, and deadline extensions</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="px-4 py-2.5 border-b border-border bg-sunken/30 flex flex-wrap items-center gap-1.5">
             {([
-              ["due_today", `Due today (${kpis.dueTodayCount})`],
-              ["overdue", `Overdue (${kpis.overdueCount})`],
-              ["completed_today", `Completed today (${kpis.completedTodayCount})`],
-              ["in_progress", `Open (${kpis.activeCount + kpis.inReviewCount})`],
-              ["governance", `Escalations / ext.`],
+              ["due_today", `Due today (${stats.dueToday})`],
+              ["overdue", `Overdue (${stats.overdue})`],
+              ["completed_today", `Completed today (${stats.completedToday})`],
+              ["awaiting", `Awaiting action (${stats.awaitingAction})`],
+              ["upcoming", `Upcoming (${stats.upcoming14d})`],
+              ["updated", "Recently updated"],
             ] as const).map(([key, label]) => (
-              <button
+              <AppButton
                 key={key}
                 type="button"
+                size="sm"
+                variant={dailyTab === key ? "primary" : "outline"}
                 onClick={() => setDailyTab(key)}
-                className={cn(
-                  "rounded-full px-3 py-1 text-[11.5px] font-semibold border transition-colors",
-                  dailyTab === key
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-surface text-muted border-border hover:text-foreground"
-                )}
+                className="h-7 px-2.5 rounded-full text-[11.5px]"
               >
                 {label}
-              </button>
+              </AppButton>
             ))}
           </div>
-        </div>
 
-        <div className="overflow-x-auto">
-          {dailyWorkRows.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted">
-              No items in this view for the selected filters.
-            </div>
-          ) : (
-            <table className="w-full min-w-[760px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-border text-[11px] text-muted">
-                  <th className="py-2 pr-3 font-semibold">Code</th>
-                  <th className="py-2 pr-3 font-semibold">Title</th>
-                  <th className="py-2 pr-3 font-semibold">Workspace</th>
-                  <th className="py-2 pr-3 font-semibold">Priority</th>
-                  <th className="py-2 pr-3 font-semibold">Status</th>
-                  <th className="py-2 pr-3 font-semibold">Original / effective due</th>
-                  <th className="py-2 pr-3 font-semibold">Days left</th>
-                  <th className="py-2 font-semibold">Owner</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {dailyWorkRows.map((row) => (
-                  <tr
-                    key={`${row.module}-${row.id}`}
-                    onClick={() => router.push(getRecordHref(row, "/?view=portfolio"))}
-                    className="cursor-pointer hover:bg-surface-hover transition-colors"
-                  >
-                    <td className="py-2.5 pr-3 font-mono text-[11px] text-muted whitespace-nowrap">{row.code || "—"}</td>
-                    <td className="py-2.5 pr-3 font-medium text-foreground max-w-[260px] truncate">{row.title}</td>
-                    <td className="py-2.5 pr-3 text-muted whitespace-nowrap">{row.workspaceName || row.module}</td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                      <AppBadge variant={row.priority === "Critical" ? "danger" : row.priority === "High" ? "warning" : "neutral"}>
-                        {row.priority}
-                      </AppBadge>
-                    </td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                      <span className="text-foreground">{row.rawStatus}</span>
-                      {row.isEscalated && <span className="ml-1.5 rounded bg-danger-soft text-danger-text px-1.5 py-0.5 text-[10px] font-semibold">Escalated</span>}
-                      {Number(row.pendingExtensionCount || 0) > 0 && <span className="ml-1.5 rounded bg-warning-soft text-warning-text px-1.5 py-0.5 text-[10px] font-semibold">Ext. pending</span>}
-                    </td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-muted">
-                      {row.originalDueDate ? formatTenantDate(row.originalDueDate) : "—"}
-                      {row.isExtended && row.effectiveDueDate && (
-                        <span className="text-foreground font-semibold"> → {formatTenantDate(row.effectiveDueDate)}</span>
-                      )}
-                    </td>
-                    <td className={cn("py-2.5 pr-3 whitespace-nowrap tabular-nums font-semibold", row.isOverdue ? "text-danger-text" : "text-foreground")}>
-                      {row.status === "Resolved"
-                        ? "Done"
-                        : row.daysRemaining === null || row.daysRemaining === undefined
-                          ? "—"
-                          : row.daysRemaining < 0
-                            ? `${Math.abs(row.daysRemaining)}d overdue`
-                            : row.daysRemaining === 0
-                              ? "Today"
-                              : `${row.daysRemaining}d left`}
-                    </td>
-                    <td className="py-2.5 text-muted whitespace-nowrap">{row.userName}</td>
+          <div className="overflow-x-auto">
+            {dailyRows.length === 0 ? (
+              <div className="py-10 text-center text-xs text-muted">
+                No matching items for this view and filter combination.
+              </div>
+            ) : (
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-sunken/30 text-[11px] text-muted">
+                    <th className="py-2.5 px-3 font-semibold">Task #</th>
+                    <th className="py-2.5 px-3 font-semibold">Title &amp; flags</th>
+                    <th className="py-2.5 px-3 font-semibold">Workspace</th>
+                    <th className="py-2.5 px-3 font-semibold">Priority</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                    <th className="py-2.5 px-3 font-semibold">Assigned</th>
+                    <th className="py-2.5 px-3 font-semibold">Original → Effective due</th>
+                    <th className="py-2.5 px-3 font-semibold">Remaining</th>
+                    <th className="py-2.5 px-3 font-semibold">Owner &amp; activity</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {dailyRows.map((row) => (
+                    <tr
+                      key={`${row.module}-${row.id}`}
+                      onClick={() => route(getRecordHref(row, "/?view=portfolio"))}
+                      className="cursor-pointer hover:bg-surface-hover transition-colors"
+                    >
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-muted whitespace-nowrap">
+                        {row.code || "—"}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[260px]">
+                        <span className="font-medium text-foreground block truncate">{row.title}</span>
+                        <div className="flex flex-wrap gap-1 mt-0.5">
+                          {row.isEscalated && (
+                            <span className="rounded bg-danger-soft text-danger-text px-1.5 py-0.5 text-[10px] font-semibold">
+                              Escalated
+                            </span>
+                          )}
+                          {Number(row.pendingExtensionCount || 0) > 0 && (
+                            <span className="rounded bg-warning-soft text-warning-text px-1.5 py-0.5 text-[10px] font-semibold">
+                              Ext. pending
+                            </span>
+                          )}
+                          {isBlockedItem(row) && (
+                            <span className="rounded bg-danger-soft text-danger-text px-1.5 py-0.5 text-[10px] font-semibold">
+                              Blocked
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-muted whitespace-nowrap">
+                        {row.workspaceName || row.module}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <AppBadge
+                          variant={
+                            row.priority === "Critical"
+                              ? "danger"
+                              : row.priority === "High"
+                                ? "warning"
+                                : "neutral"
+                          }
+                        >
+                          {row.priority}
+                        </AppBadge>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-foreground">{row.rawStatus}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-muted tabular-nums">
+                        {formatTenantDate(row.createdAt)}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap tabular-nums text-muted">
+                        {row.originalDueDate ? formatTenantDate(row.originalDueDate) : "—"}
+                        {row.isExtended && row.effectiveDueDate && (
+                          <span className="text-foreground font-semibold">
+                            {" "}→ {formatTenantDate(row.effectiveDueDate)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {row.status === "Resolved" ? (
+                          <AppBadge variant="success">Done</AppBadge>
+                        ) : row.daysRemaining === null || row.daysRemaining === undefined ? (
+                          <span className="text-muted">—</span>
+                        ) : row.daysRemaining < 0 ? (
+                          <AppBadge variant="danger">{Math.abs(row.daysRemaining)}d overdue</AppBadge>
+                        ) : row.daysRemaining === 0 ? (
+                          <AppBadge variant="warning">Today</AppBadge>
+                        ) : (
+                          <AppBadge variant="info">{row.daysRemaining}d left</AppBadge>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-muted">
+                        <span className="text-foreground">{row.userName}</span> · {relativeTimeLabel(row.updatedAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </AppCard>
+
+        {/* RIGHT COLUMN: PERSONAL ACTION CENTRE + ESCALATIONS & EXTENSIONS */}
+        <div className="space-y-4">
+          <AppCard className="p-0 border border-border overflow-hidden shadow-sm">
+            <div className="p-4 border-b border-border flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-semibold text-foreground flex items-center gap-1.5">
+                  <Flame className="h-4 w-4 text-danger-text" /> Personal action centre
+                </h3>
+                <p className="text-[11.5px] text-muted">Approvals, escalations &amp; blocked items needing action</p>
+              </div>
+              <AppBadge variant={actionItems.length > 0 ? "danger" : "success"}>
+                {actionItems.length} urgent
+              </AppBadge>
+            </div>
+            <div className="p-3 space-y-2">
+              {actionItems.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted flex flex-col items-center gap-1.5">
+                  <CheckCircle2 className="h-5 w-5 text-success-text" />
+                  No urgent pending actions right now.
+                </div>
+              ) : (
+                actionItems.map((item) => {
+                  const tag = item.isEscalated
+                    ? "Escalation"
+                    : Number(item.pendingExtensionCount || 0) > 0
+                      ? "Approve ext."
+                      : isBlockedItem(item)
+                        ? "Blocked"
+                        : "Review";
+                  return (
+                    <button
+                      key={`act-${item.id}`}
+                      type="button"
+                      onClick={() => route(getRecordHref(item, "/?view=portfolio"))}
+                      className="w-full text-left rounded-lg border border-border bg-surface hover:bg-surface-hover p-3 flex items-start justify-between gap-2.5 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-[12.5px] font-semibold text-foreground block truncate">
+                          {item.code ? `${item.code} · ` : ""}
+                          {item.title}
+                        </span>
+                        <span className="text-[11px] text-muted block mt-0.5 truncate">
+                          {item.workspaceName || item.module} · {item.rawStatus}
+                          {item.escalationReason ? ` · ${item.escalationReason}` : ""}
+                        </span>
+                      </div>
+                      <AppBadge variant={tag === "Escalation" || tag === "Blocked" ? "danger" : "warning"}>
+                        {tag}
+                      </AppBadge>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </AppCard>
+
+          <AppCard className="p-0 border border-border overflow-hidden shadow-sm">
+            <div className="p-4 border-b border-border flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-semibold text-foreground flex items-center gap-1.5">
+                  <CalendarClock className="h-4 w-4 text-accent-soft-text" /> Escalations &amp; extensions
+                </h3>
+                <p className="text-[11.5px] text-muted">Original deadline preserved · Distinct task counts</p>
+              </div>
+              <AppButton
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-[11px]"
+                onClick={() => route("/workspaces/approvals")}
+                rightIcon={<ArrowRight className="h-3 w-3" />}
+              >
+                Approvals
+              </AppButton>
+            </div>
+            <div className="p-3 space-y-2">
+              {governanceRows.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted flex flex-col items-center gap-1.5">
+                  <ShieldAlert className="h-5 w-5 text-muted/60" />
+                  No escalations or extension requests in scope.
+                </div>
+              ) : (
+                governanceRows.map((item) => (
+                  <button
+                    key={`gov-${item.id}`}
+                    type="button"
+                    onClick={() => route(getRecordHref(item, "/?view=portfolio"))}
+                    className="w-full text-left rounded-lg border border-border bg-surface hover:bg-surface-hover p-3 flex items-start justify-between gap-2 transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <span className="text-[12px] font-semibold text-foreground block truncate">
+                        {item.code || item.module} · {item.title}
+                      </span>
+                      <span className="text-[11px] text-muted block mt-0.5">
+                        Orig: {item.originalDueDate ? formatTenantDate(item.originalDueDate) : "—"}
+                        {item.requestedDueDate ? ` → Req: ${formatTenantDate(item.requestedDueDate)}` : ""}
+                        {item.approvedDueDate ? ` · Appr: ${formatTenantDate(item.approvedDueDate)}` : ""}
+                        {item.revisionCount && item.revisionCount > 1 ? ` · ${item.revisionCount}×` : ""}
+                      </span>
+                    </div>
+                    <AppBadge
+                      variant={
+                        item.isEscalated
+                          ? "danger"
+                          : item.extensionStatus === "Pending"
+                            ? "warning"
+                            : item.extensionStatus === "Approved"
+                              ? "success"
+                              : "neutral"
+                      }
+                    >
+                      {item.isEscalated
+                        ? item.escalationLevel || "Escalated"
+                        : item.extensionStatus || "Extended"}
+                    </AppBadge>
+                  </button>
+                ))
+              )}
+            </div>
+          </AppCard>
+        </div>
+      </div>
+
+      {/* 4. PERSONAL PERFORMANCE & TREND */}
+      <AppCard className="p-0 border border-border overflow-hidden shadow-sm">
+        <div className="p-4 border-b border-border">
+          <h3 className="text-[14px] font-semibold text-foreground">Personal performance</h3>
+          <p className="text-[11.5px] text-muted">
+            Current open workload separated from historical completed performance
+          </p>
+        </div>
+        <div className="p-4 grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="rounded-xl border border-border bg-sunken/30 p-3">
+              <span className="text-[11px] font-medium text-muted block">Completed (period)</span>
+              <span className="text-2xl font-bold text-success-text tabular-nums block mt-0.5">{stats.completedInPeriod}</span>
+              <span className="text-[10.5px] text-muted">Closed in window</span>
+            </div>
+            <div className="rounded-xl border border-border bg-sunken/30 p-3">
+              <span className="text-[11px] font-medium text-muted block">On-time completed</span>
+              <span className="text-2xl font-bold text-foreground tabular-nums block mt-0.5">{stats.onTimeCompleted}</span>
+              <span className="text-[10.5px] text-muted">≤ Effective due</span>
+            </div>
+            <div className="rounded-xl border border-border bg-sunken/30 p-3">
+              <span className="text-[11px] font-medium text-muted block">Delayed completed</span>
+              <span className="text-2xl font-bold text-danger-text tabular-nums block mt-0.5">{stats.delayedCompleted}</span>
+              <span className="text-[10.5px] text-muted">&gt; Effective due</span>
+            </div>
+            <div className="rounded-xl border border-border bg-sunken/30 p-3">
+              <span className="text-[11px] font-medium text-muted block">On-time rate</span>
+              <span className="text-2xl font-bold text-foreground tabular-nums block mt-0.5">
+                {stats.onTimeRate === null ? "—" : `${stats.onTimeRate}%`}
+              </span>
+              <span className="text-[10.5px] text-muted">— when 0 closed</span>
+            </div>
+            <div className="rounded-xl border border-border bg-sunken/30 p-3">
+              <span className="text-[11px] font-medium text-muted block">Avg completion time</span>
+              <span className="text-2xl font-bold text-foreground tabular-nums block mt-0.5">
+                {stats.avgCompletionDays === null ? "—" : `${stats.avgCompletionDays}d`}
+              </span>
+              <span className="text-[10.5px] text-muted">Created → Closed</span>
+            </div>
+            <div className="rounded-xl border border-border bg-sunken/30 p-3">
+              <span className="text-[11px] font-medium text-muted block">Current open / overdue</span>
+              <span className="text-2xl font-bold text-foreground tabular-nums block mt-0.5">
+                {stats.pending} / {stats.overdue}
+              </span>
+              <span className="text-[10.5px] text-muted">Live workload</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border bg-sunken/20 p-3 min-h-[180px]">
+            <span className="text-[12px] font-semibold text-foreground block mb-2">
+              4-week completion trend (On-time vs delayed)
+            </span>
+            <div className="h-[145px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={stats.weekBuckets} margin={{ top: 4, right: 6, left: -24, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--muted)" }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--muted)" }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      background: "var(--surface)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "8px",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar dataKey="onTime" name="On-time" fill="var(--success)" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="delayed" name="Delayed" fill="var(--danger)" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
         </div>
       </AppCard>
 
-      {/* POINT 2: VISUAL CHARTS (STATUS-WISE & PRIORITY-WISE MATRIX) */}
+      {/* 5. DETAILED BREAKDOWN CHARTS & REVISION TABLES */}
       <PortfolioCharts items={filteredItems} />
-
-      {/* POINT 3 & 5: DETAILED TABLES (OVERDUE, DUE NOT COMPLETED & TIMELINE REVISIONS) */}
-      <PortfolioTables
-        items={filteredItems}
-        startDate={startDate}
-        endDate={endDate}
-      />
-
+      <PortfolioTables items={filteredItems} startDate={startDate} endDate={endDate} />
     </div>
   );
 }
