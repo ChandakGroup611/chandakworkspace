@@ -21,7 +21,8 @@ import {
   FileText,
   Trash2,
   ArrowRight,
-  ArrowLeft
+  ArrowLeft,
+  Pencil,
 } from "lucide-react";
 import { AppCard } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
@@ -59,6 +60,9 @@ interface SubscriptionContractModalProps {
   onClose: () => void;
   onSaved: (newRecordId?: string) => void;
   initialRecord?: any;
+  /** Saved-record view (owner, 21 Dec 2026): the same form, every field read-only, with an Edit button. */
+  readOnly?: boolean;
+  onEdit?: () => void;
   vendors: any[];
   departments: any[];
   users: any[];
@@ -72,6 +76,8 @@ export function SubscriptionContractModal({
   onClose,
   onSaved,
   initialRecord,
+  readOnly = false,
+  onEdit,
   vendors,
   departments,
   users
@@ -483,6 +489,7 @@ export function SubscriptionContractModal({
           )}
 
           {/* STEP 1: Details & Ownership */}
+          <fieldset disabled={readOnly} className={cn("contents", readOnly && "cw-readonly")}>
           {onePage && <h3 className="flex items-center gap-2 border-t border-border pt-6 text-[17px] font-bold text-heading first:border-t-0 first:pt-0">1. What is it</h3>}
           {(onePage || activeStep === "details") && (
             <div className={onePage ? "space-y-4" : "space-y-4 rounded-lg border border-border bg-sunken/30 p-4 animate-in fade-in duration-150"}>
@@ -721,12 +728,14 @@ export function SubscriptionContractModal({
           )}
 
           {/* STEP 3: Compliance & Documents */}
+          </fieldset>
           {onePage && <h3 className="flex items-center gap-2 border-t border-border pt-6 text-[17px] font-bold text-heading first:border-t-0 first:pt-0">3. Security and documents</h3>}
           {(onePage || activeStep === "compliance") && (
             <div className={onePage ? "space-y-4" : "space-y-4 rounded-lg border border-border bg-sunken/30 p-4 animate-in fade-in duration-150"}>
               <h3 className={onePage ? "flex items-center gap-2 text-[14px] font-semibold text-foreground" : "text-xs font-bold uppercase tracking-wider text-muted flex items-center gap-2"}>
                 <ShieldCheck className="h-3.5 w-3.5 text-theme-icon" /> Security & Mandatory Documents
               </h3>
+              <fieldset disabled={readOnly} className={cn("contents", readOnly && "cw-readonly")}>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -786,22 +795,25 @@ export function SubscriptionContractModal({
                 />
               </div>
 
+              </fieldset>
               {/* Attachments Section */}
               <div className="mt-4 pt-3 border-t border-border/40 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">
                     {initialRecord ? "Subscription documents" : "Mandatory documents (PO & Agreement / Invoice)"}
                   </span>
-                  <AppButton
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleAddAttachment}
-                    leftIcon={<Paperclip className="h-3 w-3" />}
-                    className="h-8 text-xs"
-                  >
-                    Add file
-                  </AppButton>
+                  {!readOnly && (
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleAddAttachment}
+                      leftIcon={<Paperclip className="h-3 w-3" />}
+                      className="h-8 text-xs"
+                    >
+                      Add file
+                    </AppButton>
+                  )}
                 </div>
 
                 {initialRecord?.id && !loadingAttachments && (
@@ -829,7 +841,7 @@ export function SubscriptionContractModal({
                           onChange={(e) => handleFileChange(entry.id, e.target.files?.[0] || null)}
                           className="w-full sm:w-auto min-w-0 max-w-full flex-1 text-xs text-muted file:mr-2 file:h-7 file:rounded file:border-0 file:bg-sunken file:px-2.5 file:text-xs file:font-semibold file:text-foreground"
                         />
-                        {(Boolean(initialRecord) || attachments.length > 2) && (
+                        {!readOnly && (Boolean(initialRecord) || attachments.length > 2) && (
                           <AppButton
                             type="button"
                             variant="ghost"
@@ -896,16 +908,18 @@ export function SubscriptionContractModal({
                             >
                               Download
                             </AppButton>
-                            <AppButton
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Remove ${file.displayName}`}
-                              onClick={() => handleDeleteExistingAttachment(file)}
-                              className="h-7 w-7 text-danger-text hover:bg-danger/10"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </AppButton>
+                            {!readOnly && (
+                              <AppButton
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Remove ${file.displayName}`}
+                                onClick={() => handleDeleteExistingAttachment(file)}
+                                className="h-7 w-7 text-danger-text hover:bg-danger/10"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </AppButton>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -927,6 +941,16 @@ export function SubscriptionContractModal({
           )}
 
           {/* Modal Footer */}
+          {readOnly ? (
+            <div className={cn("flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface pt-4", onePage && "sticky bottom-0 -mx-6 -mb-6 z-10 rounded-b-xl px-6 py-4 shadow-xs")}>
+              <span className="text-[13px] text-muted">Saved record. Select Edit to change it.</span>
+              {onEdit && (
+                <AppButton type="button" variant="primary" onClick={onEdit} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
+                  Edit
+                </AppButton>
+              )}
+            </div>
+          ) : (
           <div className={cn("flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-border bg-surface", onePage && "sticky bottom-0 -mx-6 -mb-6 px-6 py-4 rounded-b-xl bg-surface z-10 shadow-xs")}>
             <div>
               {!onePage && activeStep !== "details" ? (
@@ -983,6 +1007,7 @@ export function SubscriptionContractModal({
               </AppButton>
             </div>
           </div>
+          )}
         </form>
       </div>
     </div>

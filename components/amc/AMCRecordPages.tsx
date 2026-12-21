@@ -110,9 +110,27 @@ export function AMCRecordViewPage({ kind, id }: { kind: Kind; id: string }) {
   const router = useRouter();
   let isLightMode = false;
   try { isLightMode = useTheme().isLight; } catch {}
-  const { records, loading, fetchRecords } = useAMCData();
+  const { records, vendors, departments, users, loading, fetchRecords } = useAMCData();
   const record = records.find((r) => r.id === id);
   const section = sectionOf(kind);
+  // Overview = the same form as create and edit, read-only, so a saved record looks like its entry screen.
+  const readOnlyForm = record
+    ? (() => {
+        const props = {
+          variant: "page" as const,
+          isOpen: true,
+          readOnly: true,
+          onEdit: () => router.push(amcRecordHref(record, "/edit")),
+          onClose: () => router.push(section),
+          onSaved: () => fetchRecords(),
+          initialRecord: record,
+          vendors,
+          departments,
+          users,
+        };
+        return record.contract_type === "Subscription" ? <SubscriptionContractModal {...props} /> : <AMCContractModal {...props} />;
+      })()
+    : null;
 
   return (
     <AMCShell
@@ -139,6 +157,7 @@ export function AMCRecordViewPage({ kind, id }: { kind: Kind; id: string }) {
           onClose={() => router.push(section)}
           onRefresh={fetchRecords}
           onOpenEditForm={(rec: any) => router.push(amcRecordHref(rec, "/edit"))}
+          overview={readOnlyForm}
           isLightMode={isLightMode}
         />
       )}

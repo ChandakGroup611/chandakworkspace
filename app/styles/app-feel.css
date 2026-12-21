@@ -200,3 +200,19 @@ html:root {
 @media (max-width: 1023px) {
   body:has([data-design-record]) nav[aria-label="Quick navigation"] { display: none; }
 }
+
+/* Saved-record view (owner, 21 Dec 2026): the create/edit form shown read-only. Fields keep their
+   place and look like the entry screen, but read as values: full-strength text, quiet background,
+   no select arrows, date pickers or placeholders. */
+.cw-readonly :is(input, select, textarea):disabled {
+  opacity: 1 !important;
+  color: var(--text-primary) !important;
+  -webkit-text-fill-color: var(--text-primary);
+  background-color: var(--bg-sunken) !important;
+  cursor: default;
+}
+.cw-readonly select:disabled { appearance: none; -webkit-appearance: none; background-image: none !important; }
+.cw-readonly input:disabled::-webkit-calendar-picker-indicator { display: none; }
+.cw-readonly :disabled::placeholder { color: transparent; }
+.cw-readonly button:disabled { opacity: 1 !important; cursor: default; }
+.cw-readonly input[type="checkbox"]:disabled, .cw-readonly input[type="radio"]:disabled { opacity: 1 !important; }

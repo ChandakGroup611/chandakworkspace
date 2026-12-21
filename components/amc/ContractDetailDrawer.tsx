@@ -57,6 +57,8 @@ interface ContractDetailDrawerProps {
   onClose: () => void;
   onRefresh: () => void;
   onOpenEditForm: (record: any) => void;
+  /** Overview shows this instead of the summary cards: the create/edit form, read-only (owner, 21 Dec 2026). */
+  overview?: React.ReactNode;
   isLightMode?: boolean;
 }
 
@@ -67,6 +69,7 @@ export function ContractDetailDrawer({
   onClose,
   onRefresh,
   onOpenEditForm,
+  overview,
   isLightMode = false
 }: ContractDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState("Overview");
@@ -296,7 +299,8 @@ export function ContractDetailDrawer({
       {/* Tab Content Panes */}
       <div className={cn("p-5 md:p-8", variant !== "page" && "flex-1 overflow-y-auto")}>
         {/* Tab: Overview (Mirrors the exact state entered during creation) */}
-        {activeTab === 'Overview' && (
+        {activeTab === 'Overview' && overview && <div className="mx-auto max-w-5xl">{overview}</div>}
+        {activeTab === 'Overview' && !overview && (
           <div className="space-y-6 max-w-5xl mx-auto">
             {/* Action Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-border bg-sunken/40">
