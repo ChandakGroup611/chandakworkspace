@@ -35,7 +35,12 @@ export default async function WorkspaceDeliverablesPage() {
     }
   }
 
-  const result = await fetchLiveDashboardMetrics();
+  const { withScopedTtlCache } = await import("@/lib/cache/scoped-ttl-cache");
+  const { data: result } = await withScopedTtlCache(
+    `overview:${user.id}`,
+    30_000,
+    () => fetchLiveDashboardMetrics()
+  );
 
   return (
     <PageContainer className="p-4 sm:p-6">
