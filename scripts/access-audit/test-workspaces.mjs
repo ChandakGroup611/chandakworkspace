@@ -31,7 +31,7 @@ export async function runWorkspacesAccessTest() {
     const fnMatch = taskContent.match(/export async function assignUserToTasksBatch\([\s\S]*?^}/m);
     assert(fnMatch, 'assignUserToTasksBatch not found');
     const fnCode = fnMatch[0];
-    assert(fnCode.includes('getUser()'), 'Authentication check missing in assignUserToTasksBatch');
+    assert(fnCode.includes('getUser()') || fnCode.includes('getCachedUser()'), 'Authentication check missing in assignUserToTasksBatch');
     assert(fnCode.includes('SUPER_ADMIN'), 'Permission check missing in assignUserToTasksBatch');
     assert(fnCode.includes('canManageWorkspace'), 'Workspace authorization check missing in assignUserToTasksBatch');
     logPass('TASK_BATCH_ASSIGN_RBAC', 'assignUserToTasksBatch authenticated and strictly gated by ownership/management permissions');
@@ -43,22 +43,23 @@ export async function runWorkspacesAccessTest() {
   try {
     const taskContent = fs.readFileSync('lib/actions/tasks.ts', 'utf8');
     const wsContent = fs.readFileSync('lib/actions/workspaces.ts', 'utf8');
+    const hasAuth = (code) => code.includes('getUser()') || code.includes('getCachedUser()');
 
     // createCustomField
     const cfMatch = taskContent.match(/export async function createCustomField\([\s\S]*?^}/m);
-    assert(cfMatch && cfMatch[0].includes('getUser()') && cfMatch[0].includes('canManageWorkspace'), 'createCustomField lacks auth or permission check');
+    assert(cfMatch && hasAuth(cfMatch[0]) && cfMatch[0].includes('canManageWorkspace'), 'createCustomField lacks auth or permission check');
 
     // updateTaskProgress
     const progMatch = wsContent.match(/export async function updateTaskProgress\([\s\S]*?^}/m);
-    assert(progMatch && progMatch[0].includes('getUser()') && progMatch[0].includes('canManageWorkspace'), 'updateTaskProgress lacks auth or permission check');
+    assert(progMatch && hasAuth(progMatch[0]) && progMatch[0].includes('canManageWorkspace'), 'updateTaskProgress lacks auth or permission check');
 
     // updateSprint
     const spMatch = wsContent.match(/export async function updateSprint\([\s\S]*?^}/m);
-    assert(spMatch && spMatch[0].includes('getUser()') && spMatch[0].includes('canManageWorkspace'), 'updateSprint lacks auth or permission check');
+    assert(spMatch && hasAuth(spMatch[0]) && spMatch[0].includes('canManageWorkspace'), 'updateSprint lacks auth or permission check');
 
     // deleteTaskTemplate
     const dtMatch = wsContent.match(/export async function deleteTaskTemplate\([\s\S]*?^}/m);
-    assert(dtMatch && dtMatch[0].includes('getUser()') && dtMatch[0].includes('canManageWorkspace'), 'deleteTaskTemplate lacks auth or permission check');
+    assert(dtMatch && hasAuth(dtMatch[0]) && dtMatch[0].includes('canManageWorkspace'), 'deleteTaskTemplate lacks auth or permission check');
 
     logPass('WORKSPACE_MUTATIONS_GATED', 'createCustomField, updateTaskProgress, updateSprint, and deleteTaskTemplate enforce server auth and permissions');
   } catch (err) {
