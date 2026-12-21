@@ -359,7 +359,7 @@ export function LogActivityForm(props: LogActivityFormProps) {
                     </Field>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                     <Field label="Project" required>
                       <select
                         className={fieldClass}
