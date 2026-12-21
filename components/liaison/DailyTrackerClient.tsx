@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, ExternalLink, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, MoreHorizontal, CopyCheck, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,8 +33,8 @@ import {
 } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
-import { MoreMenu } from "./MoreMenu";
-import { DeleteTaskButton } from "./DeleteTaskButton";
+import * as Popover from "@radix-ui/react-popover";
+import { DeleteTaskDialog } from "./DeleteTaskButton";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
@@ -501,7 +501,7 @@ export function DailyTrackerClient({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8">
           <MultiPick ariaLabel="Filter by project" allLabel="All projects" noun="projects" value={projectId} onChange={setProjectId} options={data.projects.map((p) => ({ id: p.id, label: p.name }))} />
 
           <MultiPick ariaLabel="Filter by user" allLabel="All users" noun="users" value={ownerId} onChange={setOwnerId} options={data.people.map((p) => ({ id: p.id, label: p.name }))} />
@@ -562,7 +562,7 @@ export function DailyTrackerClient({
           />
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto rounded-xl md:block">
               <table className="w-full text-[13.5px]">
                 <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>
@@ -1211,22 +1211,43 @@ function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
 
 /**
  * The task behind a row: open, edit or delete it from the list (21 Dec 2026). Delete first shows the
- * sub-tasks and waiting tasks to remove, in order, on the same screen.
+ * sub-tasks and waiting tasks to remove, in order, on the same screen. The menu opens in a portal so the
+ * table's sideways scroll does not cut it off.
  */
 function TaskMenu({ r, canEdit, canDelete }: { r: LiaisonDailyWorkRow; canEdit: boolean; canDelete: boolean }) {
+  const [deleting, setDeleting] = useState(false);
   if (!r.task_id) return null;
   const no = r.task_no ? `T-${r.task_no}` : "task";
+  const item = "flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13.5px] font-medium hover:bg-surface-hover";
   return (
-    <MoreMenu>
-      <Link href={`/liaison/tasks/${r.task_id}`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
-        <ExternalLink className="h-4 w-4" aria-hidden /> Open {no}
-      </Link>
-      {canEdit && (
-        <Link href={`/liaison/tasks/${r.task_id}/edit`} className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover">
-          <Pencil className="h-4 w-4" aria-hidden /> Edit {no}
-        </Link>
-      )}
-      {canDelete && r.task_no && <DeleteTaskButton taskId={r.task_id} taskNo={r.task_no} title={r.activity_title} label={`Delete ${no}`} />}
-    </MoreMenu>
+    <>
+      <Popover.Root>
+        <Popover.Trigger asChild>
+          <AppButton size="icon" variant="ghost" aria-label={`More actions for ${no}`}>
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </AppButton>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content align="end" sideOffset={4} className="z-[var(--z-popover)] min-w-[200px] rounded-lg border border-border bg-elevated p-1 shadow-lg outline-none">
+            <Link href={`/liaison/tasks/${r.task_id}`} className={`${item} text-foreground`}>
+              <ExternalLink className="h-4 w-4" aria-hidden /> Open {no}
+            </Link>
+            {canEdit && (
+              <Link href={`/liaison/tasks/${r.task_id}/edit`} className={`${item} text-foreground`}>
+                <Pencil className="h-4 w-4" aria-hidden /> Edit {no}
+              </Link>
+            )}
+            {canDelete && r.task_no && (
+              <Popover.Close asChild>
+                <AppButton variant="ghost" size="sm" className={`${item} justify-start text-danger-text`} onClick={() => setDeleting(true)} leftIcon={<Trash2 className="h-4 w-4" />}>
+                  Delete {no}
+                </AppButton>
+              </Popover.Close>
+            )}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      {deleting && r.task_no && <DeleteTaskDialog taskId={r.task_id} taskNo={r.task_no} title={r.activity_title} onClose={() => setDeleting(false)} />}
+    </>
   );
 }

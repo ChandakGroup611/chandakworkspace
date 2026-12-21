@@ -223,8 +223,8 @@ export function PerformanceTimelineTab({
           </AppButton>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          <label className="relative col-span-2 block sm:col-span-4 lg:col-span-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8">
+          <label className="relative col-span-2 block sm:col-span-3 lg:col-span-4 2xl:col-span-1">
             <span className="sr-only">Search</span>
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search activity, T-no, person or note" className={`${fieldClass} pl-8`} />
@@ -275,7 +275,7 @@ export function PerformanceTimelineTab({
           </div>
         ) : (
           <div className="rounded-xl border border-border bg-surface shadow-sm">
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto rounded-xl md:block">
               <table className="w-full text-[13px]">
                 <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                   <tr>

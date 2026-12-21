@@ -361,8 +361,8 @@ export function PerformanceClient({
               <span className="text-[12.5px] text-muted">{periodLabel}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
-              <label className="relative col-span-2 block sm:col-span-3 lg:col-span-1">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
+              <label className="relative col-span-2 block sm:col-span-3 lg:col-span-4 2xl:col-span-1">
                 <span className="sr-only">Search people</span>
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
                 <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search person or project" className={`${fieldClass} pl-8`} />
