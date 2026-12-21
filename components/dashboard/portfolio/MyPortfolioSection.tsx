@@ -133,11 +133,14 @@ function relativeTimeLabel(iso?: string | null): string {
 export function MyPortfolioSection() {
   const router = useRouter();
 
+  const forceFreshRef = React.useRef(false);
   const { data, isLoading, isFetching, refetch, error } = useQuery({
     queryKey: ["portfolio", "live_metrics"],
     queryFn: async () => {
+      const fresh = forceFreshRef.current;
+      forceFreshRef.current = false;
       // Use GET API route so My Portfolio never waits in Next.js's serial Server Action queue
-      const res = await fetch("/api/dashboard/portfolio", {
+      const res = await fetch(fresh ? "/api/dashboard/portfolio?fresh=1" : "/api/dashboard/portfolio", {
         method: "GET",
         credentials: "same-origin",
         cache: "no-store",
@@ -578,7 +581,10 @@ export function MyPortfolioSection() {
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />}
-              onClick={() => refetch()}
+              onClick={() => {
+                forceFreshRef.current = true;
+                refetch();
+              }}
             >
               Refresh
             </AppButton>
