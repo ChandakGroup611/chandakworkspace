@@ -57,6 +57,15 @@ interface DashboardCommandCenterProps {
       managedDepartments?: Array<{ id: string; name: string; code?: string }>;
     };
     departments?: Array<{ id: string; name: string; code: string }>;
+    diagnostics?: {
+      missingOwnerCount: number;
+      missingDueDateCount: number;
+      nullStatusCategoryCount: number;
+      activeEscalationsCount: number;
+      pendingExtensionsCount: number;
+      approvedExtensionsCount: number;
+      istDateKey: string;
+    } | null;
   } | null;
   dbError?: string | null;
   refreshComponent?: React.ReactNode;
@@ -68,16 +77,16 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
   const router = useRouter();
 
   const [mounted, setMounted] = useState(false);
-  const initialView = searchParams.get("view") === "portfolio" ? "portfolio" : "overview";
+  const initialView = searchParams.get("view") === "overview" ? "overview" : "portfolio";
   const [activeView, setActiveView] = useState<"overview" | "portfolio">(initialView);
 
-  // Synchronize activeView immediately when query parameter changes (e.g. from sidebar links)
+  // Synchronize activeView immediately when query parameter changes (default: portfolio)
   useEffect(() => {
     const viewParam = searchParams.get("view");
-    if (viewParam === "portfolio") {
-      setActiveView("portfolio");
-    } else {
+    if (viewParam === "overview") {
       setActiveView("overview");
+    } else {
+      setActiveView("portfolio");
     }
   }, [searchParams]);
 
@@ -294,8 +303,6 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
       if (globalStatuses.includes("Escalated") && isEscalated) statusMatch = true;
       if (globalStatuses.includes("Review") && isReview) statusMatch = true;
 
-      if (!statusMatch && globalStatuses.includes("Active") && !isResolved) statusMatch = true;
-
       return statusMatch;
     });
   }, [metrics, hierarchyScope, selectedDepartmentNames, currentUser, managedDepts, globalWorkspaces, globalSubWorkspaces, globalScopes, globalUsers, globalStatuses, usersInitialized, uniqueUsers]);
@@ -490,9 +497,22 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
               />
 
               <ResetFiltersButton
-                hasFilters={Boolean(selectedDepartmentNames.length > 0 || (isSuperAdmin && hierarchyScope !== "all"))}
+                hasFilters={Boolean(
+                  selectedDepartmentNames.length > 0 ||
+                  globalWorkspaces.length > 0 ||
+                  globalSubWorkspaces.length > 0 ||
+                  globalScopes.length < SCOPE_OPTIONS.length ||
+                  globalStatuses.length < STATUS_OPTIONS.length ||
+                  (usersInitialized && globalUsers.length < uniqueUsers.length) ||
+                  (isSuperAdmin && hierarchyScope !== "all")
+                )}
                 onReset={() => {
                   setSelectedDepartmentNames([]);
+                  setGlobalWorkspaces([]);
+                  setGlobalSubWorkspaces([]);
+                  setGlobalScopes(SCOPE_OPTIONS.map(o => o.value));
+                  setGlobalStatuses(STATUS_OPTIONS.map(o => o.value));
+                  setGlobalUsers(uniqueUsers);
                   setHierarchyScope(
                     isSuperAdmin
                       ? "all"
@@ -568,23 +588,6 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
               <button
                 type="button"
                 onClick={() => {
-                  setActiveView("overview");
-                  router.replace("/?view=overview");
-                }}
-                className={cn(
-                  "flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0",
-                  activeView === "overview"
-                    ? "bg-surface text-foreground shadow-xs ring-1 ring-border"
-                    : "text-muted hover:text-foreground hover:bg-surface"
-                )}
-              >
-                <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
-                <span className="whitespace-nowrap">Overview</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
                   setActiveView("portfolio");
                   router.replace("/?view=portfolio");
                 }}
@@ -601,8 +604,25 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                   "px-1.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0",
                   "bg-accent-soft text-accent-soft-text"
                 )}>
-                  Live
+                  Default
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView("overview");
+                  router.replace("/?view=overview");
+                }}
+                className={cn(
+                  "flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0",
+                  activeView === "overview"
+                    ? "bg-surface text-foreground shadow-xs ring-1 ring-border"
+                    : "text-muted hover:text-foreground hover:bg-surface"
+                )}
+              >
+                <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
+                <span className="whitespace-nowrap">Overview</span>
               </button>
             </div>
 
@@ -804,6 +824,60 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
                     </div>
                   </section>
                 )}
+                {/* Escalation, Extension & Management Attention Strip */}
+                {(() => {
+                  const escItems = filteredMetrics.filter((m) => m.isEscalated && m.status !== "Resolved");
+                  const pendingExtTotal = filteredMetrics.reduce((acc, m) => acc + Number(m.pendingExtensionCount || 0), 0);
+                  const approvedExtTasks = filteredMetrics.filter((m) => Number(m.extensionCount || 0) > 0 || Number(m.approvedExtensionCount || 0) > 0).length;
+                  const diag = meta?.diagnostics;
+                  return (
+                    <div className="mb-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => router.push("/workspaces/tasks?slice=overdue")}
+                        className="text-left rounded-xl border border-danger-border bg-danger-soft/30 hover:bg-danger-soft/50 p-3.5 transition-colors"
+                      >
+                        <span className="text-[11.5px] font-medium text-danger-text block">Escalated (active)</span>
+                        <span className="text-xl font-bold text-danger-text tabular-nums block mt-0.5">{escItems.length}</span>
+                        <span className="text-[11px] text-muted">Distinct open tasks</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => router.push("/workspaces/approvals")}
+                        className="text-left rounded-xl border border-warning-border bg-warning-soft/30 hover:bg-warning-soft/50 p-3.5 transition-colors"
+                      >
+                        <span className="text-[11.5px] font-medium text-warning-text block">Pending extensions</span>
+                        <span className="text-xl font-bold text-warning-text tabular-nums block mt-0.5">{pendingExtTotal}</span>
+                        <span className="text-[11px] text-muted">Awaiting manager approval</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => router.push("/workspaces/tasks")}
+                        className="text-left rounded-xl border border-border bg-surface hover:bg-sunken/50 p-3.5 transition-colors"
+                      >
+                        <span className="text-[11.5px] font-medium text-muted block">Extended tasks</span>
+                        <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">{approvedExtTasks}</span>
+                        <span className="text-[11px] text-muted">Original deadline preserved</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openSlice("unassigned", "Unassigned items")}
+                        className="text-left rounded-xl border border-border bg-surface hover:bg-sunken/50 p-3.5 transition-colors"
+                      >
+                        <span className="text-[11.5px] font-medium text-muted block">Data quality alerts</span>
+                        <span className="text-xl font-bold text-foreground tabular-nums block mt-0.5">
+                          {(diag ? diag.missingOwnerCount + diag.missingDueDateCount : heroHealth.unassigned)}
+                        </span>
+                        <span className="text-[11px] text-muted">
+                          {diag ? `${diag.missingOwnerCount} unassigned · ${diag.missingDueDateCount} no due` : `${heroHealth.unassigned} unassigned`}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })()}
                 <DashboardEngine
                   metrics={filteredMetrics}
                   kpis={dynamicKpis}
@@ -823,8 +897,8 @@ export default function DashboardCommandCenter({ metrics = [], kpis, meta, dbErr
 
           {/* FOOTER */}
           <div style={{ marginTop: '20px', padding: '14px 0', borderTop: '0.5px solid var(--border)', display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <div style={{ fontSize: '11px', color: 'var(--text3)', fontFamily: 'var(--mono)' }}>ADIOS OperationsOS</div>
-            <div style={{ fontSize: '11px', color: 'var(--text3)', fontFamily: 'var(--mono)' }}>Live data sync (15s)</div>
+            <div style={{ fontSize: '11px', color: 'var(--text3)', fontFamily: 'var(--mono)' }}>Chandak Workspace</div>
+            <div style={{ fontSize: '11px', color: 'var(--text3)', fontFamily: 'var(--mono)' }}>Live sync (2m) · IST</div>
             <div style={{ flex: 1 }}></div>
             <div style={{ fontSize: '11px', color: 'var(--text3)', fontFamily: 'var(--mono)' }}>
               Active items in scope: <span style={{ color: 'var(--amber)', fontWeight: 600 }}>{filteredMetrics.length}</span>

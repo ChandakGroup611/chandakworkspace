@@ -5,7 +5,16 @@ import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { getUserAccessScope } from "@/lib/auth/scope";
-import { isOverdue } from "@/lib/utils/date-utils";
+import {
+  classifyStatus,
+  getIstDaysRemaining,
+  getIstTodayKey,
+  isRecordDueThisWeekIst,
+  isRecordDueTodayIst,
+  isRecordOverdueIst,
+  resolveEffectiveDueDate,
+  toIstDateKey,
+} from "@/lib/dashboard/kpi-contract";
 
 export async function fetchLiveDashboardMetrics() {
   const cookieStore = await cookies();
@@ -93,17 +102,18 @@ export async function fetchLiveDashboardMetrics() {
     }
 
     // 2. Fetch scoped data
+    const taskSelect = `id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name, is_closed, is_terminal, status_category), priority_id, priority:priority_master(priority_name), start_date, end_date, original_end_date, extended_end_date, extended_days, extension_count, last_extended_at, parent_task_id, workspace_id`;
     let tasksPromise: any;
     if (isSuperAdmin) {
       tasksPromise = supabaseAdmin.from("tasks")
-        .select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`)
+        .select(taskSelect)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
         .limit(5000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
-      const createdPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('created_by', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
-      const assignedPromise = supabaseAdmin.from("tasks").select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`).in('assigned_to', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const createdPromise = supabaseAdmin.from("tasks").select(taskSelect).in('created_by', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const assignedPromise = supabaseAdmin.from("tasks").select(taskSelect).in('assigned_to', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
 
       const partTaskChunks: any[] = [];
       if (participantTaskIds.length > 0) {
@@ -112,7 +122,7 @@ export async function fetchLiveDashboardMetrics() {
           const chunk = participantTaskIds.slice(i, i + CHUNK_SIZE);
           partTaskChunks.push(
             supabaseAdmin.from("tasks")
-              .select(`id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), end_date, parent_task_id, workspace_id`)
+              .select(taskSelect)
               .in('id', chunk)
               .eq("is_deleted", false)
               .then(res => res)
@@ -164,17 +174,18 @@ export async function fetchLiveDashboardMetrics() {
     }
 
 
+    const ticketSelect = `id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name, is_closed, is_terminal, status_category), priority_id, priority:priority_master(priority_name), due_date, assignee_id`;
     let ticketsPromise: any;
     if (isSuperAdmin) {
       ticketsPromise = supabaseAdmin.from("tickets")
-        .select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`)
+        .select(ticketSelect)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
         .limit(5000)
         .then(res => ({ data: res.data || [], error: res.error }));
     } else {
-      const createdTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('creator_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
-      const assignedTkPromise = supabaseAdmin.from("tickets").select(`id, code, created_at, updated_at, creator_id, title, status_id, status_master(status_name), priority_id, priority:priority_master(priority_name), due_date, assignee_id`).in('assignee_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const createdTkPromise = supabaseAdmin.from("tickets").select(ticketSelect).in('creator_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
+      const assignedTkPromise = supabaseAdmin.from("tickets").select(ticketSelect).in('assignee_id', userIdsForScope).eq("is_deleted", false).order("created_at", { ascending: false }).limit(1000);
 
       ticketsPromise = Promise.all([createdTkPromise, assignedTkPromise]).then(([cRes, aRes]) => {
         if (cRes.error) return { data: null, error: cRes.error };
@@ -185,29 +196,31 @@ export async function fetchLiveDashboardMetrics() {
       });
     }
 
+    const reqSelect = `id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name, is_closed, is_terminal, status_category), due_date`;
     let requirementsPromise: any;
     if (isSuperAdmin) {
       requirementsPromise = supabaseAdmin
         .from("requirements")
-        .select(`id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name), due_date`)
+        .select(reqSelect)
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
         .limit(5000);
     } else {
       requirementsPromise = supabaseAdmin
         .from("requirements")
-        .select(`id, code, created_at, updated_at, creator_id, title, status_id, approval_status, status_master(status_name), due_date`)
+        .select(reqSelect)
         .eq("is_deleted", false)
         .in('creator_id', userIdsForScope)
         .order("created_at", { ascending: false })
         .limit(1000);
     }
 
+    const wsSelect = `id, workspace_code, created_at, updated_at, workspace_name, parent_workspace_id, status_id, status_master(status_name, is_closed, is_terminal, status_category), end_date, workspace_owner_id, created_by`;
     let workspacesPromise: any;
     if (isSuperAdmin) {
       workspacesPromise = supabaseAdmin
         .from("workspaces")
-        .select(`id, workspace_code, created_at, updated_at, workspace_name, parent_workspace_id, status_id, status_master(status_name), end_date, workspace_owner_id, created_by`)
+        .select(wsSelect)
         .eq('is_deleted', false)
         .order("created_at", { ascending: false })
         .limit(2000);
@@ -215,7 +228,7 @@ export async function fetchLiveDashboardMetrics() {
       const idsToFetch = [...workspaceIds];
       workspacesPromise = idsToFetch.length > 0 ? supabaseAdmin
         .from("workspaces")
-        .select(`id, workspace_code, created_at, updated_at, workspace_name, parent_workspace_id, status_id, status_master(status_name), end_date, workspace_owner_id, created_by`)
+        .select(wsSelect)
         .in('id', idsToFetch)
         .eq('is_deleted', false)
         .order("created_at", { ascending: false })
@@ -239,6 +252,50 @@ export async function fetchLiveDashboardMetrics() {
 
     if (tasksError) console.error("Tasks Error:", JSON.stringify(tasksError, null, 2));
 
+    // Fetch governance records strictly for visible tasks/tickets/requirements (no row duplication)
+    const visibleTaskIds = (tasksData || []).map((t: any) => t.id).filter(Boolean);
+    const visibleEntityIds = Array.from(
+      new Set([
+        ...visibleTaskIds,
+        ...(ticketsData || []).map((t: any) => t.id).filter(Boolean),
+        ...(requirementsData || []).map((r: any) => r.id).filter(Boolean),
+      ])
+    );
+
+    const [escRes, extRes] = await Promise.all([
+      visibleTaskIds.length > 0
+        ? supabaseAdmin
+            .from("task_escalations")
+            .select("id, task_id, level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
+            .in("task_id", visibleTaskIds.slice(0, 1000))
+            .order("created_at", { ascending: false })
+            .limit(2000)
+        : Promise.resolve({ data: [] as any[] }),
+      visibleEntityIds.length > 0
+        ? supabaseAdmin
+            .from("task_due_extension_requests")
+            .select("id, entity_type, entity_id, status, original_end_date, requested_end_date, approved_end_date, reason, requested_by, approver_id, decided_by, decided_at, created_at")
+            .in("entity_id", visibleEntityIds.slice(0, 1000))
+            .order("created_at", { ascending: false })
+            .limit(2000)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    const escalationsByTask = new Map<string, any[]>();
+    for (const row of escRes.data || []) {
+      const list = escalationsByTask.get(row.task_id) || [];
+      list.push(row);
+      escalationsByTask.set(row.task_id, list);
+    }
+
+    const extensionsByEntity = new Map<string, any[]>();
+    for (const row of extRes.data || []) {
+      const key = `${String(row.entity_type || "TASK").toUpperCase()}:${row.entity_id}`;
+      const list = extensionsByEntity.get(key) || [];
+      list.push(row);
+      extensionsByEntity.set(key, list);
+    }
+
     // Fetch caller's profile
     const { data: callerProfile } = await supabaseAdmin
       .from('user_master')
@@ -253,11 +310,6 @@ export async function fetchLiveDashboardMetrics() {
       .eq('is_deleted', false);
 
     const directReportIds = directReports?.map(r => r.id) || [];
-
-    const { data: deptsData } = await supabaseAdmin
-      .from('departments')
-      .select('id, name, code')
-      .eq('is_deleted', false);
 
     // Fetch user details manually to avoid foreign key ambiguity errors
     const userIdsToFetch = new Set<string>();
@@ -288,22 +340,22 @@ export async function fetchLiveDashboardMetrics() {
       }
     }
 
-    // Process & Aggregate all the data
-    const now = new Date().getTime();
+    // Process & Aggregate all the data using canonical KPI contract
+    const now = Date.now();
+    const todayIst = getIstTodayKey();
 
-    // Mapping Functions
-    const mapStatus = (sName: string) => {
-      const lower = (sName || "").toLowerCase();
-      if (lower.includes("resolv") || lower.includes("archiv") || lower.includes("complet") || lower.includes("done") || lower.includes("closed")) return "Resolved";
-      if (lower.includes("escalat") || lower.includes("block")) return "Escalated";
-      if (lower.includes("review") || lower.includes("qa") || lower.includes("testing") || lower.includes("approval") || lower.includes("pending")) return "Review";
-      return "Active";
-    };
+    const mapStatusObj = (statusObj: any) => classifyStatus(statusObj || {});
+    const mapStatus = (sName: string) => classifyStatus({ status_name: sName }).bucket;
 
     let totalTasks = 0;
     let upcomingTasks = 0;
     let escalatedCount = 0;
     let resolvedCount = 0;
+    let nullStatusCategoryCount = 0;
+    let missingOwnerCount = 0;
+    let missingDueDateCount = 0;
+    let pendingExtensionsCount = 0;
+    let approvedExtensionsCount = 0;
 
     const allItems: any[] = [];
 
@@ -320,22 +372,40 @@ export async function fetchLiveDashboardMetrics() {
       const isSubTask = !!t.parent_task_id;
       if (!isSubTask) totalTasks++;
 
-      const rawStatusStr = (t.status_master as any)?.status_name || "Unknown";
-      const status = mapStatus(rawStatusStr);
-      if (status === "Resolved" && !isSubTask) resolvedCount++;
-      if (status === "Escalated") escalatedCount++;
+      const statusMeta = (t.status_master as any) || {};
+      const rawStatusStr = statusMeta.status_name || "Unknown";
+      if (!statusMeta.status_category) nullStatusCategoryCount++;
+      const { lifecycle, bucket: status, isClosed } = mapStatusObj(statusMeta);
+      if (isClosed && !isSubTask) resolvedCount++;
 
-      if (t.end_date && status !== "Resolved") {
-        const diffDays = (new Date(t.end_date).getTime() - now) / (1000 * 3600 * 24);
-        if (diffDays >= 0 && diffDays <= 7 && !isSubTask) upcomingTasks++;
-        if (diffDays < 0) escalatedCount++; // Overdue
+      const { originalDueDate, effectiveDueDate, isExtended } = resolveEffectiveDueDate(t);
+      const taskOverdue = isRecordOverdueIst(effectiveDueDate, isClosed, todayIst);
+      const daysRemaining = isClosed ? null : getIstDaysRemaining(effectiveDueDate, todayIst);
+
+      if (!t.assigned_to && !isClosed) missingOwnerCount++;
+      if (!effectiveDueDate && !isClosed) missingDueDateCount++;
+
+      if (!isClosed && !isSubTask && isRecordDueThisWeekIst(effectiveDueDate, isClosed, todayIst)) {
+        upcomingTasks++;
       }
+
+      const taskEscRows = escalationsByTask.get(t.id) || [];
+      const activeEsc = taskEscRows.find((e: any) => String(e.status || "").toLowerCase() !== "resolved" && String(e.status || "").toLowerCase() !== "closed");
+      const isEscalated = Boolean(activeEsc) || status === "Escalated";
+      if (isEscalated && !isClosed) escalatedCount++;
+
+      const taskExtRows = extensionsByEntity.get(`TASK:${t.id}`) || [];
+      const pendingExt = taskExtRows.filter((e: any) => e.status === "Pending");
+      const approvedExt = taskExtRows.filter((e: any) => e.status === "Approved");
+      const rejectedExt = taskExtRows.filter((e: any) => e.status === "Rejected");
+      pendingExtensionsCount += pendingExt.length;
+      approvedExtensionsCount += approvedExt.length;
 
       const assignedUserId = t.assigned_to || null;
       const assignedUser = assignedUserId ? userMap[assignedUserId] : null;
       const updatedAtDate = t.updated_at || t.created_at;
       const daysInStatus = updatedAtDate ? Math.max(0, Math.floor((now - new Date(updatedAtDate).getTime()) / (1000 * 3600 * 24))) : 0;
-      const slaRemainingMs = t.end_date ? (new Date(t.end_date).getTime() - now) : null;
+      const slaRemainingMs = effectiveDueDate ? (new Date(`${toIstDateKey(effectiveDueDate)}T23:59:59+05:30`).getTime() - now) : null;
 
       let wsId: string | null = null;
       let wsName: string | null = null;
@@ -365,12 +435,18 @@ export async function fetchLiveDashboardMetrics() {
         }
       }
 
+      const completedKey = isClosed ? toIstDateKey(updatedAtDate) : null;
+      const origDueKey = toIstDateKey(originalDueDate);
+      const effDueKey = toIstDateKey(effectiveDueDate);
+
       allItems.push({
         module: isSubTask ? "Sub Tasks" : "Tasks",
         id: t.id,
+        parentTaskId: t.parent_task_id || null,
         code: t.task_code || (isSubTask ? `SUB-${t.id.substring(0, 6).toUpperCase()}` : `TSK-${t.id.substring(0, 6).toUpperCase()}`),
         title: t.subject || (isSubTask ? "Untitled Sub Task" : "Untitled Task"),
-        status: status,
+        status,
+        lifecycle,
         rawStatus: rawStatusStr,
         userId: assignedUserId,
         user: assignedUser?.name || "Unassigned",
@@ -385,13 +461,31 @@ export async function fetchLiveDashboardMetrics() {
         subWorkspaceName: subWsName,
         createdAt: t.created_at,
         updatedAt: updatedAtDate,
-        dueDate: t.end_date,
-        daysInStatus: daysInStatus,
-        slaRemainingMs: slaRemainingMs,
-        isOverdue: isOverdue(t.end_date, status),
+        dueDate: effectiveDueDate,
+        originalDueDate,
+        effectiveDueDate,
+        daysRemaining,
+        isDueToday: isRecordDueTodayIst(effectiveDueDate, isClosed, todayIst),
+        isDueThisWeek: isRecordDueThisWeekIst(effectiveDueDate, isClosed, todayIst),
+        isExtended,
+        extensionCount: Math.max(Number(t.extension_count || 0), approvedExt.length),
+        pendingExtensionCount: pendingExt.length,
+        approvedExtensionCount: approvedExt.length,
+        rejectedExtensionCount: rejectedExt.length,
+        isEscalated,
+        escalationLevel: activeEsc?.level || null,
+        escalationStatus: activeEsc?.status || (taskEscRows[0]?.status || null),
+        escalationReason: activeEsc?.reason || null,
+        escalationAgeDays: activeEsc?.created_at
+          ? Math.max(0, Math.floor((now - new Date(activeEsc.created_at).getTime()) / (1000 * 3600 * 24)))
+          : 0,
+        daysInStatus,
+        slaRemainingMs,
+        isOverdue: taskOverdue,
         isUnassigned: !assignedUserId,
-        isOnTimeResolved: status === "Resolved" && (!t.end_date || new Date(updatedAtDate).getTime() <= new Date(t.end_date).getTime() + 24 * 3600 * 1000),
-        isEnrolled: myEnrolledTaskIds.has(t.id)
+        isOnTimeResolved: isClosed && (!effDueKey || (completedKey ? completedKey <= effDueKey : true)),
+        isOnTimeVsOriginal: isClosed && (!origDueKey || (completedKey ? completedKey <= origDueKey : true)),
+        isEnrolled: myEnrolledTaskIds.has(t.id),
       });
     });
 
@@ -428,25 +522,29 @@ export async function fetchLiveDashboardMetrics() {
     });
 
     tickets.forEach((t: any) => {
-      const rawStatusStr = (t.status_master as any)?.status_name || "Unknown";
-      const status = mapStatus(rawStatusStr);
-      if (status === "Escalated") escalatedCount++;
-      if (t.due_date && status !== "Resolved" && new Date(t.due_date).getTime() < now) {
-        escalatedCount++;
-      }
+      const statusMeta = (t.status_master as any) || {};
+      const rawStatusStr = statusMeta.status_name || "Unknown";
+      const { lifecycle, bucket: status, isClosed } = mapStatusObj(statusMeta);
+      const isTicketOverdue = isRecordOverdueIst(t.due_date, isClosed, todayIst);
+      const tktExtRows = extensionsByEntity.get(`TICKET:${t.id}`) || [];
+      const pendingExt = tktExtRows.filter((e: any) => e.status === "Pending");
+      const approvedExt = tktExtRows.filter((e: any) => e.status === "Approved");
+      pendingExtensionsCount += pendingExt.length;
+      approvedExtensionsCount += approvedExt.length;
 
       const assignedUserId = t.assignee_id || null;
       const assignedUser = assignedUserId ? userMap[assignedUserId] : null;
       const updatedAtDate = t.updated_at || t.created_at;
       const daysInStatus = updatedAtDate ? Math.max(0, Math.floor((now - new Date(updatedAtDate).getTime()) / (1000 * 3600 * 24))) : 0;
-      const slaRemainingMs = t.due_date ? (new Date(t.due_date).getTime() - now) : null;
+      const slaRemainingMs = t.due_date ? (new Date(`${toIstDateKey(t.due_date)}T23:59:59+05:30`).getTime() - now) : null;
 
       allItems.push({
         module: "Tickets",
         id: t.id,
         code: t.code || `TCK-${t.id.substring(0, 6).toUpperCase()}`,
         title: t.title || "Untitled Ticket",
-        status: status,
+        status,
+        lifecycle,
         rawStatus: rawStatusStr,
         userId: assignedUserId,
         user: assignedUser?.name || "Unassigned",
@@ -458,36 +556,47 @@ export async function fetchLiveDashboardMetrics() {
         createdAt: t.created_at,
         updatedAt: updatedAtDate,
         dueDate: t.due_date,
-        daysInStatus: daysInStatus,
-        slaRemainingMs: slaRemainingMs,
-        isOverdue: isOverdue(t.due_date, status),
-        slaBreached: isOverdue(t.due_date, status),
+        originalDueDate: t.due_date,
+        effectiveDueDate: t.due_date,
+        daysRemaining: isClosed ? null : getIstDaysRemaining(t.due_date, todayIst),
+        isDueToday: isRecordDueTodayIst(t.due_date, isClosed, todayIst),
+        isDueThisWeek: isRecordDueThisWeekIst(t.due_date, isClosed, todayIst),
+        pendingExtensionCount: pendingExt.length,
+        approvedExtensionCount: approvedExt.length,
+        isEscalated: status === "Escalated",
+        daysInStatus,
+        slaRemainingMs,
+        isOverdue: isTicketOverdue,
+        slaBreached: isTicketOverdue,
         isUnassigned: !assignedUserId,
-        isOnTimeResolved: status === "Resolved" && (!t.due_date || new Date(updatedAtDate).getTime() <= new Date(t.due_date).getTime())
+        isOnTimeResolved: isClosed && (!t.due_date || (toIstDateKey(updatedAtDate) || "") <= (toIstDateKey(t.due_date) || "")),
       });
     });
 
     requirements.forEach((r: any) => {
-      const rawStatusStr = (r.status_master as any)?.status_name || "Unknown";
-      const status = mapStatus(rawStatusStr);
-      if (r.due_date && status !== "Resolved") {
-        const diffDays = (new Date(r.due_date).getTime() - now) / (1000 * 3600 * 24);
-        if (diffDays >= 0 && diffDays <= 7) upcomingTasks++;
-        if (diffDays < 0) escalatedCount++;
-      }
+      const statusMeta = (r.status_master as any) || {};
+      const rawStatusStr = statusMeta.status_name || "Unknown";
+      const { lifecycle, bucket: status, isClosed } = mapStatusObj(statusMeta);
+      const isReqOverdue = isRecordOverdueIst(r.due_date, isClosed, todayIst);
+      const reqExtRows = extensionsByEntity.get(`REQUIREMENT:${r.id}`) || [];
+      const pendingExt = reqExtRows.filter((e: any) => e.status === "Pending");
+      const approvedExt = reqExtRows.filter((e: any) => e.status === "Approved");
+      pendingExtensionsCount += pendingExt.length;
+      approvedExtensionsCount += approvedExt.length;
 
       const authorUserId = r.creator_id || null;
       const authorUser = authorUserId ? userMap[authorUserId] : null;
       const updatedAtDate = r.updated_at || r.created_at;
       const daysInStatus = updatedAtDate ? Math.max(0, Math.floor((now - new Date(updatedAtDate).getTime()) / (1000 * 3600 * 24))) : 0;
-      const slaRemainingMs = r.due_date ? (new Date(r.due_date).getTime() - now) : null;
+      const slaRemainingMs = r.due_date ? (new Date(`${toIstDateKey(r.due_date)}T23:59:59+05:30`).getTime() - now) : null;
 
       allItems.push({
         module: "Requirements",
         id: r.id,
         code: r.code || `REQ-${r.id.substring(0, 6).toUpperCase()}`,
         title: r.title || "Untitled Requirement",
-        status: status,
+        status,
+        lifecycle,
         rawStatus: rawStatusStr,
         userId: authorUserId,
         user: authorUser?.name || "Unassigned",
@@ -499,23 +608,28 @@ export async function fetchLiveDashboardMetrics() {
         createdAt: r.created_at,
         updatedAt: updatedAtDate,
         dueDate: r.due_date,
-        daysInStatus: daysInStatus,
-        slaRemainingMs: slaRemainingMs,
-        isOverdue: isOverdue(r.due_date, status),
+        originalDueDate: r.due_date,
+        effectiveDueDate: r.due_date,
+        daysRemaining: isClosed ? null : getIstDaysRemaining(r.due_date, todayIst),
+        isDueToday: isRecordDueTodayIst(r.due_date, isClosed, todayIst),
+        isDueThisWeek: isRecordDueThisWeekIst(r.due_date, isClosed, todayIst),
+        pendingExtensionCount: pendingExt.length,
+        approvedExtensionCount: approvedExt.length,
+        isEscalated: status === "Escalated",
+        daysInStatus,
+        slaRemainingMs,
+        isOverdue: isReqOverdue,
         approvalStatus: r.approval_status || null,
         isUnassigned: !authorUserId,
-        isOnTimeResolved: status === "Resolved" && (!r.due_date || new Date(updatedAtDate).getTime() <= new Date(r.due_date).getTime())
+        isOnTimeResolved: isClosed && (!r.due_date || (toIstDateKey(updatedAtDate) || "") <= (toIstDateKey(r.due_date) || "")),
       });
     });
 
     workspaces.forEach((w: any) => {
-      const rawStatusStr = (w.status_master as any)?.status_name || "Unknown";
-      const status = mapStatus(rawStatusStr);
-      if (w.end_date && status !== "Resolved") {
-        const diffDays = (new Date(w.end_date).getTime() - now) / (1000 * 3600 * 24);
-        if (diffDays >= 0 && diffDays <= 7) upcomingTasks++;
-        if (diffDays < 0) escalatedCount++;
-      }
+      const statusMeta = (w.status_master as any) || {};
+      const rawStatusStr = statusMeta.status_name || "Unknown";
+      const { lifecycle, bucket: status, isClosed } = mapStatusObj(statusMeta);
+      const isWsOverdue = isRecordOverdueIst(w.end_date, isClosed, todayIst);
 
       const ownerUserId = w.workspace_owner_id || w.created_by || null;
       const ownerUser = ownerUserId ? userMap[ownerUserId] : null;
@@ -534,7 +648,8 @@ export async function fetchLiveDashboardMetrics() {
         id: w.id,
         code: w.workspace_code || `WS-${w.id.substring(0, 6).toUpperCase()}`,
         title: w.workspace_name || "Untitled Workspace",
-        status: status,
+        status,
+        lifecycle,
         rawStatus: rawStatusStr,
         userId: ownerUserId,
         user: ownerUser ? ownerUser.name : "System",
@@ -550,10 +665,13 @@ export async function fetchLiveDashboardMetrics() {
         createdAt: w.created_at,
         updatedAt: updatedAtDate,
         dueDate: w.end_date,
-        daysInStatus: daysInStatus,
+        originalDueDate: w.end_date,
+        effectiveDueDate: w.end_date,
+        daysRemaining: isClosed ? null : getIstDaysRemaining(w.end_date, todayIst),
+        daysInStatus,
         slaRemainingMs: null,
-        isOverdue: isOverdue(w.end_date, status),
-        isEnrolled: myEnrolledWsIds.has(w.id)
+        isOverdue: isWsOverdue,
+        isEnrolled: myEnrolledWsIds.has(w.id),
       });
     });
 
@@ -605,7 +723,16 @@ export async function fetchLiveDashboardMetrics() {
           managedDepartmentIds: scope.managedDepartmentIds,
           managedDepartments: scope.managedDepartments
         },
-        departments: scope.allDepartments
+        departments: scope.isSuperAdmin ? scope.allDepartments : scope.managedDepartments,
+        diagnostics: (scope.isSuperAdmin || scope.isManager) ? {
+          missingOwnerCount,
+          missingDueDateCount,
+          nullStatusCategoryCount,
+          activeEscalationsCount: escalatedCount,
+          pendingExtensionsCount,
+          approvedExtensionsCount,
+          istDateKey: todayIst,
+        } : null,
       }
     };
   } catch (err: any) {

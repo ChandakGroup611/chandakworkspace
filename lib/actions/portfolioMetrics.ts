@@ -4,7 +4,18 @@ import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
-import { isOverdue as isOverdueHelper } from "@/lib/utils/date-utils";
+import { getUserAccessScope } from "@/lib/auth/scope";
+import { getModuleScopedUsers } from "@/lib/permissions/module-users";
+import {
+  classifyStatus,
+  getIstDaysRemaining,
+  getIstTodayKey,
+  isRecordDueThisWeekIst,
+  isRecordDueTodayIst,
+  isRecordOverdueIst,
+  resolveEffectiveDueDate,
+  toIstDateKey,
+} from "@/lib/dashboard/kpi-contract";
 
 export interface PortfolioItem {
   id: string;
@@ -34,6 +45,25 @@ export interface PortfolioItem {
   completedAt?: string | null;
   isOnTime?: boolean;
   parentContext?: string | null;
+  workspaceName?: string | null;
+  departmentName?: string | null;
+  lifecycle?: string;
+  effectiveDueDate?: string | null;
+  daysRemaining?: number | null;
+  isDueToday?: boolean;
+  isDueThisWeek?: boolean;
+  isExtended?: boolean;
+  pendingExtensionCount?: number;
+  approvedExtensionCount?: number;
+  rejectedExtensionCount?: number;
+  extensionStatus?: string | null;
+  requestedDueDate?: string | null;
+  approvedDueDate?: string | null;
+  isEscalated?: boolean;
+  escalationLevel?: string | null;
+  escalationStatus?: string | null;
+  escalationReason?: string | null;
+  escalationAgeDays?: number;
 }
 
 export interface PortfolioUser {
@@ -51,6 +81,10 @@ export interface PortfolioMetricsResponse {
   users: PortfolioUser[];
   currentUserId: string;
   currentUserName: string;
+  isSuperAdmin?: boolean;
+  canViewTeam?: boolean;
+  canCompareUsers?: boolean;
+  istTodayKey?: string;
   error: string | null;
 }
 
@@ -72,36 +106,32 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
   const userId = user.id;
 
   try {
-    const { hasPermission } = await import("@/lib/permissions");
-    const isSuperAdmin = await hasPermission(userId, "SUPER_ADMIN");
+    const [{ hasPermission }, accessScope, moduleUsers] = await Promise.all([
+      import("@/lib/permissions"),
+      getUserAccessScope(userId),
+      getModuleScopedUsers("TASK_WORKFLOW", { includeSuperAdmins: true, limit: 1000 }),
+    ]);
+    const isSuperAdmin = accessScope.isSuperAdmin || (await hasPermission(userId, "SUPER_ADMIN"));
     const canViewAllPortfolio = isSuperAdmin || (await hasPermission(userId, "DASHBOARDS_MANAGE"));
+    const allowedUserIdSet = new Set<string>(
+      canViewAllPortfolio
+        ? moduleUsers.map((u) => u.id)
+        : accessScope.isManager
+          ? accessScope.subordinateUserIds
+          : [userId]
+    );
 
-    // Fetch active users from user_master
-    const { data: usersData, error: usersError } = await supabaseAdmin
-      .from("user_master")
-      .select(`
-        id, full_name, email, user_code, profile_photo,
-        department:departments(name),
-        designation:designations!fk_user_master_designation(name),
-        role:roles(name)
-      `)
-      .eq("is_active", true)
-      .eq("is_deleted", false)
-      .order("full_name", { ascending: true });
-
-    if (usersError) {
-      console.error("[fetchLivePortfolioData] Users Fetch Error:", usersError);
-    }
-
-    const usersList: PortfolioUser[] = (usersData || []).map((u: any) => ({
-      id: u.id,
-      fullName: u.full_name || "Unknown User",
-      email: u.email || "",
-      userCode: u.user_code || null,
-      role: (u.role as any)?.name || "Team Member",
-      department: (u.department as any)?.name || "General",
-      avatarUrl: u.profile_photo || null
-    }));
+    const usersList: PortfolioUser[] = moduleUsers
+      .filter((u) => allowedUserIdSet.has(u.id))
+      .map((u) => ({
+        id: u.id,
+        fullName: u.full_name || "Unknown User",
+        email: u.email || "",
+        userCode: u.user_code || null,
+        role: u.role_code || "Team Member",
+        department: u.department_name || "General",
+        avatarUrl: u.profile_photo || null,
+      }));
 
     const userMap = new Map<string, PortfolioUser>();
     usersList.forEach(u => userMap.set(u.id, u));
@@ -121,10 +151,10 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         supabaseAdmin
           .from("tasks")
           .select(`
-            id, task_code, created_at, updated_at, created_by, assigned_to, subject,
-            status_id, status_master(status_name, is_closed),
+            id, task_code, created_at, updated_at, created_by, assigned_to, subject, workspace_id,
+            status_id, status_master(status_name, is_closed, is_terminal, status_category),
             priority_id, priority:priority_master(priority_name),
-            end_date, start_date, parent_task_id
+            end_date, start_date, original_end_date, extended_end_date, extended_days, extension_count, last_extended_at, parent_task_id
           `)
           .eq("is_deleted", false)
           .order("created_at", { ascending: false })
@@ -199,7 +229,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       const [visTasks, visTickets, visReqs, visWs] = await Promise.all([
         getVisibleTasks(
           userId,
-          `id, task_code, created_at, updated_at, created_by, assigned_to, subject, status_id, status_master(status_name, is_closed, is_terminal, status_category), priority_id, priority:priority_master(priority_name), end_date, start_date, parent_task_id`,
+          `id, task_code, created_at, updated_at, created_by, assigned_to, subject, workspace_id, status_id, status_master(status_name, is_closed, is_terminal, status_category), priority_id, priority:priority_master(priority_name), end_date, start_date, original_end_date, extended_end_date, extended_days, extension_count, last_extended_at, parent_task_id`,
           { limit: 1000 }
         ),
         getVisibleTickets(
@@ -231,9 +261,10 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         visibleTaskIds.length > 0
           ? supabaseAdmin
               .from("sub_tasks")
-              .select("id, created_at, updated_at, created_by, assigned_to, subject, status, task_id")
+              .select("id, created_at, updated_at, created_by, assigned_to, subject, status, task_id, tasks!inner(is_deleted)")
               .in("task_id", visibleTaskIds)
               .eq("is_deleted", false)
+              .eq("tasks.is_deleted", false)
               .limit(1000)
           : Promise.resolve({ data: [] as any[], error: null }),
         visibleRecordIds.length > 0
@@ -249,6 +280,54 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       ]);
       subTasksData = subRes.data || [];
       activityEvents = actRes.data || [];
+    }
+
+    // Fetch escalations & due-date extensions strictly for visible records
+    const visibleTaskIdsAll = (tasksData || []).map((t: any) => t.id).filter(Boolean).slice(0, 1000);
+    const visibleEntityIdsAll = Array.from(
+      new Set([
+        ...visibleTaskIdsAll,
+        ...(ticketsData || []).map((t: any) => t.id).filter(Boolean).slice(0, 500),
+        ...(requirementsData || []).map((r: any) => r.id).filter(Boolean).slice(0, 500),
+      ])
+    ).slice(0, 1500);
+
+    const [escRes, extRes] = await Promise.all([
+      visibleTaskIdsAll.length > 0
+        ? supabaseAdmin
+            .from("task_escalations")
+            .select("id, task_id, level, reason, status, escalated_by, escalated_to, resolved_at, created_at")
+            .in("task_id", visibleTaskIdsAll)
+            .order("created_at", { ascending: false })
+            .limit(2000)
+        : Promise.resolve({ data: [] as any[] }),
+      visibleEntityIdsAll.length > 0
+        ? supabaseAdmin
+            .from("task_due_extension_requests")
+            .select("id, entity_type, entity_id, status, original_end_date, requested_end_date, approved_end_date, reason, requested_by, approver_id, decided_by, decided_at, created_at")
+            .in("entity_id", visibleEntityIdsAll)
+            .order("created_at", { ascending: false })
+            .limit(2000)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    const escByTask = new Map<string, any[]>();
+    for (const row of escRes.data || []) {
+      const list = escByTask.get(row.task_id) || [];
+      list.push(row);
+      escByTask.set(row.task_id, list);
+    }
+    const extByEntity = new Map<string, any[]>();
+    for (const row of extRes.data || []) {
+      const key = `${String(row.entity_type || "TASK").toUpperCase()}:${row.entity_id}`;
+      const list = extByEntity.get(key) || [];
+      list.push(row);
+      extByEntity.set(key, list);
+    }
+
+    const wsNameById = new Map<string, string>();
+    for (const ws of workspacesData || []) {
+      if (ws?.id && ws?.workspace_name) wsNameById.set(ws.id, ws.workspace_name);
     }
 
     // Group activity events by record_id
@@ -270,20 +349,10 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
     });
 
     const nowTime = Date.now();
+    const todayIst = getIstTodayKey();
 
-    const normalizeStatus = (sName: string): "Active" | "Review" | "Escalated" | "Resolved" => {
-      const lower = (sName || "").toLowerCase();
-      if (lower.includes("resolv") || lower.includes("archiv") || lower.includes("complet") || lower.includes("done") || lower.includes("closed")) {
-        return "Resolved";
-      }
-      if (lower.includes("escalat") || lower.includes("block")) {
-        return "Escalated";
-      }
-      if (lower.includes("review") || lower.includes("qa") || lower.includes("testing") || lower.includes("approval")) {
-        return "Review";
-      }
-      return "Active";
-    };
+    const normalizeStatus = (sName: string): "Active" | "Review" | "Escalated" | "Resolved" =>
+      classifyStatus({ status_name: sName }).bucket;
 
     const normalizePriority = (pName: string): "Critical" | "High" | "Medium" | "Low" | "Standard" | "N/A" => {
       const lower = (pName || "").toLowerCase();
@@ -300,23 +369,31 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
     // Process Tasks
     (tasksData || []).forEach((t: any) => {
       const isSub = !!t.parent_task_id;
-      const rawStatus = (t.status_master as any)?.status_name || "Open";
-      const status = normalizeStatus(rawStatus);
+      const statusMeta = (t.status_master as any) || {};
+      const rawStatus = statusMeta.status_name || "Open";
+      const { lifecycle, bucket: status, isClosed } = classifyStatus(statusMeta);
       const priority = normalizePriority(t.priority?.priority_name || "Standard");
 
       const assignedUser = t.assigned_to ? userMap.get(t.assigned_to) : null;
       const creatorUser = t.created_by ? userMap.get(t.created_by) : null;
 
-      const dueDateTime = t.end_date ? new Date(t.end_date).getTime() : null;
-      const isOverdue = isOverdueHelper(t.end_date, status);
-      const overdueDays = (dueDateTime && isOverdue)
-        ? Math.max(1, Math.ceil((nowTime - dueDateTime) / (1000 * 3600 * 24)))
-        : 0;
+      const { originalDueDate, effectiveDueDate, isExtended } = resolveEffectiveDueDate(t);
+      const daysRemaining = isClosed ? null : getIstDaysRemaining(effectiveDueDate, todayIst);
+      const isOverdue = isRecordOverdueIst(effectiveDueDate, isClosed, todayIst);
+      const overdueDays = (daysRemaining !== null && daysRemaining < 0) ? Math.abs(daysRemaining) : 0;
 
       const revInfo = revisionsMap.get(t.id);
-      const isResolved = status === "Resolved";
-      const updatedTime = t.updated_at ? new Date(t.updated_at).getTime() : (t.created_at ? new Date(t.created_at).getTime() : null);
-      const isOnTime = isResolved ? (!dueDateTime || (updatedTime ? updatedTime <= dueDateTime + (24 * 3600 * 1000) : true)) : false;
+      const taskEscRows = escByTask.get(t.id) || [];
+      const activeEsc = taskEscRows.find((e: any) => String(e.status || "").toLowerCase() !== "resolved" && String(e.status || "").toLowerCase() !== "closed");
+      const taskExtRows = extByEntity.get(`TASK:${t.id}`) || [];
+      const pendingExt = taskExtRows.filter((e: any) => e.status === "Pending");
+      const approvedExt = taskExtRows.filter((e: any) => e.status === "Approved");
+      const rejectedExt = taskExtRows.filter((e: any) => e.status === "Rejected");
+      const latestExt = taskExtRows[0] || null;
+
+      const completedKey = isClosed ? toIstDateKey(t.updated_at || t.created_at) : null;
+      const effDueKey = toIstDateKey(effectiveDueDate);
+      const isOnTime = isClosed ? (!effDueKey || (completedKey ? completedKey <= effDueKey : true)) : false;
 
       allItems.push({
         id: t.id,
@@ -324,6 +401,7 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         title: t.subject || (isSub ? "Untitled Subtask" : "Untitled Task"),
         module: isSub ? "Sub Tasks" : "Tasks",
         status,
+        lifecycle,
         rawStatus,
         priority,
         userId: t.assigned_to || null,
@@ -332,17 +410,37 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
         userAvatar: assignedUser?.avatarUrl,
         creatorId: t.created_by || null,
         creatorName: creatorUser ? creatorUser.fullName : "System",
+        workspaceName: t.workspace_id ? wsNameById.get(t.workspace_id) || null : null,
+        departmentName: assignedUser?.department || null,
         createdAt: t.created_at || new Date().toISOString(),
         updatedAt: t.updated_at || t.created_at || new Date().toISOString(),
-        dueDate: t.end_date || null,
-        originalDueDate: revInfo?.originalDueDate || t.end_date || null,
-        revisedAt: revInfo?.lastRevisedAt || null,
-        revisionCount: revInfo?.count || 0,
+        dueDate: effectiveDueDate,
+        effectiveDueDate,
+        originalDueDate: originalDueDate || revInfo?.originalDueDate || effectiveDueDate,
+        daysRemaining,
+        isDueToday: isRecordDueTodayIst(effectiveDueDate, isClosed, todayIst),
+        isDueThisWeek: isRecordDueThisWeekIst(effectiveDueDate, isClosed, todayIst),
+        isExtended,
+        revisedAt: t.last_extended_at || revInfo?.lastRevisedAt || null,
+        revisionCount: Math.max(Number(t.extension_count || 0), approvedExt.length, revInfo?.count || 0),
+        pendingExtensionCount: pendingExt.length,
+        approvedExtensionCount: approvedExt.length,
+        rejectedExtensionCount: rejectedExt.length,
+        extensionStatus: pendingExt.length > 0 ? "Pending" : approvedExt.length > 0 ? "Approved" : rejectedExt.length > 0 ? "Rejected" : null,
+        requestedDueDate: latestExt?.requested_end_date || null,
+        approvedDueDate: latestExt?.approved_end_date || null,
+        isEscalated: Boolean(activeEsc) || status === "Escalated",
+        escalationLevel: activeEsc?.level || null,
+        escalationStatus: activeEsc?.status || taskEscRows[0]?.status || null,
+        escalationReason: activeEsc?.reason || null,
+        escalationAgeDays: activeEsc?.created_at
+          ? Math.max(0, Math.floor((nowTime - new Date(activeEsc.created_at).getTime()) / (1000 * 3600 * 24)))
+          : 0,
         isOverdue,
         overdueDays,
         statusOnDueDate: isOverdue ? "Due Date Breached" : rawStatus,
-        completedAt: isResolved ? (t.updated_at || t.created_at) : null,
-        isOnTime: !!isOnTime
+        completedAt: isClosed ? (t.updated_at || t.created_at) : null,
+        isOnTime: !!isOnTime,
       });
     });
 
@@ -384,23 +482,23 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
 
     // Process Tickets
     (ticketsData || []).forEach((tk: any) => {
-      const rawStatus = (tk.status_master as any)?.status_name || "Open";
-      const status = normalizeStatus(rawStatus);
+      const statusMeta = (tk.status_master as any) || {};
+      const rawStatus = statusMeta.status_name || "Open";
+      const { lifecycle, bucket: status, isClosed } = classifyStatus(statusMeta);
       const priority = normalizePriority(tk.priority?.priority_name || "Standard");
 
       const assignedUser = tk.assignee_id ? userMap.get(tk.assignee_id) : null;
       const creatorUser = tk.creator_id ? userMap.get(tk.creator_id) : null;
 
-      const dueDateTime = tk.due_date ? new Date(tk.due_date).getTime() : null;
-      const isOverdue = isOverdueHelper(tk.due_date, status);
-      const overdueDays = (dueDateTime && isOverdue)
-        ? Math.max(1, Math.ceil((nowTime - dueDateTime) / (1000 * 3600 * 24)))
-        : 0;
+      const daysRemaining = isClosed ? null : getIstDaysRemaining(tk.due_date, todayIst);
+      const isOverdue = isRecordOverdueIst(tk.due_date, isClosed, todayIst);
+      const overdueDays = (daysRemaining !== null && daysRemaining < 0) ? Math.abs(daysRemaining) : 0;
 
       const revInfo = revisionsMap.get(tk.id);
-      const isResolved = status === "Resolved";
-      const updatedTime = tk.updated_at ? new Date(tk.updated_at).getTime() : (tk.created_at ? new Date(tk.created_at).getTime() : null);
-      const isOnTime = isResolved ? (!dueDateTime || (updatedTime ? updatedTime <= dueDateTime + (24 * 3600 * 1000) : true)) : false;
+      const isResolved = isClosed;
+      const completedKey = isResolved ? toIstDateKey(tk.updated_at || tk.created_at) : null;
+      const dueKey = toIstDateKey(tk.due_date);
+      const isOnTime = isResolved ? (!dueKey || (completedKey ? completedKey <= dueKey : true)) : false;
 
       allItems.push({
         id: tk.id,
@@ -432,20 +530,20 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
 
     // Process Requirements
     (requirementsData || []).forEach((rq: any) => {
-      const rawStatus = (rq.status_master as any)?.status_name || "Draft";
-      const status = normalizeStatus(rawStatus);
+      const statusMeta = (rq.status_master as any) || {};
+      const rawStatus = statusMeta.status_name || "Draft";
+      const { lifecycle, bucket: status, isClosed } = classifyStatus(statusMeta);
 
       const creatorUser = rq.creator_id ? userMap.get(rq.creator_id) : null;
 
-      const dueDateTime = rq.due_date ? new Date(rq.due_date).getTime() : null;
-      const isOverdue = isOverdueHelper(rq.due_date, status);
-      const overdueDays = (dueDateTime && isOverdue)
-        ? Math.max(1, Math.ceil((nowTime - dueDateTime) / (1000 * 3600 * 24)))
-        : 0;
+      const daysRemaining = isClosed ? null : getIstDaysRemaining(rq.due_date, todayIst);
+      const isOverdue = isRecordOverdueIst(rq.due_date, isClosed, todayIst);
+      const overdueDays = (daysRemaining !== null && daysRemaining < 0) ? Math.abs(daysRemaining) : 0;
 
-      const isResolved = status === "Resolved";
-      const updatedTime = rq.updated_at ? new Date(rq.updated_at).getTime() : (rq.created_at ? new Date(rq.created_at).getTime() : null);
-      const isOnTime = isResolved ? (!dueDateTime || (updatedTime ? updatedTime <= dueDateTime + (24 * 3600 * 1000) : true)) : false;
+      const isResolved = isClosed;
+      const completedKey = isResolved ? toIstDateKey(rq.updated_at || rq.created_at) : null;
+      const dueKey = toIstDateKey(rq.due_date);
+      const isOnTime = isResolved ? (!dueKey || (completedKey ? completedKey <= dueKey : true)) : false;
 
       allItems.push({
         id: rq.id,
@@ -477,21 +575,21 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
 
     // Process Workspaces
     (workspacesData || []).forEach((ws: any) => {
-      const rawStatus = (ws.status_master as any)?.status_name || "Active";
-      const status = normalizeStatus(rawStatus);
+      const statusMeta = (ws.status_master as any) || {};
+      const rawStatus = statusMeta.status_name || "Active";
+      const { bucket: status, isClosed } = classifyStatus(statusMeta);
       const ownerUserId = ws.workspace_owner_id || ws.created_by || null;
       const ownerUser = ownerUserId ? userMap.get(ownerUserId) : null;
       const creatorUser = ws.created_by ? userMap.get(ws.created_by) : null;
 
-      const dueDateTime = ws.end_date ? new Date(ws.end_date).getTime() : null;
-      const isOverdue = isOverdueHelper(ws.end_date, status);
-      const overdueDays = (dueDateTime && isOverdue)
-        ? Math.max(1, Math.ceil((nowTime - dueDateTime) / (1000 * 3600 * 24)))
-        : 0;
+      const daysRemaining = isClosed ? null : getIstDaysRemaining(ws.end_date, todayIst);
+      const isOverdue = isRecordOverdueIst(ws.end_date, isClosed, todayIst);
+      const overdueDays = (daysRemaining !== null && daysRemaining < 0) ? Math.abs(daysRemaining) : 0;
 
-      const isResolved = status === "Resolved";
-      const updatedTime = ws.updated_at ? new Date(ws.updated_at).getTime() : (ws.created_at ? new Date(ws.created_at).getTime() : null);
-      const isOnTime = isResolved ? (!dueDateTime || (updatedTime ? updatedTime <= dueDateTime + (24 * 3600 * 1000) : true)) : false;
+      const isResolved = isClosed;
+      const completedKey = isResolved ? toIstDateKey(ws.updated_at || ws.created_at) : null;
+      const dueKey = toIstDateKey(ws.end_date);
+      const isOnTime = isResolved ? (!dueKey || (completedKey ? completedKey <= dueKey : true)) : false;
 
       allItems.push({
         id: ws.id,
@@ -526,6 +624,10 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
       users: usersList,
       currentUserId: userId,
       currentUserName,
+      isSuperAdmin,
+      canViewTeam: canViewAllPortfolio || accessScope.isManager,
+      canCompareUsers: (canViewAllPortfolio || accessScope.isManager) && usersList.length > 1,
+      istTodayKey: todayIst,
       error: null
     };
 

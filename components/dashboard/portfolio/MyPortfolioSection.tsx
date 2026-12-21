@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Users,
@@ -34,6 +35,9 @@ import { PortfolioCharts } from "./PortfolioCharts";
 import { PortfolioTables } from "./PortfolioTables";
 import { UserComparisonMatrix } from "./UserComparisonMatrix";
 import { cn } from "@/lib/utils";
+import { computeSafeOnTimeRate, getIstTodayKey, toIstDateKey } from "@/lib/dashboard/kpi-contract";
+import { getRecordHref } from "@/lib/dashboard/metric-filters";
+import { formatTenantDate } from "@/lib/utils/date-utils";
 
 const SCOPE_OPTIONS = [
   { value: "Tasks", label: "Tasks" },
@@ -46,6 +50,7 @@ const SCOPE_OPTIONS = [
 type DatePreset = "this_week" | "last_week" | "this_month" | "last_month" | "last_30_days" | "custom" | "all";
 
 export function MyPortfolioSection() {
+  const router = useRouter();
   // 1. Fetch live portfolio data via TanStack Query
   const { data, isLoading, isFetching, refetch, error } = useQuery({
     queryKey: ["portfolio", "live_metrics"],
@@ -64,6 +69,9 @@ export function MyPortfolioSection() {
   const usersList: PortfolioUser[] = data?.users || [];
   const currentUserId = data?.currentUserId || "";
   const currentUserName = data?.currentUserName || "Current User";
+  const canViewTeam = Boolean(data?.canViewTeam);
+  const canCompareUsers = Boolean(data?.canCompareUsers);
+  const todayIst = data?.istTodayKey || getIstTodayKey();
 
   // 2. Filter States
   const [datePreset, setDatePreset] = useState<DatePreset>("this_month");
@@ -72,6 +80,9 @@ export function MyPortfolioSection() {
 
   const [selectedScopes, setSelectedScopes] = useState<string[]>(SCOPE_OPTIONS.map(s => s.value));
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [selectedPriorities, setSelectedPriorities] = useState<string[]>([]);
+  const [selectedWorkspaces, setSelectedWorkspaces] = useState<string[]>([]);
+  const [dailyTab, setDailyTab] = useState<"due_today" | "overdue" | "completed_today" | "in_progress" | "governance">("due_today");
   const [compareMode, setCompareMode] = useState<boolean>(false);
   const [userInitialized, setUserInitialized] = useState<boolean>(false);
 
@@ -151,23 +162,43 @@ export function MyPortfolioSection() {
     }
   };
 
-  // Quick Action: Select All Users
+  // Quick Action: Select All Users (only authorized scope)
   const handleSelectAllUsers = () => {
     setSelectedUserIds(usersList.map(u => u.id));
   };
 
-  // 3. Filter Items Based on Date Range, Scopes, and Users
+  const workspaceOptions = useMemo(() => {
+    const set = new Set<string>();
+    rawItems.forEach((i) => { if (i.workspaceName) set.add(i.workspaceName); });
+    return Array.from(set).sort().map((w) => ({ value: w, label: w }));
+  }, [rawItems]);
+
+  const priorityOptions = [
+    { value: "Critical", label: "Critical" },
+    { value: "High", label: "High" },
+    { value: "Medium", label: "Medium" },
+    { value: "Low", label: "Low" },
+    { value: "Standard", label: "Standard" },
+  ];
+
+  // 3. Filter Items Based on Date Range, Scopes, Users, Priorities, and Workspaces
   const filteredItems = useMemo(() => {
     const sTime = startDate ? new Date(startDate).getTime() : 0;
     const eTime = endDate ? new Date(endDate).getTime() : Number.MAX_SAFE_INTEGER;
 
     return rawItems.filter(item => {
-      // Scope Match
       if (selectedScopes.length > 0 && !selectedScopes.includes(item.module)) {
         return false;
       }
 
-      // User Match (If users are selected, must match userId or userName)
+      if (selectedPriorities.length > 0 && !selectedPriorities.includes(item.priority)) {
+        return false;
+      }
+
+      if (selectedWorkspaces.length > 0 && (!item.workspaceName || !selectedWorkspaces.includes(item.workspaceName))) {
+        return false;
+      }
+
       if (selectedUserIds.length > 0) {
         const matchesUser =
           (item.userId && selectedUserIds.includes(item.userId)) ||
@@ -176,8 +207,6 @@ export function MyPortfolioSection() {
         if (!matchesUser) return false;
       }
 
-      // If Date Filter is active, item should be relevant to this time window:
-      // Either created in period, updated/closed in period, or due in period
       if (startDate || endDate) {
         const cTime = new Date(item.createdAt).getTime();
         const uTime = new Date(item.updatedAt).getTime();
@@ -193,7 +222,7 @@ export function MyPortfolioSection() {
 
       return true;
     });
-  }, [rawItems, selectedScopes, selectedUserIds, startDate, endDate]);
+  }, [rawItems, selectedScopes, selectedPriorities, selectedWorkspaces, selectedUserIds, startDate, endDate]);
 
   // 4. Point 1 - Segregated KPI Calculations (Strict Live Data)
   const kpis = useMemo(() => {
@@ -208,6 +237,12 @@ export function MyPortfolioSection() {
     let inReviewCount = 0;
     let onTimeCompletedCount = 0;
     let revisionCount = 0;
+    let dueTodayCount = 0;
+    let dueThisWeekCount = 0;
+    let completedTodayCount = 0;
+    let escalatedCount = 0;
+    let pendingExtensionsCount = 0;
+    let approvedExtensionsCount = 0;
 
     // Module specific counts for created items
     const createdByModule: Record<string, number> = {
@@ -234,6 +269,9 @@ export function MyPortfolioSection() {
 
       // Closed / Resolved in period
       if (isResolved) {
+        if (toIstDateKey(item.completedAt || item.updatedAt) === todayIst) {
+          completedTodayCount++;
+        }
         if (uTime >= sTime && uTime <= eTime) {
           closedCount++;
           if (item.isOnTime) {
@@ -243,6 +281,9 @@ export function MyPortfolioSection() {
       } else {
         if (isReview) inReviewCount++;
         else activeCount++;
+        if (item.isDueToday) dueTodayCount++;
+        if (item.isDueThisWeek) dueThisWeekCount++;
+        if (item.isEscalated) escalatedCount++;
       }
 
       // Overdue
@@ -250,42 +291,60 @@ export function MyPortfolioSection() {
         overdueCount++;
       }
 
-      // Due But Not Completed in between period:
-      // Target due date falls between startDate & endDate (past due), and was not resolved within +24h grace
+      // Due But Not Completed in between period
       if (item.dueDate) {
         const dTime = new Date(item.dueDate).getTime();
         if (dTime >= sTime && dTime <= eTime) {
           if (
             (!isResolved && dTime < Date.now()) ||
-            (isResolved && item.completedAt && new Date(item.completedAt).getTime() > dTime + 24 * 3600 * 1000)
+            (isResolved && item.completedAt && (toIstDateKey(item.completedAt) || "") > (toIstDateKey(item.dueDate) || ""))
           ) {
             dueNotCompletedCount++;
           }
         }
       }
 
-      // Revisions
+      // Extensions & revisions
+      pendingExtensionsCount += Number(item.pendingExtensionCount || 0);
+      if (Number(item.approvedExtensionCount || 0) > 0 || item.isExtended) {
+        approvedExtensionsCount++;
+      }
       if ((item.revisionCount && item.revisionCount > 0) || item.revisedAt || (item.originalDueDate && item.dueDate && item.originalDueDate !== item.dueDate)) {
         revisionCount++;
       }
     });
 
-    const onTimeRate = closedCount > 0 
-      ? Math.max(0, Math.min(100, Math.round((onTimeCompletedCount / closedCount) * 100))) 
-      : (filteredItems.length > 0 && overdueCount === 0 ? 100 : 0);
+    const onTimeRate = computeSafeOnTimeRate(onTimeCompletedCount, closedCount);
 
     return {
       createdCount,
       closedCount,
+      completedTodayCount,
+      dueTodayCount,
+      dueThisWeekCount,
       overdueCount,
       dueNotCompletedCount,
       activeCount,
       inReviewCount,
       onTimeRate,
+      escalatedCount,
+      pendingExtensionsCount,
+      approvedExtensionsCount,
       revisionCount,
       createdByModule
     };
-  }, [filteredItems, startDate, endDate]);
+  }, [filteredItems, startDate, endDate, todayIst]);
+
+  const dailyWorkRows = useMemo(() => {
+    const base = filteredItems.filter((item) => {
+      if (dailyTab === "due_today") return item.status !== "Resolved" && item.isDueToday;
+      if (dailyTab === "overdue") return item.isOverdue;
+      if (dailyTab === "completed_today") return item.status === "Resolved" && toIstDateKey(item.completedAt || item.updatedAt) === todayIst;
+      if (dailyTab === "in_progress") return item.status !== "Resolved";
+      return Boolean(item.isEscalated || Number(item.pendingExtensionCount || 0) > 0 || Number(item.approvedExtensionCount || 0) > 0 || item.isExtended);
+    });
+    return base.slice(0, 20);
+  }, [filteredItems, dailyTab, todayIst]);
 
   const activeUserCount = selectedUserIds.length > 0 ? selectedUserIds.length : usersList.length;
 
@@ -311,25 +370,45 @@ export function MyPortfolioSection() {
 
           <div className="flex items-center gap-2.5 flex-wrap">
             
-            {/* COMPARE MODE TOGGLE BUTTON */}
+            {/* COMPARE MODE TOGGLE BUTTON (only for managers / admins with > 1 authorized user) */}
+            {canCompareUsers && (
+              <AppButton
+                variant={compareMode ? "primary" : "outline"}
+                size="sm"
+                leftIcon={<ArrowUpDown className="h-4 w-4" />}
+                onClick={() => setCompareMode(!compareMode)}
+                className={cn(
+                  "font-semibold transition-all shadow-sm",
+                  compareMode 
+                    ? "bg-primary ring-2 ring-ring" 
+                    : "border-border hover:border-primary"
+                )}
+              >
+                {compareMode ? "Compare Mode Active" : "Compare Users"}
+                {compareMode && (
+                  <span className="ml-1.5 px-1.5 py-0.2 bg-sunken text-subtle rounded-full text-[11px]">
+                    ON
+                  </span>
+                )}
+              </AppButton>
+            )}
+
             <AppButton
-              variant={compareMode ? "primary" : "outline"}
+              variant="outline"
               size="sm"
-              leftIcon={<ArrowUpDown className="h-4 w-4" />}
-              onClick={() => setCompareMode(!compareMode)}
-              className={cn(
-                "font-semibold transition-all shadow-sm",
-                compareMode 
-                  ? "bg-primary ring-2 ring-ring" 
-                  : "border-border hover:border-primary"
-              )}
+              leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={() => {
+                setDatePreset("this_month");
+                setCustomStartDate("");
+                setCustomEndDate("");
+                setSelectedScopes(SCOPE_OPTIONS.map((s) => s.value));
+                setSelectedPriorities([]);
+                setSelectedWorkspaces([]);
+                if (currentUserId) setSelectedUserIds([currentUserId]);
+              }}
+              className="border-border text-xs"
             >
-              {compareMode ? "Compare Mode Active" : "Compare Users"}
-              {compareMode && (
-                <span className="ml-1.5 px-1.5 py-0.2 bg-sunken text-subtle rounded-full text-[11px]">
-                  ON
-                </span>
-              )}
+              Clear filters
             </AppButton>
 
             {/* LIVE REFRESH BUTTON */}
@@ -398,14 +477,18 @@ export function MyPortfolioSection() {
                 >
                   Only me
                 </button>
-                <span className="text-muted">·</span>
-                <button
-                  type="button"
-                  onClick={handleSelectAllUsers}
-                  className="text-muted hover:text-foreground"
-                >
-                  All
-                </button>
+                {canViewTeam && usersList.length > 1 && (
+                  <>
+                    <span className="text-muted">·</span>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllUsers}
+                      className="text-muted hover:text-foreground"
+                    >
+                      All team ({usersList.length})
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <MultiSelectFilter
@@ -431,6 +514,28 @@ export function MyPortfolioSection() {
             </div>
           </div>
 
+        </div>
+
+        {/* Extra Filters: Priority & Workspace */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/40">
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-muted">Priority</label>
+            <MultiSelectFilter
+              options={priorityOptions}
+              selectedValues={selectedPriorities}
+              onChange={setSelectedPriorities}
+              placeholder="All priorities"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] font-semibold text-muted">Workspace</label>
+            <MultiSelectFilter
+              options={workspaceOptions}
+              selectedValues={selectedWorkspaces}
+              onChange={setSelectedWorkspaces}
+              placeholder="All workspaces"
+            />
+          </div>
         </div>
 
         {/* Custom Date Range Pickers (Rendered if 'custom' is active) */}
@@ -478,15 +583,19 @@ export function MyPortfolioSection() {
         />
       )}
 
-      {/* POINT 1: SEGREGATED KPI METRIC CARDS */}
+      {/* POINT 1: CLICKABLE SEGREGATED KPI METRIC CARDS (ROUTED DRILL-DOWNS) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
-        {/* KPI 1: CREATED IN PERIOD (WITH SEGREGATED SCOPE BREAKDOWN) */}
-        <AppCard className="p-5 border border-border shadow-sm theme-card-structural relative overflow-hidden flex flex-col justify-between group transition-transform">
-          <div className="flex justify-between items-start">
+        {/* KPI 1: CREATED IN PERIOD */}
+        <button
+          type="button"
+          onClick={() => router.push("/workspaces/tasks")}
+          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-primary/50 relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
+        >
+          <div className="flex justify-between items-start w-full">
             <div>
               <span className="text-[11px] font-semibold text-muted">Created in period</span>
-              <div className="text-3xl font-semibold text-foreground mt-1 tracking-tight">
+              <div className="text-3xl font-semibold text-foreground mt-1 tracking-tight tabular-nums">
                 {kpis.createdCount}
               </div>
             </div>
@@ -495,24 +604,22 @@ export function MyPortfolioSection() {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-border/40 space-y-1">
-            <span className="text-[11px] text-muted font-semibold">Segregated Counts:</span>
-            <div className="flex items-center gap-2 flex-wrap text-[11px]">
-              <span className="text-info-text font-semibold">{kpis.createdByModule.Tasks} Tasks</span>
-              <span className="text-muted">·</span>
-              <span className="text-accent-soft-text font-semibold">{kpis.createdByModule["Sub Tasks"]} Subtasks</span>
-              <span className="text-muted">·</span>
-              <span className="text-accent-soft-text font-semibold">{kpis.createdByModule.Tickets} Tickets</span>
-            </div>
+          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-[11px]">
+            <span className="text-muted">{kpis.createdByModule.Tasks} tasks · {kpis.createdByModule["Sub Tasks"]} sub · {kpis.createdByModule.Tickets} tkt</span>
+            <ArrowRight className="h-3.5 w-3.5 text-muted" />
           </div>
-        </AppCard>
+        </button>
 
         {/* KPI 2: CLOSED / COMPLETED IN PERIOD */}
-        <AppCard className="p-5 border border-border shadow-sm theme-card-structural relative overflow-hidden flex flex-col justify-between group transition-transform">
-          <div className="flex justify-between items-start">
+        <button
+          type="button"
+          onClick={() => router.push("/deliverables?slice=on_time&title=Completed")}
+          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-success-border relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
+        >
+          <div className="flex justify-between items-start w-full">
             <div>
               <span className="text-[11px] font-semibold text-success-text">Closed / completed</span>
-              <div className="text-3xl font-semibold text-success-text mt-1 tracking-tight">
+              <div className="text-3xl font-semibold text-success-text mt-1 tracking-tight tabular-nums">
                 {kpis.closedCount}
               </div>
             </div>
@@ -521,20 +628,26 @@ export function MyPortfolioSection() {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-xs">
+          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-xs">
             <span className="text-muted flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5 text-success-text" /> On-Time Rate:
+              <ShieldCheck className="h-3.5 w-3.5 text-success-text" /> On-time rate
             </span>
-            <span className="font-semibold text-foreground">{kpis.onTimeRate}%</span>
+            <span className="font-semibold text-foreground tabular-nums">
+              {kpis.onTimeRate === null ? "—" : `${kpis.onTimeRate}%`}
+            </span>
           </div>
-        </AppCard>
+        </button>
 
         {/* KPI 3: OVERDUE TASK COUNT */}
-        <AppCard className="p-5 border border-border shadow-sm theme-card-structural relative overflow-hidden flex flex-col justify-between group transition-transform">
-          <div className="flex justify-between items-start">
+        <button
+          type="button"
+          onClick={() => router.push("/workspaces/tasks?slice=overdue")}
+          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-danger-border relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
+        >
+          <div className="flex justify-between items-start w-full">
             <div>
               <span className="text-[11px] font-semibold text-danger-text">Currently overdue</span>
-              <div className="text-3xl font-semibold text-danger-text mt-1 tracking-tight">
+              <div className="text-3xl font-semibold text-danger-text mt-1 tracking-tight tabular-nums">
                 {kpis.overdueCount}
               </div>
             </div>
@@ -543,21 +656,23 @@ export function MyPortfolioSection() {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-xs">
-            <span className="text-muted">Active overdue risk:</span>
-            <span className="font-semibold text-danger-text">
-              {kpis.overdueCount > 0 ? "Action Required" : "All Clear"}
-            </span>
+          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-xs">
+            <span className="text-muted">{kpis.dueTodayCount} due today · {kpis.dueThisWeekCount} this week</span>
+            <ArrowRight className="h-3.5 w-3.5 text-danger-text" />
           </div>
-        </AppCard>
+        </button>
 
-        {/* KPI 4: DUE BUT NOT COMPLETED IN PERIOD */}
-        <AppCard className="p-5 border border-border shadow-sm theme-card-structural relative overflow-hidden flex flex-col justify-between group transition-transform">
-          <div className="flex justify-between items-start">
+        {/* KPI 4: ESCALATIONS & EXTENSIONS */}
+        <button
+          type="button"
+          onClick={() => router.push("/workspaces/approvals")}
+          className="text-left p-5 rounded-xl border border-border shadow-sm theme-card-structural hover:border-warning-border relative overflow-hidden flex flex-col justify-between transition-colors cursor-pointer"
+        >
+          <div className="flex justify-between items-start w-full">
             <div>
-              <span className="text-[11px] font-semibold text-warning-text">Due but not done (period)</span>
-              <div className="text-3xl font-semibold text-warning-text mt-1 tracking-tight">
-                {kpis.dueNotCompletedCount}
+              <span className="text-[11px] font-semibold text-warning-text">Escalated / ext. pending</span>
+              <div className="text-3xl font-semibold text-warning-text mt-1 tracking-tight tabular-nums">
+                {kpis.escalatedCount} / {kpis.pendingExtensionsCount}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-warning-soft text-warning-text">
@@ -565,13 +680,110 @@ export function MyPortfolioSection() {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-border/40 flex items-center justify-between text-xs">
-            <span className="text-muted">Revised Deadlines:</span>
-            <span className="font-semibold text-accent-soft-text">{kpis.revisionCount} Tasks</span>
+          <div className="mt-4 pt-3 border-t border-border/40 w-full flex items-center justify-between text-xs">
+            <span className="text-muted">Approved ext.: <strong className="text-foreground">{kpis.approvedExtensionsCount}</strong></span>
+            <ArrowRight className="h-3.5 w-3.5 text-warning-text" />
           </div>
-        </AppCard>
+        </button>
 
       </div>
+
+      {/* MY DAILY WORK CENTRE */}
+      <AppCard className="p-4 sm:p-5 border border-border shadow-sm theme-card-structural space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[14px] font-semibold text-foreground">My daily work centre</h3>
+            <p className="text-xs text-muted">Live IST ({todayIst}) schedule, overdue risks, escalations, and deadline extensions</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              ["due_today", `Due today (${kpis.dueTodayCount})`],
+              ["overdue", `Overdue (${kpis.overdueCount})`],
+              ["completed_today", `Completed today (${kpis.completedTodayCount})`],
+              ["in_progress", `Open (${kpis.activeCount + kpis.inReviewCount})`],
+              ["governance", `Escalations / ext.`],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setDailyTab(key)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-[11.5px] font-semibold border transition-colors",
+                  dailyTab === key
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-surface text-muted border-border hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          {dailyWorkRows.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted">
+              No items in this view for the selected filters.
+            </div>
+          ) : (
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-border text-[11px] text-muted">
+                  <th className="py-2 pr-3 font-semibold">Code</th>
+                  <th className="py-2 pr-3 font-semibold">Title</th>
+                  <th className="py-2 pr-3 font-semibold">Workspace</th>
+                  <th className="py-2 pr-3 font-semibold">Priority</th>
+                  <th className="py-2 pr-3 font-semibold">Status</th>
+                  <th className="py-2 pr-3 font-semibold">Original / effective due</th>
+                  <th className="py-2 pr-3 font-semibold">Days left</th>
+                  <th className="py-2 font-semibold">Owner</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {dailyWorkRows.map((row) => (
+                  <tr
+                    key={`${row.module}-${row.id}`}
+                    onClick={() => router.push(getRecordHref(row, "/?view=portfolio"))}
+                    className="cursor-pointer hover:bg-surface-hover transition-colors"
+                  >
+                    <td className="py-2.5 pr-3 font-mono text-[11px] text-muted whitespace-nowrap">{row.code || "—"}</td>
+                    <td className="py-2.5 pr-3 font-medium text-foreground max-w-[260px] truncate">{row.title}</td>
+                    <td className="py-2.5 pr-3 text-muted whitespace-nowrap">{row.workspaceName || row.module}</td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <AppBadge variant={row.priority === "Critical" ? "danger" : row.priority === "High" ? "warning" : "neutral"}>
+                        {row.priority}
+                      </AppBadge>
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <span className="text-foreground">{row.rawStatus}</span>
+                      {row.isEscalated && <span className="ml-1.5 rounded bg-danger-soft text-danger-text px-1.5 py-0.5 text-[10px] font-semibold">Escalated</span>}
+                      {Number(row.pendingExtensionCount || 0) > 0 && <span className="ml-1.5 rounded bg-warning-soft text-warning-text px-1.5 py-0.5 text-[10px] font-semibold">Ext. pending</span>}
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-muted">
+                      {row.originalDueDate ? formatTenantDate(row.originalDueDate) : "—"}
+                      {row.isExtended && row.effectiveDueDate && (
+                        <span className="text-foreground font-semibold"> → {formatTenantDate(row.effectiveDueDate)}</span>
+                      )}
+                    </td>
+                    <td className={cn("py-2.5 pr-3 whitespace-nowrap tabular-nums font-semibold", row.isOverdue ? "text-danger-text" : "text-foreground")}>
+                      {row.status === "Resolved"
+                        ? "Done"
+                        : row.daysRemaining === null || row.daysRemaining === undefined
+                          ? "—"
+                          : row.daysRemaining < 0
+                            ? `${Math.abs(row.daysRemaining)}d overdue`
+                            : row.daysRemaining === 0
+                              ? "Today"
+                              : `${row.daysRemaining}d left`}
+                    </td>
+                    <td className="py-2.5 text-muted whitespace-nowrap">{row.userName}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </AppCard>
 
       {/* POINT 2: VISUAL CHARTS (STATUS-WISE & PRIORITY-WISE MATRIX) */}
       <PortfolioCharts items={filteredItems} />
