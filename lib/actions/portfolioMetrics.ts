@@ -5,7 +5,6 @@ import { cookies } from "next/headers";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { getUserAccessScope } from "@/lib/auth/scope";
-import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import {
   classifyStatus,
   getIstDaysRemaining,
@@ -106,32 +105,51 @@ export async function fetchLivePortfolioData(): Promise<PortfolioMetricsResponse
   const userId = user.id;
 
   try {
-    const [{ hasPermission }, accessScope, moduleUsers] = await Promise.all([
+    const [{ hasPermission }, accessScope, umaRes] = await Promise.all([
       import("@/lib/permissions"),
       getUserAccessScope(userId),
-      getModuleScopedUsers("TASK_WORKFLOW", { includeSuperAdmins: true, limit: 1000 }),
+      supabaseAdmin
+        .from("user_module_access")
+        .select("user_id, role_code, scope")
+        .eq("module_code", "TASK_WORKFLOW")
+        .limit(500),
     ]);
     const isSuperAdmin = accessScope.isSuperAdmin || (await hasPermission(userId, "SUPER_ADMIN"));
     const canViewAllPortfolio = isSuperAdmin || (await hasPermission(userId, "DASHBOARDS_MANAGE"));
-    const allowedUserIdSet = new Set<string>(
-      canViewAllPortfolio
-        ? moduleUsers.map((u) => u.id)
-        : accessScope.isManager
-          ? accessScope.subordinateUserIds
-          : [userId]
-    );
 
-    const usersList: PortfolioUser[] = moduleUsers
-      .filter((u) => allowedUserIdSet.has(u.id))
-      .map((u) => ({
-        id: u.id,
-        fullName: u.full_name || "Unknown User",
-        email: u.email || "",
-        userCode: u.user_code || null,
-        role: u.role_code || "Team Member",
-        department: u.department_name || "General",
-        avatarUrl: u.profile_photo || null,
-      }));
+    // Fast targeted user lookup: fetch ONLY granted TASK_WORKFLOW users (avoids scanning 720+ directory-only rows)
+    const grantedRoleById = new Map<string, string>();
+    for (const row of umaRes.data || []) {
+      const st = String((row.scope as any)?.type || "all").toLowerCase();
+      if (st !== "none" && row.user_id) {
+        grantedRoleById.set(String(row.user_id), String(row.role_code || "STANDARD"));
+      }
+    }
+    const candidateIds = canViewAllPortfolio
+      ? Array.from(new Set([userId, ...Array.from(grantedRoleById.keys())]))
+      : accessScope.isManager
+        ? Array.from(new Set([userId, ...accessScope.subordinateUserIds.filter((id) => id === userId || grantedRoleById.has(id))]))
+        : [userId];
+
+    const { data: usersRows } = candidateIds.length > 0
+      ? await supabaseAdmin
+          .from("user_master")
+          .select("id, full_name, email, user_code, profile_photo, department:departments(name)")
+          .in("id", candidateIds)
+          .eq("is_active", true)
+          .eq("is_deleted", false)
+          .order("full_name", { ascending: true })
+      : { data: [] as any[] };
+
+    const usersList: PortfolioUser[] = (usersRows || []).map((u: any) => ({
+      id: u.id,
+      fullName: u.full_name || "Unknown User",
+      email: u.email || "",
+      userCode: u.user_code || null,
+      role: grantedRoleById.get(u.id) || "Team Member",
+      department: (Array.isArray(u.department) ? u.department[0]?.name : u.department?.name) || "General",
+      avatarUrl: u.profile_photo || null,
+    }));
 
     const userMap = new Map<string, PortfolioUser>();
     usersList.forEach(u => userMap.set(u.id, u));

@@ -35,101 +35,79 @@ export interface ScopeFilterOptions {
  * 🏢 Multi-Department leadership (e.g. CFO, VP) is automatically aggregated from reporting tree.
  */
 export async function getUserAccessScope(userId: string): Promise<UserAccessScope> {
-  // 1. Check Super Admin permission first
-  const isSuperAdmin = await hasPermission(userId, "SUPER_ADMIN");
-
-  // 2. Fetch user's profile and primary department
-  const { data: userProfile } = await supabaseAdmin
-    .from("user_master")
-    .select("id, full_name, role_id, department_id, manager_id, roles(name), departments(id, name, code)")
-    .eq("id", userId)
-    .single();
+  // Parallelize all independent scope lookups (reduces 6 sequential round trips to 1)
+  const [
+    isSuperAdmin,
+    { data: userProfile },
+    { data: allDeptsData },
+    subRpcRes,
+    { data: directReps },
+    deptRpcRes,
+  ] = await Promise.all([
+    hasPermission(userId, "SUPER_ADMIN"),
+    supabaseAdmin
+      .from("user_master")
+      .select("id, full_name, role_id, department_id, manager_id, roles(name), departments(id, name, code)")
+      .eq("id", userId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from("departments")
+      .select("id, name, code")
+      .eq("is_deleted", false)
+      .order("name", { ascending: true }),
+    Promise.resolve(
+      supabaseAdmin.rpc("get_subordinate_user_ids", { root_manager_id: userId })
+    ).catch((e) => ({ data: null, error: e })),
+    supabaseAdmin
+      .from("user_master")
+      .select("id")
+      .eq("manager_id", userId)
+      .eq("is_deleted", false),
+    Promise.resolve(
+      supabaseAdmin.rpc("get_user_managed_department_ids", { target_user_id: userId })
+    ).catch((e) => ({ data: null, error: e })),
+  ]);
 
   const primaryDeptId = userProfile?.department_id || null;
   const primaryDeptName = (userProfile?.departments as any)?.name || null;
-
-  // 3. Fetch all active departments in the organization
-  const { data: allDeptsData } = await supabaseAdmin
-    .from("departments")
-    .select("id, name, code")
-    .eq("is_deleted", false)
-    .order("name", { ascending: true });
-
   const allDepartments: DepartmentSummary[] = allDeptsData || [];
+  const directReportIds = directReps?.map((d) => d.id) || [];
 
-  // 4. Fetch subordinate tree (direct + indirect reports) via DB recursive CTE RPC
   let subordinateUserIds: string[] = [userId];
-  let directReportIds: string[] = [];
-
-  try {
-    const { data: rpcSubordinates, error: rpcErr } = await supabaseAdmin
-      .rpc("get_subordinate_user_ids", { root_manager_id: userId });
-
-    if (!rpcErr && rpcSubordinates && Array.isArray(rpcSubordinates)) {
-      subordinateUserIds = Array.from(new Set([...rpcSubordinates, userId]));
-    } else {
-      // In-memory fallback
-      const { data: directReports } = await supabaseAdmin
-        .from("user_master")
-        .select("id")
-        .eq("manager_id", userId)
-        .eq("is_deleted", false);
-      if (directReports) {
-        subordinateUserIds = Array.from(new Set([userId, ...directReports.map(d => d.id)]));
-      }
-    }
-  } catch (e) {
-    console.error("[ScopeEngine] Error fetching subordinate tree:", e);
+  if (!subRpcRes?.error && Array.isArray(subRpcRes?.data)) {
+    subordinateUserIds = Array.from(new Set([...subRpcRes.data, userId]));
+  } else if (directReportIds.length > 0) {
+    subordinateUserIds = Array.from(new Set([userId, ...directReportIds]));
   }
-
-  // Get direct reports only
-  const { data: directReps } = await supabaseAdmin
-    .from("user_master")
-    .select("id")
-    .eq("manager_id", userId)
-    .eq("is_deleted", false);
-  directReportIds = directReps?.map(d => d.id) || [];
 
   const isManager = subordinateUserIds.length > 1;
 
-  // 5. Multi-Department Scope Calculation (Handles CFO / Multi-Department Heads)
   let managedDepartmentIds: string[] = [];
-  try {
-    const { data: rpcDepts, error: rpcDeptErr } = await supabaseAdmin
-      .rpc("get_user_managed_department_ids", { target_user_id: userId });
-
-    if (!rpcDeptErr && rpcDepts && Array.isArray(rpcDepts)) {
-      managedDepartmentIds = Array.from(new Set(rpcDepts.filter(Boolean)));
-    } else {
-      // In-memory fallback: own department + departments where subordinates work
-      const deptIds = new Set<string>();
-      if (primaryDeptId) deptIds.add(primaryDeptId);
-      
-      // Fetch departments of all subordinate users
-      if (subordinateUserIds.length > 0) {
-        const { data: subDeptUsers } = await supabaseAdmin
-          .from("user_master")
-          .select("department_id")
-          .in("id", subordinateUserIds)
-          .not("department_id", "is", null)
-          .eq("is_deleted", false);
-        subDeptUsers?.forEach(u => {
-          if (u.department_id) deptIds.add(u.department_id);
-        });
-      }
-      managedDepartmentIds = Array.from(deptIds);
+  if (!deptRpcRes?.error && Array.isArray(deptRpcRes?.data)) {
+    managedDepartmentIds = Array.from(new Set(deptRpcRes.data.filter(Boolean)));
+  } else {
+    const deptIds = new Set<string>();
+    if (primaryDeptId) deptIds.add(primaryDeptId);
+    if (subordinateUserIds.length > 1) {
+      const { data: subDeptUsers } = await supabaseAdmin
+        .from("user_master")
+        .select("department_id")
+        .in("id", subordinateUserIds)
+        .not("department_id", "is", null)
+        .eq("is_deleted", false);
+      subDeptUsers?.forEach((u) => {
+        if (u.department_id) deptIds.add(u.department_id);
+      });
     }
-  } catch (e) {
-    console.error("[ScopeEngine] Error calculating managed departments:", e);
-    managedDepartmentIds = primaryDeptId ? [primaryDeptId] : [];
+    managedDepartmentIds = Array.from(deptIds);
   }
 
-  // Check if caller is explicit HOD / Manager of any department
-  const isDepartmentHead = isSuperAdmin || managedDepartmentIds.length > 0 || (
-    allDepartments.some(d => d.id === primaryDeptId)
-  );
+  const isDepartmentHead =
+    isSuperAdmin ||
+    managedDepartmentIds.length > 0 ||
+    allDepartments.some((d) => d.id === primaryDeptId);
 
-  const managedDepartments: DepartmentSummary[] = allDepartments.filter(d => 
+  const managedDepartments: DepartmentSummary[] = allDepartments.filter((d) =>
     managedDepartmentIds.includes(d.id)
   );
 
@@ -144,7 +122,7 @@ export async function getUserAccessScope(userId: string): Promise<UserAccessScop
     directReportIds,
     managedDepartmentIds,
     managedDepartments: isSuperAdmin ? allDepartments : managedDepartments,
-    allDepartments
+    allDepartments,
   };
 }
 

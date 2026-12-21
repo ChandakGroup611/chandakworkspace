@@ -62,12 +62,14 @@ export default async function Page() {
   // Render dashboard shell immediately to allow fast route transitions without blocking on heavy SSR aggregation
   return (
     <div className="flex-1 min-h-0 min-w-0 animate-in fade-in-50 duration-500 flex flex-col">
-      <LiveDashboardWrapper 
-        initialMetrics={[]} 
-        initialKpis={null}
-        initialMeta={null}
-        dbError={null} 
-      />
+      <React.Suspense fallback={null}>
+        <LiveDashboardWrapper 
+          initialMetrics={[]} 
+          initialKpis={null}
+          initialMeta={null}
+          dbError={null} 
+        />
+      </React.Suspense>
     </div>
   );
 }

@@ -1,12 +1,11 @@
 "use client";
 
-import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import DashboardCommandCenter from "./DashboardCommandCenter";
 import { fetchLiveDashboardMetrics } from "@/lib/actions/dashboardMetrics";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, RefreshCw } from "lucide-react";
-import { AppButton } from "@/components/ui/AppButton";
+import { Loader2 } from "lucide-react";
 
 interface LiveDashboardWrapperProps {
   initialMetrics?: any[];
@@ -16,10 +15,13 @@ interface LiveDashboardWrapperProps {
 }
 
 export default function LiveDashboardWrapper({ initialMetrics, initialKpis, initialMeta, dbError }: LiveDashboardWrapperProps) {
+  const searchParams = useSearchParams();
+  const isOverviewActive = searchParams.get("view") === "overview";
   const hasInitialData = Boolean(initialMetrics && initialMetrics.length > 0);
 
-  // Use React Query for enterprise-grade polling.
-  const { data, isFetching, isLoading, refetch, dataUpdatedAt } = useQuery({
+  // Only fetch Overview metrics when Overview is actually open (default landing is My Portfolio).
+  // Eliminates the blocking double-waterfall after login.
+  const { data, isFetching, refetch } = useQuery({
     queryKey: ["dashboard", "metrics"],
     queryFn: async () => {
       const result = await fetchLiveDashboardMetrics();
@@ -27,7 +29,8 @@ export default function LiveDashboardWrapper({ initialMetrics, initialKpis, init
       return result;
     },
     initialData: (hasInitialData ? { data: initialMetrics, kpis: initialKpis, meta: initialMeta } : undefined) as any,
-    refetchInterval: 120000,
+    enabled: isOverviewActive,
+    refetchInterval: isOverviewActive ? 120000 : false,
     refetchOnWindowFocus: false,
     refetchIntervalInBackground: false,
     staleTime: 60000,
@@ -40,13 +43,10 @@ export default function LiveDashboardWrapper({ initialMetrics, initialKpis, init
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  // Convert timestamp to readable time for UX, only on client to prevent hydration mismatch
-  const lastUpdated = mounted && dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : "";
-
   const refreshComponent = (
-    <button 
+    <button
       type="button"
-      onClick={() => refetch()}
+      onClick={() => (isOverviewActive ? refetch() : undefined)}
       disabled={isFetching}
       title="Click to refresh live metrics"
       className="flex items-center gap-2 px-2.5 py-1 theme-card-structural rounded-full hover:opacity-80 transition-all cursor-pointer select-none border border-border/40"
@@ -62,24 +62,18 @@ export default function LiveDashboardWrapper({ initialMetrics, initialKpis, init
     </button>
   );
 
-  // If initial metrics are loading on first client mount, show a sleek in-context skeleton
-  if (!data && isLoading) {
-    return (
-      <div className="flex min-h-[50vh] w-full items-center justify-center p-4 md:p-6" role="status" aria-label="Loading dashboard deliverables">
-        <ChandakLoader size="lg" subtitle="Loading deliverables…" />
-      </div>
-    );
-  }
+  // Never block My Portfolio rendering behind Overview's query.
+  if (!mounted) return null;
 
   return (
     <div className="relative w-full">
       <div className={isFetching ? "opacity-95 transition-opacity" : "opacity-100 transition-opacity"}>
-        <DashboardCommandCenter 
-          metrics={metrics || []} 
-          kpis={kpis} 
+        <DashboardCommandCenter
+          metrics={metrics || []}
+          kpis={kpis}
           meta={meta}
-          dbError={dbError} 
-          refreshComponent={refreshComponent} 
+          dbError={dbError}
+          refreshComponent={refreshComponent}
         />
       </div>
     </div>
