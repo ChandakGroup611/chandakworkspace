@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonPerformanceTimelineLog, UserPerformanceRow, WorkloadBand } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
+import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { PerformanceTimelineTab } from "./PerformanceTimelineTab";
 
 function workloadVariant(band: WorkloadBand): "danger" | "warning" | "success" {
@@ -21,6 +22,9 @@ function workloadVariant(band: WorkloadBand): "danger" | "warning" | "success" {
 }
 
 export type PerfRange = "week" | "month" | "quarter" | "this_month" | "custom";
+const WORKLOADS: WorkloadBand[] = ["Overloaded", "Loaded", "Available"];
+const RATINGS: Band[] = ["Exceeds", "On track", "Needs attention", "No data"];
+
 type SortKey = "overdue" | "workload" | "on_time" | "closed" | "logged" | "name";
 type Band = UserPerformanceRow["band"];
 
@@ -89,7 +93,8 @@ export function PerformanceClient({
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"scorecard" | "timeline">(initialTab);
-  const targetRow = userId ? data.rows.find((r) => r.user_id === userId) || null : data.rows.length === 1 ? data.rows[0] : null;
+  const oneUser = splitIds(userId).length === 1 ? userId : "";
+  const targetRow = oneUser ? data.rows.find((r) => r.user_id === oneUser) || null : data.rows.length === 1 ? data.rows[0] : null;
   const [workloadUser, setWorkloadUser] = useState<UserPerformanceRow | null>(initialOpen === "workload" ? targetRow : null);
   const [breakdownUser, setBreakdownUser] = useState<UserPerformanceRow | null>(initialOpen === "breakdown" ? targetRow : null);
   const [showHelp, setShowHelp] = useState(false);
@@ -97,9 +102,10 @@ export function PerformanceClient({
   const [customTo, setCustomTo] = useState(to || data.toDate);
 
   const [q, setQ] = useState(initialView.q || "");
-  const [role, setRole] = useState(initialView.role || "");
-  const [workload, setWorkload] = useState<"" | WorkloadBand>((["Overloaded", "Loaded", "Available"].includes(initialView.workload || "") ? initialView.workload : "") as "" | WorkloadBand);
-  const [rating, setRating] = useState<"" | Band>((["Exceeds", "On track", "Needs attention", "No data"].includes(initialView.rating || "") ? initialView.rating : "") as "" | Band);
+  // role, workload and rating take several values (comma list in the URL)
+  const [role, setRole] = useState<string[]>(splitIds(initialView.role));
+  const [workload, setWorkload] = useState<string[]>(splitIds(initialView.workload).filter((w) => WORKLOADS.includes(w as WorkloadBand)));
+  const [rating, setRating] = useState<string[]>(splitIds(initialView.rating).filter((b) => RATINGS.includes(b as Band)));
   const [overdueOnly, setOverdueOnly] = useState(initialView.overdue === "1");
   const [sort, setSort] = useState<SortKey>((SORTS.some((x) => x.id === initialView.sort) ? initialView.sort : "overdue") as SortKey);
 
@@ -121,9 +127,9 @@ export function PerformanceClient({
     if (pid) p.set("projectId", pid);
     if (uid) p.set("userId", uid);
     if (q.trim()) p.set("q", q.trim());
-    if (role) p.set("role", role);
-    if (workload) p.set("workload", workload);
-    if (rating) p.set("rating", rating);
+    if (role.length) p.set("role", joinIds(role));
+    if (workload.length) p.set("workload", joinIds(workload));
+    if (rating.length) p.set("rating", joinIds(rating));
     if (overdueOnly) p.set("overdue", "1");
     if (sort !== "overdue") p.set("sort", sort);
     const qs = p.toString();
@@ -152,9 +158,9 @@ export function PerformanceClient({
     const list = data.rows.filter(
       (r) =>
         (!query || `${r.user_name} ${r.role_name} ${r.projects_label}`.toLowerCase().includes(query)) &&
-        (!role || r.role_name === role) &&
-        (!workload || r.workload === workload) &&
-        (!rating || r.band === rating) &&
+        pass(role, r.role_name) &&
+        pass(workload, r.workload) &&
+        pass(rating, r.band) &&
         (!overdueOnly || r.overdue_count > 0)
     );
     const onTime = (r: UserPerformanceRow) => (r.completed ? r.orig_on_time / r.completed : 2);
@@ -199,13 +205,13 @@ export function PerformanceClient({
     };
   }, [rows, data.workingDays]);
 
-  const browserFilters = [q.trim(), role, workload, rating, overdueOnly ? "1" : ""].filter(Boolean).length;
+  const browserFilters = [q.trim(), role.length, workload.length, rating.length, overdueOnly ? "1" : ""].filter(Boolean).length;
   const serverFilters = [projectId, userId, range !== "month" ? range : ""].filter(Boolean).length;
   function resetAll() {
     setQ("");
-    setRole("");
-    setWorkload("");
-    setRating("");
+    setRole([]);
+    setWorkload([]);
+    setRating([]);
     setOverdueOnly(false);
     setSort("overdue");
     router.push(activeTab === "timeline" ? "/liaison/performance?tab=timeline" : "/liaison/performance");
@@ -325,7 +331,7 @@ export function PerformanceClient({
             <Tile label="On time, first plan" value={team.origPct === null ? "—" : `${team.origPct}%`} hint={`${team.orig} of ${team.closed} closed tasks`} tone="text-heading" />
             <Tile label="On time, with extensions" value={team.apprPct === null ? "—" : `${team.apprPct}%`} hint={team.ext ? `${team.ext} extensions, +${team.extDays} days` : "No extensions"} tone="text-success-text" />
             <Tile label="Days taken / planned" value={team.avgTat === null ? "—" : `${team.avgTat} / ${team.avgSla}`} hint="Average per closed task" tone="text-heading" />
-            <Tile label="Overloaded" value={String(team.overloaded)} hint={`Capacity ${data.capacity} open tasks each`} tone={team.overloaded ? "text-danger-text" : "text-heading"} onClick={() => setWorkload(workload === "Overloaded" ? "" : "Overloaded")} active={workload === "Overloaded"} title="Show only overloaded people" />
+            <Tile label="Overloaded" value={String(team.overloaded)} hint={`Capacity ${data.capacity} open tasks each`} tone={team.overloaded ? "text-danger-text" : "text-heading"} onClick={() => setWorkload(workload.length === 1 && workload[0] === "Overloaded" ? [] : ["Overloaded"])} active={workload.length === 1 && workload[0] === "Overloaded"} title="Show only overloaded people" />
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
@@ -361,37 +367,11 @@ export function PerformanceClient({
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
                 <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search person or project" className={`${fieldClass} pl-8`} />
               </label>
-              <select value={projectId} onChange={(e) => pushFilter({ projectId: e.target.value, userId: "" })} aria-label="Project" className={fieldClass}>
-                <option value="">All projects</option>
-                {data.projects.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-              <select value={userId} onChange={(e) => pushFilter({ userId: e.target.value })} aria-label="Person" className={fieldClass}>
-                <option value="">Everyone</option>
-                {data.people.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
-              </select>
-              <select value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role" className={fieldClass}>
-                <option value="">Any role</option>
-                {roles.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-              <select value={workload} onChange={(e) => setWorkload(e.target.value as "" | WorkloadBand)} aria-label="Workload" className={fieldClass}>
-                <option value="">Any workload</option>
-                <option value="Overloaded">Overloaded</option>
-                <option value="Loaded">Loaded</option>
-                <option value="Available">Available</option>
-              </select>
-              <select value={rating} onChange={(e) => setRating(e.target.value as "" | Band)} aria-label="Rating" className={fieldClass}>
-                <option value="">Any rating</option>
-                <option value="Exceeds">Exceeds</option>
-                <option value="On track">On track</option>
-                <option value="Needs attention">Needs attention</option>
-                <option value="No data">No data</option>
-              </select>
+              <MultiPick ariaLabel="Project" allLabel="All projects" noun="projects" value={splitIds(projectId)} onChange={(v) => pushFilter({ projectId: joinIds(v) })} options={data.projects.map((p) => ({ id: p.id, label: p.name }))} />
+              <MultiPick ariaLabel="Person" allLabel="Everyone" noun="people" value={splitIds(userId)} onChange={(v) => pushFilter({ userId: joinIds(v) })} options={data.people.map((u) => ({ id: u.id, label: u.name }))} />
+              <MultiPick ariaLabel="Role" allLabel="Any role" noun="roles" value={role} onChange={setRole} options={roles.map((x) => ({ id: x, label: x }))} />
+              <MultiPick ariaLabel="Workload" allLabel="Any workload" noun="workloads" value={workload} onChange={setWorkload} options={WORKLOADS.map((x) => ({ id: x, label: x }))} />
+              <MultiPick ariaLabel="Rating" allLabel="Any rating" noun="ratings" value={rating} onChange={setRating} options={RATINGS.map((x) => ({ id: x, label: x }))} />
               <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort" className={fieldClass}>
                 {SORTS.map((x) => (
                   <option key={x.id} value={x.id}>{x.label}</option>

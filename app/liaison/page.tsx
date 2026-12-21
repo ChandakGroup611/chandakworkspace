@@ -44,8 +44,9 @@ export default async function LiaisonHomePage({ searchParams }: { searchParams: 
     return `/liaison/tasks?${p.toString()}`;
   };
   const filterNote = [
-    d.filters.project ? d.filterOptions.projects.find((p) => p.id === d.filters.project)?.name : null,
-    d.filters.owner ? d.filterOptions.owners.find((o) => o.id === d.filters.owner)?.name : null,
+    // several picks read as "3 projects"
+    d.filters.project ? (d.filters.project.includes(",") ? `${d.filters.project.split(",").length} projects` : d.filterOptions.projects.find((p) => p.id === d.filters.project)?.name) : null,
+    d.filters.owner ? (d.filters.owner.includes(",") ? `${d.filters.owner.split(",").length} people` : d.filterOptions.owners.find((o) => o.id === d.filters.owner)?.name) : null,
   ].filter(Boolean).join(" · ");
   const kpi = (label: string) => d.kpis.find((k) => k.label === label)?.value ?? 0;
   const overdue = kpi("Overdue");
@@ -84,9 +85,9 @@ export default async function LiaisonHomePage({ searchParams }: { searchParams: 
           action="/liaison"
           resultLabel={filterNote ? `Showing ${filterNote}. Every number and chart below follows these filters.` : "Showing all your projects. Pick a project or a person to narrow every number and chart."}
           fields={[
-            { name: "project", label: "Project", type: "select", value: d.filters.project, anyLabel: "All projects", options: d.filterOptions.projects.map((p) => ({ id: p.id, label: p.name })) },
+            { name: "project", label: "Project", type: "multi", value: d.filters.project, anyLabel: "All projects", options: d.filterOptions.projects.map((p) => ({ id: p.id, label: p.name })) },
             ...(d.view !== "user"
-              ? [{ name: "owner", label: "Person", type: "select" as const, value: d.filters.owner, anyLabel: "Everyone", options: d.filterOptions.owners.map((o) => ({ id: o.id, label: o.name })) }]
+              ? [{ name: "owner", label: "Person", type: "multi" as const, value: d.filters.owner, anyLabel: "Everyone", options: d.filterOptions.owners.map((o) => ({ id: o.id, label: o.name })) }]
               : []),
           ]}
         />
@@ -130,7 +131,7 @@ export default async function LiaisonHomePage({ searchParams }: { searchParams: 
             <TaskList rows={d.needsAttention} empty={lateSteps.length ? "No overdue or urgent tasks this week." : "Nothing overdue or urgent this week."} />
           </Card>
         )}
-        <Card title="Milestones in progress" action={<Link href={`/liaison/milestones?status=open${d.filters.project ? `&project=${d.filters.project}` : ""}`} className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
+        <Card title="Milestones in progress" action={<Link href={d.filters.project ? `/liaison/milestones?status=open&project=${encodeURIComponent(d.filters.project)}` : "/liaison/milestones?status=open"} className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
           <CaseProgress cases={d.timelines.filter((t) => t.id !== "tasks" && t.stages.length > 0).slice(0, 5)} />
         </Card>
       </div>

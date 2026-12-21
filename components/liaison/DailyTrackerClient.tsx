@@ -33,6 +33,7 @@ import {
 } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate } from "./bits";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
+import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
 function addDaysIso(iso: string, delta: number): string {
@@ -64,13 +65,14 @@ export function DailyTrackerClient({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState(initial.q || "");
-  const [projectId, setProjectId] = useState(initial.projectId || "");
-  const [ownerId, setOwnerId] = useState(initial.ownerId || "");
-  const [statusId, setStatusId] = useState(initial.statusId || "");
-  const [priorityId, setPriorityId] = useState(initial.priorityId || "");
+  // project, person, status, priority and kind can each take several values (comma list in the URL)
+  const [projectId, setProjectId] = useState<string[]>(splitIds(initial.projectId));
+  const [ownerId, setOwnerId] = useState<string[]>(splitIds(initial.ownerId));
+  const [statusId, setStatusId] = useState<string[]>(splitIds(initial.statusId));
+  const [priorityId, setPriorityId] = useState<string[]>(splitIds(initial.priorityId));
   const [slaFilter, setSlaFilter] = useState<SlaFilter>((["On time", "Extended", "Breached"].includes(initial.sla || "") ? initial.sla : "") as SlaFilter);
   const [entryFilter, setEntryFilter] = useState<EntryFilter>((["logged", "not-logged"].includes(initial.entry || "") ? initial.entry : "") as EntryFilter);
-  const [kind, setKind] = useState<"" | WorkOrigin>((WORK_ORIGIN_OPTIONS.some((o) => o.id === initial.kind) ? initial.kind : "") as "" | WorkOrigin);
+  const [kind, setKind] = useState<string[]>(splitIds(initial.kind).filter((k) => WORK_ORIGIN_OPTIONS.some((o) => o.id === k)));
   const [link, setLink] = useState<"" | WorkLink>((initial.link === "milestone" || initial.link === "project" ? initial.link : "") as "" | WorkLink);
   const isToday = data.selectedDate === data.today;
 
@@ -85,13 +87,13 @@ export function DailyTrackerClient({
       const sp = new URLSearchParams();
       if (data.selectedDate !== data.today) sp.set("date", data.selectedDate);
       if (q.trim()) sp.set("q", q.trim());
-      if (projectId) sp.set("projectId", projectId);
-      if (ownerId) sp.set("ownerId", ownerId);
-      if (statusId) sp.set("status", statusId);
-      if (priorityId) sp.set("priority", priorityId);
+      if (projectId.length) sp.set("projectId", joinIds(projectId));
+      if (ownerId.length) sp.set("ownerId", joinIds(ownerId));
+      if (statusId.length) sp.set("status", joinIds(statusId));
+      if (priorityId.length) sp.set("priority", joinIds(priorityId));
       if (slaFilter) sp.set("sla", slaFilter);
       if (entryFilter) sp.set("entry", entryFilter);
-      if (kind) sp.set("kind", kind);
+      if (kind.length) sp.set("kind", joinIds(kind));
       if (link) sp.set("link", link);
       const qs = sp.toString();
       // The filters run in the browser, so only the address changes: no reload of the day's data.
@@ -100,16 +102,16 @@ export function DailyTrackerClient({
     return () => clearTimeout(t);
   }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, data.selectedDate, data.today]);
 
-  const activeFilters = [projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, q.trim()].filter(Boolean).length;
+  const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter, entryFilter, kind.length, link, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
-    setProjectId("");
-    setOwnerId("");
-    setStatusId("");
-    setPriorityId("");
+    setProjectId([]);
+    setOwnerId([]);
+    setStatusId([]);
+    setPriorityId([]);
     setSlaFilter("");
     setEntryFilter("");
-    setKind("");
+    setKind([]);
     setLink("");
   }
 
@@ -150,14 +152,14 @@ export function DailyTrackerClient({
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return data.logs.filter((r) => {
-      if (projectId && r.project_id !== projectId) return false;
-      if (ownerId && r.user_id !== ownerId) return false;
-      if (statusId && r.status_id !== statusId) return false;
-      if (priorityId && r.priority_id !== priorityId) return false;
+      if (!pass(projectId, r.project_id)) return false;
+      if (!pass(ownerId, r.user_id)) return false;
+      if (!pass(statusId, r.status_id)) return false;
+      if (!pass(priorityId, r.priority_id)) return false;
       if (slaFilter && r.sla_label !== slaFilter) return false;
       if (entryFilter === "logged" && isNotLogged(r)) return false;
       if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
-      if (kind && r.origin !== kind) return false;
+      if (!pass(kind, r.origin)) return false;
       if (link && workLinkOf(r) !== link) return false;
       if (query) {
         const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
@@ -170,13 +172,13 @@ export function DailyTrackerClient({
   // Tile figures follow every filter except SLA itself, so a tile still shows its number while it is the one selected.
   const metrics = useMemo(() => {
     const rows = data.logs.filter((r) => {
-      if (projectId && r.project_id !== projectId) return false;
-      if (ownerId && r.user_id !== ownerId) return false;
-      if (statusId && r.status_id !== statusId) return false;
-      if (priorityId && r.priority_id !== priorityId) return false;
+      if (!pass(projectId, r.project_id)) return false;
+      if (!pass(ownerId, r.user_id)) return false;
+      if (!pass(statusId, r.status_id)) return false;
+      if (!pass(priorityId, r.priority_id)) return false;
       if (entryFilter === "logged" && isNotLogged(r)) return false;
       if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
-      if (kind && r.origin !== kind) return false;
+      if (!pass(kind, r.origin)) return false;
       if (link && workLinkOf(r) !== link) return false;
       const query = q.trim().toLowerCase();
       if (query) {
@@ -484,33 +486,13 @@ export function DailyTrackerClient({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Filter by project" className={fieldClass}>
-            <option value="">All projects</option>
-            {data.projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Filter by project" allLabel="All projects" noun="projects" value={projectId} onChange={setProjectId} options={data.projects.map((p) => ({ id: p.id, label: p.name }))} />
 
-          <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} aria-label="Filter by user" className={fieldClass}>
-            <option value="">All users</option>
-            {data.people.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Filter by user" allLabel="All users" noun="users" value={ownerId} onChange={setOwnerId} options={data.people.map((p) => ({ id: p.id, label: p.name }))} />
 
-          <select value={statusId} onChange={(e) => setStatusId(e.target.value)} aria-label="Filter by status" className={fieldClass}>
-            <option value="">All statuses</option>
-            {data.statuses.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Filter by status" allLabel="All statuses" noun="statuses" value={statusId} onChange={setStatusId} options={data.statuses.map((x) => ({ id: x.id, label: x.name }))} />
 
-          <select value={priorityId} onChange={(e) => setPriorityId(e.target.value)} aria-label="Filter by priority" className={fieldClass}>
-            <option value="">All priorities</option>
-            {data.priorities.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Filter by priority" allLabel="All priorities" noun="priorities" value={priorityId} onChange={setPriorityId} options={data.priorities.map((x) => ({ id: x.id, label: x.name }))} />
 
           <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value as SlaFilter)} aria-label="Filter by SLA" className={fieldClass}>
             <option value="">All SLA</option>
@@ -519,12 +501,7 @@ export function DailyTrackerClient({
             <option value="Breached">Late</option>
           </select>
 
-          <select value={kind} onChange={(e) => setKind(e.target.value as "" | WorkOrigin)} aria-label="Filter by kind of work" className={fieldClass}>
-            <option value="">Any kind</option>
-            {WORK_ORIGIN_OPTIONS.map((o) => (
-              <option key={o.id} value={o.id}>{o.label}</option>
-            ))}
-          </select>
+          <MultiPick ariaLabel="Filter by kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />
 
           <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Filter by what it is linked to" className={fieldClass}>
             <option value="">Linked to anything</option>
