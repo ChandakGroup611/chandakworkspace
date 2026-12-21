@@ -372,23 +372,6 @@ export default function SelectModulePage() {
     el?.focus();
   };
 
-  // Gentle 3D tilt toward the pointer (no re-render: CSS variables on the card itself)
-  const tilt = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.pointerType !== "mouse") return;
-    const el = e.currentTarget;
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    const y = (e.clientY - r.top) / r.height;
-    el.style.setProperty("--ry", `${((x - 0.5) * 10).toFixed(2)}deg`);
-    el.style.setProperty("--rx", `${((0.5 - y) * 8).toFixed(2)}deg`);
-    el.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`);
-    el.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
-  };
-  const untilt = (e: React.PointerEvent<HTMLElement>) => {
-    const el = e.currentTarget;
-    el.style.setProperty("--rx", "0deg");
-    el.style.setProperty("--ry", "0deg");
-  };
   const lookVars = (code: string) => {
     const l = moduleLook(code);
     return { "--mc-ink": l.ink, "--mc-glow": l.glow } as React.CSSProperties;
@@ -479,8 +462,6 @@ export default function SelectModulePage() {
                     title={`${module.name} · double-click to open`}
                     onClick={() => setSelectedModuleCode(module.code)}
                     onDoubleClick={() => handleEnterWorkspace(module.code)}
-                    onPointerMove={tilt}
-                    onPointerLeave={untilt}
                     style={lookVars(module.code)}
                     className={`mc-card flex flex-col rounded-[12px] border bg-surface p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5 ${
                       on ? "is-on border-primary ring-1 ring-primary" : "border-border shadow-sm hover:border-border-active"
@@ -490,12 +471,12 @@ export default function SelectModulePage() {
                       <span className="mc-icon inline-flex h-10 w-10 items-center justify-center rounded-[10px]">
                         <Icon className="h-5 w-5" strokeWidth={2.2} aria-hidden />
                       </span>
-                      <span className={`mc-lift inline-flex h-5 w-5 items-center justify-center rounded-full border ${on ? "border-primary bg-primary text-primary-foreground" : "border-border-active"}`} aria-hidden>
+                      <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full border ${on ? "border-primary bg-primary text-primary-foreground" : "border-border-active"}`} aria-hidden>
                         {on && <Check className="h-3.5 w-3.5" />}
                       </span>
                     </span>
-                    <span className="mc-lift mb-0.5 truncate text-[12.5px] text-subtle">{look.tagline}</span>
-                    <span className="mc-lift flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-snug text-heading">
+                    <span className="mb-0.5 truncate text-[12.5px] text-subtle">{look.tagline}</span>
+                    <span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-snug text-heading">
                       {look.name}
                       {module.is_default && (
                         <span className="inline-flex items-center gap-1 rounded bg-sunken px-1.5 text-[12px] font-medium leading-5 text-subtle">
@@ -503,7 +484,7 @@ export default function SelectModulePage() {
                         </span>
                       )}
                     </span>
-                    {module.description && <span className="mc-desc mc-lift mt-1 line-clamp-2 text-[13px] text-muted">{module.description}</span>}
+                    {module.description && <span className="mc-desc mt-1 line-clamp-2 text-[13px] text-muted">{module.description}</span>}
                   </button>
                 );
               })}
@@ -513,7 +494,7 @@ export default function SelectModulePage() {
             {selectedModuleObj && selectedLook && (
               <div className="theme-card-structural mt-4 p-4 sm:p-5" style={lookVars(selectedModuleObj.code)}>
                 <div className="flex items-center gap-4">
-                  <span className="mc-icon hidden h-11 w-11 shrink-0 items-center justify-center rounded-[10px] sm:inline-flex" style={{ transform: "none" }}>
+                  <span className="mc-icon is-solid hidden h-11 w-11 shrink-0 items-center justify-center rounded-[10px] sm:inline-flex">
                     <SelectedIcon className="h-5 w-5" strokeWidth={2.2} aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1">

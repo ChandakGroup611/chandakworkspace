@@ -1,46 +1,43 @@
-/* All modules as cards (owner, 21 Dec 2026): the familiar card grid in the theme's own colours, with
-   a gentle 3D feel - cards tilt toward the pointer, a soft shine follows it, each module's icon sits on
-   a raised tile in the module's colour, and the chosen card lifts. Transform-only; still under
-   "reduce motion". */
-.mc-grid { perspective: 1200px; }
+/* All modules as cards (owner, 21 Dec 2026): the familiar card grid in the theme's own colours.
+   Standard depth only: a soft shadow and a 2 px lift on hover and when chosen, a module-coloured
+   border on hover, and a tinted icon tile that fills when chosen. No tilt, no offset shadows. */
 .mc-card {
-  position: relative;
-  transform-style: preserve-3d;
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease, border-color 0.2s ease;
-  will-change: transform;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
-.mc-card:hover { box-shadow: 0 18px 36px -20px rgb(15 23 42 / 0.35); }
+.mc-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--mc-ink) 45%, var(--border, #d6dce4));
+  box-shadow: 0 10px 24px -14px rgb(15 23 42 / 0.28), 0 2px 4px rgb(15 23 42 / 0.04);
+}
 .mc-card.is-on {
-  transform: translateY(-4px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  box-shadow: 0 22px 40px -22px color-mix(in srgb, var(--mc-ink) 70%, transparent), 0 2px 6px rgb(15 23 42 / 0.08);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -16px color-mix(in srgb, var(--mc-ink) 60%, transparent), 0 2px 4px rgb(15 23 42 / 0.05);
 }
-.mc-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.16), transparent 60%);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-.mc-card:hover::after { opacity: 1; }
-.mc-lift { transform: translateZ(14px); }
+/* Icon tile: a soft tint of the module's colour, the icon in that colour; filled when chosen */
 .mc-icon {
-  transform: translateZ(30px);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--mc-ink) 82%, #fff), var(--mc-ink));
+  color: var(--mc-ink);
+  background: color-mix(in srgb, var(--mc-ink) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mc-ink) 20%, transparent);
+}
+.mc-card.is-on .mc-icon, .mc-icon.is-solid {
   color: #fff;
-  box-shadow: 3px 4px 0 color-mix(in srgb, var(--mc-ink) 55%, #000), 0 12px 20px -8px color-mix(in srgb, var(--mc-ink) 65%, transparent);
+  background: var(--mc-ink);
+  border-color: var(--mc-ink);
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--mc-ink) 70%, transparent);
 }
 [data-mode="dark"] .mc-icon {
-  background: linear-gradient(145deg, color-mix(in srgb, var(--mc-glow) 80%, #fff), var(--mc-glow));
-  color: #0b1026;
-  box-shadow: 3px 4px 0 color-mix(in srgb, var(--mc-glow) 45%, #000), 0 12px 22px -8px color-mix(in srgb, var(--mc-glow) 55%, transparent);
+  color: var(--mc-glow);
+  background: color-mix(in srgb, var(--mc-glow) 14%, transparent);
+  border-color: color-mix(in srgb, var(--mc-glow) 26%, transparent);
 }
-[data-mode="dark"] .mc-card.is-on { box-shadow: 0 22px 44px -22px color-mix(in srgb, var(--mc-glow) 55%, transparent); }
-.mc-jump-ico { color: var(--mc-ink); background: color-mix(in srgb, var(--mc-ink) 12%, transparent); }
-[data-mode="dark"] .mc-jump-ico { color: var(--mc-glow); background: color-mix(in srgb, var(--mc-glow) 16%, transparent); }
+[data-mode="dark"] .mc-card.is-on .mc-icon, [data-mode="dark"] .mc-icon.is-solid {
+  color: #0b1026;
+  background: var(--mc-glow);
+  border-color: var(--mc-glow);
+}
+[data-mode="dark"] .mc-card:hover { border-color: color-mix(in srgb, var(--mc-glow) 45%, transparent); }
+.mc-jump-ico { color: var(--mc-ink); background: color-mix(in srgb, var(--mc-ink) 11%, transparent); }
+[data-mode="dark"] .mc-jump-ico { color: var(--mc-glow); background: color-mix(in srgb, var(--mc-glow) 14%, transparent); }
 
 /* Fit one laptop screen: shed the smallest extras first on short screens */
 @media (min-width: 1024px) { .mc-card { padding: 16px !important; } }
@@ -56,5 +53,5 @@
 @media (min-width: 1024px) and (max-height: 700px) { .mc-jump { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mc-card, .mc-card.is-on { transform: none !important; transition: none; }
+  .mc-card, .mc-card:hover, .mc-card.is-on { transform: none !important; transition: none; }
 }
