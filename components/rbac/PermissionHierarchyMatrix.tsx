@@ -1,14 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
   Lock,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
-  Check,
-  Minus,
 } from "lucide-react";
 import {
   type CrudActionKey,
@@ -43,12 +42,51 @@ const ACTION_LABELS: Record<CrudActionKey, string> = {
   export: "Export",
 };
 
+const DATA_SCOPE_LABEL_MAP = new Map<string, string>(
+  DATA_SCOPE_OPTIONS.map((o) => [o.value, o.label])
+);
+
+function IndeterminateCheckbox({
+  checked,
+  indeterminate,
+  disabled,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  indeterminate?: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+  ariaLabel: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.indeterminate = Boolean(indeterminate) && !checked;
+    }
+  }, [indeterminate, checked]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label={ariaLabel}
+      checked={checked}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.checked)}
+      className="h-4 w-4 rounded border-border accent-theme-btn-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+    />
+  );
+}
+
 export function PermissionHierarchyMatrix({
   draft,
   onChange,
   readOnly = false,
 }: PermissionHierarchyMatrixProps) {
+  const [moduleExpanded, setModuleExpanded] = useState<boolean>(true);
   const [collapsedSubs, setCollapsedSubs] = useState<Record<string, boolean>>({});
+  const [openAdvancedTx, setOpenAdvancedTx] = useState<Record<string, boolean>>({});
   const [activePreset, setActivePreset] = useState<RbacPresetKey | null>(null);
 
   const validation = useMemo(() => validateModuleDraft(draft), [draft]);
@@ -62,6 +100,22 @@ export function PermissionHierarchyMatrix({
     return DATA_SCOPE_OPTIONS.filter((opt) => allowed.has(opt.value));
   }, [draft.supportedScopes]);
 
+  // Compute module-level partial / indeterminate state across all submodules
+  const moduleStats = useMemo(() => {
+    const totalSubs = draft.subModules.length;
+    const enabledSubs = draft.subModules.filter((s) => s.enabled).length;
+    const totalTxs = draft.subModules.reduce((acc, s) => acc + s.transactions.length, 0);
+    const activeTxs = draft.subModules.reduce(
+      (acc, s) =>
+        acc +
+        s.transactions.filter((t) => s.enabled && !isNoAccessScope(t.scope) && t.view).length,
+      0
+    );
+    const isPartial =
+      draft.enabled && totalTxs > 0 && activeTxs > 0 && activeTxs < totalTxs;
+    return { totalSubs, enabledSubs, totalTxs, activeTxs, isPartial };
+  }, [draft]);
+
   const allCollapsed = useMemo(
     () =>
       draft.subModules.length > 0 &&
@@ -70,8 +124,8 @@ export function PermissionHierarchyMatrix({
   );
 
   const handleToggleAllCollapse = () => {
-    const nextState: Record<string, boolean> = {};
     const target = !allCollapsed;
+    const nextState: Record<string, boolean> = {};
     for (const sub of draft.subModules) {
       nextState[sub.subModuleCode] = target;
     }
@@ -125,68 +179,7 @@ export function PermissionHierarchyMatrix({
 
   return (
     <div className="space-y-4">
-      {/* Module Master Bar + Presets Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex min-h-11 sm:min-h-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
-            <input
-              type="checkbox"
-              checked={draft.enabled}
-              disabled={readOnly}
-              onChange={(e) => {
-                setActivePreset(null);
-                onChange(toggleModuleDraftEnabled(draft, e.target.checked));
-              }}
-              className="h-4 w-4 rounded border-border accent-theme-btn-primary"
-            />
-            <span>Module Access Enabled</span>
-          </label>
-
-          <span
-            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${
-              draft.enabled
-                ? "bg-success-soft text-success-text"
-                : "bg-sunken text-muted"
-            }`}
-          >
-            {draft.enabled ? "Active" : "No Access"}
-          </span>
-
-          <button
-            type="button"
-            onClick={handleToggleAllCollapse}
-            className="min-h-11 sm:min-h-0 rounded-md border border-border bg-elevated px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            {allCollapsed ? "Expand All" : "Collapse All"}
-          </button>
-        </div>
-
-        {/* Standardized Presets across all modules */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground mr-1">
-            <Sparkles className="h-3.5 w-3.5" />
-            Presets:
-          </span>
-          {RBAC_PRESET_DEFINITIONS.map((preset) => (
-            <button
-              key={preset.key}
-              type="button"
-              disabled={readOnly}
-              title={preset.description}
-              onClick={() => handlePreset(preset.key)}
-              className={`min-h-11 sm:min-h-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                activePreset === preset.key
-                  ? "border-theme-btn-primary bg-theme-btn-primary text-theme-btn-primary-text"
-                  : "border-border bg-elevated text-foreground hover:bg-muted"
-              } disabled:opacity-50`}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Inline Validation Error Notice (if invalid combinations attempted) */}
+      {/* Inline Validation Error Notice */}
       {!validation.valid && (
         <div
           role="alert"
@@ -202,204 +195,332 @@ export function PermissionHierarchyMatrix({
         </div>
       )}
 
-      {/* Hierarchical Matrix Table (scrolls horizontally cleanly inside card) */}
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-        <table className="w-full min-w-[780px] border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border bg-elevated text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              <th className="px-3 py-2.5">Sub-module / Transaction</th>
-              <th className="px-3 py-2.5 w-44">Data Scope</th>
-              {CRUD_ACTION_KEYS.map((action) => (
-                <th key={action} className="px-2.5 py-2.5 text-center w-20">
-                  {ACTION_LABELS[action]}
-                </th>
+      {/* Step 2 — Expandable Module Permission Section (replaces horizontal matrix) */}
+      <section className="rounded-xl border border-border bg-surface shadow-xs overflow-hidden">
+        {/* Module Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-elevated/60 px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setModuleExpanded((prev) => !prev)}
+              aria-label={moduleExpanded ? "Collapse module" : "Expand module"}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-muted-foreground hover:text-foreground"
+            >
+              {moduleExpanded ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+            </button>
+
+            <label className="inline-flex min-h-10 sm:min-h-0 cursor-pointer items-center gap-2.5 text-sm sm:text-base font-semibold text-foreground">
+              <IndeterminateCheckbox
+                ariaLabel={`Enable ${draft.moduleName} module access`}
+                checked={draft.enabled && !moduleStats.isPartial}
+                indeterminate={moduleStats.isPartial}
+                disabled={readOnly}
+                onChange={(checked) => {
+                  setActivePreset(null);
+                  onChange(toggleModuleDraftEnabled(draft, checked));
+                }}
+              />
+              <span className="truncate">{draft.moduleName}</span>
+            </label>
+
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
+                !draft.enabled
+                  ? "bg-sunken text-muted border-border"
+                  : moduleStats.isPartial
+                    ? "bg-warning-soft text-warning-text border-warning-border"
+                    : "bg-success-soft text-success-text border-success-border"
+              }`}
+            >
+              {!draft.enabled
+                ? "No access"
+                : moduleStats.isPartial
+                  ? `Partial (${moduleStats.activeTxs}/${moduleStats.totalTxs})`
+                  : `Enabled (${moduleStats.activeTxs}/${moduleStats.totalTxs})`}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Quick-fill Presets */}
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground mr-1">
+                <Sparkles className="h-3.5 w-3.5" />
+                Quick fill:
+              </span>
+              {RBAC_PRESET_DEFINITIONS.map((preset) => (
+                <button
+                  key={preset.key}
+                  type="button"
+                  disabled={readOnly}
+                  title={preset.description}
+                  onClick={() => handlePreset(preset.key)}
+                  className={`min-h-9 sm:min-h-0 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    activePreset === preset.key
+                      ? "border-theme-btn-primary bg-theme-btn-primary text-theme-btn-primary-text"
+                      : "border-border bg-surface text-foreground hover:bg-muted"
+                  } disabled:opacity-50`}
+                >
+                  {preset.label}
+                </button>
               ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
+            </div>
+
+            {moduleExpanded && (
+              <button
+                type="button"
+                onClick={handleToggleAllCollapse}
+                className="min-h-9 sm:min-h-0 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+              >
+                {allCollapsed ? "Expand all" : "Collapse all"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Step 3 — Hierarchical Submodule Cards */}
+        {moduleExpanded && (
+          <div className="p-4 space-y-3 bg-background/40">
+            {!draft.enabled && (
+              <div className="rounded-lg border border-border bg-sunken/50 px-3.5 py-2.5 text-xs text-muted-foreground">
+                Module access is disabled for this role. Enable <strong>{draft.moduleName}</strong> above to configure submodule permissions.
+              </div>
+            )}
+
             {draft.subModules.map((sub) => {
               const isCollapsed = Boolean(collapsedSubs[sub.subModuleCode]);
               const activeCount = sub.transactions.filter(
-                (t) => !isNoAccessScope(t.scope) && t.view
+                (t) => sub.enabled && !isNoAccessScope(t.scope) && t.view
               ).length;
+              const subPartial =
+                sub.enabled &&
+                sub.transactions.length > 0 &&
+                activeCount > 0 &&
+                activeCount < sub.transactions.length;
 
               return (
-                <React.Fragment key={sub.subModuleCode}>
-                  {/* Sub-module Header Row */}
-                  <tr className="bg-muted/40 hover:bg-muted/60">
-                    <td colSpan={2} className="px-3 py-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCollapsedSubs((prev) => ({
-                                ...prev,
-                                [sub.subModuleCode]: !prev[sub.subModuleCode],
-                              }))
-                            }
-                            aria-label={`Toggle ${sub.subModuleName}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded hover:bg-background text-muted-foreground"
-                          >
-                            {isCollapsed ? (
-                              <ChevronRight className="h-4 w-4" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4" />
-                            )}
-                          </button>
+                <div
+                  key={sub.subModuleCode}
+                  className={`rounded-lg border transition-colors ${
+                    draft.enabled && sub.enabled
+                      ? "border-border bg-surface"
+                      : "border-border/70 bg-sunken/30 opacity-80"
+                  }`}
+                >
+                  {/* Submodule Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-border/60">
+                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedSubs((prev) => ({
+                            ...prev,
+                            [sub.subModuleCode]: !prev[sub.subModuleCode],
+                          }))
+                        }
+                        aria-label={`Toggle ${sub.subModuleName}`}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        {isCollapsed ? (
+                          <ChevronRight className="h-4 w-4" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4" />
+                        )}
+                      </button>
 
-                          <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-foreground">
-                            <input
-                              type="checkbox"
-                              checked={sub.enabled}
-                              disabled={readOnly || !draft.enabled}
-                              onChange={(e) => {
-                                setActivePreset(null);
-                                onChange(
-                                  toggleSubModuleEnabled(
-                                    draft,
-                                    sub.subModuleCode,
-                                    e.target.checked
-                                  )
-                                );
-                              }}
-                              className="h-4 w-4 rounded border-border accent-theme-btn-primary disabled:opacity-40"
-                            />
-                            <span>{sub.subModuleName}</span>
-                          </label>
-
-                          {sub.routePrefix && (
-                            <span className="hidden sm:inline-block rounded bg-background px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                              {sub.routePrefix}
-                            </span>
-                          )}
-                        </div>
-
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {activeCount}/{sub.transactions.length} active
-                        </span>
-                      </div>
-                    </td>
-                    <td colSpan={6} className="px-3 py-2 text-right text-xs text-muted">
-                      {!draft.enabled ? (
-                        <span>Module disabled</span>
-                      ) : !sub.enabled ? (
-                        <span>Sub-module off</span>
-                      ) : null}
-                    </td>
-                  </tr>
-
-                  {/* Transaction Rows */}
-                  {!isCollapsed &&
-                    sub.transactions.map((tx) => {
-                      const disabledMap = getDisabledActionsForRow(tx);
-                      const isNone = isNoAccessScope(tx.scope);
-                      const rowInactive = !draft.enabled || !sub.enabled || isNone;
-
-                      return (
-                        <tr
-                          key={tx.transactionCode}
-                          className={`transition-colors ${
-                            rowInactive
-                              ? "bg-surface/40 text-muted-foreground"
-                              : "hover:bg-elevated/60"
-                          }`}
-                        >
-                          <td className="py-2.5 pl-10 pr-3">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-foreground">
-                                {tx.transactionName}
-                              </span>
-                              {tx.isSensitive && (
-                                <span
-                                  title="Sensitive security/administrative capability"
-                                  className="inline-flex items-center gap-1 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text"
-                                >
-                                  <Lock className="h-3 w-3" />
-                                  Sensitive
-                                </span>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="px-3 py-2">
-                            <select
-                              aria-label={`${tx.transactionName} Data Scope`}
-                              disabled={readOnly || !draft.enabled || !sub.enabled}
-                              value={rowInactive ? "NONE" : tx.scope}
-                              onChange={(e) =>
-                                handleTransactionScope(
-                                  sub.subModuleCode,
-                                  tx.transactionCode,
-                                  e.target.value
-                                )
-                              }
-                              className="w-full min-h-9 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-theme-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {scopeChoices.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-
-                          {CRUD_ACTION_KEYS.map((action) => {
-                            const isSupported = tx.supportedActions[action];
-                            const isDisabled =
-                              readOnly ||
-                              !draft.enabled ||
-                              !sub.enabled ||
-                              disabledMap[action];
-                            const checked = Boolean(tx[action]);
-
-                            if (!isSupported) {
-                              return (
-                                <td key={action} className="px-2.5 py-2 text-center">
-                                  <span
-                                    aria-label="Not applicable"
-                                    className="inline-flex items-center justify-center text-muted-foreground/40"
-                                  >
-                                    <Minus className="h-3.5 w-3.5" />
-                                  </span>
-                                </td>
-                              );
-                            }
-
-                            return (
-                              <td key={action} className="px-2.5 py-2 text-center">
-                                <label className="inline-flex min-h-10 min-w-10 sm:min-h-0 sm:min-w-0 cursor-pointer items-center justify-center">
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`${tx.transactionName} ${ACTION_LABELS[action]}`}
-                                    checked={checked}
-                                    disabled={isDisabled}
-                                    onChange={(e) =>
-                                      handleTransactionAction(
-                                        sub.subModuleCode,
-                                        tx.transactionCode,
-                                        action,
-                                        e.target.checked
-                                      )
-                                    }
-                                    className="h-4 w-4 rounded border-border accent-theme-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
-                                  />
-                                  <span className="sr-only">
-                                    {checked ? <Check className="h-3 w-3" /> : null}
-                                  </span>
-                                </label>
-                              </td>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-foreground">
+                        <IndeterminateCheckbox
+                          ariaLabel={`Enable ${sub.subModuleName}`}
+                          checked={draft.enabled && sub.enabled && !subPartial}
+                          indeterminate={draft.enabled && subPartial}
+                          disabled={readOnly || !draft.enabled}
+                          onChange={(checked) => {
+                            setActivePreset(null);
+                            onChange(
+                              toggleSubModuleEnabled(
+                                draft,
+                                sub.subModuleCode,
+                                checked
+                              )
                             );
-                          })}
-                        </tr>
-                      );
-                    })}
-                </React.Fragment>
+                          }}
+                        />
+                        <span>{sub.subModuleName}</span>
+                      </label>
+
+                      {sub.routePrefix && (
+                        <span className="hidden sm:inline-block rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                          {sub.routePrefix}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                      {!draft.enabled
+                        ? "Module off"
+                        : !sub.enabled
+                          ? "Disabled"
+                          : `${activeCount}/${sub.transactions.length} active`}
+                    </span>
+                  </div>
+
+                  {/* Submodule Permission Rows (Checkbox Groups — NO horizontal table matrix) */}
+                  {!isCollapsed && (
+                    <div className="divide-y divide-border/50">
+                      {sub.transactions.map((tx) => {
+                        const disabledMap = getDisabledActionsForRow(tx);
+                        const isNone = isNoAccessScope(tx.scope);
+                        const rowInactive = !draft.enabled || !sub.enabled || isNone;
+                        const advKey = `${sub.subModuleCode}::${tx.transactionCode}`;
+                        const isAdvOpen = Boolean(openAdvancedTx[advKey]);
+                        const supportedKeys = CRUD_ACTION_KEYS.filter(
+                          (k) => tx.supportedActions[k]
+                        );
+                        const scopeLabel =
+                          DATA_SCOPE_LABEL_MAP.get(rowInactive ? "NONE" : tx.scope) ||
+                          tx.scope;
+
+                        return (
+                          <div
+                            key={tx.transactionCode}
+                            className={`px-4 py-3 space-y-2.5 ${
+                              rowInactive ? "bg-sunken/20" : ""
+                            }`}
+                          >
+                            {/* Transaction Name + Advanced Settings Trigger */}
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                <span
+                                  className={`text-sm font-medium ${
+                                    rowInactive
+                                      ? "text-muted-foreground"
+                                      : "text-foreground"
+                                  }`}
+                                >
+                                  {tx.transactionName}
+                                </span>
+                                {tx.isSensitive && (
+                                  <span
+                                    title="Sensitive security/administrative capability"
+                                    className="inline-flex items-center gap-1 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text"
+                                  >
+                                    <Lock className="h-3 w-3" />
+                                    Sensitive
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Step 4 — Expandable Advanced Settings (Data Scope) */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenAdvancedTx((prev) => ({
+                                    ...prev,
+                                    [advKey]: !prev[advKey],
+                                  }))
+                                }
+                                className={`inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                  isAdvOpen
+                                    ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
+                                    : "border-border bg-elevated/60 text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                <SlidersHorizontal className="h-3 w-3" />
+                                <span>Advanced settings</span>
+                                <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-foreground border border-border/70">
+                                  {scopeLabel}
+                                </span>
+                              </button>
+                            </div>
+
+                            {/* Readable Horizontal Checkbox Pill Group */}
+                            <div className="flex flex-wrap items-center gap-2">
+                              {supportedKeys.map((action) => {
+                                const isDisabled =
+                                  readOnly ||
+                                  !draft.enabled ||
+                                  !sub.enabled ||
+                                  disabledMap[action];
+                                const checked = Boolean(tx[action]);
+
+                                return (
+                                  <label
+                                    key={action}
+                                    className={`inline-flex min-h-10 sm:min-h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all select-none ${
+                                      checked && !isDisabled
+                                        ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
+                                        : isDisabled
+                                          ? "border-border/50 bg-sunken/40 text-muted-foreground/60 cursor-not-allowed"
+                                          : "border-border bg-surface text-foreground hover:bg-muted/60"
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`${tx.transactionName} ${ACTION_LABELS[action]}`}
+                                      checked={checked}
+                                      disabled={isDisabled}
+                                      onChange={(e) =>
+                                        handleTransactionAction(
+                                          sub.subModuleCode,
+                                          tx.transactionCode,
+                                          action,
+                                          e.target.checked
+                                        )
+                                      }
+                                      className="h-3.5 w-3.5 rounded border-border accent-theme-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
+                                    />
+                                    <span>{ACTION_LABELS[action]}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+
+                            {/* Collapsible Advanced Settings Panel (Data Scope) */}
+                            {isAdvOpen && (
+                              <div className="rounded-lg border border-border bg-sunken/30 p-3 flex flex-wrap items-center justify-between gap-3">
+                                <div className="space-y-0.5">
+                                  <span className="text-xs font-semibold text-foreground block">
+                                    Data scope
+                                  </span>
+                                  <span className="text-[11px] text-muted-foreground block">
+                                    Restrict which records this role can access for {tx.transactionName}. Selecting &quot;No Access&quot; clears all permissions above.
+                                  </span>
+                                </div>
+                                <select
+                                  aria-label={`${tx.transactionName} Data Scope`}
+                                  disabled={readOnly || !draft.enabled || !sub.enabled}
+                                  value={rowInactive ? "NONE" : tx.scope}
+                                  onChange={(e) =>
+                                    handleTransactionScope(
+                                      sub.subModuleCode,
+                                      tx.transactionCode,
+                                      e.target.value
+                                    )
+                                  }
+                                  className="min-w-[200px] min-h-9 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-theme-btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {scopeChoices.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

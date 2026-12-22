@@ -1,6 +1,5 @@
 "use client";
 
-import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
@@ -445,7 +444,7 @@ export function UniversalRbacConsole({
           }`}
         >
           <Shield className="h-3.5 w-3.5" />
-          Role permission matrix
+          Role permissions
         </button>
 
         <button
@@ -492,82 +491,71 @@ export function UniversalRbacConsole({
       {/* Main Content */}
       {loading ? (
         <div className="flex items-center justify-center rounded-lg border border-border bg-surface py-16 text-sm text-muted-foreground">
-          <ChandakLoader size="sm" subtitle="Loading permission hierarchy…" />
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          Loading permission hierarchy...
         </div>
       ) : activeTab === "matrix" && manifest && activeDraft ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Roles Sidebar */}
-          <div className="lg:col-span-3 space-y-2 rounded-lg border border-border bg-surface p-3 h-fit">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-semibold text-muted-foreground">
-                Module roles
-              </h2>
+        <div className="space-y-4">
+          {/* Step 1 — Clean Top Role Selector (replaces left-side Module Roles panel) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+              <label
+                htmlFor="universal-rbac-role-select"
+                className="text-xs font-semibold uppercase tracking-wide text-muted-foreground shrink-0"
+              >
+                Role
+              </label>
+              <select
+                id="universal-rbac-role-select"
+                value={selectedRoleCode}
+                onChange={(e) => setSelectedRoleCode(e.target.value)}
+                className="min-w-[220px] max-w-full flex-1 sm:flex-initial min-h-10 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-theme-btn-primary"
+              >
+                {rolesMeta.map((role) => {
+                  const isDirty = dirtyRoleCodes.includes(role.role_code);
+                  return (
+                    <option key={role.role_code} value={role.role_code}>
+                      {role.name} ({role.user_count} {role.user_count === 1 ? "user" : "users"}){isDirty ? " • Modified" : ""}
+                    </option>
+                  );
+                })}
+              </select>
+              {activeRoleMeta?.description && (
+                <p className="text-xs text-muted-foreground">
+                  {activeRoleMeta.description}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {dirtyRoleCodes.includes(selectedRoleCode) && (
+                <span className="inline-flex items-center rounded-full bg-warning-soft border border-warning-border px-2.5 py-0.5 text-[11px] font-semibold text-warning-text">
+                  Unsaved role changes
+                </span>
+              )}
               <button
                 type="button"
                 disabled={saving}
                 onClick={handleResetSelectedRoleToManifest}
                 title="Reset active role to manifest default policy"
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-elevated px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
-                <RotateCcw className="h-3 w-3" />
-                Reset
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset to default
               </button>
             </div>
-
-            <div className="space-y-1">
-              {rolesMeta.map((role) => {
-                const isSelected = role.role_code === selectedRoleCode;
-                const isDirty = dirtyRoleCodes.includes(role.role_code);
-                return (
-                  <button
-                    key={role.role_code}
-                    title={role.role_code}
-                    type="button"
-                    onClick={() => setSelectedRoleCode(role.role_code)}
-                    className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${
-                      isSelected
-                        ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
-                        : "border-transparent bg-elevated/50 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold">
-                        {role.name}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {isDirty && (
-                          <span className="h-2 w-2 rounded-full bg-warning" title="Modified" />
-                        )}
-                        <span className="rounded bg-background px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
-                          {role.user_count}
-                        </span>
-                      </div>
-                    </div>
-
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeRoleMeta?.description && (
-              <p className="border-t border-border pt-2 text-xs text-muted-foreground">
-                {activeRoleMeta.description}
-              </p>
-            )}
           </div>
 
-          {/* Standardized Matrix */}
-          <div className="lg:col-span-9">
-            <PermissionHierarchyMatrix
-              draft={activeDraft}
-              onChange={(nextDraft) => {
-                setPendingRoleDrafts((prev) => ({
-                  ...prev,
-                  [selectedRoleCode]: nextDraft,
-                }));
-              }}
-            />
-          </div>
+          {/* Steps 2–4 — Full-width Hierarchical Module → Submodule → Permission Editor */}
+          <PermissionHierarchyMatrix
+            draft={activeDraft}
+            onChange={(nextDraft) => {
+              setPendingRoleDrafts((prev) => ({
+                ...prev,
+                [selectedRoleCode]: nextDraft,
+              }));
+            }}
+          />
         </div>
       ) : activeTab === "users" && manifest ? (
         <UserAccessAssignmentPanel
