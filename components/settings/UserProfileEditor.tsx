@@ -574,9 +574,9 @@ export default function UserProfileEditor() {
 
       {/* TAB 1: WORKSPACE IDENTITY + ORGANISATION & L1/L2/L3 REPORTING HIERARCHY */}
       {activeTab === "overview" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* Workspace Identity */}
-          <AppCard className="lg:col-span-6 border border-border overflow-hidden">
+          <AppCard className="lg:col-span-6 h-full flex flex-col border border-border overflow-hidden">
             <AppCardHeader className="border-b border-border bg-sunken/30 py-3.5 px-5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -586,30 +586,30 @@ export default function UserProfileEditor() {
                 <span className="text-[11px] text-muted">Managed via SSO</span>
               </div>
             </AppCardHeader>
-            <AppCardContent className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
+            <AppCardContent className="p-5 flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3.5 content-start">
+              <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                 <p className="text-[11px] font-medium text-muted">Full name</p>
-                <p className="text-[13.5px] font-semibold text-foreground mt-0.5">{profile?.full_name || "—"}</p>
+                <p className="text-[13.5px] font-semibold text-foreground mt-0.5 truncate">{profile?.full_name || "—"}</p>
               </div>
-              <div>
+              <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                 <p className="text-[11px] font-medium text-muted">Corporate email</p>
-                <p className="text-[13.5px] font-medium text-foreground mt-0.5 break-all">{profile?.email || "—"}</p>
+                <p className="text-[13px] font-medium text-foreground mt-0.5 break-all">{profile?.email || "—"}</p>
               </div>
-              <div>
+              <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                 <p className="text-[11px] font-medium text-muted">User code (UIN)</p>
                 <p className="text-[13.5px] font-mono font-semibold text-foreground mt-0.5">{profile?.user_code || "—"}</p>
               </div>
-              <div>
+              <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                 <p className="text-[11px] font-medium text-muted">Platform role</p>
                 <p className="text-[13.5px] font-semibold text-foreground mt-0.5">{profile?.role?.name || "Not assigned"}</p>
               </div>
-              <div>
+              <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                 <p className="text-[11px] font-medium text-muted">Account status</p>
                 <p className={`text-[13.5px] font-semibold mt-0.5 ${profile?.is_active ? "text-success-text" : "text-danger-text"}`}>
                   {profile?.is_active ? "Active" : "Inactive"}
                 </p>
               </div>
-              <div>
+              <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                 <p className="text-[11px] font-medium text-muted">Employee ID</p>
                 <p className="text-[13.5px] font-semibold text-foreground mt-0.5 tabular-nums">{profile?.employee_id || "—"}</p>
               </div>
@@ -617,7 +617,7 @@ export default function UserProfileEditor() {
           </AppCard>
 
           {/* Organisation & L1 / L2 / L3 Reporting Hierarchy */}
-          <AppCard className="lg:col-span-6 border border-border overflow-hidden">
+          <AppCard className="lg:col-span-6 h-full flex flex-col border border-border overflow-hidden">
             <AppCardHeader className="border-b border-border bg-sunken/30 py-3.5 px-5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -739,16 +739,16 @@ export default function UserProfileEditor() {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                       <p className="text-[11px] font-medium text-muted">Department</p>
-                      <p className="text-[13.5px] font-semibold text-foreground mt-0.5">{profile?.department?.name || "Not assigned"}</p>
+                      <p className="text-[13.5px] font-semibold text-foreground mt-0.5 truncate">{profile?.department?.name || "Not assigned"}</p>
                     </div>
-                    <div>
+                    <div className="rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                       <p className="text-[11px] font-medium text-muted">Designation</p>
-                      <p className="text-[13.5px] font-semibold text-foreground mt-0.5">{profile?.designation?.name || "Not assigned"}</p>
+                      <p className="text-[13.5px] font-semibold text-foreground mt-0.5 truncate">{profile?.designation?.name || "Not assigned"}</p>
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 rounded-lg border border-border/70 bg-sunken/30 px-3 py-2.5 min-h-[58px] flex flex-col justify-center">
                       <p className="text-[11px] font-medium text-muted">Reporting level</p>
                       <p className="text-[13.5px] font-semibold text-foreground mt-0.5">{reportingLevelMeta?.label || "L1 — Employee"}</p>
                       {reportingLevelMeta?.hint && (

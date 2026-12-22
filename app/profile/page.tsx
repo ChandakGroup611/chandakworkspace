@@ -1,5 +1,4 @@
 import React from "react";
-import ChandakLoader from "@/components/ui/ChandakLoader";
 import { Metadata } from "next";
 import UserProfileEditor from "@/components/settings/UserProfileEditor";
 
@@ -12,17 +11,14 @@ export default function ProfilePage() {
   return (
     <div className="w-full space-y-6 animate-in fade-in-50 duration-500">
       {/* Semantic main header wrapper */}
-      <header className="border-b border-border pb-4">
-        <h1 id="profile-page-title" className="text-xl font-semibold tracking-tight">
-          My profile settings
+      <header className="pb-1">
+        <h1 id="profile-page-title" className="text-xl font-semibold tracking-tight text-foreground">
+          My profile
         </h1>
-        <p className="text-xs text-muted mt-1">
-          View your account details and update your profile picture. Most of your profile information is managed centrally via Single Sign-On (SSO).
-        </p>
       </header>
 
       {/* Profile Editor Component */}
-      <React.Suspense fallback={<div className="flex h-40 w-full items-center justify-center"><ChandakLoader size="sm" /></div>}>
+      <React.Suspense fallback={<div className="h-40 w-full animate-pulse bg-surface/5 rounded-lg" />}>
         <UserProfileEditor />
       </React.Suspense>
     </div>
