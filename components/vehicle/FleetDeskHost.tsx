@@ -112,10 +112,13 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useFleetPermissions } from "@/hooks/useFleetPermissions";
 import { FleetUserAccessRecord } from "@/types/vehicleRbacTypes";
 import dynamic from "next/dynamic";
-const FleetRbacGovernance = dynamic(() => import("./FleetRbacGovernance"), {
-  ssr: false,
-  loading: () => <AppTableSkeleton rows={8} />
-});
+const UniversalRbacConsole = dynamic(
+  () => import("@/components/rbac/UniversalRbacConsole").then((m) => m.UniversalRbacConsole),
+  {
+    ssr: false,
+    loading: () => <AppTableSkeleton rows={8} />
+  }
+);
 const TemplateDesigner = dynamic(() => import("@/components/settings/communication/TemplateDesigner"), {
   ssr: false,
   loading: () => <AppTableSkeleton rows={8} />
@@ -10504,7 +10507,11 @@ export default function FleetDeskHost({
       {/* ---------------------------------------------------------------------- */}
       {activeTab === "rbac" && (
         <FleetErrorBoundary tabName="Vehicle RBAC Governance">
-          <FleetRbacGovernance />
+          <UniversalRbacConsole
+            initialModule="VEHICLE_DESK"
+            lockModule
+            title="Vehicle Desk RBAC"
+          />
         </FleetErrorBoundary>
       )}
 
@@ -18772,7 +18779,8 @@ export default function FleetDeskHost({
                     >
                       {fetchingEditPortal ? (
                         <>
-                          <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Fetching…" /></div>
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin text-theme-btn-primary" />
+                          <span>Fetching…</span>
                         </>
                       ) : (
                         <>
@@ -25338,7 +25346,8 @@ export default function FleetDeskHost({
 
                 {loadingPolicyHistory ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-3">
-                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading vehicle policy history…" /></div>
+                    <ChandakLoader size="md" />
+                    <span className="text-xs text-muted-foreground font-medium">Loading vehicle policy history…</span>
                   </div>
                 ) : vehiclePoliciesHistory.length === 0 ? (
                   <div className="py-12 text-center rounded-xl border border-border bg-sunken bg-surface p-6 space-y-3">
@@ -25958,7 +25967,8 @@ export default function FleetDeskHost({
 
                 {loadingPucHistory ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-3">
-                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading vehicle PUC history…" /></div>
+                    <ChandakLoader size="md" />
+                    <span className="text-xs text-muted-foreground font-medium">Loading vehicle PUC history…</span>
                   </div>
                 ) : vehiclePucHistory.length === 0 ? (
                   <div className="py-12 text-center rounded-xl border border-border bg-sunken bg-surface p-6 space-y-3">
@@ -26199,7 +26209,8 @@ export default function FleetDeskHost({
 
                 {loadingSpecHistory ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-3">
-                    <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading specification history…" /></div>
+                    <ChandakLoader size="md" />
+                    <span className="text-xs text-muted-foreground font-medium">Loading specification history…</span>
                   </div>
                 ) : vehicleSpecHistory.length === 0 ? (
                   <div className="py-12 text-center rounded-xl border border-border bg-sunken bg-surface p-6 space-y-3">
@@ -26372,7 +26383,8 @@ export default function FleetDeskHost({
         >
               {loadingUnifiedTimeline ? (
                 <div className="py-16 text-center space-y-3">
-                  <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading vehicle renewal lineage & vouchers…" /></div>
+                  <RefreshCw className="h-8 w-8 animate-spin mx-auto text-info-text" />
+                  <p className="text-sm text-muted-foreground">Loading vehicle renewal lineage & vouchers…</p>
                 </div>
               ) : renewalsActiveTab === "TIMELINE" ? (
                 <div>
