@@ -218,7 +218,9 @@ export function UserInviteWizardModal({
       if (!res.found || !res.profile) {
         setMsPreview(null);
         setMsPhotoPreview(null);
-        setMsLookupNote("No matching Microsoft 365 account found yet — invitation will still work with email.");
+        setMsLookupNote(
+          res.error || "Not yet in SAML/SCIM directory — enter details manually. SAML SSO will auto-sync on first login."
+        );
         return;
       }
       setMsPreview(res.profile);
@@ -558,7 +560,7 @@ export function UserInviteWizardModal({
                 </div>
                 <div>
                   <label className="text-xs font-semibold mb-1 block text-foreground">
-                    Full Name <span className="font-normal text-muted-foreground">(auto-fetched from Microsoft)</span>
+                    Full Name <span className="font-normal text-muted-foreground">(auto-fetched from SAML / Microsoft)</span>
                   </label>
                   <AppInput
                     type="text"
@@ -585,7 +587,7 @@ export function UserInviteWizardModal({
                     )}
                     <div className="min-w-0">
                       <p className="font-semibold text-foreground truncate">
-                        Microsoft 365 Profile Matched (Inserted As-Is)
+                        Directory Profile Matched (SAML / Microsoft 365)
                       </p>
                       <p className="text-[11px] text-muted-foreground truncate">
                         {[msPreview.displayName, msPreview.jobTitle, msPreview.department].filter(Boolean).join(" • ")}

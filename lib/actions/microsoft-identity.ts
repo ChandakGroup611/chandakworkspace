@@ -480,10 +480,11 @@ export async function syncCurrentSessionMicrosoftProfileAction(providerToken?: s
   }
 }
 
-/** Looks up a Microsoft Entra user by email/UPN for live preview during User Invite (read-only). */
+/** Looks up a user by email/UPN — checks local SAML/SCIM-synced user_master FIRST, then falls back to Microsoft Graph. */
 export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
   success: boolean;
   found?: boolean;
+  source?: "saml_scim" | "microsoft_graph";
   permissionDenied?: boolean;
   profile?: MicrosoftGraphProfile | null;
   matchedDepartmentId?: string | null;
@@ -508,21 +509,62 @@ export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
       return { success: false, error: "Permission denied." };
     }
 
-    const { token, roles, error: tokErr } = await acquireMicrosoftGraphToken();
+    // 1. SAML / SCIM-first lookup in local user_master (works without Azure User.Read.All)
+    const { supabaseAdmin } = await import("@/lib/supabase/service_role");
+    const safeEmail = cleanEmail.replace(/[,()]/g, "");
+    const { data: localUser } = await supabaseAdmin
+      .from("user_master")
+      .select("id, full_name, email, user_principal_name, microsoft_id, department_id, designation_id, manager_id, mobile_number, job_title, office_location, profile_photo, is_workspace_user, departments(name), designations!fk_user_master_designation(name)")
+      .or(`email.ilike.${safeEmail},user_principal_name.ilike.${safeEmail}`)
+      .eq("is_deleted", false)
+      .limit(1)
+      .maybeSingle();
+
+    if (localUser) {
+      const deptObj: any = Array.isArray(localUser.departments) ? localUser.departments[0] : localUser.departments;
+      const desigObj: any = Array.isArray((localUser as any).designations) ? (localUser as any).designations[0] : (localUser as any).designations;
+      const localProfile: MicrosoftGraphProfile = {
+        microsoftId: localUser.microsoft_id || localUser.id,
+        displayName: localUser.full_name || cleanEmail.split("@")[0],
+        mail: localUser.email || cleanEmail,
+        userPrincipalName: localUser.user_principal_name || localUser.email || cleanEmail,
+        jobTitle: localUser.job_title || desigObj?.name || null,
+        department: deptObj?.name || null,
+        mobilePhone: localUser.mobile_number || null,
+        officeLocation: localUser.office_location || null,
+      } as MicrosoftGraphProfile;
+
+      return {
+        success: true,
+        found: true,
+        source: "saml_scim",
+        profile: localProfile,
+        matchedDepartmentId: localUser.department_id || null,
+        matchedDesignationId: localUser.designation_id || null,
+        matchedManagerId: localUser.manager_id || null,
+        photoDataUrl: localUser.profile_photo || null,
+      };
+    }
+
+    // 2. Fallback to Microsoft Graph only if not yet present in SAML/SCIM directory
+    const { token, error: tokErr } = await acquireMicrosoftGraphToken();
     if (!token) {
       return {
-        success: false,
-        error: tokErr || "Microsoft keys are not active. Configure Microsoft in System Base -> Microsoft & Identity.",
+        success: true,
+        found: false,
+        profile: null,
+        error: tokErr || "Not yet synced via SAML/SCIM. Enter details manually — SAML will auto-sync on first login.",
       };
     }
 
     const lookup = await fetchMicrosoftUserByIdentifierDetailed(token, cleanEmail, { includeManager: true });
     if (lookup.permissionDenied) {
-      const grantedList = roles.length > 0 ? roles.join(", ") : "none";
       return {
-        success: false,
+        success: true,
+        found: false,
         permissionDenied: true,
-        error: `Microsoft Entra denied user lookup (HTTP ${lookup.status}, token roles: ${grantedList}). Grant Microsoft Graph -> Application permissions -> User.Read.All + Admin Consent in Azure Portal.`,
+        profile: null,
+        error: "Not yet in SAML/SCIM directory. Enter name & department manually — SAML SSO login will auto-sync remaining details on first sign-in.",
       };
     }
 
@@ -541,6 +583,7 @@ export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
     return {
       success: true,
       found: true,
+      source: "microsoft_graph",
       profile,
       matchedDepartmentId: alignment.departmentId,
       matchedDesignationId: alignment.designationId,
@@ -548,6 +591,6 @@ export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
       photoDataUrl,
     };
   } catch (err: any) {
-    return { success: false, error: err?.message || "Could not look up user in Microsoft Entra ID." };
+    return { success: false, error: err?.message || "Could not look up user in directory." };
   }
 }

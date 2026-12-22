@@ -1056,37 +1056,53 @@ export async function inviteUserAction(
 
   const adminClient = getAdminClient();
 
-  // Pre-fetch Microsoft Entra ID directory profile & photo (if Microsoft keys are configured)
+  // Check local SAML/SCIM directory FIRST so inviting an already-synced user preserves their
+  // identity (id, microsoft_id, UPN, name, department) and enables SAML login immediately.
+  const safeEmail = email.replace(/[,()]/g, "");
+  const { data: localDirUser } = await adminClient
+    .from("user_master")
+    .select("id, email, full_name, microsoft_id, user_principal_name, department_id, designation_id, manager_id, is_workspace_user")
+    .or(`email.ilike.${safeEmail},user_principal_name.ilike.${safeEmail}`)
+    .eq("is_deleted", false)
+    .limit(1)
+    .maybeSingle();
+
+  // Pre-fetch Microsoft Entra ID directory profile only if NOT already synced via SAML/SCIM
   let msAppToken: string | null = null;
   let msProfile: any = null;
   let msPermissionDenied = false;
   let msLookupError: string | null = null;
-  try {
-    const [{ acquireMicrosoftGraphToken }, { fetchMicrosoftUserByIdentifierDetailed }] = await Promise.all([
-      import("@/lib/utils/meet-azure"),
-      import("@/lib/auth/microsoft-graph"),
-    ]);
-    const tokRes = await acquireMicrosoftGraphToken();
-    if (tokRes.token) {
-      msAppToken = tokRes.token;
-      const lookup = await fetchMicrosoftUserByIdentifierDetailed(msAppToken, email);
-      msProfile = lookup.profile;
-      msPermissionDenied = lookup.permissionDenied;
-      if (lookup.permissionDenied) {
-        msLookupError = lookup.error || "Microsoft Entra denied User.Read.All directory lookup (HTTP 403).";
+  if (!localDirUser) {
+    try {
+      const [{ acquireMicrosoftGraphToken }, { fetchMicrosoftUserByIdentifierDetailed }] = await Promise.all([
+        import("@/lib/utils/meet-azure"),
+        import("@/lib/auth/microsoft-graph"),
+      ]);
+      const tokRes = await acquireMicrosoftGraphToken();
+      if (tokRes.token) {
+        msAppToken = tokRes.token;
+        const lookup = await fetchMicrosoftUserByIdentifierDetailed(msAppToken, email);
+        msProfile = lookup.profile;
+        msPermissionDenied = lookup.permissionDenied;
+        if (lookup.permissionDenied) {
+          msLookupError = lookup.error || "Microsoft Entra denied User.Read.All directory lookup (HTTP 403).";
+        }
+      } else if (tokRes.error) {
+        msLookupError = tokRes.error;
       }
-    } else if (tokRes.error) {
-      msLookupError = tokRes.error;
+    } catch (msErr: any) {
+      msLookupError = msErr?.message || "Microsoft pre-fetch error";
+      console.warn("[Invite] Non-fatal Microsoft pre-fetch error:", msErr);
     }
-  } catch (msErr: any) {
-    msLookupError = msErr?.message || "Microsoft pre-fetch error";
-    console.warn("[Invite] Non-fatal Microsoft pre-fetch error:", msErr);
   }
 
-  // Insert Microsoft displayName as-is when available (even when admin submits only email)
-  const resolvedFullName = msProfile?.displayName || fullName || email.split("@")[0];
+  // Prefer provided name -> SAML/SCIM synced name -> Microsoft Graph displayName -> email prefix
+  const resolvedFullName = fullName || localDirUser?.full_name || msProfile?.displayName || email.split("@")[0];
+  const resolvedDeptId = departmentId || localDirUser?.department_id || null;
+  const resolvedDesigId = designationId || localDirUser?.designation_id || null;
+  const resolvedManagerId = managerId || localDirUser?.manager_id || null;
 
-  // 3. Send the invite via Supabase Auth Admin
+  // 3. Send the invite via Supabase Auth Admin (or reuse existing SAML/SCIM user_master ID cleanly)
   const inviteOptions: any = {
     data: {
       full_name: resolvedFullName,
@@ -1101,41 +1117,36 @@ export async function inviteUserAction(
     inviteOptions.redirectTo = siteUrl ? `${siteUrl}/auth/callback?next=/select-module` : 'https://chandakgroup.tech/auth/callback?next=/select-module';
   }
 
-  const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, inviteOptions);
+  let targetUserId: string | null = localDirUser?.id || null;
+  if (!targetUserId) {
+    const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, inviteOptions);
+    targetUserId = inviteData?.user?.id || null;
 
-  let targetUserId: string | null = inviteData?.user?.id || null;
+    if (inviteError) {
+      const isAlreadyRegistered = inviteError.message.toLowerCase().includes("already") ||
+        inviteError.message.toLowerCase().includes("registered") ||
+        inviteError.message.toLowerCase().includes("exists");
 
-  if (inviteError) {
-    // If the user already exists in auth.users, fetch their ID and update roles/modules
-    const isAlreadyRegistered = inviteError.message.toLowerCase().includes("already") || 
-      inviteError.message.toLowerCase().includes("registered") ||
-      inviteError.message.toLowerCase().includes("exists");
-
-    if (isAlreadyRegistered) {
-      // Find existing user in user_master
-      const { data: existingUser } = await adminClient
-        .from("user_master")
-        .select("id, is_deleted")
-        .eq("email", email)
-        .maybeSingle();
-
-      if (existingUser) {
-        targetUserId = existingUser.id;
-      } else {
-        // Find in auth.users
+      if (isAlreadyRegistered) {
         const { data: listData } = await adminClient.auth.admin.listUsers();
         const found = listData?.users?.find(u => u.email?.toLowerCase() === email);
         if (found) {
           targetUserId = found.id;
         }
-      }
-
-      if (!targetUserId) {
+        if (!targetUserId) {
+          return { success: false, error: `Invite failed: ${inviteError.message}` };
+        }
+      } else {
+        console.error("[Server Action] Invite error:", inviteError);
         return { success: false, error: `Invite failed: ${inviteError.message}` };
       }
-    } else {
-      console.error("[Server Action] Invite error:", inviteError);
-      return { success: false, error: `Invite failed: ${inviteError.message}` };
+    }
+  } else {
+    // Non-fatal invite email dispatch so SAML SSO works immediately even if SMTP/Auth user exists
+    try {
+      await adminClient.auth.admin.inviteUserByEmail(email, inviteOptions);
+    } catch {
+      /* SAML login works directly via is_workspace_user = true */
     }
   }
 
@@ -1147,7 +1158,7 @@ export async function inviteUserAction(
   const userCode = `USR-${targetUserId.substring(0, 8).toUpperCase()}`;
   const updatePayload: any = {
     id: targetUserId,
-    email: email,
+    email: localDirUser?.email || email,
     full_name: resolvedFullName,
     user_code: userCode,
     is_active: true,
@@ -1159,11 +1170,15 @@ export async function inviteUserAction(
   };
 
   if (roleId) updatePayload.role_id = roleId;
-  if (departmentId) updatePayload.department_id = departmentId;
-  if (designationId) updatePayload.designation_id = designationId;
-  if (managerId) updatePayload.manager_id = managerId;
-  if (msProfile?.microsoftId) updatePayload.microsoft_id = msProfile.microsoftId;
-  if (msProfile?.userPrincipalName) updatePayload.user_principal_name = String(msProfile.userPrincipalName).toLowerCase();
+  if (resolvedDeptId) updatePayload.department_id = resolvedDeptId;
+  if (resolvedDesigId) updatePayload.designation_id = resolvedDesigId;
+  if (resolvedManagerId) updatePayload.manager_id = resolvedManagerId;
+  if (localDirUser?.microsoft_id || msProfile?.microsoftId) {
+    updatePayload.microsoft_id = localDirUser?.microsoft_id || msProfile.microsoftId;
+  }
+  if (localDirUser?.user_principal_name || msProfile?.userPrincipalName) {
+    updatePayload.user_principal_name = String(localDirUser?.user_principal_name || msProfile.userPrincipalName).toLowerCase();
+  }
 
   const { error: dbError } = await adminClient
     .from("user_master")
@@ -1271,22 +1286,23 @@ export async function inviteUserAction(
     // Non-blocking
   }
 
+  const syncedFromDirectory = Boolean(localDirUser) || syncedFromMicrosoft;
   const msSyncWarning =
-    !syncedFromMicrosoft && msPermissionDenied
-      ? "Microsoft Entra denied profile lookup (HTTP 403: grant Application permission User.Read.All + Admin Consent in Azure)."
+    !syncedFromDirectory && msPermissionDenied
+      ? "User invited for SAML SSO. Profile details will auto-sync on first SAML sign-in."
       : null;
 
   revalidatePath("/users");
   return {
     success: true,
-    syncedFromMicrosoft,
+    syncedFromMicrosoft: syncedFromDirectory,
     msPermissionDenied,
     msSyncWarning,
-    message: syncedFromMicrosoft
+    message: localDirUser
+      ? `User ${email} invited and enabled for SAML SSO using synced directory profile.`
+      : syncedFromMicrosoft
       ? `Invitation sent to ${email} with Microsoft 365 profile synced as-is.`
-      : msSyncWarning
-      ? `Invitation sent to ${email}, but Microsoft 365 details could not auto-fetch: ${msSyncWarning}`
-      : `Invitation successfully sent to ${email} with assigned role and module access.`
+      : `Invitation sent to ${email}. User can sign in via SAML SSO immediately with assigned module access.`
   };
 }
 
