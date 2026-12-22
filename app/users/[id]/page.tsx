@@ -981,47 +981,6 @@ export default function UserFormPage() {
                       className={inputStyle}
                     />
                   </div>
-
-                  {isEditingMode && msDirectoryProfile && (
-                    <>
-                      <div>
-                        <label className={labelStyle}>First name (Entra)</label>
-                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground flex items-center">
-                          {msDirectoryProfile.first_name || "—"}
-                        </div>
-                      </div>
-                      <div>
-                        <label className={labelStyle}>Last name (Entra)</label>
-                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground flex items-center">
-                          {msDirectoryProfile.last_name || "—"}
-                        </div>
-                      </div>
-                      <div>
-                        <label className={labelStyle}>Mobile phone (Entra)</label>
-                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground tabular-nums flex items-center">
-                          {msDirectoryProfile.mobile_phone || "—"}
-                        </div>
-                      </div>
-                      <div>
-                        <label className={labelStyle}>Work phone (Entra)</label>
-                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground tabular-nums flex items-center">
-                          {msDirectoryProfile.business_phone || "—"}
-                        </div>
-                      </div>
-                      <div>
-                        <label className={labelStyle}>Employee ID (Entra)</label>
-                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground tabular-nums flex items-center">
-                          {msDirectoryProfile.employee_id || "—"}
-                        </div>
-                      </div>
-                      <div>
-                        <label className={labelStyle}>Office / company (Entra)</label>
-                        <div className="w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-sunken text-sm text-foreground flex items-center">
-                          {[msDirectoryProfile.office_location, msDirectoryProfile.company_name].filter(Boolean).join(" · ") || "—"}
-                        </div>
-                      </div>
-                    </>
-                  )}
                 </div>
               </AppCardContent>
             </AppCard>
@@ -1034,11 +993,6 @@ export default function UserFormPage() {
                     <Briefcase className="h-5 w-5 text-warning-text" />
                     <AppCardTitle className="text-lg">Organisation alignment</AppCardTitle>
                   </div>
-                  {isEditingMode && msDirectoryProfile && (msDirectoryProfile.job_title || msDirectoryProfile.department_name) && (
-                    <span className="text-xs text-muted-foreground">
-                      Entra title: <strong className="text-foreground">{msDirectoryProfile.job_title || "—"}</strong> · Entra dept: <strong className="text-foreground">{msDirectoryProfile.department_name || "—"}</strong>
-                    </span>
-                  )}
                 </div>
               </AppCardHeader>
               <AppCardContent className="p-6">
@@ -1151,32 +1105,51 @@ export default function UserFormPage() {
               </AppCardContent>
             </AppCard>
 
-            {/* SECTION 2B: Entra Directory Identity & Remaining Claims (Synced As-Is) */}
+            {/* SECTION 3: Consolidated SAML / SCIM Directory Profile (Read-Only, Synced As-Is) */}
             {isEditingMode && msDirectoryProfile && (() => {
               const groups: Array<{ title: string; fields: Array<[string, any]> }> = [
                 {
-                  title: "Entra directory identity",
+                  title: "Personal & contact",
+                  fields: [
+                    ["First name", msDirectoryProfile.first_name],
+                    ["Last name", msDirectoryProfile.last_name],
+                    ["Mobile phone", msDirectoryProfile.mobile_phone],
+                    ["Work phone", msDirectoryProfile.business_phone],
+                    ["Preferred language", msDirectoryProfile.preferred_language],
+                  ],
+                },
+                {
+                  title: "Work & organisation",
+                  fields: [
+                    ["Employee ID", msDirectoryProfile.employee_id],
+                    ["Employee type", msDirectoryProfile.employee_type],
+                    ["Job title (IdP)", msDirectoryProfile.job_title],
+                    ["Department (IdP)", msDirectoryProfile.department_name],
+                    ["Office location", msDirectoryProfile.office_location],
+                    ["Company", msDirectoryProfile.company_name],
+                    ["Reporting manager (IdP)", msDirectoryProfile.ms_manager_name],
+                    ["Manager email (IdP)", msDirectoryProfile.ms_manager_email],
+                  ],
+                },
+                {
+                  title: "SAML / SCIM identity & status",
                   fields: [
                     ["Microsoft UPN", msDirectoryProfile.user_principal_name],
-                    ["Microsoft Object / External ID", msDirectoryProfile.microsoft_id],
+                    ["Object / External ID", msDirectoryProfile.microsoft_id],
                     ["Mail nickname", msDirectoryProfile.mail_nickname],
-                    ["Employee type", msDirectoryProfile.employee_type],
-                    ["Reporting manager (Microsoft)", msDirectoryProfile.ms_manager_name],
-                    ["Manager email (Microsoft)", msDirectoryProfile.ms_manager_email],
-                    ["Preferred language", msDirectoryProfile.preferred_language],
                     ["Usage location", msDirectoryProfile.usage_location],
                     [
-                      "Microsoft account status",
+                      "IdP account status",
                       typeof msDirectoryProfile.ms_account_enabled === "boolean"
                         ? msDirectoryProfile.ms_account_enabled
-                          ? "Enabled"
-                          : "Disabled"
+                          ? "Active (Enabled)"
+                          : "Inactive (Disabled)"
                         : null,
                     ],
                   ],
                 },
                 {
-                  title: "Address (Entra)",
+                  title: "Address",
                   fields: [
                     ["Street address", msDirectoryProfile.street_address],
                     ["City", msDirectoryProfile.city],
@@ -1199,7 +1172,7 @@ export default function UserFormPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <ShieldCheck className="h-5 w-5 text-success-text" />
-                        <AppCardTitle className="text-lg">Entra directory identity (synced as-is)</AppCardTitle>
+                        <AppCardTitle className="text-lg">SAML / SCIM directory profile (read-only)</AppCardTitle>
                       </div>
                       {lastSyncedFormatted && (
                         <span className="text-xs text-muted-foreground">
