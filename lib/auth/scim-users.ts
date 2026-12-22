@@ -69,6 +69,9 @@ export interface ExtractedScimAttributes {
   officeLocation?: string;
   mobilePhone?: string;
   businessPhone?: string;
+  managerMicrosoftId?: string;
+  managerName?: string;
+  managerEmail?: string;
 }
 
 export function extractScimAttributesFromPayload(body: any): ExtractedScimAttributes {
@@ -98,6 +101,14 @@ export function extractScimAttributesFromPayload(body: any): ExtractedScimAttrib
     .trim()
     .slice(0, 120);
 
+  const mgrObj = ent?.manager && typeof ent.manager === "object" ? ent.manager : undefined;
+  const managerMicrosoftId = mgrObj?.value ? String(mgrObj.value).trim().slice(0, 160) : undefined;
+  const managerName = mgrObj?.displayName ? String(mgrObj.displayName).trim().slice(0, 120) : undefined;
+  const managerEmail =
+    typeof mgrObj?.email === "string" && mgrObj.email.includes("@")
+      ? mgrObj.email.trim().toLowerCase()
+      : undefined;
+
   return {
     email: rawEmail || undefined,
     upn: body?.userName ? String(body.userName).trim().toLowerCase() : rawEmail || undefined,
@@ -113,6 +124,9 @@ export function extractScimAttributesFromPayload(body: any): ExtractedScimAttrib
     officeLocation: workAddr?.locality ? String(workAddr.locality).trim().slice(0, 120) : undefined,
     mobilePhone: mobileEntry?.value ? String(mobileEntry.value).trim().slice(0, 40) : undefined,
     businessPhone: workPhoneEntry?.value ? String(workPhoneEntry.value).trim().slice(0, 40) : undefined,
+    managerMicrosoftId,
+    managerName,
+    managerEmail,
   };
 }
 
@@ -171,6 +185,21 @@ export function applyScimPatchOperations(
       if (typeof value === "string") acc.employeeId = value.trim().slice(0, 80);
     } else if (p.endsWith(":organization") || p === "organization") {
       if (typeof value === "string") acc.companyName = value.trim().slice(0, 120);
+    } else if (p.endsWith(":manager.value") || p === "manager.value") {
+      if (typeof value === "string") acc.managerMicrosoftId = value.trim().slice(0, 160);
+    } else if (p.endsWith(":manager.displayname") || p === "manager.displayname") {
+      if (typeof value === "string") acc.managerName = value.trim().slice(0, 120);
+    } else if (p.endsWith(":manager") || p === "manager") {
+      if (typeof value === "string") {
+        if (value.includes("@")) acc.managerEmail = value.trim().toLowerCase();
+        else acc.managerMicrosoftId = value.trim().slice(0, 160);
+      } else if (value && typeof value === "object") {
+        if (value.value) acc.managerMicrosoftId = String(value.value).trim().slice(0, 160);
+        if (value.displayName) acc.managerName = String(value.displayName).trim().slice(0, 120);
+        if (typeof value.email === "string" && value.email.includes("@")) {
+          acc.managerEmail = value.email.trim().toLowerCase();
+        }
+      }
     }
   };
 
@@ -208,11 +237,14 @@ export async function buildScimUserMasterUpdate(
   }
 ): Promise<Record<string, any>> {
   const nowIso = new Date().toISOString();
-  const { departmentId, designationId } = await resolveOrgAlignmentFromMicrosoft({
+  const { departmentId, designationId, managerId } = await resolveOrgAlignmentFromMicrosoft({
     departmentName: attrs.departmentName,
     jobTitle: attrs.jobTitle,
+    managerEmail: attrs.managerEmail,
+    managerMicrosoftId: attrs.managerMicrosoftId,
     currentDeptId: existingRow.department_id,
     currentDesigId: existingRow.designation_id,
+    currentManagerId: existingRow.manager_id,
     excludeUserId: existingRow.id,
   });
 
@@ -231,11 +263,15 @@ export async function buildScimUserMasterUpdate(
     businessPhone: attrs.businessPhone,
     companyName: attrs.companyName,
     employeeId: attrs.employeeId,
+    msManagerName: attrs.managerName,
+    msManagerEmail: attrs.managerEmail,
     msAccountEnabled: attrs.active,
     resolvedDepartmentId: departmentId,
     existingDepartmentId: existingRow.department_id,
     resolvedDesignationId: designationId,
     existingDesignationId: existingRow.designation_id,
+    resolvedManagerId: managerId,
+    existingManagerId: existingRow.manager_id,
   });
 
   if (typeof attrs.active === "boolean") {
