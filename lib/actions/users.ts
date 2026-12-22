@@ -1061,7 +1061,7 @@ export async function inviteUserAction(
   const safeEmail = email.replace(/[,()]/g, "");
   const { data: localDirUser } = await adminClient
     .from("user_master")
-    .select("id, email, full_name, microsoft_id, user_principal_name, department_id, designation_id, manager_id, is_workspace_user")
+    .select("id, user_code, email, full_name, microsoft_id, user_principal_name, department_id, designation_id, manager_id, is_workspace_user")
     .or(`email.ilike.${safeEmail},user_principal_name.ilike.${safeEmail}`)
     .eq("is_deleted", false)
     .limit(1)
@@ -1154,8 +1154,8 @@ export async function inviteUserAction(
     return { success: false, error: "Failed to resolve invited user ID." };
   }
 
-  // 4. Update / Upsert user profile in user_master
-  const userCode = `USR-${targetUserId.substring(0, 8).toUpperCase()}`;
+  // 4. Update / Upsert user profile in user_master (always preserve existing user_code!)
+  const userCode = localDirUser?.user_code || `USR-${targetUserId.substring(0, 8).toUpperCase()}`;
   const updatePayload: any = {
     id: targetUserId,
     email: localDirUser?.email || email,
@@ -1257,6 +1257,52 @@ export async function inviteUserAction(
         role_code: "VIEWER",
         company_ids: []
       }));
+    }
+
+    // When re-inviting an already-onboarded Workspace user, merge with existing entitlements
+    // so unselected modules/dashboards are never silently wiped out.
+    if (localDirUser?.is_workspace_user) {
+      const [{ data: existingUma }, { data: existingDash }] = await Promise.all([
+        adminClient
+          .from("user_module_access")
+          .select("module_code, role_code, scope")
+          .eq("user_id", targetUserId),
+        adminClient
+          .from("user_dashboard_access")
+          .select("dashboard_key, role_code, company_ids")
+          .eq("user_id", targetUserId),
+      ]);
+
+      const mergedModMap = new Map<string, any>();
+      for (const row of existingUma || []) {
+        const st = String((row.scope as any)?.type || "all").toLowerCase();
+        if (row.module_code && st !== "none") {
+          mergedModMap.set(String(row.module_code), {
+            module_code: String(row.module_code),
+            role_code: String(row.role_code || "STANDARD"),
+            scope: row.scope || { type: "all" },
+          });
+        }
+      }
+      for (const row of moduleAccessToSave) {
+        mergedModMap.set(String(row.module_code), row);
+      }
+      moduleAccessToSave = Array.from(mergedModMap.values());
+
+      const mergedDashMap = new Map<string, any>();
+      for (const row of existingDash || []) {
+        if (row.dashboard_key) {
+          mergedDashMap.set(String(row.dashboard_key), {
+            dashboard_key: String(row.dashboard_key),
+            role_code: String(row.role_code || "VIEWER"),
+            company_ids: Array.isArray(row.company_ids) ? row.company_ids : [],
+          });
+        }
+      }
+      for (const row of dashboardAccessToSave) {
+        mergedDashMap.set(String(row.dashboard_key), row);
+      }
+      dashboardAccessToSave = Array.from(mergedDashMap.values());
     }
 
     await saveUserModuleAccessAction(
