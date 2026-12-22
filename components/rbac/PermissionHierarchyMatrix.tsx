@@ -390,10 +390,10 @@ export function PermissionHierarchyMatrix({
                               rowInactive ? "bg-sunken/20" : ""
                             }`}
                           >
-                            {/* Clean 3-zone responsive row: Name | Permission pills | Advanced settings */}
-                            <div className="grid grid-cols-1 lg:grid-cols-12 items-start lg:items-center gap-3">
+                            {/* Clean 3-zone responsive row: Name | Single-line Permission pills | Advanced settings */}
+                            <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                               {/* Left: Transaction Name */}
-                              <div className="lg:col-span-4 flex flex-wrap items-center gap-2 min-w-0">
+                              <div className="lg:w-[30%] xl:w-[28%] flex flex-wrap items-center gap-2 min-w-0 shrink-0">
                                 <span
                                   className={`text-sm font-medium ${
                                     rowInactive
@@ -414,8 +414,8 @@ export function PermissionHierarchyMatrix({
                                 )}
                               </div>
 
-                              {/* Center: Horizontal Permission Pill Group (uses full middle space) */}
-                              <div className="lg:col-span-5 flex flex-wrap items-center gap-2">
+                              {/* Center: Single-line Permission Pill Group (keeps all 6 pills on 1 row on desktop) */}
+                              <div className="flex-1 flex flex-wrap xl:flex-nowrap items-center gap-1.5 min-w-0">
                                 {supportedKeys.map((action) => {
                                   const isDisabled =
                                     readOnly ||
@@ -427,7 +427,7 @@ export function PermissionHierarchyMatrix({
                                   return (
                                     <label
                                       key={action}
-                                      className={`inline-flex min-h-10 sm:min-h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all select-none ${
+                                      className={`inline-flex min-h-10 sm:min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-all select-none ${
                                         checked && !isDisabled
                                           ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
                                           : isDisabled
@@ -457,7 +457,7 @@ export function PermissionHierarchyMatrix({
                               </div>
 
                               {/* Right: Expandable Advanced Settings (Data Scope) */}
-                              <div className="lg:col-span-3 flex lg:justify-end">
+                              <div className="flex lg:justify-end shrink-0">
                                 <button
                                   type="button"
                                   onClick={() =>
