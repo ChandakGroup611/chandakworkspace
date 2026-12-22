@@ -219,11 +219,15 @@ export default function UserFormPage() {
       const keptManagerIds = new Set(
         [currentEditUser?.manager_id, currentEditUser?.level2_manager_id, currentEditUser?.level3_manager_id].filter(Boolean)
       );
-      const managers = rawUsers.filter((u: any) => {
-        if (keptManagerIds.has(u.id)) return true;
-        const isWorkspace = Boolean(u.is_workspace_user) || (u.assigned_module_count ?? u.assigned_module_codes?.length ?? 0) > 0;
-        return isWorkspace && data.roles?.find((r: any) => r.id === u.role_id)?.code !== "VIEWER" && u.is_active;
-      });
+      // Show all active users (sorted by name) so L1/L2/L3 reporting managers can pick any employee
+      const managers = rawUsers
+        .filter((u: any) => {
+          if (keptManagerIds.has(u.id)) return true;
+          return Boolean(u.is_active) && !u.is_deleted;
+        })
+        .sort((a: any, b: any) =>
+          String(a.full_name || a.email || "").localeCompare(String(b.full_name || b.email || ""))
+        );
       setAvailableManagers(managers);
 
       // Permission check
@@ -906,6 +910,14 @@ export default function UserFormPage() {
                       </select>
                       <ChevronDown className="absolute right-3 top-3.5 h-4 w-4 pointer-events-none text-muted" />
                     </div>
+                    {(msDirectoryProfile?.ms_manager_name || msDirectoryProfile?.ms_manager_email) && (
+                      <p className="text-[11px] text-muted mt-1">
+                        Synced from SAML:{" "}
+                        <span className="font-medium text-foreground">
+                          {[msDirectoryProfile?.ms_manager_name, msDirectoryProfile?.ms_manager_email].filter(Boolean).join(" · ")}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

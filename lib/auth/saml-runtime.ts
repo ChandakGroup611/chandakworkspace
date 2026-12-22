@@ -74,6 +74,8 @@ export interface VerifiedSamlIdentity {
   officeLocation: string;
   companyName: string;
   employeeId: string;
+  managerName: string;
+  managerEmail: string;
   accountEnabled: boolean | null;
   notOnOrAfterMs: number;
 }
@@ -1032,6 +1034,29 @@ export function validateAndExtractSamlResponse(params: {
   );
   const companyName = pickClaim(claims, "companyname", "company");
   const employeeId = pickClaim(claims, "employeeid");
+  const rawManager = pickClaim(
+    claims,
+    "manager",
+    "http://schemas.microsoft.com/identity/claims/manager",
+    "managername",
+    "managerdisplayname",
+    "reportingmanager"
+  );
+  const rawManagerEmail = pickClaim(
+    claims,
+    "manageremail",
+    "managermail",
+    "managerupn",
+    "http://schemas.microsoft.com/identity/claims/manageremail"
+  );
+  const managerEmail = rawManagerEmail && rawManagerEmail.includes("@")
+    ? rawManagerEmail.trim().toLowerCase()
+    : rawManager && rawManager.includes("@")
+      ? rawManager.trim().toLowerCase()
+      : "";
+  const managerName = rawManager && !rawManager.includes("@")
+    ? rawManager.trim()
+    : "";
   const rawActiveStatus = pickClaim(
     claims,
     "accountenabled",
@@ -1081,6 +1106,8 @@ export function validateAndExtractSamlResponse(params: {
       officeLocation,
       companyName,
       employeeId,
+      managerName,
+      managerEmail,
       accountEnabled,
       notOnOrAfterMs,
     },
@@ -1259,14 +1286,20 @@ export async function completeSamlSignInResponse(params: {
 
   // 2. Safely update profile & link keys ONLY (never mutate role_id, user_roles, user_modules, user_module_access)
   const nowIso = new Date().toISOString();
-  const { departmentId: resolvedDepartmentId, designationId: resolvedDesignationId } =
-    await resolveOrgAlignmentFromMicrosoft({
-      departmentName: identity.departmentName || undefined,
-      jobTitle: identity.jobTitle || undefined,
-      currentDeptId: userRecord.department_id,
-      currentDesigId: userRecord.designation_id,
-      excludeUserId: userRecord.id,
-    });
+  const {
+    departmentId: resolvedDepartmentId,
+    designationId: resolvedDesignationId,
+    managerId: resolvedManagerId,
+  } = await resolveOrgAlignmentFromMicrosoft({
+    departmentName: identity.departmentName || undefined,
+    jobTitle: identity.jobTitle || undefined,
+    managerEmail: identity.managerEmail || undefined,
+    managerName: identity.managerName || undefined,
+    currentDeptId: userRecord.department_id,
+    currentDesigId: userRecord.designation_id,
+    currentManagerId: userRecord.manager_id,
+    excludeUserId: userRecord.id,
+  });
 
   const profileUpdates = buildMicrosoftUpdatePayload({
     nowIso,
@@ -1283,10 +1316,14 @@ export async function completeSamlSignInResponse(params: {
     businessPhone: identity.businessPhone || undefined,
     companyName: identity.companyName || undefined,
     employeeId: identity.employeeId || undefined,
+    msManagerName: identity.managerName || undefined,
+    msManagerEmail: identity.managerEmail || undefined,
     resolvedDepartmentId,
     existingDepartmentId: userRecord.department_id,
     resolvedDesignationId,
     existingDesignationId: userRecord.designation_id,
+    resolvedManagerId,
+    existingManagerId: userRecord.manager_id,
   });
 
   // If matched by immutable Entra OID and user's verified email changed in Microsoft, sync safely when unique

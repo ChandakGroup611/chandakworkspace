@@ -321,6 +321,7 @@ export async function resolveOrgAlignmentFromMicrosoft(params: {
   jobTitle?: string | null;
   managerEmail?: string | null;
   managerMicrosoftId?: string | null;
+  managerName?: string | null;
   currentDeptId?: string | null;
   currentDesigId?: string | null;
   currentManagerId?: string | null;
@@ -416,7 +417,7 @@ export async function resolveOrgAlignmentFromMicrosoft(params: {
     }
   }
 
-  if (!managerId && (params.managerMicrosoftId || params.managerEmail)) {
+  if (!managerId && (params.managerMicrosoftId || params.managerEmail || params.managerName)) {
     if (params.managerMicrosoftId) {
       const { data: mgrByMs } = await supabaseAdmin
         .from("user_master")
@@ -439,6 +440,19 @@ export async function resolveOrgAlignmentFromMicrosoft(params: {
         .maybeSingle();
       if (mgrByEmail?.id && mgrByEmail.id !== params.excludeUserId) {
         managerId = mgrByEmail.id;
+      }
+    }
+    if (!managerId && params.managerName?.trim()) {
+      const cleanMgrName = params.managerName.trim();
+      const { data: mgrMatches } = await supabaseAdmin
+        .from("user_master")
+        .select("id")
+        .ilike("full_name", cleanMgrName)
+        .eq("is_deleted", false)
+        .limit(2);
+      // Only link by display name when unambiguous (exactly 1 active user matches)
+      if (mgrMatches && mgrMatches.length === 1 && mgrMatches[0].id !== params.excludeUserId) {
+        managerId = mgrMatches[0].id;
       }
     }
   }

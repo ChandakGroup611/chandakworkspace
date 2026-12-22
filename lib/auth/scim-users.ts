@@ -242,6 +242,7 @@ export async function buildScimUserMasterUpdate(
     jobTitle: attrs.jobTitle,
     managerEmail: attrs.managerEmail,
     managerMicrosoftId: attrs.managerMicrosoftId,
+    managerName: attrs.managerName,
     currentDeptId: existingRow.department_id,
     currentDesigId: existingRow.designation_id,
     currentManagerId: existingRow.manager_id,
