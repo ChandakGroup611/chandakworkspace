@@ -74,6 +74,7 @@ export interface VerifiedSamlIdentity {
   officeLocation: string;
   companyName: string;
   employeeId: string;
+  accountEnabled: boolean | null;
   notOnOrAfterMs: number;
 }
 
@@ -1031,6 +1032,24 @@ export function validateAndExtractSamlResponse(params: {
   );
   const companyName = pickClaim(claims, "companyname", "company");
   const employeeId = pickClaim(claims, "employeeid");
+  const rawActiveStatus = pickClaim(
+    claims,
+    "accountenabled",
+    "http://schemas.microsoft.com/identity/claims/accountenabled",
+    "active",
+    "isactive",
+    "isenabled",
+    "userstatus",
+    "status",
+    "enabled"
+  );
+  const normStatus = String(rawActiveStatus || "").trim().toLowerCase();
+  const accountEnabled: boolean | null =
+    ["true", "1", "yes", "active", "enabled"].includes(normStatus)
+      ? true
+      : ["false", "0", "no", "inactive", "disabled", "suspended"].includes(normStatus)
+        ? false
+        : null;
 
   if (!objectIdentifier && !email && !upn) {
     return {
@@ -1062,6 +1081,7 @@ export function validateAndExtractSamlResponse(params: {
       officeLocation,
       companyName,
       employeeId,
+      accountEnabled,
       notOnOrAfterMs,
     },
   };
@@ -1290,6 +1310,27 @@ export async function completeSamlSignInResponse(params: {
         .updateUserById(userRecord.id, { email: identity.email, email_confirm: true })
         .catch(() => {});
     }
+  }
+
+  // Sync active/inactive status explicitly whenever SAML assertion provides it
+  if (identity.accountEnabled === false) {
+    profileUpdates.is_active = false;
+    profileUpdates.ms_account_enabled = false;
+    await supabaseAdmin.from("user_master").update(profileUpdates).eq("id", userRecord.id);
+    await supabaseAdmin.auth.admin.signOut(userRecord.id, "global").catch(() => {});
+    await recordSamlRuntimeEvent({
+      actor: userRecord.email || identity.email,
+      event: "SAML login blocked (inactive in IdP)",
+      outcome: "Rejected",
+      authSuccess: false,
+      failureReason: "User account marked inactive/disabled in SAML assertion",
+      detail: "Synced is_active=false in user_master and revoked active sessions.",
+    });
+    return NextResponse.redirect(`${redirectOrigin}/login?error=account-disabled`, { status: 303 });
+  }
+  if (identity.accountEnabled === true) {
+    profileUpdates.is_active = true;
+    profileUpdates.ms_account_enabled = true;
   }
 
   await supabaseAdmin.from("user_master").update(profileUpdates).eq("id", userRecord.id);
