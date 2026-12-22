@@ -1110,17 +1110,24 @@ export async function inviteUserAction(
     }
   };
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://chandakgroup.tech').replace(/\/+$/, '');
+  const rawSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://chandakgroup.tech").replace(/\/+$/, "");
+  const siteUrl = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(rawSiteUrl)
+    ? "https://chandakgroup.tech"
+    : rawSiteUrl;
   if (payload.redirectTo) {
     inviteOptions.redirectTo = payload.redirectTo;
   } else {
-    inviteOptions.redirectTo = siteUrl ? `${siteUrl}/auth/callback?next=/select-module` : 'https://chandakgroup.tech/auth/callback?next=/select-module';
+    inviteOptions.redirectTo = `${siteUrl}/auth/callback?next=/select-module`;
   }
 
   let targetUserId: string | null = localDirUser?.id || null;
+  let supabaseInviteSent = false;
   if (!targetUserId) {
     const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, inviteOptions);
     targetUserId = inviteData?.user?.id || null;
+    if (!inviteError && targetUserId) {
+      supabaseInviteSent = true;
+    }
 
     if (inviteError) {
       const isAlreadyRegistered = inviteError.message.toLowerCase().includes("already") ||
@@ -1142,11 +1149,12 @@ export async function inviteUserAction(
       }
     }
   } else {
-    // Non-fatal invite email dispatch so SAML SSO works immediately even if SMTP/Auth user exists
-    try {
-      await adminClient.auth.admin.inviteUserByEmail(email, inviteOptions);
-    } catch {
-      /* SAML login works directly via is_workspace_user = true */
+    // Attempt Supabase Auth invite for users not yet registered in auth.users, logging any error cleanly.
+    const { error: existingInviteErr } = await adminClient.auth.admin.inviteUserByEmail(email, inviteOptions);
+    if (existingInviteErr) {
+      console.warn("[Invite] Supabase inviteUserByEmail skipped/failed for existing directory user:", email, existingInviteErr.message);
+    } else {
+      supabaseInviteSent = true;
     }
   }
 
@@ -1315,6 +1323,55 @@ export async function inviteUserAction(
     console.error("[Server Action] Error assigning modules during invite:", modErr);
   }
 
+  // 7b. Always send branded invitation email via corporate email_queue so existing SAML/SCIM users
+  //     actually receive their welcome/login email with canonical production links (never localhost).
+  let queueEmailSent = false;
+  let inviteEmailError: string | null = null;
+  try {
+    const moduleLabels = moduleCodes.length > 0 ? moduleCodes.join(", ") : "Assigned modules";
+    const samlLoginUrl = `${siteUrl}/api/auth/saml/login`;
+    const loginPageUrl = `${siteUrl}/login`;
+    const safeDisplayName = resolvedFullName.replace(/[<>&"]/g, "");
+    const safeModuleLabels = moduleLabels.replace(/[<>&"]/g, "");
+    const htmlBody = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; background: #ffffff; color: #111827;">
+        <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #111827;">You're invited to Chandak Workspace</h2>
+        <p style="margin: 0 0 16px 0; font-size: 14px; color: #4b5563; line-height: 1.5;">
+          Hi ${safeDisplayName},<br/><br/>
+          Your account has been enabled on <strong>Chandak Workspace</strong> with access to: <strong>${safeModuleLabels}</strong>.
+        </p>
+        <div style="margin: 24px 0;">
+          <a href="${samlLoginUrl}" style="display: inline-block; background: #6d285b; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 22px; border-radius: 8px;">
+            Sign in with Microsoft SSO
+          </a>
+        </div>
+        <p style="margin: 16px 0 0 0; font-size: 12px; color: #6b7280; line-height: 1.5;">
+          Or open the login page directly: <a href="${loginPageUrl}" style="color: #6d285b;">${loginPageUrl}</a>
+        </p>
+      </div>
+    `.trim();
+
+    const { error: qErr } = await adminClient.from("email_queue").insert({
+      recipient_email: email,
+      module: "USER_MANAGEMENT",
+      event: "USER_INVITED",
+      subject: "Invitation to Chandak Workspace",
+      body_template: htmlBody,
+      is_sent: false,
+    });
+    if (qErr) {
+      inviteEmailError = qErr.message;
+      console.error("[Invite] Failed to queue corporate invite email:", qErr.message);
+    } else {
+      const { processEmailQueueAsync } = await import("@/lib/actions/email-queue");
+      await processEmailQueueAsync(1, 15000);
+      queueEmailSent = true;
+    }
+  } catch (mailErr: any) {
+    inviteEmailError = mailErr?.message || "Email queue dispatch failed";
+    console.error("[Invite] Error dispatching corporate invite email:", mailErr);
+  }
+
   // 8. Log audit entry
   try {
     await adminClient.from("user_master_audit_logs").insert({
@@ -1330,30 +1387,34 @@ export async function inviteUserAction(
         designation_id: designationId,
         manager_id: managerId,
         module_codes: moduleCodes,
-        default_module: defaultModuleCode
+        default_module: defaultModuleCode,
+        invite_email_sent: queueEmailSent || supabaseInviteSent,
+        invite_email_error: inviteEmailError,
       }
     });
   } catch (auditErr) {
     // Non-blocking
   }
 
+  const inviteEmailSent = queueEmailSent || supabaseInviteSent;
   const syncedFromDirectory = Boolean(localDirUser) || syncedFromMicrosoft;
   const msSyncWarning =
     !syncedFromDirectory && msPermissionDenied
       ? "User invited for SAML SSO. Profile details will auto-sync on first SAML sign-in."
+      : inviteEmailError && !inviteEmailSent
+      ? `User enabled for SAML SSO, but invite email could not be queued: ${inviteEmailError}`
       : null;
 
   revalidatePath("/users");
   return {
     success: true,
+    inviteEmailSent,
     syncedFromMicrosoft: syncedFromDirectory,
     msPermissionDenied,
     msSyncWarning,
-    message: localDirUser
-      ? `User ${email} invited and enabled for SAML SSO using synced directory profile.`
-      : syncedFromMicrosoft
-      ? `Invitation sent to ${email} with Microsoft 365 profile synced as-is.`
-      : `Invitation sent to ${email}. User can sign in via SAML SSO immediately with assigned module access.`
+    message: inviteEmailSent
+      ? `Invitation email sent to ${email}. User can sign in via Microsoft SSO immediately.`
+      : `User ${email} enabled for SAML SSO, but invite email failed (${inviteEmailError || "check email queue"}).`
   };
 }
 

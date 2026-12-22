@@ -13,9 +13,21 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
   const rawNext = searchParams.get('next');
 
-  const forwardedHost = request.headers.get('x-forwarded-host');
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const hostHeader = request.headers.get('host')?.split(',')[0]?.trim();
+  const envSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '');
   const isLocalEnv = process.env.NODE_ENV === 'development';
-  const redirectOrigin = (forwardedHost && !isLocalEnv) ? `https://${forwardedHost}` : origin;
+  const isLocalHostValue = (val?: string | null) =>
+    !val || /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(val);
+  const redirectOrigin = isLocalEnv
+    ? origin
+    : !isLocalHostValue(forwardedHost)
+      ? `https://${forwardedHost}`
+      : !isLocalHostValue(hostHeader)
+        ? `https://${hostHeader}`
+        : envSiteUrl && !/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?/i.test(envSiteUrl)
+          ? envSiteUrl
+          : 'https://chandakgroup.tech';
 
   const errorParam = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
