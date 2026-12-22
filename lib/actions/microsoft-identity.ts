@@ -512,13 +512,17 @@ export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
     // 1. SAML / SCIM-first lookup in local user_master (works without Azure User.Read.All)
     const { supabaseAdmin } = await import("@/lib/supabase/service_role");
     const safeEmail = cleanEmail.replace(/[,()]/g, "");
-    const { data: localUser } = await supabaseAdmin
+    const { data: localUser, error: localErr } = await supabaseAdmin
       .from("user_master")
-      .select("id, full_name, email, user_principal_name, microsoft_id, department_id, designation_id, manager_id, mobile_number, job_title, office_location, profile_photo, is_workspace_user, departments(name), designations!fk_user_master_designation(name)")
+      .select("id, full_name, first_name, last_name, email, user_principal_name, microsoft_id, department_id, department_name, designation_id, manager_id, ms_manager_name, ms_manager_email, mobile_phone, business_phone, job_title, office_location, company_name, employee_id, profile_photo, is_workspace_user, departments(name), designations!fk_user_master_designation(name)")
       .or(`email.ilike.${safeEmail},user_principal_name.ilike.${safeEmail}`)
       .eq("is_deleted", false)
       .limit(1)
       .maybeSingle();
+
+    if (localErr) {
+      console.error("[lookupMicrosoftUserPreviewAction] local lookup error:", localErr.message);
+    }
 
     if (localUser) {
       const deptObj: any = Array.isArray(localUser.departments) ? localUser.departments[0] : localUser.departments;
@@ -526,22 +530,45 @@ export async function lookupMicrosoftUserPreviewAction(email: string): Promise<{
       const localProfile: MicrosoftGraphProfile = {
         microsoftId: localUser.microsoft_id || localUser.id,
         displayName: localUser.full_name || cleanEmail.split("@")[0],
+        firstName: localUser.first_name || null,
+        lastName: localUser.last_name || null,
         mail: localUser.email || cleanEmail,
         userPrincipalName: localUser.user_principal_name || localUser.email || cleanEmail,
         jobTitle: localUser.job_title || desigObj?.name || null,
-        department: deptObj?.name || null,
-        mobilePhone: localUser.mobile_number || null,
+        department: localUser.department_name || deptObj?.name || null,
+        mobilePhone: localUser.mobile_phone || null,
+        businessPhone: localUser.business_phone || null,
         officeLocation: localUser.office_location || null,
+        companyName: localUser.company_name || null,
+        employeeId: localUser.employee_id || null,
+        manager: localUser.ms_manager_name || localUser.ms_manager_email
+          ? { displayName: localUser.ms_manager_name || null, mail: localUser.ms_manager_email || null }
+          : null,
       } as MicrosoftGraphProfile;
+
+      // Auto-resolve department / designation / manager IDs if not yet linked on user_master
+      let matchedDepartmentId = localUser.department_id || null;
+      let matchedDesignationId = localUser.designation_id || null;
+      let matchedManagerId = localUser.manager_id || null;
+      if (!matchedDepartmentId || !matchedDesignationId || !matchedManagerId) {
+        const alignment = await previewMicrosoftOrgAlignment(localProfile).catch(() => ({
+          departmentId: null,
+          designationId: null,
+          managerId: null,
+        }));
+        if (!matchedDepartmentId) matchedDepartmentId = alignment.departmentId;
+        if (!matchedDesignationId) matchedDesignationId = alignment.designationId;
+        if (!matchedManagerId) matchedManagerId = alignment.managerId;
+      }
 
       return {
         success: true,
         found: true,
         source: "saml_scim",
         profile: localProfile,
-        matchedDepartmentId: localUser.department_id || null,
-        matchedDesignationId: localUser.designation_id || null,
-        matchedManagerId: localUser.manager_id || null,
+        matchedDepartmentId,
+        matchedDesignationId,
+        matchedManagerId,
         photoDataUrl: localUser.profile_photo || null,
       };
     }
