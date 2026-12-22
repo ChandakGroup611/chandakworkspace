@@ -325,29 +325,95 @@ export async function resolveOrgAlignmentFromMicrosoft(params: {
   currentDesigId?: string | null;
   currentManagerId?: string | null;
   excludeUserId?: string | null;
+  autoCreateMissing?: boolean;
 }): Promise<{ departmentId: string | null; designationId: string | null; managerId: string | null }> {
   let departmentId = params.currentDeptId || null;
   let designationId = params.currentDesigId || null;
   let managerId = params.currentManagerId || null;
+  const shouldAutoCreate = params.autoCreateMissing !== false;
 
-  if (!departmentId && params.departmentName) {
+  const toMasterCode = (raw: string, prefix: string) => {
+    const cleaned = raw
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 32);
+    return cleaned || `${prefix}_${Date.now().toString(36).toUpperCase()}`;
+  };
+
+  if (!departmentId && params.departmentName?.trim()) {
+    const cleanDeptName = params.departmentName.trim();
     const { data: matchedDept } = await supabaseAdmin
       .from("departments")
       .select("id")
-      .ilike("name", params.departmentName.trim())
+      .ilike("name", cleanDeptName)
       .eq("is_deleted", false)
       .maybeSingle();
-    if (matchedDept?.id) departmentId = matchedDept.id;
+    if (matchedDept?.id) {
+      departmentId = matchedDept.id;
+    } else if (shouldAutoCreate) {
+      const { data: createdDept, error: deptErr } = await supabaseAdmin
+        .from("departments")
+        .insert({
+          code: toMasterCode(cleanDeptName, "DEPT"),
+          name: cleanDeptName,
+          is_active: true,
+          is_deleted: false,
+          description: "Auto-created from SAML / SCIM sync",
+        })
+        .select("id")
+        .maybeSingle();
+      if (!deptErr && createdDept?.id) {
+        departmentId = createdDept.id;
+      } else {
+        // Handle race/duplicate code safely by re-querying case-insensitively
+        const { data: retryDept } = await supabaseAdmin
+          .from("departments")
+          .select("id")
+          .ilike("name", cleanDeptName)
+          .eq("is_deleted", false)
+          .maybeSingle();
+        if (retryDept?.id) departmentId = retryDept.id;
+      }
+    }
   }
 
-  if (!designationId && params.jobTitle) {
+  if (!designationId && params.jobTitle?.trim()) {
+    const cleanTitle = params.jobTitle.trim();
     const { data: matchedDesig } = await supabaseAdmin
       .from("designations")
       .select("id")
-      .ilike("name", params.jobTitle.trim())
+      .ilike("name", cleanTitle)
       .eq("is_deleted", false)
       .maybeSingle();
-    if (matchedDesig?.id) designationId = matchedDesig.id;
+    if (matchedDesig?.id) {
+      designationId = matchedDesig.id;
+    } else if (shouldAutoCreate) {
+      const { data: createdDesig, error: desigErr } = await supabaseAdmin
+        .from("designations")
+        .insert({
+          code: toMasterCode(cleanTitle, "DESIG"),
+          name: cleanTitle,
+          department_id: departmentId || null,
+          is_active: true,
+          is_deleted: false,
+          description: "Auto-created from SAML / SCIM sync",
+        })
+        .select("id")
+        .maybeSingle();
+      if (!desigErr && createdDesig?.id) {
+        designationId = createdDesig.id;
+      } else {
+        const { data: retryDesig } = await supabaseAdmin
+          .from("designations")
+          .select("id")
+          .ilike("name", cleanTitle)
+          .eq("is_deleted", false)
+          .maybeSingle();
+        if (retryDesig?.id) designationId = retryDesig.id;
+      }
+    }
   }
 
   if (!managerId && (params.managerMicrosoftId || params.managerEmail)) {
@@ -386,6 +452,7 @@ export async function previewMicrosoftOrgAlignment(profile: MicrosoftGraphProfil
     jobTitle: profile.jobTitle,
     managerEmail: profile.manager?.email,
     managerMicrosoftId: profile.manager?.microsoftId,
+    autoCreateMissing: false,
   });
 }
 
