@@ -390,9 +390,10 @@ export function PermissionHierarchyMatrix({
                               rowInactive ? "bg-sunken/20" : ""
                             }`}
                           >
-                            {/* Transaction Name + Advanced Settings Trigger */}
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            {/* Clean 3-zone responsive row: Name | Permission pills | Advanced settings */}
+                            <div className="grid grid-cols-1 lg:grid-cols-12 items-start lg:items-center gap-3">
+                              {/* Left: Transaction Name */}
+                              <div className="lg:col-span-4 flex flex-wrap items-center gap-2 min-w-0">
                                 <span
                                   className={`text-sm font-medium ${
                                     rowInactive
@@ -405,7 +406,7 @@ export function PermissionHierarchyMatrix({
                                 {tx.isSensitive && (
                                   <span
                                     title="Sensitive security/administrative capability"
-                                    className="inline-flex items-center gap-1 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text"
+                                    className="inline-flex items-center gap-1 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-text shrink-0"
                                   >
                                     <Lock className="h-3 w-3" />
                                     Sensitive
@@ -413,69 +414,71 @@ export function PermissionHierarchyMatrix({
                                 )}
                               </div>
 
-                              {/* Step 4 — Expandable Advanced Settings (Data Scope) */}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setOpenAdvancedTx((prev) => ({
-                                    ...prev,
-                                    [advKey]: !prev[advKey],
-                                  }))
-                                }
-                                className={`inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                  isAdvOpen
-                                    ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
-                                    : "border-border bg-elevated/60 text-muted-foreground hover:text-foreground"
-                                }`}
-                              >
-                                <SlidersHorizontal className="h-3 w-3" />
-                                <span>Advanced settings</span>
-                                <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-foreground border border-border/70">
-                                  {scopeLabel}
-                                </span>
-                              </button>
-                            </div>
+                              {/* Center: Horizontal Permission Pill Group (uses full middle space) */}
+                              <div className="lg:col-span-5 flex flex-wrap items-center gap-2">
+                                {supportedKeys.map((action) => {
+                                  const isDisabled =
+                                    readOnly ||
+                                    !draft.enabled ||
+                                    !sub.enabled ||
+                                    disabledMap[action];
+                                  const checked = Boolean(tx[action]);
 
-                            {/* Readable Horizontal Checkbox Pill Group */}
-                            <div className="flex flex-wrap items-center gap-2">
-                              {supportedKeys.map((action) => {
-                                const isDisabled =
-                                  readOnly ||
-                                  !draft.enabled ||
-                                  !sub.enabled ||
-                                  disabledMap[action];
-                                const checked = Boolean(tx[action]);
+                                  return (
+                                    <label
+                                      key={action}
+                                      className={`inline-flex min-h-10 sm:min-h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all select-none ${
+                                        checked && !isDisabled
+                                          ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
+                                          : isDisabled
+                                            ? "border-border/50 bg-sunken/40 text-muted-foreground/60 cursor-not-allowed"
+                                            : "border-border bg-surface text-foreground hover:bg-muted/60"
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        aria-label={`${tx.transactionName} ${ACTION_LABELS[action]}`}
+                                        checked={checked}
+                                        disabled={isDisabled}
+                                        onChange={(e) =>
+                                          handleTransactionAction(
+                                            sub.subModuleCode,
+                                            tx.transactionCode,
+                                            action,
+                                            e.target.checked
+                                          )
+                                        }
+                                        className="h-3.5 w-3.5 rounded border-border accent-theme-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
+                                      />
+                                      <span>{ACTION_LABELS[action]}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
 
-                                return (
-                                  <label
-                                    key={action}
-                                    className={`inline-flex min-h-10 sm:min-h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all select-none ${
-                                      checked && !isDisabled
-                                        ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
-                                        : isDisabled
-                                          ? "border-border/50 bg-sunken/40 text-muted-foreground/60 cursor-not-allowed"
-                                          : "border-border bg-surface text-foreground hover:bg-muted/60"
-                                    }`}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      aria-label={`${tx.transactionName} ${ACTION_LABELS[action]}`}
-                                      checked={checked}
-                                      disabled={isDisabled}
-                                      onChange={(e) =>
-                                        handleTransactionAction(
-                                          sub.subModuleCode,
-                                          tx.transactionCode,
-                                          action,
-                                          e.target.checked
-                                        )
-                                      }
-                                      className="h-3.5 w-3.5 rounded border-border accent-theme-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
-                                    />
-                                    <span>{ACTION_LABELS[action]}</span>
-                                  </label>
-                                );
-                              })}
+                              {/* Right: Expandable Advanced Settings (Data Scope) */}
+                              <div className="lg:col-span-3 flex lg:justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOpenAdvancedTx((prev) => ({
+                                      ...prev,
+                                      [advKey]: !prev[advKey],
+                                    }))
+                                  }
+                                  className={`inline-flex min-h-9 sm:min-h-8 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors shrink-0 ${
+                                    isAdvOpen
+                                      ? "border-theme-btn-primary bg-theme-btn-primary/10 text-foreground"
+                                      : "border-border bg-elevated/60 text-muted-foreground hover:text-foreground"
+                                  }`}
+                                >
+                                  <SlidersHorizontal className="h-3 w-3" />
+                                  <span>Advanced settings</span>
+                                  <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-foreground border border-border/70">
+                                    {scopeLabel}
+                                  </span>
+                                </button>
+                              </div>
                             </div>
 
                             {/* Collapsible Advanced Settings Panel (Data Scope) */}
