@@ -1180,9 +1180,14 @@ export async function inviteUserAction(
     updatePayload.user_principal_name = String(localDirUser?.user_principal_name || msProfile.userPrincipalName).toLowerCase();
   }
 
-  const { error: dbError } = await adminClient
-    .from("user_master")
-    .upsert(updatePayload, { onConflict: "id" });
+  const { error: dbError } = localDirUser?.id
+    ? await adminClient
+        .from("user_master")
+        .update(updatePayload)
+        .eq("id", targetUserId)
+    : await adminClient
+        .from("user_master")
+        .upsert({ ...updatePayload, password_hash: "SSO_MANAGED" }, { onConflict: "id" });
 
   if (dbError) {
     console.error("[Server Action] DB upsert error for invite:", dbError);
