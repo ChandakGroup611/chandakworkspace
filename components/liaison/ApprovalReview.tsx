@@ -7,11 +7,11 @@
  * Phone: the review opens as a bottom sheet. The open item lives in the URL (?review=stage:<id>),
  * so Back, refresh and shared links work.
  */
-import React, { useEffect, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CheckCircle2, ChevronRight, Download, ExternalLink, Eye, FileText, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, Download, ExternalLink, Eye, FileText, Search, Undo2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -46,51 +46,101 @@ export function ApprovalReview({ items, selected }: { items: ReviewItem[]; selec
   const router = useRouter();
   const pathname = usePathname() || "/liaison/approvals";
   const desktop = useIsDesktop();
+  const [query, setQuery] = useState("");
+  const [kindFilter, setKindFilter] = useState<"all" | "stage" | "task">("all");
+  const [lateOnly, setLateOnly] = useState(false);
+
+  const filteredItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((i) => {
+      if (kindFilter !== "all" && i.kind !== kindFilter) return false;
+      if (lateOnly && !i.late) return false;
+      if (!q) return true;
+      return `${i.label} ${i.code} ${i.title} ${i.sub}`.toLowerCase().includes(q);
+    });
+  }, [items, query, kindFilter, lateOnly]);
+
   // Laptop: open the first item when none is chosen, so the right side is never empty.
-  const current = items.find((i) => key(i) === selected) || (desktop ? items[0] : undefined) || null;
+  const current = filteredItems.find((i) => key(i) === selected) || (desktop ? filteredItems[0] : undefined) || null;
   const close = () => router.replace(pathname, { scroll: false });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
-      <ul className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm" aria-label="Waiting for your decision">
-        {items.map((i) => {
-          const on = current && key(current) === key(i);
-          return (
-            <li key={key(i)} className="border-b border-border last:border-0">
-              <Link
-                href={`${pathname}?review=${encodeURIComponent(key(i))}`}
-                scroll={false}
-                aria-current={on ? "true" : undefined}
-                className={`flex items-start gap-3 px-4 py-3.5 transition-colors ${on ? "bg-primary/10 shadow-[inset_3px_0_0_var(--accent-primary)]" : "hover:bg-surface-hover"}`}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2 text-[12px] text-muted">
-                    <span className="truncate">
-                      {i.label} · {i.code}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+        <label className="relative min-w-0 flex-1 sm:max-w-xs">
+          <span className="sr-only">Search approvals</span>
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search approvals..."
+            className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none"
+          />
+        </label>
+        <select
+          aria-label="Approval type"
+          value={kindFilter}
+          onChange={(e) => setKindFilter(e.target.value as "all" | "stage" | "task")}
+          className="h-9 rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none"
+        >
+          <option value="all">All types ({items.length})</option>
+          <option value="stage">Stage approvals ({items.filter((i) => i.kind === "stage").length})</option>
+          <option value="task">Task sign-offs ({items.filter((i) => i.kind === "task").length})</option>
+        </select>
+        <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[13px] font-medium text-foreground">
+          <input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} className="h-4 w-4 accent-primary" />
+          Overdue only
+        </label>
+        <span className="ml-auto text-[12.5px] text-muted">
+          {filteredItems.length} of {items.length}
+        </span>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
+        <ul className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm" aria-label="Waiting for your decision">
+          {filteredItems.length === 0 ? (
+            <li className="px-4 py-8 text-center text-[13.5px] text-muted">No pending approvals match these filters.</li>
+          ) : (
+            filteredItems.map((i) => {
+              const on = current && key(current) === key(i);
+              return (
+                <li key={key(i)} className="border-b border-border last:border-0">
+                  <Link
+                    href={`${pathname}?review=${encodeURIComponent(key(i))}`}
+                    scroll={false}
+                    aria-current={on ? "true" : undefined}
+                    className={`flex items-start gap-3 px-4 py-3.5 transition-colors ${on ? "bg-primary/10 shadow-[inset_3px_0_0_var(--accent-primary)]" : "hover:bg-surface-hover"}`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2 text-[12px] text-muted">
+                        <span className="truncate">
+                          {i.label} · {i.code}
+                        </span>
+                        {i.sent_at && <AppBadge variant={i.late ? "danger" : "neutral"}>{i.late ? `Overdue · ${ago(i.sent_at)}` : ago(i.sent_at)}</AppBadge>}
+                      </span>
+                      <span className="mt-1 block text-[14.5px] font-semibold text-foreground">{i.title}</span>
+                      <span className="mt-0.5 block truncate text-[12.5px] text-subtle">{i.sub}</span>
                     </span>
-                    {i.sent_at && <AppBadge variant={i.late ? "danger" : "neutral"}>{i.late ? `Overdue · ${ago(i.sent_at)}` : ago(i.sent_at)}</AppBadge>}
-                  </span>
-                  <span className="mt-1 block text-[14.5px] font-semibold text-foreground">{i.title}</span>
-                  <span className="mt-0.5 block truncate text-[12.5px] text-subtle">{i.sub}</span>
-                </span>
-                <ChevronRight className="mt-6 h-4 w-4 shrink-0 text-muted lg:hidden" aria-hidden />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+                    <ChevronRight className="mt-6 h-4 w-4 shrink-0 text-muted lg:hidden" aria-hidden />
+                  </Link>
+                </li>
+              );
+            })
+          )}
+        </ul>
 
-      {desktop ? (
-        current ? (
-          <section className="sticky top-4 rounded-xl border border-border-active bg-surface shadow-sm" aria-label="Review">
-            <ReviewBody item={current} onDone={close} />
-          </section>
-        ) : null
-      ) : (
-        <BottomSheet open={!!current} onOpenChange={(o) => !o && close()} title={current ? `${current.label} · ${current.code}` : "Review"}>
-          {current && <ReviewBody item={current} onDone={close} />}
-        </BottomSheet>
-      )}
+        {desktop ? (
+          current ? (
+            <section className="sticky top-4 rounded-xl border border-border-active bg-surface shadow-sm" aria-label="Review">
+              <ReviewBody item={current} onDone={close} />
+            </section>
+          ) : null
+        ) : (
+          <BottomSheet open={!!current} onOpenChange={(o) => !o && close()} title={current ? `${current.label} · ${current.code}` : "Review"}>
+            {current && <ReviewBody item={current} onDone={close} />}
+          </BottomSheet>
+        )}
+      </div>
     </div>
   );
 }

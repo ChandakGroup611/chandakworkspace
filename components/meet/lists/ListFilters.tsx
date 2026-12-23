@@ -1,40 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { MultiPick, joinIds, splitIds } from "@/components/ui/MultiPick";
 
-/** A multi field inside the GET form: the picks ride in a hidden input; the form submits when the list closes. */
-function MultiField({ f, live }: { f: FilterField; live: boolean }) {
-  const [vals, setVals] = useState<string[]>(splitIds(f.value));
-  const ref = React.useRef<HTMLInputElement>(null);
-  const sent = React.useRef(joinIds(splitIds(f.value)));
-  return (
-    <>
-      <input ref={ref} type="hidden" name={f.name} value={joinIds(vals)} />
-      <MultiPick
-        ariaLabel={f.label}
-        allLabel={f.anyLabel || "Any"}
-        noun={f.label.toLowerCase()}
-        options={f.options || []}
-        value={vals}
-        onChange={setVals}
-        onOpenChange={(open) => {
-          if (open || !live || joinIds(vals) === sent.current) return;
-          sent.current = joinIds(vals);
-          ref.current?.form?.requestSubmit();
-        }}
-      />
-    </>
-  );
-}
-
 /**
- * Filter bar for the Meet list pages. It's a plain GET form, so filters live in the URL
- * (shareable, back button works). Dropdowns apply as soon as they change.
- * Phones (1 Dec 2026, board 17): the search box and a Filters button; the same dropdowns open in a
- * sheet from the bottom and apply with "Show results". Filters in use show as chips that remove them.
+ * Filter bar for Liaison and Meet list pages.
+ * - Zero full-page reloads: every change updates the URL with Next.js soft navigation (router.replace).
+ * - Zero "Apply" button: dropdowns, dates, multi-selects, and debounced search apply immediately on selection.
+ * - Phones: search box + Filters button opening a bottom sheet that also applies immediately on selection.
  */
 
 export interface FilterField {
@@ -66,40 +41,103 @@ export default function ListFilters({
   searchPlaceholder?: string;
   hidden?: Record<string, string>;
   resultLabel?: string;
-  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with chips for filters in use (Liaison round 2, 14 Dec 2026). */
+  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with chips for filters in use. */
   compact?: boolean;
   /** Leave out the search box (a dashboard filters by dropdowns only). */
   noSearch?: boolean;
 }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [searchText, setSearchText] = useState(search || "");
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setSearchText(search || "");
+  }, [search]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  // Build URL preserving all hidden fields + current search + current field values, applying any overrides.
+  const buildUrl = (overrides: Record<string, string | undefined>, overrideSearch?: string) => {
+    const p = new URLSearchParams();
+    Object.entries(hidden).forEach(([k, v]) => {
+      if (v) p.set(k, v);
+    });
+    const qVal = (overrideSearch !== undefined ? overrideSearch : searchText).trim();
+    if (!noSearch && qVal) p.set("q", qVal);
+    fields.forEach((f) => {
+      const val = Object.prototype.hasOwnProperty.call(overrides, f.name) ? overrides[f.name] : f.value;
+      if (val) p.set(f.name, val);
+    });
+    const qs = p.toString();
+    return qs ? `${action}?${qs}` : action;
+  };
+
+  const navigate = (url: string) => {
+    startTransition(() => {
+      router.replace(url, { scroll: false });
+    });
+  };
+
+  const updateField = (name: string, val: string) => {
+    navigate(buildUrl({ [name]: val || undefined }));
+  };
+
+  const resetAll = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setSearchText("");
+    const p = new URLSearchParams();
+    Object.entries(hidden).forEach(([k, v]) => {
+      if (v) p.set(k, v);
+    });
+    const qs = p.toString();
+    navigate(qs ? `${action}?${qs}` : action);
+  };
+
+  const handleSearchChange = (val: string) => {
+    setSearchText(val);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      navigate(buildUrl({}, val));
+    }, 300);
+  };
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    navigate(buildUrl({}, searchText));
+  };
+
   // a filter is "in use" when it differs from the page's default (the empty "Any" option, or the first option when there is none)
   const isInUse = (f: FilterField) => !!f.value && (f.anyLabel !== undefined || f.value !== (f.defaultValue ?? f.options?.[0]?.id));
   const active = fields.some(isInUse) || !!search;
-  const [sheetOpen, setSheetOpen] = useState(false);
-  // on a phone with the sheet open, wait for "Show results" instead of reloading on every change
-  const submit = (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
-    if (sheetOpen) return;
-    e.currentTarget.form?.requestSubmit();
-  };
   const input = "h-9 rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none";
   const inUse = fields.filter(isInUse);
-  const hrefWithout = (name: string) => {
-    const p = new URLSearchParams();
-    Object.entries(hidden).forEach(([k, v]) => v && p.set(k, v));
-    if (search) p.set("q", search);
-    fields.forEach((f) => { if (f.value && f.name !== name) p.set(f.name, f.value); });
-    const q = p.toString();
-    return q ? `${action}?${q}` : action;
-  };
+
   return (
-    <form action={action} method="get" className={`theme-card-structural flex flex-wrap items-end ${compact ? "gap-2 p-2.5" : "gap-2.5 p-3"}`}>
-      {Object.entries(hidden).map(([k, v]) => (
-        <input key={k} type="hidden" name={k} value={v} />
-      ))}
+    <form
+      onSubmit={handleSubmit}
+      aria-busy={isPending || undefined}
+      className={`theme-card-structural flex flex-wrap items-end transition-opacity ${isPending ? "opacity-80" : ""} ${compact ? "gap-2 p-2.5" : "gap-2.5 p-3"}`}
+    >
       {!noSearch && (
         <label className="relative min-w-0 flex-[1_1_180px] sm:min-w-[200px] sm:flex-[1_1_220px]">
           <span className={compact ? "sr-only" : "mb-1 hidden text-[12px] font-medium text-muted sm:block"}>Search</span>
           <Search className={`pointer-events-none absolute left-2.5 h-4 w-4 text-muted ${compact ? "top-1/2 -translate-y-1/2" : "bottom-2.5"}`} aria-hidden />
-          <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
+          <input
+            type="search"
+            name="q"
+            value={searchText}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder={searchPlaceholder}
+            aria-label="Search"
+            className={`${input} h-10 w-full pl-8 sm:h-9`}
+          />
         </label>
       )}
       {fields.length > 0 && (
@@ -116,10 +154,11 @@ export default function ListFilters({
       {inUse.length > 0 && (
         <div className={`-mx-1 flex basis-full flex-wrap items-center gap-1.5 px-1 pb-0.5 ${compact ? "" : "sm:hidden"}`}>
           {inUse.map((f) => (
-            <Link
+            <button
               key={f.name}
-              href={hrefWithout(f.name)}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-[12.5px] font-medium text-background"
+              type="button"
+              onClick={() => updateField(f.name, "")}
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-[12.5px] font-medium text-background cursor-pointer"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.type === "multi"
@@ -130,16 +169,20 @@ export default function ListFilters({
                   ? (f.options || []).find((o) => o.id === f.value)?.label || f.value
                   : `${f.label}: ${f.value}`}
               <X className="h-3.5 w-3.5" aria-hidden />
-            </Link>
+            </button>
           ))}
-          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-medium text-muted hover:text-foreground">
+          <button
+            type="button"
+            onClick={resetAll}
+            className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-medium text-muted hover:text-foreground cursor-pointer"
+          >
             Reset
-          </Link>
+          </button>
           {compact && resultLabel && <span className="ml-auto text-[12.5px] text-muted">{resultLabel}</span>}
         </div>
       )}
 
-      {/* Phones: the dropdowns sit in a sheet from the bottom (still inside this form). Wider: inline, as before. */}
+      {/* Phones: the dropdowns sit in a sheet from the bottom (still inside this bar). Wider: inline. */}
       {sheetOpen && <div className="fixed inset-0 z-[60] bg-[var(--overlay,rgba(16,24,40,.4))] sm:hidden" onClick={() => setSheetOpen(false)} aria-hidden />}
       <div
         role={sheetOpen ? "dialog" : undefined}
@@ -164,16 +207,34 @@ export default function ListFilters({
             <label key={f.name} className="min-w-0 sm:min-w-[140px] sm:flex-[0_1_200px]">
               <span className="mb-1 block text-[12px] font-medium text-muted">{f.label}</span>
               {f.type === "multi" ? (
-                <MultiField key={f.value || ""} f={f} live={!sheetOpen} />
+                <MultiPick
+                  ariaLabel={f.label}
+                  allLabel={f.anyLabel || "Any"}
+                  noun={f.label.toLowerCase()}
+                  options={f.options || []}
+                  value={splitIds(f.value)}
+                  onChange={(vals) => updateField(f.name, joinIds(vals))}
+                />
               ) : f.type === "select" ? (
-                <select name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} h-10 w-full sm:h-9`}>
+                <select
+                  name={f.name}
+                  value={f.value || ""}
+                  onChange={(e) => updateField(f.name, e.target.value)}
+                  className={`${input} h-10 w-full sm:h-9`}
+                >
                   {f.anyLabel !== undefined && <option value="">{f.anyLabel}</option>}
                   {(f.options || []).map((o) => (
                     <option key={o.id} value={o.id}>{o.label}</option>
                   ))}
                 </select>
               ) : (
-                <input type="date" name={f.name} defaultValue={f.value || ""} onChange={submit} className={`${input} h-10 w-full sm:h-9`} />
+                <input
+                  type="date"
+                  name={f.name}
+                  value={f.value || ""}
+                  onChange={(e) => updateField(f.name, e.target.value)}
+                  className={`${input} h-10 w-full sm:h-9`}
+                />
               )}
             </label>
           ))}
@@ -181,23 +242,36 @@ export default function ListFilters({
         {sheetOpen && (
           <div className="flex gap-2 pt-1 sm:hidden">
             {active && (
-              <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-11 items-center justify-center rounded-md border border-border px-4 text-[14px] font-semibold text-foreground">
+              <button
+                type="button"
+                onClick={resetAll}
+                className="inline-flex h-11 items-center justify-center rounded-md border border-border px-4 text-[14px] font-semibold text-foreground"
+              >
                 Reset
-              </Link>
+              </button>
             )}
-            <button type="submit" className="h-11 flex-1 rounded-md bg-primary text-[14px] font-semibold text-primary-foreground">Show results</button>
+            <button
+              type="button"
+              onClick={() => setSheetOpen(false)}
+              className="h-11 flex-1 rounded-md bg-primary text-[14px] font-semibold text-primary-foreground"
+            >
+              Done
+            </button>
           </div>
         )}
       </div>
 
-      <div className={`hidden items-center gap-2 ${compact && !sheetOpen && (!active || inUse.length > 0) ? "" : "sm:flex"}`}>
-        {(!compact || sheetOpen) && <button type="submit" className="h-9 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover">Apply</button>}
-        {active && (!compact || inUse.length === 0) && (
-          <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-9 items-center gap-1 px-2 text-[13px] font-medium text-muted hover:text-danger">
+      {active && (!compact || inUse.length === 0) && (
+        <div className="hidden items-center gap-2 sm:flex">
+          <button
+            type="button"
+            onClick={resetAll}
+            className="inline-flex h-9 items-center gap-1 px-2 text-[13px] font-medium text-muted hover:text-danger cursor-pointer"
+          >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
-          </Link>
-        )}
-      </div>
+          </button>
+        </div>
+      )}
       {resultLabel && (!compact || inUse.length === 0) && <p className={compact ? "text-[12.5px] text-muted sm:ml-auto sm:self-center" : "basis-full text-[12.5px] text-muted"}>{resultLabel}</p>}
     </form>
   );
