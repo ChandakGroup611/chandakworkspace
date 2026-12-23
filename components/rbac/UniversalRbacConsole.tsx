@@ -351,9 +351,9 @@ export function UniversalRbacConsole({
         <div>
           <div className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-theme-btn-primary" />
-            <h1 className="text-lg font-semibold text-foreground">
+            <h2 className="text-lg font-semibold text-foreground">
               {title || `${manifest?.name || activeModule} — Access & Permissions`}
-            </h1>
+            </h2>
             {hasUnsavedChanges && (
               <span className="inline-flex items-center rounded-md bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-text">
                 Unsaved changes
