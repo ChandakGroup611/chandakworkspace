@@ -314,7 +314,7 @@ export function Gantt({
                       (r.milestone && r.start === r.end ? (
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
                       ) : (
-                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={`${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${workingDays(r.start, r.end)} working days`} href={r.href} />
+                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={(() => { const wd = workingDays(r.start, r.end); return `${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${wd} ${wd === 1 ? "working day" : "working days"}`; })()} href={r.href} />
                       ))}
                   </td>
                 </tr>

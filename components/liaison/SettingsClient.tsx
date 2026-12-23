@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -82,6 +82,20 @@ export function SettingsClient({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [section, setSection] = useState<SettingsSection>("approvals");
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const h = (typeof window !== "undefined" ? window.location.hash : "").replace(/^#/, "").toLowerCase();
+      if (h === "email-reports" || h === "alerts") setSection("alerts");
+      else if (h === "calendar" || h === "holidays") setSection("calendar");
+      else if (h === "workload") setSection("workload");
+      else if (h === "access" || h === "rbac") setSection("access");
+      else if (h === "approvals") setSection("approvals");
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
   const [capacityInput, setCapacityInput] = useState(String(extendedSettings.user_capacity || 4));
   const [cutoffInput, setCutoffInput] = useState(extendedSettings.daily_cutoff || "18:30");
   const [selfMaxDaysInput, setSelfMaxDaysInput] = useState(String(extendedSettings.self_extend_max_days ?? 2));

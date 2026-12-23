@@ -158,7 +158,9 @@ export async function processStageBoundaryGovernance(
         "LIAISON_EXTENSION_REQUESTED",
         { _disableEmail: false }
       );
-    } catch {}
+    } catch (notifyErr) {
+      console.warn("[Liaison Extension] Notification dispatch failed:", notifyErr);
+    }
   }
 
   return {

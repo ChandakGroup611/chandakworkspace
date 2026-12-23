@@ -15,7 +15,7 @@ export default async function LiaisonRbacPage() {
         description="Choose who can view, add, approve or manage Liaison records by project."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Settings", href: "/liaison/settings" }, { label: "Access and roles" }]}
       />
-      <UniversalRbacConsole initialModule="LIAISON" lockModule={true} title="Liaison tracker access and roles" />
+      <UniversalRbacConsole initialModule="LIAISON" lockModule={true} />
     </div>
   );
 }
