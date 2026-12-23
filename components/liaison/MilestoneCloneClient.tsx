@@ -33,29 +33,30 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
   if (!track.length) return <span className="text-[12px] text-muted">No stages yet</span>;
   return (
     <div className="flex min-w-0 items-center gap-1" aria-hidden>
-      {track.map((s) => (
+      {track.map((s, idx) => (
         <span
-          key={s.seq}
+          key={`${idx}-${s.name}`}
+          title={s.name}
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-            s.state === "done"
+            s.kind === "done"
               ? "border-success bg-success text-success-foreground"
-              : s.state === "skipped"
+              : s.kind === "skipped"
                 ? "border-border bg-sunken text-muted"
-                : s.state === "late"
+                : s.kind === "late"
                   ? "border-danger bg-danger-soft text-danger-text"
-                  : s.state === "waiting"
+                  : s.kind === "waiting" || s.kind === "approval"
                     ? "border-warning bg-warning-soft text-warning-text"
-                    : s.state === "active"
+                    : s.kind === "active" || s.current
                       ? "border-primary bg-primary/10 text-primary"
                       : "border-border bg-surface text-muted"
           }`}
         >
-          {s.state === "done" ? (
+          {s.kind === "done" ? (
             <Check className="h-3.5 w-3.5" />
-          ) : s.milestone ? (
+          ) : s.key ? (
             <Diamond className="h-2.5 w-2.5" />
           ) : (
-            <span className="text-[10px] font-semibold tabular-nums">{s.seq}</span>
+            <span className="text-[10px] font-semibold tabular-nums">{idx + 1}</span>
           )}
         </span>
       ))}
@@ -358,7 +359,7 @@ export function MilestoneCloneClient({
                       caseId={c.id}
                       caseNo={c.case_no}
                       title={c.title}
-                      openTasks={c.open_tasks}
+                      compact
                     />
                   )}
                   {!showActions && (
