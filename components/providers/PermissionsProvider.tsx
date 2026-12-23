@@ -4,6 +4,7 @@ import React, { createContext, useContext, ReactNode, useCallback, useEffect, us
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createClient } from "@/utils/supabase/client";
+import { getCachedBrowserUser } from "@/lib/auth/browser-user";
 import { fetchServerPermissions } from "@/lib/actions/auth-permissions";
 import { moduleOfPath } from "@/lib/module-gate";
 
@@ -97,7 +98,7 @@ interface UnifiedAuthData {
     let myId: string | null = null;
     let myFingerprint: string | null = null;
     let lastUserId: string | null = null;
-    supabase.auth.getUser().then(({ data }) => {
+    getCachedBrowserUser(supabase).then(({ data }) => {
       myId = data?.user?.id || null;
       lastUserId = myId;
     }).catch(() => {});

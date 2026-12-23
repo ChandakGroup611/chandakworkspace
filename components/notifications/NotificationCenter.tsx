@@ -5,6 +5,7 @@ import React, { useState, useEffect } from "react";
 import { Bell, X, ExternalLink } from "lucide-react";
 import { fetchUnreadNotifications, deleteNotification } from "@/lib/actions/notifications";
 import { createClient } from "@/utils/supabase/client";
+import { getCachedBrowserUser } from "@/lib/auth/browser-user";
 import { useRouter } from "next/navigation";
 import { AppButton } from "@/components/ui/AppButton";
 import { formatDateTime } from "@/components/ui/data";
@@ -28,7 +29,7 @@ export default function NotificationCenter() {
     // Subscribe to new notifications in realtime
     let channel: any;
     async function setupRealtime() {
-      const { data: userData } = await supabase.auth.getUser();
+      const { data: userData } = await getCachedBrowserUser(supabase);
       if (!userData.user) return;
       
       channel = supabase.channel(`notifications_${userData.user.id}`)

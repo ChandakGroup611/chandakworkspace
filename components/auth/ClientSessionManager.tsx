@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 
 import { useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { getCachedBrowserUser } from "@/lib/auth/browser-user";
 import { useRouter } from "next/navigation";
 import { clearDesignBrowserCache } from "@/lib/design-cache";
 
@@ -165,7 +166,7 @@ export default function ClientSessionManager() {
   const checkSessionValidity = useCallback(async (): Promise<boolean> => {
     try {
       const supabase = createClient();
-      const { data: { user }, error } = await supabase.auth.getUser();
+      const { data: { user }, error } = await getCachedBrowserUser(supabase);
       if (!error && user) return true;
       // Attempt silent token refresh before treating the session as timed out
       const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
