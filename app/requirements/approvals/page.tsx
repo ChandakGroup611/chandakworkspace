@@ -246,7 +246,7 @@ export default function RequirementsPage() {
       }
     };
 
-    const intervalId = window.setInterval(syncApprovals, 10000);
+    const intervalId = window.setInterval(syncApprovals, 30000);
     window.addEventListener('focus', syncApprovals);
     document.addEventListener('visibilitychange', syncApprovals);
 

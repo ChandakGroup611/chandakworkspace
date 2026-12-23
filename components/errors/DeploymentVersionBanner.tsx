@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { AppButton } from "@/components/ui/AppButton";
 
 export function DeploymentVersionBanner() {
-  const [currentCommit, setCurrentCommit] = useState<string | null>(null);
+  const currentCommitRef = useRef<string | null>(null);
   const [newVersionAvailable, setNewVersionAvailable] = useState(false);
   const isAutoReloading = useRef(false);
 
@@ -21,11 +21,11 @@ export function DeploymentVersionBanner() {
         .then((res) => res.json())
         .then((data) => {
           if (!isMounted) return;
-          if (!currentCommit && data?.commit) {
-            setCurrentCommit(data.commit);
+          if (!currentCommitRef.current && data?.commit) {
+            currentCommitRef.current = data.commit;
             return;
           }
-          if (currentCommit && data?.commit && data.commit !== currentCommit) {
+          if (currentCommitRef.current && data?.commit && data.commit !== currentCommitRef.current) {
             setNewVersionAvailable(true);
             if (!isAutoReloading.current) {
               isAutoReloading.current = true;
@@ -60,7 +60,7 @@ export function DeploymentVersionBanner() {
       clearInterval(interval);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [currentCommit]);
+  }, []);
 
   if (!newVersionAvailable) return null;
 

@@ -454,7 +454,9 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
       }
     };
 
-    const intervalId = window.setInterval(checkSync, 5000);
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) checkSync();
+    }, 30000);
     window.addEventListener('focus', checkSync);
     document.addEventListener('visibilitychange', checkSync);
 
