@@ -1,5 +1,6 @@
 "use server";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
@@ -113,9 +114,11 @@ const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
 ];
 
 /**
- * Fetch all modules that the current logged-in user has permission to access.
+ * Per-request memoized module access lookup so generateMetadata + layout + page
+ * share one DB round-trip instead of querying Supabase 2-3x per request.
  */
-export async function getUserAllowedModules(targetUserId?: string): Promise<UserModulesResult> {
+const loadUserAllowedModulesCached = cache(async (targetUserIdKey: string): Promise<UserModulesResult> => {
+  const targetUserId = targetUserIdKey || undefined;
   try {
     const { user } = await getCachedUser();
     if (!user) {
@@ -288,6 +291,13 @@ export async function getUserAllowedModules(targetUserId?: string): Promise<User
       isAdmin: false
     };
   }
+});
+
+/**
+ * Fetch all modules that the current logged-in user has permission to access.
+ */
+export async function getUserAllowedModules(targetUserId?: string): Promise<UserModulesResult> {
+  return loadUserAllowedModulesCached(targetUserId || "");
 }
 
 /**
