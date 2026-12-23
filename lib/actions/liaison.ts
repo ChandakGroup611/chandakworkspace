@@ -842,18 +842,10 @@ export interface TaskFilters {
   created?: string;
   /** India date range "YYYY-MM-DD..YYYY-MM-DD" on the day the task was marked done. */
   completed?: string;
-  /** One task type (Visit, Letter, ...). */
-  task_type?: string;
-  /** Title words, or a task number such as "T-12" or "12". */
   q?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** "a,b" → ["a","b"]: list filters can carry several values, as a comma list in the URL (21 Dec 2026). */
-function splitList(v?: string | null): string[] {
-  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : [];
-}
-const uuidList = (v?: string | null) => splitList(v).filter((x) => UUID_RE.test(x));
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** "2026-12-07..2026-12-13" → India-midnight bounds for a timestamp column, or null when the text is not a range. */
@@ -902,8 +894,7 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
       .order("due_date", { ascending: true })
       .order("id", { ascending: true });
     if (ctx.projectIds) q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
-    const projectIds = uuidList(filters.project_id);
-    if (projectIds.length) q = q.in("project_id", projectIds);
+    if (filters.project_id && UUID_RE.test(filters.project_id)) q = q.eq("project_id", filters.project_id);
     if (filters.case_id && UUID_RE.test(filters.case_id)) q = q.eq("case_id", filters.case_id);
     // A "done in this period" list is about done work, so the status filter does not apply to it.
     if (completed) q = q.eq("status", "Done").gte("completed_at", completed.gte).lt("completed_at", completed.lt);
@@ -911,28 +902,17 @@ export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Resul
     else if (filters.status && filters.status !== "all") q = q.eq("status", filters.status);
     if (created) q = q.gte("created_at", created.gte).lt("created_at", created.lt);
     if (filters.owner === "me") q = q.or(`owner_id.eq.${ctx.userId},co_owner_ids.cs.{${ctx.userId}}`);
-    else if (uuidList(filters.owner).length) q = q.in("owner_id", uuidList(filters.owner));
-    // authority: several picks, where "none" means "no authority"
-    const auth = splitList(filters.authority);
-    const authIds = auth.filter((x) => UUID_RE.test(x));
-    if (auth.includes("none") && authIds.length) q = q.or(`authority_id.is.null,authority_id.in.(${authIds.join(",")})`);
-    else if (auth.includes("none")) q = q.is("authority_id", null);
-    else if (authIds.length) q = q.in("authority_id", authIds);
-    const prios = splitList(filters.priority).filter((x) => x !== "all");
-    if (prios.length) q = q.in("priority", prios);
+    else if (filters.owner && UUID_RE.test(filters.owner)) q = q.eq("owner_id", filters.owner);
+    if (filters.authority === "none") q = q.is("authority_id", null);
+    else if (filters.authority && UUID_RE.test(filters.authority)) q = q.eq("authority_id", filters.authority);
+    if (filters.priority && filters.priority !== "all") q = q.eq("priority", filters.priority);
     if (filters.due === "overdue") q = q.lt("due_date", today).neq("status", "Done");
     if (filters.due === "upcoming") q = q.gte("due_date", today);
     if (filters.due === "today") q = q.eq("due_date", today);
     if (filters.due === "week") q = q.gte("due_date", today).lte("due_date", weekEnd);
     if (filters.due === "fortnight") q = q.gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, 14) || today);
     if (filters.due === "attention") q = q.neq("status", "Done").or(`due_date.lt.${today},and(priority.eq.High,due_date.gte.${today},due_date.lte.${weekEnd})`);
-    const types = splitList(filters.task_type).filter((x) => (TASK_TYPES as readonly string[]).includes(x));
-    if (types.length) q = q.in("task_type", types);
-    if (filters.q?.trim()) {
-      const text = filters.q.trim();
-      const no = /^t-?(\d+)$/i.exec(text) || /^(\d+)$/.exec(text);
-      q = no ? q.eq("task_no", Number(no[1])) : q.ilike("title", `%${text.replace(/[%_,()]/g, "")}%`);
-    }
+    if (filters.q?.trim()) q = q.ilike("title", `%${filters.q.trim().replace(/[%_,()]/g, "")}%`);
     return q;
   };
 
@@ -1536,11 +1516,6 @@ export async function deleteLiaisonTask(id: string, reason: string): Promise<Res
   if (dependents?.length) {
     return fail(`T-${dependents.map((d) => d.task_no).join(", T-")} depend${dependents.length === 1 ? "s" : ""} on this task. Delete or unlink dependent task${dependents.length === 1 ? "" : "s"} first.`);
   }
-  // sub-tasks would be left without a parent: they go first (21 Dec 2026)
-  const { data: children } = await supabaseAdmin.from("liaison_tasks").select("task_no").eq("parent_task_id", id).eq("is_deleted", false).order("task_no");
-  if (children?.length) {
-    return fail(`Sub-task${children.length === 1 ? "" : "s"} T-${children.map((d) => d.task_no).join(", T-")} must be deleted first.`);
-  }
   const { error } = await supabaseAdmin
     .from("liaison_tasks")
     .update({ is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: ctx.userId, delete_reason: why })
@@ -1551,81 +1526,6 @@ export async function deleteLiaisonTask(id: string, reason: string): Promise<Res
   revalidatePath("/liaison");
   if (task.case_id) revalidatePath(`/liaison/cases/${task.case_id}`);
   return ok({ id });
-}
-
-export interface TaskDeletePlan {
-  taskId: string;
-  taskNo: number;
-  title: string;
-  canDeleteTask: boolean;
-  /** Records that must go first, in the order to delete them (deepest first). */
-  blockers: { id: string; taskNo: number; title: string; status: string; link: "Sub-task" | "Waits on it"; of: number; canDelete: boolean }[];
-  /** Kept as history: daily logs written against the task. */
-  dailyLogs: number;
-  /** Milestone step this task does; it is unlinked, not deleted. */
-  stage: string | null;
-}
-
-/**
- * Everything that hangs off a task, so the delete dialog can show it on the same page and the user
- * can clear it in order: sub-tasks and tasks that wait on it (and theirs), deepest first (21 Dec 2026).
- */
-export async function getLiaisonTaskDeletePlan(id: string): Promise<Result<TaskDeletePlan>> {
-  const ctx = await loadContext();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!UUID_RE.test(id)) return fail("This task was not found.");
-  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("id, task_no, title, project_id").eq("id", id).eq("is_deleted", false).maybeSingle();
-  if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
-
-  type Node = { id: string; task_no: number; title: string; status: string; project_id: string };
-  const found: { node: Node; link: "Sub-task" | "Waits on it"; of: number; depth: number }[] = [];
-  const seen = new Set<string>([id]);
-  let frontier: { id: string; no: number }[] = [{ id, no: task.task_no }];
-  for (let depth = 1; frontier.length && depth <= 20 && found.length < 300; depth++) {
-    const ids = frontier.map((f) => f.id);
-    const noOf = new Map(frontier.map((f) => [f.id, f.no]));
-    const [kids, waiters] = await Promise.all([
-      supabaseAdmin.from("liaison_tasks").select("id, task_no, title, status, project_id, parent_task_id").in("parent_task_id", ids).eq("is_deleted", false),
-      supabaseAdmin.from("liaison_tasks").select("id, task_no, title, status, project_id, depends_on_task_id").in("depends_on_task_id", ids).eq("is_deleted", false),
-    ]);
-    const next: { id: string; no: number }[] = [];
-    const add = (rows: Record<string, unknown>[] | null, link: "Sub-task" | "Waits on it", key: string) => {
-      for (const r of rows || []) {
-        const rid = String(r.id);
-        if (seen.has(rid)) continue;
-        seen.add(rid);
-        const node = { id: rid, task_no: Number(r.task_no), title: String(r.title || ""), status: String(r.status || ""), project_id: String(r.project_id) };
-        found.push({ node, link, of: noOf.get(String(r[key])) ?? task.task_no, depth });
-        next.push({ id: rid, no: node.task_no });
-      }
-    };
-    add(kids.data as Record<string, unknown>[] | null, "Sub-task", "parent_task_id");
-    add(waiters.data as Record<string, unknown>[] | null, "Waits on it", "depends_on_task_id");
-    frontier = next;
-  }
-
-  const canDel = new Map<string, boolean>();
-  for (const pid of new Set([task.project_id, ...found.map((f) => f.node.project_id)])) {
-    canDel.set(pid, inScope(ctx, pid) && (await canLiaison(ctx.userId, "LIAISON_TASK_DELETE", { project_id: pid })));
-  }
-
-  const [{ count: logs }, { data: stageRow }] = await Promise.all([
-    supabaseAdmin.from("liaison_daily_work_logs").select("id", { count: "exact", head: true }).eq("task_id", id).eq("is_deleted", false),
-    supabaseAdmin.from("liaison_case_stages").select("seq, name, kase:liaison_cases(case_no)").eq("task_id", id).limit(1).maybeSingle(),
-  ]);
-  const kase = stageRow ? (Array.isArray(stageRow.kase) ? stageRow.kase[0] : stageRow.kase) : null;
-
-  return ok({
-    taskId: id,
-    taskNo: task.task_no,
-    title: task.title,
-    canDeleteTask: canDel.get(task.project_id) ?? false,
-    blockers: found
-      .sort((a, b) => b.depth - a.depth || a.node.task_no - b.node.task_no)
-      .map((f) => ({ id: f.node.id, taskNo: f.node.task_no, title: f.node.title, status: f.node.status, link: f.link, of: f.of, canDelete: canDel.get(f.node.project_id) ?? false })),
-    dailyLogs: logs || 0,
-    stage: stageRow ? `${(kase as { case_no?: string } | null)?.case_no || "Milestone"} · Step ${stageRow.seq} ${stageRow.name || ""}`.trim() : null,
-  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -3395,12 +3295,8 @@ export interface LiaisonDashboard {
   analytics: LiaisonAnalytics;
   /** Working calendar from Settings, used to shade days off on the timeline. */
   calendar: TimelineCalendar;
-  /** Base query for task links: "owner=me" on a personal dashboard, "owner=all" otherwise, plus the project filter. */
+  /** Base query for task links: "owner=me" on a personal dashboard, "owner=all" otherwise. */
   scope: string;
-  /** Filters in use (empty string when not set). */
-  filters: { project: string; owner: string };
-  /** Choices for the filter bar. */
-  filterOptions: { projects: { id: string; name: string }[]; owners: { id: string; name: string }[] };
   /** Lists behind the cards: where "View all" goes. */
   links: { mine: string; attention: string; upcoming: string; approvals: string };
 }
@@ -3434,46 +3330,15 @@ export interface CaseTimelineData {
 
 const istDay = (ts: string | null | undefined) => (ts ? toISTDateString(ts) || ts.slice(0, 10) : null);
 const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
-
-/** A list link that keeps the dashboard's scope (owner, project); keys in o win, so no key appears twice. */
-function withScope(scope: string, o: Record<string, string>, path: string): string {
-  const p = new URLSearchParams(scope);
-  for (const [k, v] of Object.entries(o)) p.set(k, v);
-  return `${path}?${p.toString()}`;
-}
 const isOpenCase = (status: string) => status !== "Closed" && status !== "Dropped";
 
-/** Dashboard filters, from the address: one project, and (team views) one person's work. */
-export interface LiaisonDashboardFilters {
-  project?: string;
-  owner?: string;
-}
-
-export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {}): Promise<Result<LiaisonDashboard>> {
+export async function getLiaisonDashboard(): Promise<Result<LiaisonDashboard>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const [tasksRes, casesRes, settings] = await Promise.all([listLiaisonTasks({ status: "all" }), listLiaisonCases(), readSettings()]);
   if (!tasksRes.success) return fail(tasksRes.error);
-  const everyTask = tasksRes.data;
-  const everyCase = casesRes.success ? casesRes.data : [];
-  // Filter choices come from everything this person can see, before the filters apply.
-  const filterOptions: LiaisonDashboard["filterOptions"] = {
-    projects: Array.from(new Map([...everyTask.map((t) => [t.project_id, t.project_name] as const), ...everyCase.map((c) => [c.project_id, c.project_name] as const)]).entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-    owners: Array.from(new Map(everyTask.map((t) => [t.owner_id, t.owner_name] as const)).entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  };
-  // project and person can each hold several ids (comma list); kept as a comma list for the links
-  const projectPick = uuidList(filters.project);
-  const projectFilter = projectPick.join(",");
-  // A personal view is always one's own work, so the owner filter is for team views only.
-  const ownerPick = ctx.view !== "user" ? uuidList(filters.owner) : [];
-  const ownerFilter = ownerPick.join(",");
-  const all = everyTask.filter((t) => (!projectPick.length || projectPick.includes(t.project_id)) && (!ownerPick.length || ownerPick.some((o) => t.owner_id === o || t.co_owner_ids.includes(o))));
-  const ownerCaseIds = ownerPick.length ? new Set(all.map((t) => t.case_id).filter(Boolean)) : null;
-  const cases = everyCase.filter((c) => (!projectPick.length || projectPick.includes(c.project_id)) && (!ownerCaseIds || ownerCaseIds.has(c.id)));
+  const all = tasksRes.data;
+  const cases = casesRes.success ? casesRes.data : [];
   const today = todayIST();
   const weekEnd = addDaysYYYYMMDD(today, 7) || today;
   // "This week" for done work = the last 7 days including today, India dates.
@@ -3484,12 +3349,8 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
   const personal = ctx.view === "user" && !viewerOnly;
   const isMine = (t: TaskListRow) => t.owner_id === ctx.userId || t.co_owner_ids.includes(ctx.userId);
   const scopeAll = personal ? all.filter(isMine) : all;
-  // Every number opens the task list with the same filters the dashboard is showing.
-  const scopeParams = new URLSearchParams({ owner: personal ? "me" : ownerFilter || "all" });
-  if (projectFilter) scopeParams.set("project", projectFilter);
-  const scope = scopeParams.toString();
-  const tasksHref = (o: Record<string, string> = {}) => withScope(scope, o, "/liaison/tasks");
-  const milestonesHref = (o: Record<string, string>) => `/liaison/milestones?${qs({ ...o, ...(projectFilter ? { project: projectFilter } : {}) })}`;
+  const scope = personal ? "owner=me" : "owner=all";
+  const tasksHref = (o: Record<string, string> = {}) => `/liaison/tasks?${scope}${Object.keys(o).length ? `&${qs(o)}` : ""}`;
 
   const open = all.filter((t) => t.status !== "Done");
   const scopeOpen = scopeAll.filter((t) => t.status !== "Done");
@@ -3512,7 +3373,7 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
           { label: "Overdue", value: overdue.length, tone: "danger", hint: "Past the due date", href: tasksHref({ status: "open", due: "overdue" }) },
           { label: "Waiting on authority", value: waiting.length, tone: "warning", hint: "Ball is in their court", href: tasksHref({ status: "Waiting on authority" }) },
           ctx.view === "management"
-            ? { label: "Open milestones", value: openCases.length, tone: "info", hint: "Liaison files in motion", href: milestonesHref({ status: "open" }) }
+            ? { label: "Open milestones", value: openCases.length, tone: "info", hint: "Liaison files in motion", href: "/liaison/milestones?status=open" }
             : { label: "Waiting for approval", value: pendingApprovals.length, tone: "info", hint: "Need internal approval", href: tasksHref({ status: "open", approval: "pending" }) },
           { label: "Done this week", value: all.filter(isDoneThisWeek).length, tone: "success", hint: "Last 7 days", href: tasksHref({ status: "all", completed: doneRange }) },
         ];
@@ -3585,9 +3446,9 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
     const busiest = [...team].sort((a, b) => b.overdue - a.overdue)[0];
     // Only worth saying when one person carries more overdue work than the team's average.
     if (busiest && busiest.overdue > 0 && team.length > 1 && busiest.overdue > average)
-      insights.push({ text: `${busiest.name} has ${busiest.overdue} overdue ${plural(busiest.overdue, "task", "tasks")}, against a team average of ${average.toFixed(1)}. Consider moving some to a co-owner.`, href: tasksHref({ owner: busiest.id, status: "open", due: "overdue" }) });
+      insights.push({ text: `${busiest.name} has ${busiest.overdue} overdue ${plural(busiest.overdue, "task", "tasks")}, against a team average of ${average.toFixed(1)}. Consider moving some to a co-owner.`, href: `/liaison/tasks?${qs({ owner: busiest.id, status: "open", due: "overdue" })}` });
     const slipping = openCases.filter((c) => c.overdue_stages > 0);
-    if (slipping.length) insights.push({ text: `${slipping.length} ${plural(slipping.length, "milestone is", "milestones are")} behind plan on at least one stage.`, href: milestonesHref({ status: "open", behind: "1" }) });
+    if (slipping.length) insights.push({ text: `${slipping.length} ${plural(slipping.length, "milestone is", "milestones are")} behind plan on at least one stage.`, href: "/liaison/milestones?status=open&behind=1" });
     if (pendingApprovals.length) insights.push({ text: `${pendingApprovals.length} ${plural(pendingApprovals.length, "task is", "tasks are")} waiting for internal approval.`, href: tasksHref({ status: "open", approval: "pending" }) });
   }
   const caseIds = openCases.map((c) => c.id);
@@ -3643,8 +3504,6 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
     analytics: buildAnalytics(scopeAll, today),
     calendar: calendarOf(settings),
     scope,
-    filters: { project: projectFilter, owner: ownerFilter },
-    filterOptions,
     links: {
       mine: tasksHref({ status: "open" }),
       attention: tasksHref({ due: "attention" }),
@@ -6346,5 +6205,181 @@ export async function getLiaisonStageReview(stageId: string): Promise<Result<Sta
     task_type: s.task_type,
     documents: (docs || []) as StageReview["documents"],
     history: (logs || []) as StageReview["history"],
+  });
+}
+
+export type CloneMilestonesInput = {
+  sourceCaseIds: string[];
+  targetProjectId: string;
+  targetSubProjectId?: string | null;
+  includeStages?: boolean;
+  newStartDate?: string | null;
+  titleSuffix?: string | null;
+};
+
+export type CloneMilestonesResult = {
+  clonedCount: number;
+  stagesCount: number;
+  createdIds: string[];
+  targetProjectName: string;
+};
+
+function shiftIsoDateByDays(dateStr: string | null | undefined, deltaDays: number): string | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return dateStr || null;
+  if (!deltaDays) return dateStr.slice(0, 10);
+  const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dateStr.slice(0, 10);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Clones one or many milestones (optionally with child stages & proportional date shift) into a target project. */
+export async function cloneLiaisonMilestones(input: CloneMilestonesInput): Promise<Result<CloneMilestonesResult>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const uniqueIds = Array.from(new Set((input.sourceCaseIds || []).filter(Boolean)));
+  if (uniqueIds.length === 0) return fail("Select at least one milestone to clone.");
+  if (!input.targetProjectId || !inScope(ctx, input.targetProjectId)) {
+    return fail("Choose a target project you can work in.");
+  }
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_CREATE", { project_id: input.targetProjectId }))) {
+    return fail("Your role cannot create milestones in the selected project.");
+  }
+
+  const { data: targetProj, error: projErr } = await supabaseAdmin
+    .from("liaison_projects")
+    .select("id, name")
+    .eq("id", input.targetProjectId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (projErr || !targetProj) return fail("Target project not found.");
+
+  const { data: sources, error: srcErr } = await supabaseAdmin
+    .from("liaison_cases")
+    .select(
+      "id, case_no, title, description, project_id, sub_project_id, liaison_type_id, template_id, company_name, route, owner_id, manager_id, start_date, target_date, end_date, priority"
+    )
+    .in("id", uniqueIds)
+    .eq("is_deleted", false)
+    .order("case_no", { ascending: true });
+
+  if (srcErr) return fail(srcErr.message);
+  if (!sources || sources.length === 0) return fail("Selected milestones were not found.");
+
+  // Verify caller can view every source milestone's project
+  for (const s of sources) {
+    if (!inScope(ctx, String(s.project_id))) {
+      return fail("You do not have access to one or more selected milestones.");
+    }
+  }
+
+  // Optional proportional date shift from the earliest selected milestone start_date
+  let deltaDays = 0;
+  const newStart = (input.newStartDate || "").trim();
+  if (newStart && /^\d{4}-\d{2}-\d{2}$/.test(newStart)) {
+    const earliest = sources
+      .map((s) => s.start_date)
+      .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}/.test(d)))
+      .sort()[0];
+    if (earliest) {
+      const fromMs = new Date(`${earliest.slice(0, 10)}T00:00:00Z`).getTime();
+      const toMs = new Date(`${newStart}T00:00:00Z`).getTime();
+      deltaDays = Math.round((toMs - fromMs) / 86400000);
+    }
+  }
+
+  const includeStages = input.includeStages !== false;
+  const stagesBySource = new Map<string, any[]>();
+  if (includeStages) {
+    const { data: stageRows } = await supabaseAdmin
+      .from("liaison_case_stages")
+      .select(
+        "case_id, seq, name, responsible_party, authority_id, planned_start, planned_end, is_milestone, needs_approval, remarks, owner_id, approver_id, task_type"
+      )
+      .in("case_id", sources.map((s) => s.id))
+      .order("seq", { ascending: true });
+    for (const st of stageRows || []) {
+      const arr = stagesBySource.get(String(st.case_id)) || [];
+      arr.push(st);
+      stagesBySource.set(String(st.case_id), arr);
+    }
+  }
+
+  const suffix = typeof input.titleSuffix === "string" ? input.titleSuffix : "";
+  const createdIds: string[] = [];
+  let stagesCount = 0;
+
+  for (const s of sources) {
+    const shiftedStart = shiftIsoDateByDays(s.start_date, deltaDays);
+    const shiftedTarget = shiftIsoDateByDays(s.target_date, deltaDays);
+    const shiftedEnd = shiftIsoDateByDays(s.end_date, deltaDays);
+    const title = suffix ? `${s.title}${suffix}` : s.title;
+
+    const { data: inserted, error: insErr } = await supabaseAdmin
+      .from("liaison_cases")
+      .insert({
+        title,
+        description: s.description || null,
+        project_id: input.targetProjectId,
+        sub_project_id: nullIfBlank(input.targetSubProjectId),
+        liaison_type_id: s.liaison_type_id || null,
+        template_id: s.template_id || null,
+        company_name: s.company_name || null,
+        route: s.route || null,
+        owner_id: s.owner_id || ctx.userId,
+        manager_id: s.manager_id || null,
+        start_date: shiftedStart,
+        target_date: shiftedTarget,
+        end_date: shiftedEnd,
+        status: "Open",
+        priority: s.priority || "Medium",
+        created_by: ctx.userId,
+      })
+      .select("id")
+      .single();
+
+    if (insErr || !inserted?.id) {
+      return fail(insErr?.message || `Failed to clone milestone ${s.case_no}.`);
+    }
+    createdIds.push(String(inserted.id));
+
+    const srcStages = stagesBySource.get(String(s.id)) || [];
+    if (includeStages && srcStages.length > 0) {
+      const { error: stInsErr } = await supabaseAdmin.from("liaison_case_stages").insert(
+        srcStages.map((st) => ({
+          case_id: inserted.id,
+          seq: st.seq,
+          name: st.name,
+          responsible_party: st.responsible_party,
+          authority_id: st.authority_id,
+          planned_start: shiftIsoDateByDays(st.planned_start, deltaDays),
+          planned_end: shiftIsoDateByDays(st.planned_end, deltaDays),
+          is_milestone: st.is_milestone,
+          needs_approval: st.needs_approval,
+          remarks: st.remarks || null,
+          owner_id: st.owner_id || null,
+          approver_id: st.approver_id || null,
+          task_type: st.task_type || null,
+          status: "Open",
+        }))
+      );
+      if (!stInsErr) {
+        stagesCount += srcStages.length;
+      } else {
+        console.warn("[Liaison Clone] Stage insert warning:", stInsErr.message);
+      }
+    }
+  }
+
+  revalidatePath("/liaison");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/timeline");
+
+  return ok({
+    clonedCount: createdIds.length,
+    stagesCount,
+    createdIds,
+    targetProjectName: String(targetProj.name),
   });
 }
