@@ -2,6 +2,8 @@
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { toast } from 'react-toastify';
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 import { 
   Clock, Users, Save, Paperclip, CheckCircle2, Video, MessageSquare, ChevronDown, ChevronUp, Loader2, Network, AlertTriangle,
   User, Calendar, Timer, ActivitySquare, Link as LinkIcon, CheckSquare, MessageCircle, Gauge, Zap
@@ -12,7 +14,7 @@ import { TicketActivityStream } from "@/components/tickets/TicketActivityStream"
 import DOMPurify from 'dompurify';
 import { usePermissions } from "@/hooks/usePermissions";
 import { fetchAssignees } from "@/lib/actions/users";
-import { updateTicketDetails, extendTicketDueDate, fetchTicketRelations, linkTicket, searchTickets, fetchTicketComments, addTicketRemark, fetchTicketAuditLogs } from "@/lib/actions/tickets";
+import { updateTicketDetails, extendTicketDueDate, fetchTicketRelations, linkTicket, searchTickets, fetchTicketComments, addTicketRemark, fetchTicketAuditLogs, convertTicketToRequirement } from "@/lib/actions/tickets";
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import { AppButton } from "@/components/ui/AppButton";
 import { formatDate, formatDateTime } from "@/components/ui/data";
@@ -42,6 +44,7 @@ export function TicketWorkspaceConsole({
   const [assigneesList, setAssigneesList] = useState<any[]>([]);
   const [isExtendingDate, setIsExtendingDate] = useState(false);
   const [extendDueDateValue, setExtendDueDateValue] = useState("");
+  const router = useRouter();
   const [extendReason, setExtendReason] = useState("");
   const [extendingSubmitting, setExtendingSubmitting] = useState(false);
   const [extGov, setExtGov] = useState<any>(null);
@@ -386,8 +389,35 @@ export function TicketWorkspaceConsole({
       toast.info("No 'Resolved' status is set up for this scope in Masters.");
     }
   };
+  const [convertingToReq, setConvertingToReq] = useState(false);
+  const transferToRequirement = async () => {
+    if (!ticket.dbId) return;
+    const confirmed = await confirmAction({
+      title: `Transfer ${ticket.id} to Requirement?`,
+      description: "This creates a linked Requirement with the ticket's title, description, scope, and classification, and updates the ticket status to Converted to Requirement.",
+      confirmLabel: "Transfer to Requirement",
+    });
+    if (!confirmed) return;
+    setConvertingToReq(true);
+    try {
+      const res = await convertTicketToRequirement(ticket.dbId);
+      if (!res.success || !res.requirement) {
+        toast.error(res.error || "Failed to transfer ticket to Requirement.");
+        return;
+      }
+      if (res.alreadyConverted) {
+        toast.info(`Already linked to Requirement ${res.requirement.code}. Opening it…`);
+      } else {
+        toast.success(`Transferred to Requirement ${res.requirement.code}.`);
+      }
+      router.push(`/requirements/${res.requirement.id}`);
+    } finally {
+      setConvertingToReq(false);
+    }
+  };
   const ticketActions = canEditFields ? (
-    <div className="ml-auto flex items-center justify-end gap-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)]">
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-[var(--z-mobile-nav)] max-sm:m-0 max-sm:border-t max-sm:border-border max-sm:bg-surface max-sm:px-3 max-sm:pt-2.5 max-sm:pb-[calc(10px+env(safe-area-inset-bottom))] max-sm:shadow-[0_-6px_24px_rgba(16,24,40,0.10)]">
+      <AppButton type="button" variant="outline" size="sm" isLoading={convertingToReq} onClick={transferToRequirement} className="max-sm:h-12 max-sm:px-3">To Requirement</AppButton>
       <AppButton type="button" variant="outline" size="sm" onClick={acknowledge} className="max-sm:h-12 max-sm:px-4">Acknowledge</AppButton>
       <AppButton type="button" variant="primary" size="sm" onClick={markResolved} leftIcon={<CheckCircle2 className="h-4 w-4" />} className="max-sm:h-12 max-sm:flex-1 max-sm:text-[15px]">Mark resolved</AppButton>
     </div>
