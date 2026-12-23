@@ -95,7 +95,6 @@ export function TicketFormInfra({ scope, onCancel, onDiscard, onSubmit, initialD
       setLoading(true);
       try {
         const data = await fetchMastersByScope(scope.id);
-        console.log("[InfraForm] Fetched masters:", data);
         setMasters(data);
       } catch (error) {
         console.error("Failed to load infra masters:", error);

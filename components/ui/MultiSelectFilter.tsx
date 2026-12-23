@@ -19,6 +19,7 @@ export function MultiSelectFilter({ options, selectedValues, onChange, placehold
   const [open, setOpen] = React.useState(false);
   const count = selectedValues.length;
   const active = count > 0 && count < options.length;
+  const singleLabel = count === 1 ? options.find((o) => o.value === selectedValues[0])?.label : undefined;
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -42,8 +43,8 @@ export function MultiSelectFilter({ options, selectedValues, onChange, placehold
               active ? "border-primary/40 bg-accent-soft text-accent-soft-text" : "border-border-active bg-surface text-foreground hover:bg-surface-hover"
             )}
           >
-            <span className="max-w-[140px] truncate">{placeholder}</span>
-            {active && <span className="rounded bg-primary px-1 text-[11px] leading-4 text-primary-foreground tabular">{count}</span>}
+            <span className="max-w-[140px] truncate">{active && singleLabel ? singleLabel : placeholder}</span>
+            {active && count > 1 && <span className="rounded bg-primary px-1 text-[11px] leading-4 text-primary-foreground tabular">{count}</span>}
             <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
           </button>
         )}

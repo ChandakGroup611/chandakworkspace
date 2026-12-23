@@ -3,7 +3,9 @@ import { Metadata } from "next";
 import { redirect } from "next/navigation";
 import ModuleExtensionApprovalsView from "@/components/approvals/ModuleExtensionApprovalsView";
 import { fetchModuleExtensionApprovalsAction } from "@/lib/actions/extension-approvals";
+import { hasPermission } from "@/lib/permissions";
 import { getSessionUser } from "@/lib/permissions/authorize";
+import { isSuperAdmin } from "@/lib/permissions/module-access";
 import { todayIST } from "@/lib/utils/date-utils";
 
 export const metadata: Metadata = {
@@ -16,6 +18,8 @@ export const dynamic = "force-dynamic";
 export default async function TicketExtensionApprovalsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  const canView = (await isSuperAdmin(user.id)) || (await hasPermission(user.id, "TICKETS_VIEW")) || (await hasPermission(user.id, "TICKETS_MANAGE"));
+  if (!canView) redirect("/");
 
   const res = await fetchModuleExtensionApprovalsAction("TICKET", "All");
 

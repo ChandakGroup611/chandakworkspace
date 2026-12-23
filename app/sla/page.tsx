@@ -143,7 +143,7 @@ export default function SLAPage() {
 
   const SEG_ON = "bg-surface text-foreground font-semibold shadow-sm";
   const SEG_OFF = "text-muted hover:text-foreground";
-  const SEG_BTN = "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-colors";
+  const SEG_BTN = "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-2.5 sm:px-3 text-[12.5px] sm:text-[13px] font-medium transition-colors";
   const MODULES = [
     { id: 'ALL', label: 'All modules' },
     { id: 'TICKET', label: 'Tickets' },
@@ -187,7 +187,7 @@ export default function SLAPage() {
                   {upcomingRecords > 0 ? ` · ${upcomingRecords} due soon` : ""}
                 </p>
               </div>
-              <div className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-sunken p-0.5 no-scrollbar" role="radiogroup" aria-label="Module">
+              <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5 sm:flex-nowrap sm:overflow-x-auto no-scrollbar" role="radiogroup" aria-label="Module">
                 {MODULES.map((m) => (
                   <button key={m.id} type="button" role="radio" aria-checked={moduleFilter === m.id} onClick={() => setModuleFilter(m.id)} className={cn(SEG_BTN, moduleFilter === m.id ? SEG_ON : SEG_OFF)}>
                     {m.label}

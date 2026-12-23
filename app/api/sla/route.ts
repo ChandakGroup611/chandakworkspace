@@ -36,17 +36,17 @@ export async function GET(request: Request) {
           id, name, code, response_target_minutes, resolution_target_minutes, escalation_level
         ),
         ticket:tickets (
-          id, code, title, due_date,
+          id, code, title, due_date, is_deleted,
           original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at,
           status:status_master(status_name, is_closed)
         ),
         task:tasks (
-          id, subject, end_date,
+          id, subject, end_date, is_deleted,
           original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at,
           status:status_master(status_name, is_closed)
         ),
         requirement:requirements (
-          id, code, title, due_date,
+          id, code, title, due_date, is_deleted,
           original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at,
           status:status_master(status_name, is_closed)
         )
@@ -91,8 +91,9 @@ export async function GET(request: Request) {
         typeLabel = "Requirement Completion";
       }
 
-      // Skip invalid or closed entities
+      // Skip invalid, soft-deleted, or closed entities
       if (!entity) return;
+      if (entity.is_deleted) return;
       if (entity.status && entity.status.is_closed) return;
       if (!t.policy) return;
 
