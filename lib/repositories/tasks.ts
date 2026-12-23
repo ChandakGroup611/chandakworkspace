@@ -79,6 +79,39 @@ export async function getVisibleTasks(
 
     if (taskIds.length > 0) {
       const uniqueTaskIds = [...new Set(taskIds)];
+      if (uniqueTaskIds.length > 80) {
+        // Chunk large task ID lists so PostgREST GET URLs never hit UND_ERR_HEADERS_OVERFLOW
+        const baseSelect = customSelect || defaultSelect;
+        const baseOr = [...orFilters];
+        const filters: string[] = [];
+        for (let i = 0; i < uniqueTaskIds.length; i += 80) {
+          const slice = uniqueTaskIds.slice(i, i + 80);
+          const clauses = i === 0 ? [...baseOr, `id.in.(${slice.join(',')})`] : [`id.in.(${slice.join(',')})`];
+          filters.push(clauses.join(','));
+        }
+        const results = await Promise.all(
+          filters.map((f) =>
+            supabaseAdmin
+              .from('tasks')
+              .select(baseSelect)
+              .eq('is_deleted', false)
+              .or(f)
+              .order('created_at', { ascending: false })
+              .limit(offset + maxLimit)
+          )
+        );
+        const firstErr = results.find((r) => r.error)?.error;
+        if (firstErr) throw firstErr;
+        const merged = new Map<string, any>();
+        for (const r of results) {
+          for (const row of (r.data as any[]) || []) {
+            if (row?.id && !merged.has(row.id)) merged.set(row.id, row);
+          }
+        }
+        return Array.from(merged.values())
+          .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+          .slice(offset, offset + maxLimit);
+      }
       orFilters.push(`id.in.(${uniqueTaskIds.join(',')})`);
     }
 

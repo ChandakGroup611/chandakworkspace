@@ -407,18 +407,36 @@ export const getUserTaskSummaryTool: ToolDefinition = {
           .eq("user_id", context.userId);
         const partTaskIds = (partData || []).map((p: any) => p.task_id);
 
-        const orClauses = [
-          `assigned_to.eq.${context.userId}`,
-          `created_by.eq.${context.userId}`
-        ];
-        if (partTaskIds.length > 0) {
-          orClauses.push(`id.in.(${partTaskIds.join(',')})`);
-        }
+        const uniquePartIds = [...new Set(partTaskIds)];
+        if (uniquePartIds.length > 80) {
+          // Keep each PostgREST GET URL safe so Copilot never hits UND_ERR_HEADERS_OVERFLOW
+          const filters: string[] = [];
+          for (let i = 0; i < uniquePartIds.length; i += 80) {
+            const slice = uniquePartIds.slice(i, i + 80);
+            filters.push(
+              i === 0
+                ? [`assigned_to.eq.${context.userId}`, `created_by.eq.${context.userId}`, `id.in.(${slice.join(',')})`].join(',')
+                : `id.in.(${slice.join(',')})`
+            );
+          }
+          if (workspaceIds.length > 0) {
+            query = query.in("workspace_id", workspaceIds);
+          }
+          query = query.or(filters[0]);
+        } else {
+          const orClauses = [
+            `assigned_to.eq.${context.userId}`,
+            `created_by.eq.${context.userId}`
+          ];
+          if (uniquePartIds.length > 0) {
+            orClauses.push(`id.in.(${uniquePartIds.join(',')})`);
+          }
 
-        if (workspaceIds.length > 0) {
-          query = query.in("workspace_id", workspaceIds);
+          if (workspaceIds.length > 0) {
+            query = query.in("workspace_id", workspaceIds);
+          }
+          query = query.or(orClauses.join(','));
         }
-        query = query.or(orClauses.join(','));
       }
     } else if (scope === "ASSIGNED_TO_ME") {
       query = query.eq("assigned_to", context.userId);

@@ -54,18 +54,44 @@ export async function getMeetingAnalysis(meetingId: string, withAi = false): Pro
   const points = (ptsRes.data || []) as any[];
   const pointIds = points.map((p) => p.id);
 
+  const fetchMeetTasksChunked = async () => {
+    const taskSel = "id, status, due_date, revised_due_date, tat_result, owner_id, point_id, session_id, owner:user_master!meet_tasks_owner_id_fkey(full_name)";
+    const chunks: string[] = [];
+    for (let i = 0; i < pointIds.length; i += 80) {
+      chunks.push(`point_id.in.(${pointIds.slice(i, i + 80).join(",")})`);
+    }
+    for (let i = 0; i < allIds.length; i += 80) {
+      chunks.push(`session_id.in.(${allIds.slice(i, i + 80).join(",")})`);
+    }
+    if (!chunks.length) return { data: [] as any[] };
+    const results = await Promise.all(
+      chunks.map((filter) =>
+        supabaseAdmin
+          .from("meet_tasks")
+          .select(taskSel)
+          .eq("is_deleted", false)
+          .or(filter)
+          .limit(3000)
+      )
+    );
+    const seen = new Set<string>();
+    const merged: any[] = [];
+    for (const r of results) {
+      for (const row of r.data || []) {
+        if (row?.id && !seen.has(row.id)) {
+          seen.add(row.id);
+          merged.push(row);
+        }
+      }
+    }
+    return { data: merged };
+  };
+
   const [attRes, taskRes, decRes] = await Promise.all([
     heldIds.length
       ? supabaseAdmin.from("meet_session_attendees").select("session_id, attendance, check_in_at, late_minutes").in("session_id", heldIds).not("role", "in", '("requested","denied")')
       : Promise.resolve({ data: [] } as any),
-    pointIds.length || allIds.length
-      ? supabaseAdmin
-          .from("meet_tasks")
-          .select("id, status, due_date, revised_due_date, tat_result, owner_id, point_id, session_id, owner:user_master!meet_tasks_owner_id_fkey(full_name)")
-          .eq("is_deleted", false)
-          .or([pointIds.length ? `point_id.in.(${pointIds.slice(0, 800).join(",")})` : "", allIds.length ? `session_id.in.(${allIds.slice(0, 200).join(",")})` : ""].filter(Boolean).join(","))
-          .limit(3000)
-      : Promise.resolve({ data: [] } as any),
+    fetchMeetTasksChunked(),
     allIds.length ? supabaseAdmin.from("meet_decisions").select("id, status, review_date").in("session_id", allIds) : Promise.resolve({ data: [] } as any),
   ]);
   const att = (attRes.data || []) as any[];
