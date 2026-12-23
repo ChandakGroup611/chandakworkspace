@@ -2,11 +2,13 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, FileSpreadsheet } from "lucide-react";
 import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
 import { milestoneTone, stageTone, TONE_INFO } from "./statusColors";
+import { downloadWorkbook } from "./excel";
+import { AppButton } from "@/components/ui/AppButton";
 
 /*
  * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
@@ -526,7 +528,7 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
 
 /** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
 /** readOnly: a copy opened without a login (email report link): nothing links into the app. */
-export function TimelineExplorer({ timelines, calendar, readOnly = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean }) {
+export function TimelineExplorer({ timelines, calendar, readOnly = false, canExport = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean; canExport?: boolean }) {
   const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
   // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
   const [caseScope, setCaseScope] = useState<"open" | "all">("all");
@@ -548,6 +550,114 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false }: { ti
     { id: "stages", label: "Stage timeline", note: "One milestone's stages, phase by phase, with who is responsible." },
     ...(tasks ? [{ id: "tasks" as const, label: "My tasks", note: "Your open tasks by due date." }] : []),
   ];
+  const [exporting, setExporting] = useState(false);
+  const slipDays = (planned: string | null, actual: string | null, status: string) => {
+    if (!planned) return null;
+    const end = actual || (status !== "Closed" && status !== "Done" && status !== "Completed" ? todayIST() : null);
+    if (!end || end <= planned) return 0;
+    const d1 = new Date(`${planned}T00:00:00Z`).getTime();
+    const d2 = new Date(`${end}T00:00:00Z`).getTime();
+    return Number.isNaN(d1) || Number.isNaN(d2) ? null : Math.round((d2 - d1) / 86400000);
+  };
+  const exportTimeline = async () => {
+    setExporting(true);
+    try {
+      const today = todayIST();
+      if (view === "tasks" && tasks) {
+        await downloadWorkbook(`liaison-my-tasks-timeline-${today}.xlsx`, [
+          {
+            name: "My tasks",
+            columns: [
+              { header: "#", key: "seq", width: 8 },
+              { header: "Task", key: "name", width: 38 },
+              { header: "Responsible", key: "responsible", width: 22 },
+              { header: "Planned start", key: "start", width: 14 },
+              { header: "Due date", key: "end", width: 14 },
+              { header: "Actual end", key: "actual", width: 14 },
+              { header: "Status", key: "status", width: 16 },
+              { header: "Slip days", key: "slip", width: 11 },
+            ],
+            rows: tasks.stages.map((s) => ({
+              seq: s.seq,
+              name: s.name,
+              responsible: s.responsible_party || "",
+              start: s.planned_start || "",
+              end: s.planned_end || "",
+              actual: s.actual_end || "",
+              status: s.status,
+              slip: slipDays(s.planned_end, s.actual_end, s.status),
+            })),
+          },
+        ]);
+      } else {
+        const milestoneRows = inScope.map((t) => ({
+          case_no: t.case_no,
+          title: t.title,
+          project: t.project_name,
+          owner: t.owner_name || "",
+          status: t.status || "",
+          route: t.route || "",
+          start: t.start_date || "",
+          target: t.target_date || "",
+          stages: t.stages.length,
+          done: t.stages.filter((s) => ["Done", "Completed", "Closed", "Approved"].includes(s.status)).length,
+        }));
+        const stageSource = view === "stages" && current ? [current] : inScope;
+        const stageRows = stageSource.flatMap((t) =>
+          t.stages.map((s) => ({
+            case_no: t.case_no,
+            milestone: t.title,
+            project: t.project_name,
+            seq: s.seq,
+            stage: s.name,
+            responsible: s.responsible_party || "",
+            start: s.planned_start || "",
+            end: s.planned_end || "",
+            actual: s.actual_end || "",
+            status: s.status,
+            slip: slipDays(s.planned_end, s.actual_end, s.status),
+          }))
+        );
+        await downloadWorkbook(`liaison-timeline-${today}.xlsx`, [
+          {
+            name: "Milestones",
+            columns: [
+              { header: "Milestone #", key: "case_no", width: 14 },
+              { header: "Title", key: "title", width: 34 },
+              { header: "Project", key: "project", width: 20 },
+              { header: "Owner", key: "owner", width: 20 },
+              { header: "Status", key: "status", width: 14 },
+              { header: "Route", key: "route", width: 20 },
+              { header: "Start date", key: "start", width: 14 },
+              { header: "Target date", key: "target", width: 14 },
+              { header: "Stages", key: "stages", width: 9 },
+              { header: "Done", key: "done", width: 9 },
+            ],
+            rows: milestoneRows,
+          },
+          {
+            name: "Stages",
+            columns: [
+              { header: "Milestone #", key: "case_no", width: 14 },
+              { header: "Milestone", key: "milestone", width: 28 },
+              { header: "Project", key: "project", width: 18 },
+              { header: "Seq", key: "seq", width: 7 },
+              { header: "Stage", key: "stage", width: 30 },
+              { header: "Responsible", key: "responsible", width: 22 },
+              { header: "Planned start", key: "start", width: 14 },
+              { header: "Planned end", key: "end", width: 14 },
+              { header: "Actual end", key: "actual", width: 14 },
+              { header: "Status", key: "status", width: 14 },
+              { header: "Slip days", key: "slip", width: 11 },
+            ],
+            rows: stageRows,
+          },
+        ]);
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -594,7 +704,22 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false }: { ti
           </div>
         )}
       </div>
-      <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.</p>
+        {canExport && !readOnly && (
+          <AppButton
+            type="button"
+            size="sm"
+            variant="outline"
+            loading={exporting}
+            disabled={view === "tasks" ? !tasks?.stages.length : inScope.length === 0}
+            onClick={exportTimeline}
+            leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
+          >
+            Export to Excel
+          </AppButton>
+        )}
+      </div>
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         {view === "milestones" &&
           (inScope.length ? (
