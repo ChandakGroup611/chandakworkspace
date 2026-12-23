@@ -61,6 +61,45 @@ const API_METHOD_CONTRACT: Record<string, string[]> = {
 const ipRateLimitMap = new Map<string, { count: number; resetAt: number }>();
 let lastRateLimitCleanup = Date.now();
 
+// Bounded per-user short-TTL cache (20s, max 500 entries) to eliminate 4 redundant Supabase REST
+// round trips on every authenticated navigation, API call, and Server Action.
+// Strictly keyed by user.id; never caches errors/non-OK responses (always fails closed).
+interface CachedMiddlewareAuth {
+  isActive: boolean;
+  isDeleted: boolean;
+  roleCode: string;
+  designRole: string | null;
+  assignedModules: string[] | null;
+  expiresAt: number;
+}
+const MIDDLEWARE_AUTH_TTL_MS = 20_000;
+const MIDDLEWARE_AUTH_MAX_ENTRIES = 500;
+const middlewareAuthCache = new Map<string, CachedMiddlewareAuth>();
+
+function getCachedMiddlewareAuth(userId: string): CachedMiddlewareAuth | null {
+  const entry = middlewareAuthCache.get(userId);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    middlewareAuthCache.delete(userId);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedMiddlewareAuth(userId: string, value: Omit<CachedMiddlewareAuth, "expiresAt">): void {
+  if (middlewareAuthCache.size >= MIDDLEWARE_AUTH_MAX_ENTRIES) {
+    const now = Date.now();
+    for (const [k, v] of middlewareAuthCache.entries()) {
+      if (now > v.expiresAt) middlewareAuthCache.delete(k);
+    }
+    if (middlewareAuthCache.size >= MIDDLEWARE_AUTH_MAX_ENTRIES) {
+      const oldestKey = middlewareAuthCache.keys().next().value;
+      if (oldestKey) middlewareAuthCache.delete(oldestKey);
+    }
+  }
+  middlewareAuthCache.set(userId, { ...value, expiresAt: Date.now() + MIDDLEWARE_AUTH_TTL_MS });
+}
+
 function isRateLimited(key: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
   if (now - lastRateLimitCleanup > 60_000) {
@@ -219,55 +258,64 @@ export async function middleware(request: NextRequest) {
     const srKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (supaUrl && srKey) {
       try {
-        const srHeaders = { apikey: srKey, Authorization: `Bearer ${srKey}` };
-        const [res, accessRes, umaRes, legacyModRes] = await Promise.all([
-          resilientFetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted,role:roles(code)&limit=1`, { headers: srHeaders }),
-          // Two-step sign-in only matters until the session reaches aal2
-          aal === "aal2"
-            ? Promise.resolve(null)
-            : resilientFetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders }),
-          shouldCheckModuleGate
-            ? resilientFetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code,scope`, { headers: srHeaders })
-            : Promise.resolve(null),
-          shouldCheckModuleGate
-            ? resilientFetch(`${supaUrl}/rest/v1/user_modules?user_id=eq.${encodeURIComponent(user.id)}&select=module:modules_master(code)`, { headers: srHeaders })
-            : Promise.resolve(null),
-        ]);
-        if (res.ok) {
-          const rows = await res.json();
-          const record = Array.isArray(rows) ? rows[0] : null;
-          if (!record || record.is_deleted === true || record.is_active === false) {
-            if (isApiRoute || isServerAction) {
-              return NextResponse.json({ error: "Your account has been deactivated." }, { status: 403 });
-            }
-            const disabledUrl = request.nextUrl.clone();
-            disabledUrl.pathname = "/login";
-            disabledUrl.search = "?error=account-disabled";
-            const resp = NextResponse.redirect(disabledUrl);
-            request.cookies.getAll().forEach((c) => {
-              if (c.name.startsWith("sb-")) resp.cookies.delete(c.name);
-            });
-            return resp;
+        const cached = getCachedMiddlewareAuth(user.id);
+        const needModules = shouldCheckModuleGate && (!cached || cached.assignedModules === null);
+
+        let isActive: boolean;
+        let isDeleted: boolean;
+        let roleCode: string;
+        let designRole: string | null;
+        let assignedList: string[] | null;
+        let lookupOk = true;
+
+        if (cached && !needModules) {
+          isActive = cached.isActive;
+          isDeleted = cached.isDeleted;
+          roleCode = cached.roleCode;
+          designRole = cached.designRole;
+          assignedList = cached.assignedModules;
+        } else {
+          const srHeaders = { apikey: srKey, Authorization: `Bearer ${srKey}` };
+          const [res, accessRes, umaRes, legacyModRes] = await Promise.all([
+            cached
+              ? Promise.resolve(null)
+              : resilientFetch(`${supaUrl}/rest/v1/user_master?id=eq.${encodeURIComponent(user.id)}&select=is_active,is_deleted,role:roles(code)&limit=1`, { headers: srHeaders }),
+            cached || aal === "aal2"
+              ? Promise.resolve(null)
+              : resilientFetch(`${supaUrl}/rest/v1/design_user_access?user_id=eq.${encodeURIComponent(user.id)}&select=design_role&limit=1`, { headers: srHeaders }),
+            needModules
+              ? resilientFetch(`${supaUrl}/rest/v1/user_module_access?user_id=eq.${encodeURIComponent(user.id)}&select=module_code,scope`, { headers: srHeaders })
+              : Promise.resolve(null),
+            needModules
+              ? resilientFetch(`${supaUrl}/rest/v1/user_modules?user_id=eq.${encodeURIComponent(user.id)}&select=module:modules_master(code)`, { headers: srHeaders })
+              : Promise.resolve(null),
+          ]);
+
+          if (cached) {
+            isActive = cached.isActive;
+            isDeleted = cached.isDeleted;
+            roleCode = cached.roleCode;
+            designRole = cached.designRole;
+          } else if (res && res.ok) {
+            const rows = await res.json();
+            const record = Array.isArray(rows) ? rows[0] : null;
+            const roleObj = record ? (Array.isArray(record.role) ? record.role[0] : record.role) : null;
+            isActive = Boolean(record && record.is_active !== false);
+            isDeleted = !record || record.is_deleted === true;
+            roleCode = String(roleObj?.code || "").toUpperCase();
+            const accessRows = accessRes && accessRes.ok ? await accessRes.json().catch(() => []) : [];
+            const access = Array.isArray(accessRows) ? accessRows[0] : null;
+            designRole = access?.design_role ? String(access.design_role) : null;
+          } else {
+            lookupOk = false;
+            isActive = true;
+            isDeleted = false;
+            roleCode = "";
+            designRole = null;
           }
-          // Consultants must finish two-step sign-in before using the app
-          const accessRows = accessRes && accessRes.ok ? await accessRes.json().catch(() => []) : [];
-          const access = Array.isArray(accessRows) ? accessRows[0] : null;
-          if (roleNeedsTwoFactor(access?.design_role) && aal !== "aal2" && !pathname.startsWith("/api/session/")) {
-            if (isApiRoute || isServerAction) {
-              return NextResponse.json({ error: "Finish two-step sign-in to continue." }, { status: 401 });
-            }
-            const mfaUrl = request.nextUrl.clone();
-            mfaUrl.pathname = TWO_FACTOR_PATH;
-            mfaUrl.search = "";
-            mfaUrl.searchParams.set("next", pathname + request.nextUrl.search);
-            const resp = NextResponse.redirect(mfaUrl);
-            supabaseResponse.cookies.getAll().forEach((cookie) => resp.cookies.set(cookie.name, cookie.value, cookie));
-            return resp;
-          }
-          if (shouldCheckModuleGate) {
-            const roleObj = Array.isArray(record.role) ? record.role[0] : record.role;
-            const roleCode = String(roleObj?.code || "").toUpperCase();
-            const isSuperAdmin = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN";
+
+          assignedList = cached ? cached.assignedModules : null;
+          if (needModules && lookupOk) {
             const assigned = new Set<string>();
             const umaRows = umaRes && umaRes.ok ? await umaRes.json().catch(() => []) : [];
             if (Array.isArray(umaRows) && umaRows.length > 0) {
@@ -286,7 +334,51 @@ export async function middleware(request: NextRequest) {
                 }
               }
             }
-            userModuleEntitlement = { isSuperAdmin, assignedModules: assigned };
+            assignedList = Array.from(assigned);
+          }
+
+          // Never cache non-OK responses; always fail closed cleanly.
+          if (lookupOk) {
+            setCachedMiddlewareAuth(user.id, {
+              isActive,
+              isDeleted,
+              roleCode,
+              designRole,
+              assignedModules: assignedList,
+            });
+          }
+        }
+
+        if (lookupOk) {
+          if (isDeleted || !isActive) {
+            if (isApiRoute || isServerAction) {
+              return NextResponse.json({ error: "Your account has been deactivated." }, { status: 403 });
+            }
+            const disabledUrl = request.nextUrl.clone();
+            disabledUrl.pathname = "/login";
+            disabledUrl.search = "?error=account-disabled";
+            const resp = NextResponse.redirect(disabledUrl);
+            request.cookies.getAll().forEach((c) => {
+              if (c.name.startsWith("sb-")) resp.cookies.delete(c.name);
+            });
+            return resp;
+          }
+          // Consultants must finish two-step sign-in before using the app
+          if (roleNeedsTwoFactor(designRole) && aal !== "aal2" && !pathname.startsWith("/api/session/")) {
+            if (isApiRoute || isServerAction) {
+              return NextResponse.json({ error: "Finish two-step sign-in to continue." }, { status: 401 });
+            }
+            const mfaUrl = request.nextUrl.clone();
+            mfaUrl.pathname = TWO_FACTOR_PATH;
+            mfaUrl.search = "";
+            mfaUrl.searchParams.set("next", pathname + request.nextUrl.search);
+            const resp = NextResponse.redirect(mfaUrl);
+            supabaseResponse.cookies.getAll().forEach((cookie) => resp.cookies.set(cookie.name, cookie.value, cookie));
+            return resp;
+          }
+          if (shouldCheckModuleGate) {
+            const isSuperAdmin = roleCode === "SUPER_ADMIN" || roleCode === "ROLE_SUPER_ADMIN";
+            userModuleEntitlement = { isSuperAdmin, assignedModules: new Set(assignedList || []) };
           }
         } else if (shouldCheckModuleGate) {
           // Non-OK Supabase REST response (e.g. 500/503) must fail closed for entitlement checks.
