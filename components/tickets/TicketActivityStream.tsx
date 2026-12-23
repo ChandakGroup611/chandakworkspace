@@ -191,6 +191,9 @@ export function TicketActivityStream({ ticket }: TicketActivityStreamProps) {
       auditRows.forEach((r: any) => {
         if (r.actor_id && UUID_REGEX.test(r.actor_id) && !r.actor?.full_name) actorIdsToFetch.push(r.actor_id);
       });
+      commentRows.forEach((r: any) => {
+        if (r.author_id && UUID_REGEX.test(r.author_id) && !r.author?.full_name) actorIdsToFetch.push(r.author_id);
+      });
 
       let userMap: Record<string, string> = {};
       const uniqueActorIds = Array.from(new Set(actorIdsToFetch));

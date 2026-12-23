@@ -264,9 +264,9 @@ export function TicketCreationWizard({ onClose, onSuccess, initialScope, mode = 
         module: "Ticket",
         recordCode: result.ticket.code,
         subject: payload.title,
-        status: "Open",
+        status: (result.ticket as any).status?.status_name || "New",
         createdAt: new Date().toLocaleString("en-IN"),
-        href: `/tickets`,
+        href: `/tickets/${result.ticket.id}`,
       });
     } catch (err: any) {
       console.error("Critical submission error details:", err.message || err);
