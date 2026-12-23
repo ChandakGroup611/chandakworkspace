@@ -26,6 +26,7 @@ interface PerformanceTimelineTabProps {
   people: { id: string; name: string }[];
   projectId: string;
   userId: string;
+  canExport?: boolean;
   onFilterChange: (next: { month?: string; projectId?: string; userId?: string }) => void;
 }
 
@@ -55,6 +56,7 @@ export function PerformanceTimelineTab({
   people,
   projectId,
   userId,
+  canExport = false,
   onFilterChange,
 }: PerformanceTimelineTabProps) {
   const [mode, setMode] = useState<"list" | "date" | "task">("list");
@@ -219,9 +221,11 @@ export function PerformanceTimelineTab({
               </button>
             ))}
           </div>
-          <AppButton type="button" size="sm" variant="outline" disabled={filteredLogs.length === 0} onClick={exportExcel} leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}>
-            Export
-          </AppButton>
+          {canExport && (
+            <AppButton type="button" size="sm" variant="outline" disabled={filteredLogs.length === 0} onClick={exportExcel} leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}>
+              Export
+            </AppButton>
+          )}
         </div>
 
         <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 ${filtersOpen ? "" : "max-sm:[&>*:not(:first-child)]:hidden"}`}>

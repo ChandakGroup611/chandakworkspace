@@ -2,6 +2,7 @@ import React from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { PerformanceClient, type PerfRange } from "@/components/liaison/PerformanceClient";
+import { getLiaisonContext } from "@/lib/actions/liaison";
 import { getLiaisonPerformanceTimeline, getLiaisonUserPerformance } from "@/lib/actions/liaison-daily";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,8 @@ export default async function LiaisonPerformancePage({
   const initialTab = sp.tab === "timeline" ? "timeline" : "scorecard";
   const month = sp.month || "";
 
-  const [res, tlRes] = await Promise.all([
+  const [ctx, res, tlRes] = await Promise.all([
+    getLiaisonContext(),
     getLiaisonUserPerformance({
       range,
       from: sp.from,
@@ -34,7 +36,9 @@ export default async function LiaisonPerformancePage({
       userId: userId || undefined,
     }),
   ]);
+  if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
+  const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
 
   return (
     <div className="space-y-4 pb-6">
@@ -54,6 +58,7 @@ export default async function LiaisonPerformancePage({
         userId={userId}
         initialOpen={initialOpen}
         initialTab={initialTab}
+        canExport={canExport}
       />
     </div>
   );

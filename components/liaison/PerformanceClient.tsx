@@ -63,6 +63,7 @@ export function PerformanceClient({
   initialOpen,
   initialTab = "scorecard",
   initialView = {},
+  canExport = false,
 }: {
   data: {
     today: string;
@@ -90,6 +91,7 @@ export function PerformanceClient({
   initialTab?: "scorecard" | "timeline";
   /** Filters that run in the browser, read from the address. */
   initialView?: { q?: string; role?: string; workload?: string; rating?: string; overdue?: string; sort?: string };
+  canExport?: boolean;
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"scorecard" | "timeline">(initialTab);
@@ -311,6 +313,7 @@ export function PerformanceClient({
           people={data.people}
           projectId={projectId}
           userId={userId}
+          canExport={canExport}
           onFilterChange={(next) => pushFilter({ tab: "timeline", ...next })}
         />
       ) : (
@@ -395,7 +398,7 @@ export function PerformanceClient({
                 {browserFilters + serverFilters > 0 && (
                   <AppButton size="sm" variant="ghost" onClick={resetAll} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>Reset filters</AppButton>
                 )}
-                {rows.length > 0 && (
+                {canExport && rows.length > 0 && (
                   <AppButton size="sm" variant="outline" onClick={exportExcel} leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}>Export</AppButton>
                 )}
                 <Link href="/liaison/settings" className="font-medium text-primary hover:underline">Change capacity ({data.capacity})</Link>
