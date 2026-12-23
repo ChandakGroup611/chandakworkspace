@@ -85,7 +85,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
           canEdit={canEdit}
           canDelete={canDelete}
           projects={lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, name: p.name })) : []}
-          subProjects={lookups.success ? (lookups.data.sub_projects || []).map((sp: any) => ({ id: sp.id, project_id: sp.project_id, name: sp.name })) : []}
+          subProjects={lookups.success ? (lookups.data.subProjects || []).map((sp: any) => ({ id: sp.id, project_id: sp.project_id, name: sp.name })) : []}
         />
       )}
     </div>
