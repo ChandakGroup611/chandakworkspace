@@ -1177,9 +1177,13 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
         if (a?.id !== effectiveUserId && t.assigned_to !== effectiveUserId) return false;
       }
       if (scope === "ENROLLED") {
-        const isExecutor = t.executors?.some((e: any) => e.id === effectiveUserId);
-        const isReviewer = t.reviewers?.some((r: any) => r.id === effectiveUserId);
-        if (!isExecutor && !isReviewer) return false;
+        const a = Array.isArray(t.assignee) ? t.assignee[0] : t.assignee;
+        const matchUser = (arr: any) => Array.isArray(arr) && arr.some((u: any) => (u?.id || u?.user_id || u) === effectiveUserId);
+        const isPrimary = a?.id === effectiveUserId || t.assigned_to === effectiveUserId || (t as any).owner_id === effectiveUserId || (t as any).created_by === effectiveUserId;
+        const isExecutor = matchUser(t.executors) || matchUser((t as any).task_executors);
+        const isWatcherOrReviewer = matchUser(t.watchers) || matchUser(t.reviewers) || matchUser((t as any).task_watchers) || matchUser((t as any).task_reviewers);
+        const isParticipant = matchUser((t as any).participants) || matchUser((t as any).task_participants);
+        if (!isPrimary && !isExecutor && !isWatcherOrReviewer && !isParticipant) return false;
       }
 
       // Workspace multi-select matching (supports any depth of nested sub-workspaces)
