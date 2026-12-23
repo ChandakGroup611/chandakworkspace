@@ -699,6 +699,8 @@ async function getUserTaskEnrollmentContext(userId: string) {
   };
 }
 
+const ENROLLMENT_ID_CHUNK = 80; // Keeps each PostgREST GET URL well below Node/Cloudflare header limits (~2.9 KB)
+
 /**
  * Builds PostgREST OR filter string for strict task enrollment checking.
  */
@@ -720,6 +722,50 @@ function buildTaskEnrollmentFilter(context: {
     orClauses.push(`department_id.in.(${managedDeptIds.join(',')})`);
   }
   return orClauses.join(',');
+}
+
+/**
+ * Splits large enrollment filters into safe chunks so users with hundreds of
+ * task_participants rows never trigger UND_ERR_HEADERS_OVERFLOW (414/fetch failed).
+ */
+function buildTaskEnrollmentFilterChunks(context: {
+  partTaskIds: string[];
+  subordinateUserIds: string[];
+  managedDeptIds: string[];
+}): string[] {
+  const { partTaskIds, subordinateUserIds, managedDeptIds } = context;
+  const baseClauses: string[] = [
+    `assigned_to.in.(${subordinateUserIds.join(',')})`,
+    `created_by.in.(${subordinateUserIds.join(',')})`,
+    `owner_id.in.(${subordinateUserIds.join(',')})`
+  ];
+  if (managedDeptIds.length > 0) {
+    baseClauses.push(`department_id.in.(${managedDeptIds.join(',')})`);
+  }
+  if (partTaskIds.length <= ENROLLMENT_ID_CHUNK) {
+    if (partTaskIds.length > 0) baseClauses.push(`id.in.(${partTaskIds.join(',')})`);
+    return [baseClauses.join(',')];
+  }
+  const filters: string[] = [];
+  for (let i = 0; i < partTaskIds.length; i += ENROLLMENT_ID_CHUNK) {
+    const slice = partTaskIds.slice(i, i + ENROLLMENT_ID_CHUNK);
+    const clauses = i === 0 ? [...baseClauses, `id.in.(${slice.join(',')})`] : [`id.in.(${slice.join(',')})`];
+    filters.push(clauses.join(','));
+  }
+  return filters;
+}
+
+/** Deduplicates chunked task rows by id and sorts newest-first. */
+function mergeUniqueTasks(lists: any[][], limit: number): any[] {
+  const map = new Map<string, any>();
+  for (const list of lists) {
+    for (const row of list || []) {
+      if (row?.id && !map.has(row.id)) map.set(row.id, row);
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+    .slice(0, limit);
 }
 
 export async function fetchHierarchyChildren(parentId: string, parentType: string) {
@@ -2316,7 +2362,9 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     .eq("is_deleted", false);
 
   // Workspace visibility only narrows the list for people who cannot manage all workspaces,
-  // so admins skip that lookup. The two lookups below do not depend on each other.
+  // so admins skip that lookup. Large participant lists are chunked so HTTP headers never overflow.
+  let allTasks: any[] | null = null;
+  let tasksError: any = null;
   if (!canManageAll) {
     const [visibleWorkspaces, enrollContext] = await Promise.all([
       getVisibleWorkspaces(user.id),
@@ -2325,12 +2373,40 @@ export async function fetchAllTasks(timings?: Record<string, number>) {
     const visibleWsIds = visibleWorkspaces.map((w: any) => w.id);
     // A user with NO visible workspaces has 0 workspace tasks
     if (visibleWsIds.length === 0) return [];
-    query = query.in("workspace_id", visibleWsIds);
-    query = query.or(buildTaskEnrollmentFilter(enrollContext));
+    const filters = buildTaskEnrollmentFilterChunks(enrollContext);
     mark("scope");
+    const taskSelect = `
+      id, subject, task_code, created_at, updated_at, start_date, end_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, status_id, priority_id, workspace_id, created_by, assigned_to, owner_id, parent_task_id, is_deleted, custom_fields,
+      title:subject,
+      status:status_master(name:status_name, code:status_code, status_color, is_closed, is_terminal, status_category),
+      priority:priority_master(name:priority_name, code:priority_code, priority_color),
+      department:departments(id, name),
+      participants:task_participants(user_id, participation_role),
+      workspace:workspaces(id, name:workspace_name, code:workspace_code, parent_workspace_id)
+    `;
+    const chunkResults = await Promise.all(
+      filters.map((f) =>
+        supabase
+          .from("tasks")
+          .select(taskSelect)
+          .eq("is_deleted", false)
+          .in("workspace_id", visibleWsIds)
+          .or(f)
+          .order("created_at", { ascending: false })
+          .limit(2000)
+      )
+    );
+    const firstErr = chunkResults.find((r) => r.error)?.error || null;
+    if (firstErr) {
+      tasksError = firstErr;
+    } else {
+      allTasks = mergeUniqueTasks(chunkResults.map((r) => r.data || []), 2000);
+    }
+  } else {
+    const res = await query.order("created_at", { ascending: false }).limit(2000);
+    allTasks = res.data;
+    tasksError = res.error;
   }
-
-  const { data: allTasks, error: tasksError } = await query.order("created_at", { ascending: false }).limit(2000);
   mark("tasks");
 
   if (tasksError) {
