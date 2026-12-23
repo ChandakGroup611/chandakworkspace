@@ -7,6 +7,32 @@ import { getMessengerTotalUnreadCount } from "@/lib/actions/messenger";
 import { ChandakMessengerDrawer } from "./ChandakMessengerDrawer";
 import { createClient } from "@/utils/supabase/client";
 
+// Module-level short-TTL cache so route navigations don't re-fire POST /<route> on every page mount.
+const UNREAD_CACHE_TTL_MS = 20_000;
+let unreadCache: { userId: string; count: number; at: number } | null = null;
+let unreadInflight: { userId: string; promise: Promise<number> } | null = null;
+
+function fetchUnreadCached(userId: string, force = false): Promise<number> {
+  if (!force && unreadCache && unreadCache.userId === userId && Date.now() - unreadCache.at < UNREAD_CACHE_TTL_MS) {
+    return Promise.resolve(unreadCache.count);
+  }
+  if (!force && unreadInflight && unreadInflight.userId === userId) {
+    return unreadInflight.promise;
+  }
+  const promise = getMessengerTotalUnreadCount(userId)
+    .then((count) => {
+      unreadCache = { userId, count, at: Date.now() };
+      if (unreadInflight?.promise === promise) unreadInflight = null;
+      return count;
+    })
+    .catch((err) => {
+      if (unreadInflight?.promise === promise) unreadInflight = null;
+      throw err;
+    });
+  unreadInflight = { userId, promise };
+  return promise;
+}
+
 export function ChandakMessengerTrigger() {
   const { data: profile } = useProfile();
   const currentUserId = profile?.id;
@@ -15,11 +41,11 @@ export function ChandakMessengerTrigger() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const supabase = createClient();
 
-  // Refresh unread count
-  const refreshUnread = useCallback(async () => {
+  // Refresh unread count (short-TTL cached on mount; forced on realtime events/drawer actions)
+  const refreshUnread = useCallback(async (force = false) => {
     if (!currentUserId) return;
     try {
-      const count = await getMessengerTotalUnreadCount(currentUserId);
+      const count = await fetchUnreadCached(currentUserId, force);
       setUnreadCount(count);
     } catch {
       // Ignore background errors
