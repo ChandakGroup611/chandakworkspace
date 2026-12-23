@@ -711,7 +711,7 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false, canExp
             type="button"
             size="sm"
             variant="outline"
-            loading={exporting}
+            isLoading={exporting}
             disabled={view === "tasks" ? !tasks?.stages.length : inScope.length === 0}
             onClick={exportTimeline}
             leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}

@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { StageApprovals } from "@/components/liaison/StageApprovals";
 import { ApprovalReview, type ReviewItem } from "@/components/liaison/ApprovalReview";
+import { ApprovalsExportButton } from "@/components/liaison/ApprovalsExportButton";
 import { WorkflowApprovalsPanel } from "@/components/liaison/WorkflowApprovalsPanel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, listLiaisonStageApprovals, listLiaisonTasks } from "@/lib/actions/liaison";
@@ -26,6 +27,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
   const perms = ctx.data.permissions;
   const admin = perms.includes("LIAISON_MANAGE");
   const canApproveTasks = admin || perms.includes("LIAISON_TASK_APPROVE");
+  const canExport = admin || perms.includes("LIAISON_EXPORT");
   const myTasks = tasks.success && canApproveTasks ? tasks.data.filter((t) => t.reviewer_id === me || (admin && t.owner_id !== me)) : [];
   const mine = stages.success ? stages.data.mine : [];
   const sentBack = stages.success ? stages.data.sent_back : [];
@@ -61,6 +63,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
         title="Approvals"
         description={items.length ? `${items.length} waiting for your decision. Open one to see what was done, then approve or send it back.` : "Stages and tasks that need your decision."}
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Approvals" }]}
+        actions={canExport && !nothing ? <ApprovalsExportButton pendingItems={items} workflowRequests={wfRequests} sentBack={sentBack} /> : undefined}
       />
       {!stages.success && <ErrorState message={stages.error} />}
       {nothing ? (
