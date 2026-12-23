@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { DailyTrackerClient } from "@/components/liaison/DailyTrackerClient";
 import { getDailyTrackerData } from "@/lib/actions/liaison-daily";
+import { getLiaisonContext } from "@/lib/actions/liaison";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Daily work tracker · Liaison · Chandak Workspace" };
@@ -10,22 +11,29 @@ export const metadata = { title: "Daily work tracker · Liaison · Chandak Works
 export default async function LiaisonDailyTrackerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; q?: string; projectId?: string; ownerId?: string; status?: string; priority?: string; sla?: string; entry?: string; kind?: string; link?: string }>;
+  searchParams: Promise<{ date?: string; projectId?: string; ownerId?: string; sla?: string }>;
 }) {
   const sp = await searchParams;
-  const res = await getDailyTrackerData(sp.date);
+  const [res, ctx] = await Promise.all([getDailyTrackerData(sp.date), getLiaisonContext()]);
   if (!res.success) return <ErrorState message={res.error} />;
+  const canExport =
+    ctx.success &&
+    (ctx.data.permissions.includes("LIAISON_EXPORT") ||
+      ctx.data.permissions.includes("LIAISON_MANAGE"));
 
   return (
     <div className="space-y-4 pb-6">
       <PageHeader
         title="Daily work tracker"
-        description="What each person worked on each day, against the task's planned start and due dates. Pick a tile to see only those activities."
+        description="Log daily activities against milestones or projects with Start → Due SLA tracking."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Daily tracker" }]}
       />
       <DailyTrackerClient
         data={res.data}
-        initial={{ q: sp.q, projectId: sp.projectId, ownerId: sp.ownerId, statusId: sp.status, priorityId: sp.priority, sla: sp.sla, entry: sp.entry, kind: sp.kind, link: sp.link }}
+        initialProjectId={sp.projectId || ""}
+        initialOwnerId={sp.ownerId || ""}
+        initialSla={sp.sla || ""}
+        canExport={canExport}
       />
     </div>
   );
