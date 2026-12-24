@@ -1,0 +1,303 @@
+import type { ModuleManifest } from "../types";
+
+const designManifest: ModuleManifest = {
+  code: "DESIGN_TRACKING",
+  name: "Design & Drawing Tracking",
+  description: "Drawing register, revisions, approvals, GFC handover, transmittals, and Enterprise DMS",
+  icon: "Compass",
+  routePath: "/design/cockpit",
+  displayOrder: 3,
+  status: "ACTIVE",
+  rbacAdminRoute: "/design/rbac",
+  scopeConfig: {
+    supportedTypes: ["all", "projects"],
+    defaultType: "all",
+    entityLabel: "Project",
+  },
+  roles: [
+    {
+      code: "STANDARD",
+      name: "Design Contributor",
+      description: "Standard design team member who uploads drawings, tracks design tasks, and views registers.",
+      isSystem: true,
+    },
+    {
+      code: "DESIGN_LEAD",
+      name: "Design Lead / Architect",
+      description: "Reviews drawings, coordinates department handoffs, and drafts transmittals.",
+      isSystem: false,
+    },
+    {
+      code: "DESIGN_ADMIN",
+      name: "Design Administrator",
+      description: "Full control over building matrix, expected deliverables, GFC authorization, DMS, and project configurations.",
+      isSystem: false,
+    },
+    {
+      code: "VIEWER",
+      name: "Design Viewer",
+      description: "Read-only viewer of drawing registers and published documents.",
+      isSystem: false,
+    },
+  ],
+  permissions: [
+    {
+      code: "DESIGN_PROJECTS_VIEW",
+      name: "View Design Projects",
+      category: "VIEW",
+      description: "View design tracking project list",
+    },
+    {
+      code: "DESIGN_PROJECTS_MANAGE",
+      name: "Manage Projects",
+      category: "ADMINISTER",
+      description: "Create and configure design projects",
+    },
+    {
+      code: "DESIGN_MASTERS_MANAGE",
+      name: "Manage Masters",
+      category: "CONFIGURE",
+      description: "Configure drawing categories, disciplines, and consultants",
+    },
+    {
+      code: "MATRIX_EDIT",
+      name: "Edit Building & Deliverable Matrix",
+      category: "EDIT",
+      description: "Edit building section matrix, expected deliverables, and requirement rows",
+    },
+    {
+      code: "DRAWINGS_VIEW",
+      name: "View Drawings",
+      category: "VIEW",
+      description: "View drawing sheets, revisions, and PDF viewers",
+    },
+    {
+      code: "DRAWINGS_UPLOAD",
+      name: "Upload Drawings",
+      category: "CREATE",
+      description: "Upload new drawing revisions and attachments",
+    },
+    {
+      code: "DRAWINGS_APPROVE_GFC",
+      name: "Approve GFC",
+      category: "APPROVE",
+      description: "Grant Good-For-Construction (GFC) release stamp",
+      isSensitive: true,
+    },
+    {
+      code: "DESIGN_TASKS_VIEW",
+      name: "View Design Tasks & Handoffs",
+      category: "VIEW",
+      description: "View Design Tasks, department scope queue, and field audit history",
+    },
+    {
+      code: "DESIGN_DEPT_TRANSFER",
+      name: "Transfer Design Tasks & Scope",
+      category: "EDIT",
+      description: "Assign Sender/Receiver teams, transfer department scope, and respond to queries",
+    },
+    {
+      code: "DESIGN_ACCEPT",
+      name: "Accept Design & Close Coordination",
+      category: "APPROVE",
+      description: "Mark received designs as Accepted and close coordination tasks",
+      isSensitive: true,
+    },
+    {
+      code: "TRANSMITTALS_CREATE",
+      name: "Create Transmittals",
+      category: "CREATE",
+      description: "Draft, issue, and distribute drawing transmittals",
+    },
+    {
+      code: "DMS_VIEW",
+      name: "View DMS Folders & Documents",
+      category: "VIEW",
+      description: "Browse DMS folder tree and view approved documents",
+    },
+    {
+      code: "DMS_UPLOAD",
+      name: "Upload & Split DMS Documents",
+      category: "CREATE",
+      description: "Upload, split PDFs, and index documents into DMS",
+    },
+    {
+      code: "DMS_QC_APPROVE",
+      name: "Approve & Reject DMS QC",
+      category: "APPROVE",
+      description: "Perform QC approval or rejection on DMS uploads",
+      isSensitive: true,
+    },
+    {
+      code: "DMS_SHARES_MANAGE",
+      name: "Manage External DMS Shares",
+      category: "ADMINISTER",
+      description: "Create, revoke, and audit external DMS share links",
+      isSensitive: true,
+    },
+    {
+      code: "DMS_MASTERS_MANAGE",
+      name: "Manage DMS Masters & Groups",
+      category: "CONFIGURE",
+      description: "Configure DMS document types, metadata fields, and groups",
+    },
+    {
+      code: "DMS_INDEX_GROUPS_MANAGE",
+      name: "Manage DMS Index Groups",
+      category: "CONFIGURE",
+      description: "Create, edit, clone, and configure department DMS index groups and field visibility",
+    },
+    {
+      code: "DMS_SETTINGS",
+      name: "Manage DMS Settings & Bin",
+      category: "CONFIGURE",
+      description: "Configure DMS sharing policies and purge recycle bin",
+      isSensitive: true,
+    },
+    {
+      code: "DESIGN_SETTINGS",
+      name: "Manage Design Settings",
+      category: "CONFIGURE",
+      description: "Configure design module settings and RBAC",
+      isSensitive: true,
+    },
+  ],
+  submodules: [
+    {
+      code: "DESIGN_PRECON",
+      name: "Overview & Planning",
+      routePrefix: "/design/cockpit",
+      transactions: [
+        {
+          code: "DESIGN_PROJECTS",
+          name: "Cockpit, Building Matrix & Expected Deliverables",
+          actions: {
+            view: ["DESIGN_PROJECTS_VIEW"],
+            edit: ["DESIGN_PROJECTS_MANAGE", "MATRIX_EDIT"],
+          },
+        },
+      ],
+    },
+    {
+      code: "DESIGN_DRAWINGS",
+      name: "Drawings, Approvals & Handover",
+      routePrefix: "/design/drawings",
+      transactions: [
+        {
+          code: "DRAWINGS_REGISTER",
+          name: "Drawing Register, Approvals & GFC Handover",
+          isSensitive: true,
+          actions: {
+            view: ["DRAWINGS_VIEW"],
+            create: ["DRAWINGS_UPLOAD", "TRANSMITTALS_CREATE"],
+            approve: ["DRAWINGS_APPROVE_GFC"],
+          },
+        },
+        {
+          code: "DESIGN_TASKS",
+          name: "Design Tasks, Dept Handoff & Acceptance",
+          isSensitive: true,
+          actions: {
+            view: ["DESIGN_TASKS_VIEW"],
+            edit: ["DESIGN_DEPT_TRANSFER"],
+            approve: ["DESIGN_ACCEPT"],
+          },
+        },
+      ],
+    },
+    {
+      code: "ENTERPRISE_DMS",
+      name: "Enterprise DMS & Folder Vault",
+      routePrefix: "/design/dms",
+      transactions: [
+        {
+          code: "DMS_VAULT",
+          name: "DMS Folders, Split Index & Shares",
+          actions: {
+            view: ["DMS_VIEW"],
+            create: ["DMS_UPLOAD"],
+            edit: ["DMS_SHARES_MANAGE"],
+          },
+        },
+        {
+          code: "DMS_APPROVALS",
+          name: "DMS Folder QA & Document QC Queue",
+          isSensitive: true,
+          actions: {
+            view: ["DMS_VIEW"],
+            approve: ["DMS_QC_APPROVE"],
+          },
+        },
+        {
+          code: "DMS_ADMIN",
+          name: "DMS Masters, Index Groups, Bin & Settings",
+          isSensitive: true,
+          actions: {
+            view: ["DMS_VIEW"],
+            edit: ["DMS_MASTERS_MANAGE", "DMS_INDEX_GROUPS_MANAGE", "DMS_SETTINGS"],
+          },
+        },
+      ],
+    },
+    {
+      code: "DESIGN_GOV",
+      name: "Reports, Masters & Governance",
+      routePrefix: "/design/settings",
+      transactions: [
+        {
+          code: "DESIGN_MASTERS_RBAC",
+          name: "Reports, Masters Setup & RBAC Settings",
+          isSensitive: true,
+          actions: {
+            view: ["DESIGN_PROJECTS_VIEW"],
+            edit: ["DESIGN_MASTERS_MANAGE", "DESIGN_SETTINGS"],
+          },
+        },
+      ],
+    },
+  ],
+  defaultPolicies: {
+    STANDARD: [
+      "DESIGN_PROJECTS_VIEW",
+      "DRAWINGS_VIEW",
+      "DRAWINGS_UPLOAD",
+      "DESIGN_TASKS_VIEW",
+      "DMS_VIEW",
+    ],
+    VIEWER: ["DESIGN_PROJECTS_VIEW", "DRAWINGS_VIEW", "DESIGN_TASKS_VIEW", "DMS_VIEW"],
+    DESIGN_LEAD: [
+      "DESIGN_PROJECTS_VIEW",
+      "MATRIX_EDIT",
+      "DRAWINGS_VIEW",
+      "DRAWINGS_UPLOAD",
+      "DESIGN_TASKS_VIEW",
+      "DESIGN_DEPT_TRANSFER",
+      "TRANSMITTALS_CREATE",
+      "DMS_VIEW",
+      "DMS_UPLOAD",
+    ],
+    DESIGN_ADMIN: [
+      "DESIGN_PROJECTS_VIEW",
+      "DESIGN_PROJECTS_MANAGE",
+      "DESIGN_MASTERS_MANAGE",
+      "MATRIX_EDIT",
+      "DRAWINGS_VIEW",
+      "DRAWINGS_UPLOAD",
+      "DRAWINGS_APPROVE_GFC",
+      "DESIGN_TASKS_VIEW",
+      "DESIGN_DEPT_TRANSFER",
+      "DESIGN_ACCEPT",
+      "TRANSMITTALS_CREATE",
+      "DMS_VIEW",
+      "DMS_UPLOAD",
+      "DMS_QC_APPROVE",
+      "DMS_SHARES_MANAGE",
+      "DMS_MASTERS_MANAGE",
+      "DMS_INDEX_GROUPS_MANAGE",
+      "DMS_SETTINGS",
+      "DESIGN_SETTINGS",
+    ],
+  },
+};
+
+export default designManifest;

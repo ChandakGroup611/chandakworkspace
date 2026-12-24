@@ -1,0 +1,2310 @@
+/* Budget module styles, scoped under .budget-app so they do not touch the rest of the application. */
+
+/* Layout: a ledger workspace. Sticky control bar, tab strip, then one wide working surface per tab.
+   Colours come from the workspace theme tokens (app/styles/themes.css), so Budget follows the
+   chosen theme and light/dark mode like every other module; the hex values are only fallbacks. */
+/* ui-audit-allow hex-literal: fallbacks for when the theme tokens are missing */
+/* .budget-dialog: budget modals are portalled to <body>, outside .budget-app, so they need the same tokens. */
+.budget-app,
+.budget-dialog {
+  --bg: var(--bg-primary, #ffffff);
+  --surface: var(--bg-surface, #ffffff);
+  --ink: var(--text-primary, #1c2330);
+  --muted: var(--text-muted, #5b6678);
+  --line: var(--border-subtle, #dde1e8);
+  --line-strong: var(--border-input, #c5cbd6);
+  --accent: var(--accent-primary, #2c4a7a);
+  --b-accent-soft: var(--accent-soft, #e6ecf6);
+  --accent-ink: var(--btn-primary-text, #ffffff);
+  --good: var(--success-text, #2f7d4f);
+  --warn: var(--warning-text, #a86a05);
+  --bad: var(--danger-text, #b23a3a);
+  --good-soft: var(--success-soft, #e5f2ea);
+  --warn-soft: var(--warning-soft, #fbf0dc);
+  --bad-soft: var(--danger-soft, #f8e5e5);
+  --row-group: var(--bg-sunken, #eef1f6);
+  --row-sub: var(--bg-hover, #f7f8fb);
+  --input: var(--bg-surface, #ffffff);
+  --font-display: var(--app-font-family, "Inter", "Segoe UI", system-ui, sans-serif);
+  --font-body: var(--app-font-family, "Inter", "Segoe UI", system-ui, sans-serif);
+}
+
+.budget-app * {
+  box-sizing: border-box;
+}
+
+.budget-app {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 var(--app-font-family, var(--font-body));
+  width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.budget-app h1,
+.budget-app h2,
+.budget-app h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-wrap: balance;
+  margin: 0;
+}
+
+.budget-app h2 {
+  font-size: 20px;
+}
+
+.budget-app h3 {
+  font-size: 15px;
+}
+
+.budget-app .wrap {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* Top navigation bar */
+.budget-app .top {
+  position: static;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.budget-app .top-outer {
+  width: 100%;
+  background: var(--surface);
+}
+
+.budget-app .top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding-block: 10px;
+}
+
+.budget-app .top-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.budget-app .top-title .crumb-home {
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 13.5px;
+}
+
+.budget-app .top-title .crumb-home:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.budget-app .top-title .crumb-sep {
+  color: var(--line-strong);
+  font-size: 13px;
+}
+
+.budget-app .top-title .crumb-current {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.budget-app .top-selectors {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+/* Subnav bar */
+.budget-app .subnav-outer {
+  width: 100%;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.budget-app .budget-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-block: 8px;
+}
+
+.budget-app .budget-subnav,
+.budget-app .tabs,
+.budget-app .section-pills {
+  scrollbar-width: none;
+}
+
+.budget-app .budget-subnav::-webkit-scrollbar,
+.budget-app .tabs::-webkit-scrollbar,
+.budget-app .section-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.budget-app .section-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--row-sub);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.budget-app .section-pill {
+  display: inline-block;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  border-radius: 6px;
+  text-decoration: none;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+  white-space: nowrap;
+}
+
+.budget-app .section-pill:hover {
+  color: var(--ink);
+}
+
+.budget-app .section-pill.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.budget-app .subnav-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  margin-inline: 4px;
+  flex-shrink: 0;
+}
+
+.budget-app .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.budget-app .tabs a {
+  display: inline-block;
+  padding: 5px 11px;
+  font-size: 13px;
+  color: var(--muted);
+  border-radius: 6px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.budget-app .tabs a:hover {
+  color: var(--ink);
+  background: var(--row-sub);
+}
+
+.budget-app .tabs a[aria-current=page] {
+  color: var(--accent);
+  background: var(--b-accent-soft);
+  font-weight: 600;
+}
+
+.budget-app .section-pill.active {
+  color: var(--ink);
+}
+
+.budget-app .ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: .06em;
+}
+
+.budget-app select,
+.budget-app input,
+.budget-app textarea,
+.budget-app button {
+  font: inherit;
+  color: var(--ink);
+}
+
+.budget-app select:not([data-uds] select),
+.budget-app input[type=text]:not([data-uds] input),
+.budget-app input[type=number]:not([data-uds] input),
+.budget-app input[type=date]:not([data-uds] input),
+.budget-app input[type=month]:not([data-uds] input),
+.budget-app textarea:not([data-uds] textarea) {
+  background: var(--input);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 5px 8px;
+  min-width: 0;
+}
+
+.budget-app .ctl select {
+  min-width: 150px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+}
+
+.budget-app input:focus-visible,
+.budget-app select:focus-visible,
+.budget-app textarea:focus-visible,
+.budget-app button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Buttons */
+/* :where() keeps this base rule weaker than button.primary / .link below (a plain :not([data-uds] button)
+   out-ranked them, so primary buttons showed white text on white) */
+.budget-app button:not(:where([data-uds] button)) {
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  padding: 6px 12px;
+  font-weight: 500;
+}
+
+.budget-app button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.budget-app button.danger {
+  color: var(--bad);
+}
+
+.budget-app button.link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  font-weight: 500;
+}
+
+.budget-app button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.budget-app .btn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.budget-app .btn-action:hover {
+  background: var(--row-sub);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.budget-app .btn-action.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.budget-app .btn-action.primary:hover {
+  opacity: .9;
+}
+
+.budget-app .btn-action.danger {
+  color: var(--bad);
+  border-color: var(--line-strong);
+}
+
+.budget-app .btn-action.danger:hover {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+}
+
+.budget-app .btn-action:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.budget-app .actions-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* ---- Task-based navigation: trail · area tabs · progress · screen tabs ---- */
+.budget-app .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; color: var(--muted); }
+.budget-app .crumbs a { color: var(--muted); text-decoration: none; font-weight: 500; }
+.budget-app .crumbs a:hover { color: var(--ink); text-decoration: underline; }
+.budget-app .crumbs .crumb-project { color: var(--ink); font-size: 16px; font-weight: 600; }
+.budget-app .crumbs .crumb-current { color: var(--ink); font-weight: 600; }
+.budget-app .crumbs .crumb-sep { color: var(--muted); }
+.budget-app .crumbs h1.crumb-current { display: inline; margin: 0; font-family: inherit; font-size: inherit; line-height: inherit; letter-spacing: inherit; }
+.budget-app .top-links { display: flex; align-items: center; gap: 6px; }
+.budget-app .icon-link { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.budget-app .icon-link:hover { color: var(--ink); border-color: var(--line-strong); }
+.budget-app .icon-link[aria-current=page] { color: var(--accent); border-color: var(--accent); background: var(--b-accent-soft); }
+
+.budget-app .areas { display: flex; align-items: stretch; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.budget-app .areas::-webkit-scrollbar { display: none; }
+.budget-app .areas a { display: inline-flex; align-items: center; padding: 8px 14px; font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -9px; }
+.budget-app .areas a:hover { color: var(--ink); }
+.budget-app .areas a[aria-current=page] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.budget-app .back-link { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--b-accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: opacity 120ms ease; }
+.budget-app .back-link:hover { opacity: 0.88; }
+
+.budget-app .stepper { display: flex; align-items: center; gap: 4px; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.budget-app .stepper li { display: inline-flex; align-items: center; gap: 5px; }
+.budget-app .stepper li + li::before { content: ""; width: 18px; height: 1px; background: var(--line-strong); margin-right: 4px; }
+.budget-app .stepper .dot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-strong); font-size: 11px; font-weight: 600; }
+.budget-app .stepper li.done { color: var(--good); }
+.budget-app .stepper li.done .dot { background: var(--good-soft); border-color: transparent; color: var(--good); }
+.budget-app .stepper li.current { color: var(--ink); font-weight: 600; }
+.budget-app .stepper li.current .dot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.budget-app .subtabs-row { padding-block: 6px 8px; border-top: 1px solid var(--line); }
+
+/* "What to do next" card on Overview */
+.budget-app .next-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; border: 1px solid var(--accent); border-left-width: 4px; }
+.budget-app .next-step h2 { font-size: 16px; }
+.budget-app .next-step p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.budget-app .next-step .actions-group { flex-wrap: wrap; white-space: normal; }
+
+@media (max-width: 767px) {
+  .budget-app .crumbs .crumb-project { font-size: 15px; }
+  .budget-app .top-selectors .top-links { grid-column: 1 / -1; justify-content: flex-start; }
+  .budget-app .top-selectors:not(:has(> label + label)) { grid-template-columns: minmax(0, 1fr); }
+  .budget-app .budget-subnav { gap: 8px; }
+  .budget-app .areas { margin-inline: -4px; }
+  .budget-app .areas a { padding: 10px 12px; margin-bottom: 0; }
+  .budget-app .stepper { margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .budget-app .stepper li + li::before { width: 10px; }
+}
+
+/* Master tabs (Project setup / Common masters): one master per screen */
+.budget-app .master-head { display: flex; flex-direction: column; gap: 6px; }
+.budget-app .master-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.budget-app .master-nav a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+.budget-app .master-nav a:hover { border-color: var(--line-strong); background: var(--row-sub); }
+.budget-app .master-nav a[aria-current=page] { border-color: var(--accent); background: var(--b-accent-soft); color: var(--accent); font-weight: 600; }
+.budget-app .master-nav .count { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--row-group); color: var(--muted); font-size: 11.5px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.budget-app .master-nav a[aria-current=page] .count { background: var(--surface); color: var(--accent); }
+.budget-app .master-hint { margin: 0; }
+@media (max-width: 767px) {
+  .budget-app .master-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -2px; padding-inline: 2px; }
+  .budget-app .master-nav::-webkit-scrollbar { display: none; }
+  .budget-app .master-nav a { min-height: 40px; }
+}
+
+/* Page body */
+.budget-app .budget-body {
+  padding-block: 20px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.budget-app main {
+  padding-block: 20px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.budget-app .panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.budget-app .panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.budget-app .sub {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.budget-app .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+
+.budget-app .row label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.budget-app .grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+/* Banners */
+.budget-app .banner {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  line-height: 1.4;
+}
+
+.budget-app .banner.locked {
+  background: var(--b-accent-soft);
+  border-color: transparent;
+}
+
+.budget-app .banner>div {
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.budget-app .banner button.link {
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-left: 8px;
+  cursor: pointer;
+}
+
+.budget-app .banner.info {
+  background: var(--b-accent-soft);
+  border-color: transparent;
+}
+
+.budget-app .banner.draft {
+  background: var(--warn-soft);
+  border-color: transparent;
+}
+
+.budget-app .banner.error {
+  background: var(--bad-soft);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.budget-app .banner.ok {
+  background: var(--good-soft);
+  border-color: transparent;
+}
+
+.budget-app td .banner,
+.budget-app .actions .banner {
+  white-space: normal;
+  text-align: left;
+  margin-top: 8px;
+  width: 100%;
+  min-width: 260px;
+  max-width: 480px;
+  margin-left: auto;
+}
+
+/* Pills & Chips */
+.budget-app .pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.budget-app .pill.approved {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.budget-app .pill.draft {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.budget-app .pill.in_review {
+  background: var(--row-sub);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.budget-app .chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  color: var(--accent);
+  background: var(--b-accent-soft);
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+.budget-app .chip.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.budget-app .chip.bad {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.budget-app .chip.ok {
+  color: var(--good);
+  background: var(--good-soft);
+}
+
+.budget-app .chip.xl {
+  color: var(--good);
+  background: var(--good-soft);
+}
+
+.budget-app .chip.typed {
+  color: var(--muted);
+  background: var(--row-sub);
+}
+
+/* KPIs */
+.budget-app .kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 1360px) {
+  .budget-app .kpis {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .budget-app .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.budget-app .kpi {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.budget-app .kpi>span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.budget-app .kpi b {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.budget-app .kpi small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Tables & Scroll Containment */
+.budget-app .scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  -webkit-overflow-scrolling: touch;
+}
+
+.budget-app table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-app th,
+.budget-app td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.budget-app th {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .04em;
+  background: var(--row-sub);
+}
+
+.budget-app td.n,
+.budget-app th.n {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.budget-app th.label {
+  min-width: 11rem;
+}
+
+.budget-app th.label-sm {
+  min-width: 9rem;
+}
+
+.budget-app th.sr {
+  width: 3.5rem;
+}
+
+.budget-app tr.group td {
+  background: var(--row-group);
+  font-weight: 600;
+}
+
+.budget-app tr.cat td {
+  background: var(--row-sub);
+  font-weight: 600;
+}
+
+.budget-app tr.total td {
+  font-weight: 700;
+  border-top: 2px solid var(--line-strong);
+  background: var(--row-group);
+}
+
+.budget-app tr.flag td {
+  background: var(--warn-soft);
+}
+
+.budget-app td.indent {
+  padding-left: 22px;
+}
+
+.budget-app td.empty,
+.budget-app .scroll td[colspan] {
+  color: var(--muted);
+}
+
+.budget-app td.indent2 {
+  padding-left: 36px;
+}
+
+.budget-app .neg {
+  color: var(--bad);
+}
+
+.budget-app th.actions-col,
+.budget-app td.actions {
+  white-space: nowrap;
+  text-align: right;
+  padding-right: 16px;
+  min-width: 185px;
+}
+
+.budget-app .actions-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* In-row editing */
+.budget-app tr.editing-row td {
+  background: var(--b-accent-soft) !important;
+}
+
+.budget-app .row-edit-input {
+  width: 100%;
+  min-width: 140px;
+  padding: 4px 8px;
+  font-size: 13px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--ink);
+}
+
+.budget-app .head-cat-text {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* Add Cost Head Card */
+.budget-app .add-head-card {
+  background: var(--row-sub);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.budget-app .add-head-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.budget-app .field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.budget-app .field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.budget-app .form-input,
+.budget-app .form-select {
+  background: var(--input);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  width: 100%;
+}
+
+.budget-app .add-head-gst-box {
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.budget-app .gst-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.budget-app .gst-subfields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: flex-end;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.budget-app .add-head-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+/* GST Inline Rule */
+.budget-app .gst-inline-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  font-size: 12.5px;
+}
+
+.budget-app .gst-rule-formula {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.budget-app .gst-input-sm {
+  width: 50px;
+  text-align: right;
+  padding: 3px 5px;
+  font-size: 12px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--ink);
+}
+
+.budget-app .gst-rule-select {
+  max-width: 140px;
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--ink);
+}
+
+.budget-app .bar {
+  display: inline-block;
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  vertical-align: middle;
+  margin-right: 6px;
+  overflow: hidden;
+}
+
+.budget-app .bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.budget-app .bar i.over {
+  background: var(--bad);
+}
+
+.budget-app td input.amt {
+  width: 96px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-app td input.rem {
+  width: 100%;
+  min-width: 140px;
+}
+
+.budget-app td input.auto::placeholder {
+  color: var(--accent);
+  font-style: italic;
+  opacity: .9;
+}
+
+.budget-app .note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.budget-app ul.plain {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.budget-app .toast {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  background: var(--ink);
+  color: var(--surface);
+  padding: 10px 14px;
+  border-radius: 8px;
+  z-index: 70;
+  max-width: 360px;
+}
+
+.budget-app .sumhead {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  font-size: 13px;
+}
+
+.budget-app .sumhead dt {
+  color: var(--muted);
+}
+
+.budget-app .sumhead dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.budget-app .trunc {
+  max-width: 380px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+
+  /* the workspace header and bottom tabs already take ~120px: Budget's own bar scrolls away on phones */
+  .budget-app .top {
+    position: static;
+    box-shadow: none;
+  }
+
+  .budget-app .top-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .budget-app .top-title {
+    flex-wrap: wrap;
+  }
+
+  .budget-app .top-selectors {
+    margin-left: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 8px;
+  }
+
+  .budget-app .top-selectors:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .budget-app .top-selectors .ctl,
+  .budget-app .top-selectors label {
+    min-width: 0;
+  }
+
+  .budget-app .ctl select,
+  .budget-app .top-selectors select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+
+  /* section switch and screen tabs: one swipeable row each, no scrollbar strip */
+  .budget-app .budget-subnav {
+    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .budget-app .subnav-divider {
+    display: none;
+  }
+
+  .budget-app .section-pills {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .budget-app .section-pill {
+    flex: 1 0 auto;
+    text-align: center;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .budget-app .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .budget-app .tabs a {
+    padding: 9px 12px;
+  }
+
+  .budget-app .budget-body {
+    padding-block: 14px 24px;
+    gap: 14px;
+  }
+
+  .budget-app .panel {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .budget-app h2 {
+    font-size: 18px;
+  }
+
+  .budget-app .kpi {
+    padding: 10px 12px;
+  }
+
+  .budget-app .kpi b {
+    font-size: 20px;
+  }
+
+  .budget-app .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .budget-app th.label {
+    min-width: 11rem;
+  }
+
+  /* touch-sized controls */
+  .budget-app button,
+  .budget-app .btn-action,
+  .budget-app a.btn,
+  .budget-app select,
+  .budget-app input[type=text],
+  .budget-app input[type=number],
+  .budget-app input[type=date],
+  .budget-app input[type=month] {
+    min-height: 40px;
+  }
+
+  .budget-app .row>label,
+  .budget-app .row>select,
+  .budget-app .row>input {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .budget-app .rule-form {
+    min-width: 0;
+  }
+
+  .budget-app .trunc {
+    max-width: 60vw;
+  }
+
+  /* toast clears the bottom tab bar */
+  .budget-app .toast {
+    left: 16px;
+    right: 16px;
+    max-width: none;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .budget-app * {
+    transition: none !important;
+  }
+}
+
+.budget-app a {
+  color: var(--accent);
+}
+/* Filled brand buttons that are links keep white text */
+.budget-app a.text-primary-foreground { color: var(--btn-primary-text); }
+
+.budget-app .busy {
+  opacity: .6;
+}
+
+/* Custom fields */
+.budget-app th.cf {
+  white-space: nowrap;
+}
+
+.budget-app .cf-section h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: .05em;
+}
+
+.budget-app .cf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 16px;
+}
+
+.budget-app .cf-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.budget-app .cf-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.budget-app .req {
+  color: var(--bad);
+}
+
+.budget-app details.multi {
+  position: relative;
+}
+
+.budget-app details.multi summary {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: var(--surface, transparent);
+  list-style: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.budget-app details.multi[open]>label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px;
+}
+
+.budget-app .matrix td,
+.budget-app .matrix th {
+  text-align: center;
+}
+
+.budget-app .matrix td:first-child,
+.budget-app .matrix th:first-child {
+  text-align: left;
+}
+
+.budget-app .formula {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  width: 100%;
+}
+
+.budget-app .ok-text {
+  color: var(--good);
+}
+
+.budget-app .bad-text {
+  color: var(--bad);
+}
+
+.budget-app .pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.budget-app .pickers button {
+  font-size: 12px;
+  padding: 1px 6px;
+}
+
+.budget-app .admin-nav {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.budget-app .brand .settings {
+  margin-left: 10px;
+  font-size: 13px;
+}
+
+.budget-app tr.muted td {
+  opacity: .6;
+}
+
+.budget-app .nowrap {
+  white-space: nowrap;
+}
+
+.budget-app a.btn {
+  display: inline-block;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  padding: 6px 12px;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.budget-app a.btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.budget-app .rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: flex-end;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  min-width: 260px;
+}
+
+.budget-app tr.clickable {
+  cursor: pointer;
+}
+
+.budget-app tr.clickable:hover>td,
+.budget-app tr.clickable.open>td {
+  background: var(--surface);
+}
+
+.budget-app tr.detail>td {
+  background: var(--surface);
+  padding: 10px 12px;
+}
+
+.budget-app .pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px 0;
+}
+
+.budget-app .pick-list label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.budget-app .signoff {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 24px 16px;
+  margin-top: 12px;
+}
+
+.budget-app .signoff>div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 28px;
+  border-bottom: 1px solid var(--ink);
+  text-align: center;
+  padding-bottom: 6px;
+}
+
+.budget-app .signoff small {
+  color: var(--muted);
+}
+
+.budget-app .ai-note {
+  margin: 4px 0 8px;
+  line-height: 1.55;
+  max-width: 75ch;
+}
+
+.budget-app details>summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin: 6px 0;
+}
+/* ---------- guided manual entry (Get started, new project, add lines, line by line) ---------- */
+.budget-app .guide-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.budget-app .guide-head h2 { margin: 0 0 4px; }
+.budget-app .guide-progress { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.budget-app .guide-progress .bar, .budget-app .lbl-progress .bar { width: 140px; }
+.budget-app .guide-steps { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.budget-app .guide-step { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.budget-app .guide-step.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.budget-app .guide-step details > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin: 0; color: var(--ink); }
+.budget-app .guide-step details > summary::-webkit-details-marker { display: none; }
+.budget-app .step-badge { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 600;
+  background: var(--row-group); color: var(--muted); }
+.budget-app .guide-step.done .step-badge { background: var(--good-soft); color: var(--good); }
+.budget-app .guide-step.current .step-badge { background: var(--accent); color: var(--accent-ink); }
+.budget-app .step-text { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.budget-app .step-text small { flex-basis: 100%; color: var(--muted); }
+.budget-app .step-body { padding: 0 16px 16px 56px; }
+@media (max-width: 640px) { .budget-app .step-body { padding-left: 16px; } }
+
+.budget-app .mg-wizard { display: flex; flex-direction: column; gap: 12px; }
+.budget-app .mg-step { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 0; }
+.budget-app .mg-step legend { padding: 0 6px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.budget-app .mg-num { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px;
+  background: var(--accent); color: var(--accent-ink); }
+.budget-app .mg-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.budget-app .mg-row > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.budget-app .tower-fields { padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.budget-app .tower-fields:last-of-type { border-bottom: 0; }
+.budget-app .mg-choice { display: flex; flex-direction: column; gap: 8px; }
+.budget-app .mg-choice .radio { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.budget-app .mg-choice .radio:has(input:checked) { border-color: var(--accent); background: var(--b-accent-soft); }
+.budget-app .mg-choice .radio span { display: flex; flex-direction: column; }
+.budget-app .mg-choice .radio small { color: var(--muted); }
+.budget-app .mg-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); }
+.budget-app .mg-toolbar { margin-bottom: 8px; }
+.budget-app .mg-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.budget-app .mg-foot .note { flex: 1; min-width: 200px; margin: 0; }
+.budget-app .mg-grid input, .budget-app .mg-grid select { width: 100%; min-width: 90px; }
+.budget-app .mg-grid input.amt { min-width: 80px; text-align: right; }
+.budget-app .mg-grid td { padding: 3px 4px; }
+.budget-app label.check { flex-direction: row; align-items: center; gap: 6px; }
+
+.budget-app .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
+.budget-app .seg a { padding: 5px 12px; color: var(--ink); text-decoration: none; }
+.budget-app .seg a + a { border-left: 1px solid var(--line-strong); }
+.budget-app .seg a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
+
+.budget-app .lbl-progress { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); margin-left: auto; }
+.budget-app .lbl-card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--surface); }
+.budget-app .lbl-head { margin-bottom: 12px; display: flex; flex-direction: column; gap: 2px; }
+.budget-app .lbl-head h3 { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.budget-app input.amt.big { font-size: 18px; padding: 8px 10px; width: 170px; text-align: right; }
+.budget-app details.import-alt > summary { color: var(--ink); }
+
+/* ---------- Create budget form ---------- */
+.budget-app .wz { display: flex; flex-direction: column; gap: 12px; }
+.budget-app .wz-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.budget-app .wz-steps button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
+.budget-app .wz-steps li.current button { border-color: var(--accent); background: var(--b-accent-soft); font-weight: 600; }
+.budget-app .wz-steps li.current .step-badge { background: var(--accent); color: var(--accent-ink); }
+.budget-app .wz-steps li.done .step-badge { background: var(--good-soft); color: var(--good); }
+.budget-app .wz-steps .step-badge { width: 24px; height: 24px; font-size: 12px; }
+.budget-app .wz-body h2 { margin-top: 0; }
+.budget-app .wz-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px 16px; margin: 12px 0 20px; }
+.budget-app .wz-areas label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--subtle, var(--muted)); }
+.budget-app .wz-areas input {
+  height: 38px;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--input);
+  color: var(--ink);
+  box-sizing: border-box;
+  width: 100%;
+}
+.budget-app .wz-areas input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.budget-app .wz-body table input[type=text],
+.budget-app .wz-body table input.amt {
+  height: 36px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+.budget-app .wz-depts { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .budget-app .wz-depts { grid-template-columns: 1fr; } }
+.budget-app .wz-dept-list { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 8px; }
+@media (max-width: 860px) { .budget-app .wz-dept-list { position: static; flex-direction: row; overflow-x: auto; } }
+.budget-app .wz-dept-list button { text-align: left; display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; min-width: 150px; }
+.budget-app .wz-dept-list button small { color: var(--muted); }
+.budget-app .wz-dept-list button[aria-current="true"] { border-color: var(--accent); background: var(--b-accent-soft); }
+.budget-app .wz-grand { display: flex; justify-content: space-between; padding: 8px 10px; border-top: 1px solid var(--line); margin-top: 4px; min-width: 150px; }
+.budget-app .wz-lines td small { display: block; font-size: 11px; }
+.budget-app .wz-lines .warn-text { color: var(--warn); }
+.budget-app .wz-rate { display: flex; gap: 4px; margin-top: 4px; }
+.budget-app .wz-rate input { width: 80px; min-width: 70px; }
+.budget-app .wz-remark { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.budget-app .wz-gst { margin-bottom: 10px; }
+.budget-app .wz-base { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.budget-app .wz-base fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.budget-app .wz-base label.check { display: flex; font-size: 13px; }
+.budget-app input[aria-invalid="true"] { border-color: var(--bad); background: var(--bad-soft); }
+.budget-app .btn-action.big { font-size: 15px; padding: 9px 16px; }
+.budget-app .wz-done h2 { margin-top: 0; }
+
+/* ---------- Create budget menu (/budget/create): choose a project, then the guided form ---------- */
+.budget-app .cb-head { align-items: flex-start; }
+.budget-app .cb-how { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.budget-app .cb-how li { display: flex; align-items: center; gap: 8px; color: var(--muted); max-width: 260px; }
+.budget-app .cb-how li span { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--b-accent-soft); color: var(--accent); font-weight: 600; font-size: 12px; }
+.budget-app .cb-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.budget-app .cb-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.budget-app .cb-card.draft { border-color: var(--warn); }
+.budget-app .cb-card .sub { margin: 0; flex: 1; }
+.budget-app .cb-card .btn-action { margin-top: 4px; }
+.budget-app .cb-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.budget-app .cb-name { font-size: 15px; }
+.budget-app .cb-meta { color: var(--muted); font-size: 12px; }
+.budget-app .cb-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.budget-app .cb-cta h2 { margin-bottom: 4px; }
+@media (max-width: 640px) {
+  .budget-app .cb-cards { grid-template-columns: 1fr; }
+  .budget-app .cb-card .btn-action { width: 100%; justify-content: center; text-align: center; }
+  .budget-app .cb-cta .btn-action { width: 100%; text-align: center; }
+}
+
+/* ---------- Executive Portfolio & Project Dashboard Enhancements ---------- */
+.budget-app .portfolio-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--row-sub);
+  border: 1px solid var(--line);
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.budget-app .portfolio-metric-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.budget-app .portfolio-metric-tag strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.budget-app .project-progress-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.budget-app .project-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.budget-app .project-progress-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.budget-app .project-progress-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.budget-app .project-progress-title {
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.budget-app .project-progress-title:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.budget-app .project-progress-loc {
+  font-size: 12px;
+  color: var(--muted);
+}
+.budget-app .project-progress-amounts {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.budget-app .project-progress-amounts span {
+  color: var(--muted);
+}
+.budget-app .project-progress-amounts b {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.budget-app .progress-bar-lg {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+  position: relative;
+}
+.budget-app .progress-bar-lg i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width .25s ease;
+}
+.budget-app .progress-bar-lg i.near {
+  background: var(--warn);
+}
+.budget-app .progress-bar-lg i.over {
+  background: var(--bad);
+}
+
+.budget-app .project-progress-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* Sub-KPIs strip on Overview */
+.budget-app .sub-kpis-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.budget-app .sub-kpi-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.budget-app .sub-kpi-item span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.budget-app .sub-kpi-item b {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* Version Progression & CTC Evolution */
+.budget-app .version-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: stretch;
+}
+.budget-app .version-node {
+  flex: 1 1 140px;
+  min-width: 130px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  text-decoration: none;
+  color: var(--ink);
+  transition: border-color .15s ease, background .15s ease;
+}
+.budget-app .version-node:hover {
+  border-color: var(--accent);
+}
+.budget-app .version-node.active {
+  border-color: var(--accent);
+  background: var(--b-accent-soft);
+}
+.budget-app .version-node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.budget-app .version-node-head strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.budget-app .version-node-date {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.budget-app .version-node-ctc {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+.budget-app .version-node-diff {
+  font-size: 11px;
+}
+
+/* Tower allocation cards */
+.budget-app .tower-alloc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.budget-app .tower-alloc-card {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.budget-app .tower-alloc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.budget-app .tower-alloc-head strong {
+  font-size: 13.5px;
+}
+.budget-app .tower-alloc-amounts {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.budget-app .tower-alloc-amounts b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5-Stage Process Workflow Ribbon */
+.budget-app .stage-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+.budget-app .stage-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.budget-app .stage-item:hover {
+  background: var(--row-sub);
+  color: var(--ink);
+}
+.budget-app .stage-item.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.budget-app .stage-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+.budget-app .stage-item.active .stage-num {
+  /* follows the button text colour, so it stays readable when dark themes use a light accent */
+  background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
+  color: var(--accent-ink);
+}
+.budget-app .stage-sep {
+  color: var(--muted);
+  font-size: 12px;
+  user-select: none;
+}
+
+/* Department Accordions for Budget Entry */
+.budget-app .dept-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.budget-app .dept-accordion-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.budget-app .dept-accordion-card:focus-within {
+  border-color: var(--line-strong);
+}
+.budget-app .dept-accordion-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  background: var(--row-group);
+  cursor: pointer;
+  user-select: none;
+}
+.budget-app .dept-accordion-header:hover {
+  background: var(--row-sub);
+}
+.budget-app .dept-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 240px;
+}
+.budget-app .dept-header-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.budget-app .dept-header-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  font-size: 12.5px;
+}
+.budget-app .dept-stat-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.budget-app .dept-stat-pill b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.budget-app .dept-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.budget-app .dept-accordion-body {
+  border-top: 1px solid var(--line);
+}
+
+/* Master KPI mini strip */
+.budget-app .master-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.budget-app .master-kpi-tile {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.budget-app .master-kpi-tile .kpi-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.budget-app .master-kpi-tile .kpi-val {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.budget-app .master-kpi-tile .kpi-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Master List Toolbars */
+.budget-app .list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+}
+.budget-app .list-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 260px;
+  max-width: 400px;
+  flex: 1;
+}
+.budget-app .list-search-input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--input);
+  font-size: 13px;
+  color: var(--ink);
+}
+.budget-app .list-search-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.budget-app .list-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Segmented View Switcher */
+.budget-app .segmented-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--row-group);
+  border-radius: 6px;
+  padding: 2px;
+}
+.budget-app .segmented-btn {
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.budget-app .segmented-btn:hover {
+  color: var(--ink);
+}
+.budget-app .segmented-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+}
+
+/* CRUD Modal Layout */
+.budget-modal-grid {
+  display: grid;
+  /* min(): never wider than the dialog, so no sideways scrollbar in narrow modals */
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+.budget-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.budget-modal-field label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.budget-modal-field input,
+.budget-modal-field select,
+.budget-modal-field textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--input);
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.budget-modal-field input:focus,
+.budget-modal-field select:focus,
+.budget-modal-field textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Split Builder in Bill Modal */
+.split-builder-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+.split-builder-table th {
+  background: var(--row-group);
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+.split-builder-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+
+/* Record standard: a saved version opened in the 6-step form, read-only (budget-wizard readOnly). */
+.budget-app .wz-ro { border: 0; padding: 0; margin: 0; min-width: 0; }
+.budget-app .wz-ro.record-readonly :is(.btn-action, button.link) { display: none; }
+.budget-app .wz-ro.record-readonly :is(input, select, textarea):disabled {
+  opacity: 1; color: var(--ink, inherit); -webkit-text-fill-color: currentColor; cursor: default;
+}
+.budget-app tr[data-record-id][data-highlight] > td { background: var(--b-accent-soft, var(--accent-soft)); }
+
+/* ==========================================================================
+   2026-11 brighter UI pass: clearer contrast, stronger headings, coloured status,
+   tinted page behind white cards. Uses the theme tokens, so light/dark and accents still apply.
+   ========================================================================== */
+.budget-app,
+.budget-dialog {
+  --muted: var(--text-secondary, #3c4555);
+  --muted-2: var(--text-muted, #5d6677);
+  --line: var(--border-active, #c9ced8);
+  --heading: var(--heading-text, var(--text-primary, #0d1220));
+  --shadow: var(--elevation-sm, 0 1px 2px rgba(16, 24, 40, .06));
+  --shadow-md: var(--elevation-md, 0 4px 12px rgba(16, 24, 40, .08));
+  --b-info: var(--info-text, #1d4ed8);
+  --b-info-soft: var(--info-soft, #e8efff);
+}
+html:not([data-mode="dark"]):not(.dark) .budget-app { --bg: #f3f5f9; }
+.budget-app { font-size: 14.5px; }
+.budget-app h1, .budget-app h2, .budget-app h3 { color: var(--heading); letter-spacing: -.01em; }
+.budget-app h2 { font-size: 19px; font-weight: 700; }
+.budget-app h3 { font-size: 15.5px; font-weight: 650; }
+.budget-app .sub { color: var(--muted); }
+.budget-app .note { color: var(--muted); }
+.budget-app .budget-body { padding-top: 18px; padding-bottom: 48px; display: flex; flex-direction: column; gap: 16px; }
+
+/* cards */
+.budget-app .panel { border-color: var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 20px 22px; }
+.budget-app .panel-head h2 { font-size: 18px; }
+
+/* top bar: white with an accent rule, links that read as buttons */
+.budget-app .top { box-shadow: var(--shadow); border-bottom: 0; }
+.budget-app .top-outer { border-top: 3px solid var(--accent); }
+.budget-app .crumbs .crumb-project { color: var(--accent); font-size: 17px; font-weight: 700; }
+.budget-app .icon-link { color: var(--ink); border-color: var(--line); font-size: 13px; font-weight: 600; background: var(--surface); }
+.budget-app .icon-link:hover { color: var(--accent); border-color: var(--accent); }
+.budget-app .icon-link.strong { border-color: var(--accent); color: var(--accent); }
+.budget-app .icon-link.cta { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.budget-app .icon-link.cta:hover { opacity: .92; color: var(--accent-ink); }
+.budget-app .areas a { color: var(--muted); font-weight: 600; font-size: 14.5px; }
+.budget-app .areas a[aria-current=page] { color: var(--accent); }
+.budget-app .tabs a { font-weight: 600; color: var(--muted); }
+.budget-app .tabs a[aria-current=page] { color: var(--accent); background: var(--b-accent-soft); border-color: var(--accent); }
+
+/* buttons */
+.budget-app .btn-action { font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; border-color: var(--line); color: var(--ink); }
+.budget-app .btn-action.primary { box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.budget-app .btn-action.big { font-size: 14.5px; padding: 9px 18px; }
+.budget-app .btn-action.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+
+/* tables */
+.budget-app .scroll { border-color: var(--line); border-radius: 10px; }
+.budget-app th { background: var(--b-accent-soft); color: var(--accent-soft-text, var(--accent)); font-size: 11.5px; font-weight: 700; border-bottom: 1px solid var(--line); }
+.budget-app td { border-bottom-color: color-mix(in srgb, var(--line) 70%, transparent); }
+.budget-app tbody tr:hover > td { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.budget-app tr.total td { background: var(--row-group); color: var(--heading); }
+.budget-app .neg { color: var(--bad); font-weight: 600; }
+
+/* status pills: coloured and bordered so they read at a glance */
+.budget-app .pill { padding: 2px 10px; font-size: 12px; font-weight: 700; border: 1px solid transparent; }
+.budget-app .pill.approved { background: var(--good-soft); color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, transparent); }
+.budget-app .pill.draft { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.budget-app .pill.in_review { background: var(--b-info-soft); color: var(--b-info); border-color: color-mix(in srgb, var(--b-info) 35%, transparent); }
+
+/* banners */
+.budget-app .banner { border-radius: 10px; font-size: 14px; }
+.budget-app .banner.ok { border-left: 4px solid var(--good); }
+.budget-app .banner.draft { border-left: 4px solid var(--warn); }
+.budget-app .banner.locked { border-left: 4px solid var(--good); }
+.budget-app .banner.error { border-left: 4px solid var(--bad); }
+.budget-app .saved-banner { font-size: 14.5px; }
+
+/* KPI tiles */
+.budget-app .kpi, .budget-app .master-kpi-tile { border-radius: 10px; border-color: var(--line); box-shadow: var(--shadow); border-top: 3px solid var(--accent); }
+.budget-app .kpi b, .budget-app .master-kpi-tile .kpi-val { color: var(--heading); font-size: 19px; }
+.budget-app .kpi span, .budget-app .master-kpi-tile .kpi-label { color: var(--muted); font-weight: 600; }
+
+/* inputs */
+.budget-app input, .budget-app select, .budget-app textarea { border-color: var(--line-strong); color: var(--ink); }
+.budget-app input:focus, .budget-app select:focus, .budget-app textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* ---------- record list (search + filters + table + drawer) ---------- */
+.budget-app .rl { display: flex; flex-direction: column; gap: 12px; }
+.budget-app .rl-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 12px; background: var(--row-sub); border: 1px solid var(--line); border-radius: 10px; }
+.budget-app .rl-search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; background: var(--input); border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 10px; }
+.budget-app .rl-search span { color: var(--muted); font-size: 16px; }
+.budget-app .rl-search input { border: 0; outline: 0; background: transparent; padding: 8px 0; width: 100%; font-size: 14px; }
+.budget-app .rl-filter { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: .03em; }
+.budget-app .rl-filter select { min-width: 150px; padding: 7px 8px; border-radius: 8px; font-size: 13.5px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.budget-app .rl-count { margin-left: auto; color: var(--muted); font-size: 13px; align-self: center; }
+.budget-app .rl-tools { display: flex; gap: 8px; align-self: center; }
+.budget-app .rl-row { cursor: pointer; }
+.budget-app .rl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.budget-app .rl-row[data-highlight] > td { background: var(--good-soft); }
+.budget-app .rl-row.tone-bad > td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.budget-app .rl-row.tone-warn > td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.budget-app .rl-empty { text-align: center; padding: 28px 12px !important; color: var(--muted); }
+.budget-app .rl-link { font-weight: 700; color: var(--accent); text-decoration: none; }
+.budget-app .rl-link:hover { text-decoration: underline; }
+.budget-app .block { display: block; }
+.budget-app .rl-overlay { position: fixed; inset: 0; background: var(--overlay, rgba(15, 20, 30, .45)); z-index: 48; /* above the header (35), below dialogs (50) so Edit opened from the drawer shows on top */ display: flex; justify-content: flex-end; }
+.budget-app .rl-drawer { width: min(560px, 100vw); height: 100%; background: var(--surface); box-shadow: var(--elevation-lg, 0 16px 40px rgba(0, 0, 0, .2)); display: flex; flex-direction: column; overflow-y: auto; animation: rl-in .18s ease-out; }
+@keyframes rl-in { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.budget-app .rl-drawer header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--line); border-top: 4px solid var(--accent); position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.budget-app .rl-drawer header h2 { font-size: 18px; }
+.budget-app .rl-close { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; width: 34px; height: 34px; font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink); }
+.budget-app .rl-detail { margin: 0; padding: 12px 22px; display: grid; grid-template-columns: 1fr; }
+.budget-app .rl-detail > div { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px dashed var(--line); }
+.budget-app .rl-detail dt { color: var(--muted); font-weight: 600; font-size: 13px; }
+.budget-app .rl-detail dd { margin: 0; font-weight: 500; }
+.budget-app .rl-drawer > .scroll { margin: 4px 22px 12px; }
+.budget-app .rl-drawer footer { margin-top: auto; padding: 14px 22px; border-top: 1px solid var(--line); background: var(--row-sub); position: sticky; bottom: 0; flex-wrap: wrap; }
+@media (max-width: 640px) { .budget-app .rl-detail > div { grid-template-columns: 1fr; gap: 2px; } }
+
+/* ---------- budget page ---------- */
+.budget-app .br-head { display: grid; grid-template-columns: 1fr auto; gap: 14px 24px; align-items: start; }
+.budget-app .br-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .06em; }
+.budget-app .br-title h1 { font-size: 26px; font-weight: 750; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 4px; }
+.budget-app .br-title h1 .pill { font-size: 13px; }
+.budget-app .br-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; max-width: 560px; }
+.budget-app .br-meta { grid-column: 1 / -1; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.budget-app .br-meta dt { font-size: 11.5px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+.budget-app .br-meta dd { margin: 2px 0 0; font-weight: 600; }
+.budget-app .br-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.budget-app .br-kpis.compact { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.budget-app .br-kpi { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--line-strong); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); }
+.budget-app .br-kpi span { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.budget-app .br-kpi b { font-size: 22px; font-weight: 750; color: var(--heading); font-variant-numeric: tabular-nums; }
+.budget-app .br-kpi small { color: var(--muted); font-size: 12px; }
+.budget-app .br-kpi.accent { border-top-color: var(--accent); }
+.budget-app .br-kpi.good { border-top-color: var(--good); }
+.budget-app .br-kpi.warn { border-top-color: var(--warn); }
+.budget-app .br-kpi.bad { border-top-color: var(--bad); }
+.budget-app .br-kpi.bad b { color: var(--bad); }
+.budget-app .br-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.budget-app .br-versions li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.budget-app .br-versions li[aria-current] { border-color: var(--accent); background: var(--b-accent-soft); }
+.budget-app .br-versions a { text-decoration: none; color: var(--ink); }
+@media (max-width: 820px) { .budget-app .br-head { grid-template-columns: 1fr; } .budget-app .br-actions { justify-content: flex-start; } }
+
+/* ---------- Edit budget: all sections on one page ---------- */
+.budget-app .wz-sheetbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--accent); border-radius: 12px; box-shadow: var(--shadow-md); }
+.budget-app .wz-sheetbar nav { display: flex; flex-wrap: wrap; gap: 4px; }
+.budget-app .wz-sheetbar nav button { border: 1px solid var(--line); background: var(--row-sub); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.budget-app .wz-sheetbar nav button:hover { border-color: var(--accent); color: var(--accent); }
+.budget-app .wz-sheetbar nav button.has-problem { border-color: var(--bad); color: var(--bad); }
+.budget-app .wz-sheet-total { margin-left: auto; font-size: 14px; }
+.budget-app .wz-sheet-total em { color: var(--muted); font-style: normal; font-size: 13px; }
+.budget-app .wz-sheet .wz-sec { padding-bottom: 22px; margin-bottom: 22px; border-bottom: 2px solid var(--line); scroll-margin-top: 80px; }
+.budget-app .wz-sheet .wz-sec:last-of-type { border-bottom: 0; }
+
+/* ---------- Round 2 refresh (26 Nov 2026): same look as the rest of Chandak Workspace ----------
+   Visual only. Every link, tab and step is still there; less-used links sit in "More". */
+.budget-app .top-outer { border-top: 0; }
+.budget-app .top { box-shadow: none; border-bottom: 1px solid var(--line); background: var(--surface); }
+.budget-app .crumbs .crumb-project { color: var(--ink); font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.budget-app .crumbs .crumb-project:hover { color: var(--accent); }
+.budget-app .icon-link { min-height: 36px; padding: 0 12px; border-radius: var(--radius-button, 6px); border: 1px solid var(--line-strong); color: var(--ink); background: var(--surface); font-size: 13.5px; font-weight: 600; }
+.budget-app .icon-link:hover { color: var(--ink); border-color: var(--line-strong); background: var(--row-sub); }
+.budget-app .icon-link.strong { border-color: var(--line-strong); color: var(--ink); }
+.budget-app .icon-link.cta { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.budget-app .icon-link.cta:hover { background: var(--accent); opacity: .92; color: var(--accent-ink); }
+
+/* "More" menu */
+.budget-app .more-menu { position: relative; }
+.budget-app .more-menu > summary { list-style: none; cursor: pointer; border-color: transparent; background: transparent; color: var(--ink); }
+.budget-app .more-menu > summary::-webkit-details-marker { display: none; }
+.budget-app .more-menu[open] > summary, .budget-app .more-menu.has-current > summary { background: var(--row-sub); border-color: var(--line); }
+.budget-app .more-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 280px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card, 10px); box-shadow: var(--elevation-lg, 0 16px 40px rgba(16,24,40,.16)); }
+.budget-app .more-menu-list a { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.budget-app .more-menu-list a span { font-size: 14px; font-weight: 600; }
+.budget-app .more-menu-list a small { font-size: 12.5px; color: var(--muted); font-weight: 400; }
+.budget-app .more-menu-list a:hover { background: var(--row-sub); }
+.budget-app .more-menu-list a[aria-current=page] { background: var(--b-accent-soft); }
+.budget-app .more-menu-list a[aria-current=page] span { color: var(--accent); }
+
+/* Section tabs: plain underline, one accent */
+.budget-app .areas a { color: var(--muted); font-weight: 500; font-size: 14px; padding: 10px 2px; margin-right: 22px; }
+.budget-app .areas a:hover { color: var(--ink); }
+.budget-app .areas a[aria-current=page] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+
+/* Sub-views: one segmented control */
+.budget-app .subtabs-row { border-top: 0; padding-block: 10px 12px; }
+.budget-app .subtabs-row .tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--row-group); border-radius: 8px; }
+.budget-app .subtabs-row .tabs a { padding: 6px 14px; font-size: 13.5px; font-weight: 500; color: var(--ink); border: 0; border-radius: 6px; background: transparent; }
+.budget-app .subtabs-row .tabs a:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.budget-app .subtabs-row .tabs a[aria-current=page] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(16,24,40,.08); border: 0; }
+
+/* Progress steps: quiet, green when done */
+.budget-app .stepper { gap: 6px; font-size: 12.5px; font-weight: 500; }
+.budget-app .stepper li.done { color: var(--good); font-weight: 600; }
+.budget-app .stepper li.current { color: var(--ink); font-weight: 600; }
+.budget-app .stepper li.done .dot { border-color: transparent; background: var(--good-soft); color: var(--good); }
+.budget-app .stepper li.current .dot { background: transparent; border-color: var(--accent); color: var(--accent); }
+.budget-app .stepper li + li::before { background: color-mix(in srgb, var(--good) 35%, var(--line)); width: 14px; }
+
+/* Cards and tables: same radius, border and header as the core app */
+.budget-app .panel { border-radius: var(--radius-card, 10px); box-shadow: none; }
+.budget-app th { background: var(--row-sub); color: var(--muted); font-size: 12px; font-weight: 600; }
+.budget-app tbody tr:hover > td { background: var(--row-sub); }
+
+/* Number tiles (board 18, 1 Dec 2026): a figure wrapped for its +/- colour keeps the tile's large size */
+.budget-app .br-kpi b span, .budget-app .kpi b span { font-size: inherit; font-weight: inherit; color: inherit; }
+.budget-app .br-kpi b span.neg, .budget-app .kpi b span.neg { color: var(--bad); }
+
+/* Project tabs on phones (board 18): full words, the row swipes instead of squeezing them together */
+.budget-app .areas > a { flex-shrink: 0; }
+
+/* Phones (board 18, 1 Dec 2026): show/hide helpers and the project cards on Budget home */
+.budget-app .phone-only { display: none; }
+@media (max-width: 639px) {
+  .budget-app .phone-hide { display: none !important; }
+  .budget-app .phone-only { display: block; }
+  .budget-app .pm-cards { display: flex; flex-direction: column; gap: 10px; }
+  .budget-app .pm-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  .budget-app .pm-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .budget-app .pm-card-name { font-weight: 700; font-size: 15px; color: var(--heading); }
+  .budget-app .pm-card-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .budget-app .pm-card-figs span { display: block; font-size: 11.5px; color: var(--muted); }
+  .budget-app .pm-card-figs b { font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--heading); }
+  .budget-app .pm-card-figs b.neg { color: var(--bad); }
+}
+
+/* One writing style (board 18, 1 Dec 2026): labels and table headings in sentence case, like the rest of the app */
+.budget-app :is(.ctl, .chip, th, .field-label, .cf-section h4, .rl-filter, .br-meta dt) { text-transform: none; letter-spacing: normal; }
+
+/* Sign-off buttons with their message underneath (the message used to squeeze into a narrow column beside them) */
+.budget-app .signoff-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
+.budget-app .signoff-actions > .banner { margin: 0; width: 100%; max-width: 460px; }
+@media (max-width: 760px) { .budget-app .signoff-actions { align-items: stretch; } }
+
+/* Create budget, budget lines: keep the tower and "CTC set as" pickers readable and headers on one line. */
+.budget-app .wz-lines th { white-space: nowrap; }
+.budget-app .wz-lines td select { min-width: 132px; }
+.budget-app .wz-lines .wz-rate select { min-width: 0; }
+/* Create budget, GST lines: every field the same height and on one baseline. */
+.budget-app .wz-gst .mg-row { align-items: flex-end; }
+.budget-app .wz-gst .mg-row :is(input, select) { height: 36px; box-sizing: border-box; }
+
+/* ---------- Redesign, 11 Dec 2026: one-line headers, number boxes, row actions, aligned forms ---------- */
+/* Column headings are the head fields: never wrap them; the column grows instead and the table scrolls sideways. */
+.budget-app th, .budget-dialog th { white-space: nowrap; font-size: 12px; font-weight: 600; letter-spacing: .01em; vertical-align: bottom; }
+.budget-app th { color: var(--accent-soft-text, var(--accent)); background: var(--b-accent-soft); }
+.budget-app th.label { min-width: 15rem; }
+.budget-app th.label-sm { min-width: 10rem; }
+.budget-app th.acts, .budget-dialog th.acts { width: 1%; text-align: center; }
+/* Editable grids: headers stay visible while the rows scroll. */
+.budget-app .scroll:has(> table:is(.mg-grid, .wz-lines)) { max-height: 72vh; overflow: auto; }
+.budget-app table:is(.mg-grid, .wz-lines) thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--line); }
+
+/* Number boxes: same height everywhere, figures right-aligned and lined up. */
+.budget-app input[inputmode=decimal], .budget-app input[inputmode=numeric],
+.budget-dialog input[inputmode=decimal], .budget-dialog input[inputmode=numeric] { text-align: right; font-variant-numeric: tabular-nums; }
+.budget-app td :is(input:not([type=checkbox]):not([type=radio]), select), .budget-dialog td :is(input:not([type=checkbox]):not([type=radio]), select) { height: 34px; box-sizing: border-box; }
+.budget-app td input.amt, .budget-dialog td input[inputmode=decimal] { min-width: 96px; }
+
+/* Row actions: + add below, duplicate, remove. Same 30 px icon buttons on every table. */
+.budget-app .row-acts, .budget-dialog .row-acts { display: flex; gap: 4px; justify-content: center; flex-wrap: nowrap; }
+.budget-app .row-act, .budget-dialog .row-act { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--accent); cursor: pointer; transition: background-color .12s ease, color .12s ease, border-color .12s ease; }
+.budget-app .row-act:hover:not(:disabled), .budget-dialog .row-act:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.budget-app .row-act.del, .budget-dialog .row-act.del { color: var(--bad); }
+.budget-app .row-act.del:hover:not(:disabled), .budget-dialog .row-act.del:hover:not(:disabled) { background: var(--bad); border-color: var(--bad); color: #fff; }
+.budget-app .row-act:disabled, .budget-dialog .row-act:disabled { opacity: .35; cursor: not-allowed; }
+.budget-app .row-act:focus-visible, .budget-dialog .row-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.budget-app .wz-ro.record-readonly .row-acts { display: none; }
+
+/* Forms and dialogs: labels on one line above equal-height boxes. */
+.budget-dialog .budget-modal-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.budget-dialog .budget-modal-field > label { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.budget-dialog .budget-modal-field :is(input:not([type=checkbox]):not([type=radio]), select) { height: 38px; box-sizing: border-box; width: 100%; }
+.budget-app .mg-row > label, .budget-app .row > label { white-space: nowrap; }
+.budget-app .wz-gst .mg-row input[inputmode=decimal] { min-width: 90px; }
+.split-builder-table { width: 100%; }
+.split-builder-table th { white-space: nowrap; color: var(--accent); background: var(--b-accent-soft, var(--row-group)); }
+.split-builder-table th.n { text-align: right; }
+
+@media print {
+  .budget-app .scroll:has(> table:is(.mg-grid, .wz-lines)) { max-height: none; overflow: visible; }
+  .budget-app .row-acts { display: none; }
+}
+
+/* Project areas (Create / Edit budget step 1 and Project setup): field names on one line, boxes on one baseline. */
+.budget-app .wz-areas { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-items: end; }
+.budget-app .wz-areas label { white-space: nowrap; min-width: 0; }
+.budget-app .wz-areas .fld-lbl, .budget-app .wz-areas label > span:first-child > span:first-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-app .wz-areas label > span:first-child:not(.fld-lbl) { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; min-height: 18px; }
+
+/* Budget lines: "+ Add line" right under the last line, on the left; row buttons stay in view on the right. */
+.budget-app .wz-lines tr.add-row td { background: var(--surface); padding: 8px 10px; border-bottom: 1px dashed var(--line); }
+.budget-app .wz-lines tr.add-row .btn-action { position: sticky; left: 10px; }
+.budget-app .wz-lines tr:not(.add-row):not(.total) > :is(th, td):last-child:not(:only-child) { position: sticky; right: 0; background: var(--surface); box-shadow: -1px 0 0 var(--line); }
+.budget-app .wz-lines thead th:last-child { z-index: 3; background: var(--b-accent-soft); }

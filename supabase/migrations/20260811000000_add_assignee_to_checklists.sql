@@ -1,0 +1,1 @@
+﻿ALTER TABLE public.task_checklists ADD COLUMN IF NOT EXISTS assignee_id UUID REFERENCES public.user_master(id) ON DELETE SET NULL;

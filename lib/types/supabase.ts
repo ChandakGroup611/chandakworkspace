@@ -1,0 +1,4117 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
+  public: {
+    Tables: {
+      activity_events: {
+        Row: {
+          event_type: string
+          id: string
+          is_deleted: boolean | null
+          module_type: string
+          new_value: Json | null
+          old_value: Json | null
+          performed_at: string
+          performed_by: string
+          record_id: string
+        }
+        Insert: {
+          event_type: string
+          id?: string
+          is_deleted?: boolean | null
+          module_type: string
+          new_value?: Json | null
+          old_value?: Json | null
+          performed_at?: string
+          performed_by: string
+          record_id: string
+        }
+        Update: {
+          event_type?: string
+          id?: string
+          is_deleted?: boolean | null
+          module_type?: string
+          new_value?: Json | null
+          old_value?: Json | null
+          performed_at?: string
+          performed_by?: string
+          record_id?: string
+        }
+        Relationships: []
+      }
+      approval_types: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: number | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      assets: {
+        Row: {
+          asset_tag: string
+          assigned_user_id: string | null
+          code: string
+          created_at: string
+          department_id: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          asset_tag: string
+          assigned_user_id?: string | null
+          code: string
+          created_at?: string
+          department_id?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          asset_tag?: string
+          assigned_user_id?: string | null
+          code?: string
+          created_at?: string
+          department_id?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assets_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assets_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attachments: {
+        Row: {
+          file_name: string
+          file_size: number
+          id: string
+          is_deleted: boolean
+          mime_type: string
+          module_type: string
+          original_file_name: string
+          record_id: string
+          storage_path: string
+          uploaded_at: string
+          uploaded_by: string
+        }
+        Insert: {
+          file_name: string
+          file_size: number
+          id?: string
+          is_deleted?: boolean
+          mime_type: string
+          module_type: string
+          original_file_name: string
+          record_id: string
+          storage_path: string
+          uploaded_at?: string
+          uploaded_by: string
+        }
+        Update: {
+          file_name?: string
+          file_size?: number
+          id?: string
+          is_deleted?: boolean
+          mime_type?: string
+          module_type?: string
+          original_file_name?: string
+          record_id?: string
+          storage_path?: string
+          uploaded_at?: string
+          uploaded_by?: string
+        }
+        Relationships: []
+      }
+      auth_session_logs: {
+        Row: {
+          device_metadata: Json | null
+          id: string
+          ip_address: string | null
+          is_active: boolean
+          last_activity: string
+          login_time: string
+          session_token: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          device_metadata?: Json | null
+          id?: string
+          ip_address?: string | null
+          is_active?: boolean
+          last_activity?: string
+          login_time?: string
+          session_token: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          device_metadata?: Json | null
+          id?: string
+          ip_address?: string | null
+          is_active?: boolean
+          last_activity?: string
+          login_time?: string
+          session_token?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "auth_session_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      companies: {
+        Row: {
+          address: string | null
+          code: string
+          contact: string | null
+          created_at: string | null
+          created_by: string | null
+          email: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          name: string
+          remarks: string | null
+          short_name: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          address?: string | null
+          code?: string
+          contact?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          email?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          name: string
+          remarks?: string | null
+          short_name?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          address?: string | null
+          code?: string
+          contact?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          email?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          name?: string
+          remarks?: string | null
+          short_name?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "companies_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "companies_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "companies_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "companies_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      company_master: {
+        Row: {
+          company_code: string
+          company_name: string
+          contact_person: string | null
+          created_at: string | null
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          email: string | null
+          id: string
+          industry: string | null
+          is_active: boolean | null
+          is_deleted: boolean | null
+          phone: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          company_code: string
+          company_name: string
+          contact_person?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          email?: string | null
+          id?: string
+          industry?: string | null
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          phone?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          company_code?: string
+          company_name?: string
+          contact_person?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          email?: string | null
+          id?: string
+          industry?: string | null
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          phone?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      custom_field_definitions: {
+        Row: {
+          created_at: string
+          field_key: string
+          field_label: string
+          field_type: string
+          id: string
+          is_deleted: boolean
+          is_required: boolean
+          module: string
+          options: string[] | null
+        }
+        Insert: {
+          created_at?: string
+          field_key: string
+          field_label: string
+          field_type: string
+          id?: string
+          is_deleted?: boolean
+          is_required?: boolean
+          module: string
+          options?: string[] | null
+        }
+        Update: {
+          created_at?: string
+          field_key?: string
+          field_label?: string
+          field_type?: string
+          id?: string
+          is_deleted?: boolean
+          is_required?: boolean
+          module?: string
+          options?: string[] | null
+        }
+        Relationships: []
+      }
+      departments: {
+        Row: {
+          code: string
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          manager_id: string | null
+          name: string
+          scope_id: number | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          manager_id?: string | null
+          name: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          manager_id?: string | null
+          name?: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      designations: {
+        Row: {
+          code: string
+          created_at: string
+          department_id: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: number | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          department_id: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          department_id?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "designations_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_queue: {
+        Row: {
+          body_template: string
+          created_at: string
+          id: string
+          is_sent: boolean
+          recipient_email: string
+          sent_at: string | null
+          subject: string
+        }
+        Insert: {
+          body_template: string
+          created_at?: string
+          id?: string
+          is_sent?: boolean
+          recipient_email: string
+          sent_at?: string | null
+          subject: string
+        }
+        Update: {
+          body_template?: string
+          created_at?: string
+          id?: string
+          is_sent?: boolean
+          recipient_email?: string
+          sent_at?: string | null
+          subject?: string
+        }
+        Relationships: []
+      }
+      event_queue: {
+        Row: {
+          created_at: string
+          entity_id: string
+          entity_type: string
+          id: string
+          operation: string
+          payload: Json
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          entity_id: string
+          entity_type: string
+          id?: string
+          operation: string
+          payload?: Json
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          operation?: string
+          payload?: Json
+          status?: string
+        }
+        Relationships: []
+      }
+      issue_subtypes: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          issue_type_id: string
+          name: string
+          scope_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          issue_type_id: string
+          name: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          issue_type_id?: string
+          name?: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "issue_subtypes_issue_type_id_fkey"
+            columns: ["issue_type_id"]
+            isOneToOne: false
+            referencedRelation: "issue_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "issue_subtypes_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      issue_types: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "issue_types_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      master_audit_logs: {
+        Row: {
+          actor_id: string | null
+          after_values: Json | null
+          before_values: Json | null
+          created_at: string
+          id: string
+          ip_address: string | null
+          master_table: string
+          operation: string
+          record_id: string
+          user_agent: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          master_table: string
+          operation: string
+          record_id: string
+          user_agent?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          master_table?: string
+          operation?: string
+          record_id?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      notification_history: {
+        Row: {
+          action_type: string
+          actor: string
+          created_at: string
+          entity_id: string
+          entity_type: string
+          id: string
+          original_notification_id: string
+          read_at: string
+          target_user_id: string
+        }
+        Insert: {
+          action_type: string
+          actor: string
+          created_at?: string
+          entity_id: string
+          entity_type: string
+          id?: string
+          original_notification_id: string
+          read_at?: string
+          target_user_id: string
+        }
+        Update: {
+          action_type?: string
+          actor?: string
+          created_at?: string
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          original_notification_id?: string
+          read_at?: string
+          target_user_id?: string
+        }
+        Relationships: []
+      }
+      notification_queue: {
+        Row: {
+          action_type: string | null
+          actor: string | null
+          created_at: string
+          entity_id: string | null
+          entity_type: string | null
+          id: string
+          is_read: boolean
+          module: string | null
+          payload: Json
+          priority_level: string | null
+          recipient_id: string | null
+          redirect_url: string | null
+          target_user_id: string | null
+        }
+        Insert: {
+          action_type?: string | null
+          actor?: string | null
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+          is_read?: boolean
+          module?: string | null
+          payload: Json
+          priority_level?: string | null
+          recipient_id?: string | null
+          redirect_url?: string | null
+          target_user_id?: string | null
+        }
+        Update: {
+          action_type?: string | null
+          actor?: string | null
+          created_at?: string
+          entity_id?: string | null
+          entity_type?: string | null
+          id?: string
+          is_read?: boolean
+          module?: string | null
+          payload?: Json
+          priority_level?: string | null
+          recipient_id?: string | null
+          redirect_url?: string | null
+          target_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_queue_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_queue_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_queue_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_queue_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      permissions: {
+        Row: {
+          action: string
+          code: string
+          created_at: string
+          display_group: string | null
+          id: string
+          module: string
+          name: string
+          resource_type: string | null
+          submodule: string | null
+        }
+        Insert: {
+          action: string
+          code: string
+          created_at?: string
+          display_group?: string | null
+          id?: string
+          module: string
+          name: string
+          resource_type?: string | null
+          submodule?: string | null
+        }
+        Update: {
+          action?: string
+          code?: string
+          created_at?: string
+          display_group?: string | null
+          id?: string
+          module?: string
+          name?: string
+          resource_type?: string | null
+          submodule?: string | null
+        }
+        Relationships: []
+      }
+      priority_master: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          max_sla_hours: number | null
+          min_sla_hours: number | null
+          priority_code: string
+          priority_color: string | null
+          priority_name: string
+          scope_id: string | null
+          scope_type: string | null
+          sla_max_minutes: number | null
+          sla_min_minutes: number | null
+          sla_standard_minutes: number | null
+          sla_start_from: string | null
+          updated_at: string
+          warning_sla_hours: number | null
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          max_sla_hours?: number | null
+          min_sla_hours?: number | null
+          priority_code: string
+          priority_color?: string | null
+          priority_name: string
+          scope_id?: string | null
+          scope_type?: string | null
+          sla_max_minutes?: number | null
+          sla_min_minutes?: number | null
+          sla_standard_minutes?: number | null
+          sla_start_from?: string | null
+          updated_at?: string
+          warning_sla_hours?: number | null
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          max_sla_hours?: number | null
+          min_sla_hours?: number | null
+          priority_code?: string
+          priority_color?: string | null
+          priority_name?: string
+          scope_id?: string | null
+          scope_type?: string | null
+          sla_max_minutes?: number | null
+          sla_min_minutes?: number | null
+          sla_standard_minutes?: number | null
+          sla_start_from?: string | null
+          updated_at?: string
+          warning_sla_hours?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "master_priorities_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      requirement_approvals: {
+        Row: {
+          approver_id: string
+          comments: string | null
+          created_at: string | null
+          id: string
+          requested_by: string | null
+          requirement_id: string
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          approver_id: string
+          comments?: string | null
+          created_at?: string | null
+          id?: string
+          requested_by?: string | null
+          requirement_id: string
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          approver_id?: string
+          comments?: string | null
+          created_at?: string | null
+          id?: string
+          requested_by?: string | null
+          requirement_id?: string
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "requirement_approvals_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "requirements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      requirement_audit_logs: {
+        Row: {
+          actor_id: string
+          after_values: Json | null
+          before_values: Json | null
+          created_at: string
+          id: string
+          ip_address: string | null
+          operation: string
+          requirement_id: string
+          user_agent: string | null
+        }
+        Insert: {
+          actor_id: string
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          operation: string
+          requirement_id: string
+          user_agent?: string | null
+        }
+        Update: {
+          actor_id?: string
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          operation?: string
+          requirement_id?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      requirement_tasks: {
+        Row: {
+          id: string
+          linked_at: string | null
+          linked_by: string | null
+          requirement_id: string
+          task_id: string
+        }
+        Insert: {
+          id?: string
+          linked_at?: string | null
+          linked_by?: string | null
+          requirement_id: string
+          task_id: string
+        }
+        Update: {
+          id?: string
+          linked_at?: string | null
+          linked_by?: string | null
+          requirement_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "requirement_tasks_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "requirements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "requirement_tasks_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      requirement_versions: {
+        Row: {
+          created_at: string
+          id: string
+          requirement_id: string
+          snapshot_payload: Json
+          version_tag: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          requirement_id: string
+          snapshot_payload: Json
+          version_tag: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          requirement_id?: string
+          snapshot_payload?: Json
+          version_tag?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "requirement_versions_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "requirements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      requirement_watchers: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          requirement_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          requirement_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          requirement_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "requirement_watchers_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "requirements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      requirements: {
+        Row: {
+          code: string
+          created_at: string
+          creator_id: string
+          custom_fields: Json | null
+          deleted_at: string | null
+          deleted_by: string | null
+          department_id: string
+          functional_scope: string | null
+          id: string
+          is_deleted: boolean
+          objective: string | null
+          status_id: string
+          technical_scope: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          creator_id: string
+          custom_fields?: Json | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          department_id: string
+          functional_scope?: string | null
+          id?: string
+          is_deleted?: boolean
+          objective?: string | null
+          status_id: string
+          technical_scope?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          creator_id?: string
+          custom_fields?: Json | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          department_id?: string
+          functional_scope?: string | null
+          id?: string
+          is_deleted?: boolean
+          objective?: string | null
+          status_id?: string
+          technical_scope?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "requirements_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "requirements_status_id_fkey"
+            columns: ["status_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      role_permissions: {
+        Row: {
+          created_at: string
+          id: string
+          permission_id: string
+          role_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          permission_id: string
+          role_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          permission_id?: string
+          role_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_permission_id_fkey"
+            columns: ["permission_id"]
+            isOneToOne: false
+            referencedRelation: "permissions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "role_permissions_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      roles: {
+        Row: {
+          code: string
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          department_id: string | null
+          description: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean
+          is_system: boolean | null
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          department_id?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean
+          is_system?: boolean | null
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          department_id?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean
+          is_system?: boolean | null
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "roles_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scope_master_mapping: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_required: boolean | null
+          master_key: string
+          scope_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_required?: boolean | null
+          master_key: string
+          scope_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_required?: boolean | null
+          master_key?: string
+          scope_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scope_master_mapping_scope_id_fkey"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      security_audit_logs: {
+        Row: {
+          actor_id: string
+          created_at: string
+          description: string
+          id: string
+          ip_address: string | null
+          operation: string
+          user_agent: string | null
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          description: string
+          id?: string
+          ip_address?: string | null
+          operation: string
+          user_agent?: string | null
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          description?: string
+          id?: string
+          ip_address?: string | null
+          operation?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      software_modules: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: string | null
+          system_id: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: string | null
+          system_id: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: string | null
+          system_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "software_modules_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "software_modules_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "software_systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      software_submodules: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          module_id: string
+          name: string
+          scope_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          module_id: string
+          name: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          module_id?: string
+          name?: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "software_submodules_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "software_modules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "software_submodules_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      software_systems: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "software_systems_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      status_master: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string | null
+          id: string
+          is_active: boolean
+          is_closed: boolean | null
+          is_default: boolean | null
+          is_deleted: boolean
+          is_reopen: boolean | null
+          is_terminal: boolean | null
+          module: string
+          scope_id: string | null
+          scope_type: string | null
+          status_code: string
+          status_color: string | null
+          status_name: string
+          status_order: number | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_closed?: boolean | null
+          is_default?: boolean | null
+          is_deleted?: boolean
+          is_reopen?: boolean | null
+          is_terminal?: boolean | null
+          module: string
+          scope_id?: string | null
+          scope_type?: string | null
+          status_code: string
+          status_color?: string | null
+          status_name: string
+          status_order?: number | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_closed?: boolean | null
+          is_default?: boolean | null
+          is_deleted?: boolean
+          is_reopen?: boolean | null
+          is_terminal?: boolean | null
+          module?: string
+          scope_id?: string | null
+          scope_type?: string | null
+          status_code?: string
+          status_color?: string | null
+          status_name?: string
+          status_order?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_states_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_activity_logs: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string | null
+          id: string
+          new_state: Json | null
+          old_state: Json | null
+          task_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string | null
+          id?: string
+          new_state?: Json | null
+          old_state?: Json | null
+          task_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string | null
+          id?: string
+          new_state?: Json | null
+          old_state?: Json | null
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_activity_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_activity_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_activity_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_activity_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      task_attachments: {
+        Row: {
+          created_at: string | null
+          file_name: string
+          file_type: string | null
+          file_url: string
+          id: string
+          size: number | null
+          task_id: string | null
+          uploaded_by: string | null
+          version: number | null
+        }
+        Insert: {
+          created_at?: string | null
+          file_name: string
+          file_type?: string | null
+          file_url: string
+          id?: string
+          size?: number | null
+          task_id?: string | null
+          uploaded_by?: string | null
+          version?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          file_name?: string
+          file_type?: string | null
+          file_url?: string
+          id?: string
+          size?: number | null
+          task_id?: string | null
+          uploaded_by?: string | null
+          version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_attachments_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      task_audit_logs: {
+        Row: {
+          actor_id: string
+          after_values: Json | null
+          before_values: Json | null
+          created_at: string
+          id: string
+          ip_address: string | null
+          operation: string
+          task_id: string
+          user_agent: string | null
+        }
+        Insert: {
+          actor_id: string
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          operation: string
+          task_id: string
+          user_agent?: string | null
+        }
+        Update: {
+          actor_id?: string
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          ip_address?: string | null
+          operation?: string
+          task_id?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
+      task_chat_messages: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_edited: boolean | null
+          message: string
+          reactions: Json | null
+          task_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_edited?: boolean | null
+          message: string
+          reactions?: Json | null
+          task_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_edited?: boolean | null
+          message?: string
+          reactions?: Json | null
+          task_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_chat_messages_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_chat_messages_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_chat_messages_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_chat_messages_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      task_checklists: {
+        Row: {
+          completed_at: string | null
+          completed_by: string | null
+          created_at: string
+          id: string
+          is_completed: boolean
+          label: string
+          task_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          completed_by?: string | null
+          created_at?: string
+          id?: string
+          is_completed?: boolean
+          label: string
+          task_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          completed_by?: string | null
+          created_at?: string
+          id?: string
+          is_completed?: boolean
+          label?: string
+          task_id?: string
+        }
+        Relationships: []
+      }
+      task_comments: {
+        Row: {
+          author_id: string
+          content: string
+          created_at: string
+          id: string
+          is_deleted: boolean
+          task_id: string
+        }
+        Insert: {
+          author_id: string
+          content: string
+          created_at?: string
+          id?: string
+          is_deleted?: boolean
+          task_id: string
+        }
+        Update: {
+          author_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_deleted?: boolean
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      task_custom_fields_master: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          field_key: string
+          field_name: string
+          field_type: string
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          is_required: boolean | null
+          options: Json | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          field_key: string
+          field_name: string
+          field_type: string
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          is_required?: boolean | null
+          options?: Json | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          field_key?: string
+          field_name?: string
+          field_type?: string
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          is_required?: boolean | null
+          options?: Json | null
+          workspace_id?: string
+        }
+        Relationships: []
+      }
+      task_dependencies: {
+        Row: {
+          created_at: string
+          dependency_type: string
+          id: string
+          predecessor_task_id: string
+          successor_task_id: string
+        }
+        Insert: {
+          created_at?: string
+          dependency_type?: string
+          id?: string
+          predecessor_task_id: string
+          successor_task_id: string
+        }
+        Update: {
+          created_at?: string
+          dependency_type?: string
+          id?: string
+          predecessor_task_id?: string
+          successor_task_id?: string
+        }
+        Relationships: []
+      }
+      task_mentions: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_read: boolean | null
+          mentioned_user_id: string | null
+          message_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          mentioned_user_id?: string | null
+          message_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          mentioned_user_id?: string | null
+          message_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_mentions_mentioned_user_id_fkey"
+            columns: ["mentioned_user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_mentions_mentioned_user_id_fkey"
+            columns: ["mentioned_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_mentions_mentioned_user_id_fkey"
+            columns: ["mentioned_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_mentions_mentioned_user_id_fkey"
+            columns: ["mentioned_user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "task_mentions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "task_chat_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_milestones: {
+        Row: {
+          created_at: string
+          id: string
+          is_reached: boolean
+          reached_at: string | null
+          target_date: string
+          task_id: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_reached?: boolean
+          reached_at?: string | null
+          target_date: string
+          task_id: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_reached?: boolean
+          reached_at?: string | null
+          target_date?: string
+          task_id?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      task_notifications: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_read: boolean | null
+          link: string | null
+          message: string
+          title: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          link?: string | null
+          message: string
+          title: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          link?: string | null
+          message?: string
+          title?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      task_types: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: number | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      task_watchers: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          task_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          task_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          task_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_watchers_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tasks: {
+        Row: {
+          created_at: string | null
+          created_by: string
+          custom_fields: Json | null
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string | null
+          end_date: string | null
+          estimated_hours: number | null
+          id: string
+          is_deleted: boolean | null
+          priority_id: string
+          start_date: string | null
+          status_id: string
+          subject: string
+          updated_at: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          created_by: string
+          custom_fields?: Json | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          end_date?: string | null
+          estimated_hours?: number | null
+          id?: string
+          is_deleted?: boolean | null
+          priority_id: string
+          start_date?: string | null
+          status_id: string
+          subject: string
+          updated_at?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string
+          custom_fields?: Json | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          end_date?: string | null
+          estimated_hours?: number | null
+          id?: string
+          is_deleted?: boolean | null
+          priority_id?: string
+          start_date?: string | null
+          status_id?: string
+          subject?: string
+          updated_at?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_priority_id_fkey"
+            columns: ["priority_id"]
+            isOneToOne: false
+            referencedRelation: "priority_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_status_id_fkey"
+            columns: ["status_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_members: {
+        Row: {
+          id: string
+          role: string | null
+          team_id: string | null
+          user_id: string | null
+        }
+        Insert: {
+          id?: string
+          role?: string | null
+          team_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          id?: string
+          role?: string | null
+          team_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_members_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      teams: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      ticket_activity_stream: {
+        Row: {
+          action: string
+          actor: string
+          after_values: Json | null
+          before_values: Json | null
+          created_at: string
+          event_type: string
+          id: string
+          ticket_id: string
+        }
+        Insert: {
+          action: string
+          actor: string
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          ticket_id: string
+        }
+        Update: {
+          action?: string
+          actor?: string
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          ticket_id?: string
+        }
+        Relationships: []
+      }
+      ticket_attachments: {
+        Row: {
+          created_at: string
+          file_name: string
+          file_url: string
+          id: string
+          ticket_id: string
+          uploader_id: string
+        }
+        Insert: {
+          created_at?: string
+          file_name: string
+          file_url: string
+          id?: string
+          ticket_id: string
+          uploader_id: string
+        }
+        Update: {
+          created_at?: string
+          file_name?: string
+          file_url?: string
+          id?: string
+          ticket_id?: string
+          uploader_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_attachments_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_audit_logs: {
+        Row: {
+          actor_id: string | null
+          after_values: Json | null
+          before_values: Json | null
+          created_at: string
+          id: string
+          operation: string
+          ticket_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          operation: string
+          ticket_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          after_values?: Json | null
+          before_values?: Json | null
+          created_at?: string
+          id?: string
+          operation?: string
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_audit_logs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      ticket_categories: {
+        Row: {
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          is_requirement_category: boolean | null
+          name: string
+          scope_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          is_requirement_category?: boolean | null
+          name: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          is_requirement_category?: boolean | null
+          name?: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_categories_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_chats: {
+        Row: {
+          author: string
+          content: string
+          created_at: string
+          id: string
+          is_private: boolean
+          mentions: string[] | null
+          reactions: Json | null
+          read_by: string[] | null
+          ticket_id: string
+        }
+        Insert: {
+          author: string
+          content: string
+          created_at?: string
+          id?: string
+          is_private?: boolean
+          mentions?: string[] | null
+          reactions?: Json | null
+          read_by?: string[] | null
+          ticket_id: string
+        }
+        Update: {
+          author?: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_private?: boolean
+          mentions?: string[] | null
+          reactions?: Json | null
+          read_by?: string[] | null
+          ticket_id?: string
+        }
+        Relationships: []
+      }
+      ticket_comments: {
+        Row: {
+          author_id: string
+          content: string
+          created_at: string
+          id: string
+          is_deleted: boolean
+          ticket_id: string
+        }
+        Insert: {
+          author_id: string
+          content: string
+          created_at?: string
+          id?: string
+          is_deleted?: boolean
+          ticket_id: string
+        }
+        Update: {
+          author_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_deleted?: boolean
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_comments_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_meetings: {
+        Row: {
+          action_items: string[] | null
+          agenda: string
+          created_at: string
+          description: string | null
+          end_time: string
+          id: string
+          meeting_mode: string
+          meeting_url: string
+          mom_notes: string | null
+          organizer: string
+          participants: string[]
+          start_time: string
+          status: string
+          ticket_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          action_items?: string[] | null
+          agenda: string
+          created_at?: string
+          description?: string | null
+          end_time: string
+          id?: string
+          meeting_mode?: string
+          meeting_url: string
+          mom_notes?: string | null
+          organizer: string
+          participants?: string[]
+          start_time: string
+          status?: string
+          ticket_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          action_items?: string[] | null
+          agenda?: string
+          created_at?: string
+          description?: string | null
+          end_time?: string
+          id?: string
+          meeting_mode?: string
+          meeting_url?: string
+          mom_notes?: string | null
+          organizer?: string
+          participants?: string[]
+          start_time?: string
+          status?: string
+          ticket_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ticket_requirements: {
+        Row: {
+          id: string
+          linked_at: string | null
+          linked_by: string | null
+          requirement_id: string
+          ticket_id: string
+        }
+        Insert: {
+          id?: string
+          linked_at?: string | null
+          linked_by?: string | null
+          requirement_id: string
+          ticket_id: string
+        }
+        Update: {
+          id?: string
+          linked_at?: string | null
+          linked_by?: string | null
+          requirement_id?: string
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_requirements_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "requirements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_requirements_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_scopes: {
+        Row: {
+          code: string
+          created_at: string | null
+          description: string | null
+          id: string
+          name: string
+        }
+        Insert: {
+          code: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          code?: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      ticket_sla_policies: {
+        Row: {
+          code: string
+          created_at: string
+          escalation_level: string
+          id: string
+          is_deleted: boolean
+          name: string
+          resolution_target_minutes: number
+          response_target_minutes: number
+          working_hours_code: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          escalation_level?: string
+          id?: string
+          is_deleted?: boolean
+          name: string
+          resolution_target_minutes: number
+          response_target_minutes: number
+          working_hours_code?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          escalation_level?: string
+          id?: string
+          is_deleted?: boolean
+          name?: string
+          resolution_target_minutes?: number
+          response_target_minutes?: number
+          working_hours_code?: string
+        }
+        Relationships: []
+      }
+      ticket_sla_trackers: {
+        Row: {
+          created_at: string
+          escalation_triggered: boolean
+          id: string
+          is_paused: boolean
+          pause_reason: string | null
+          paused_at: string | null
+          resolution_breached: boolean
+          response_breached: boolean
+          sla_policy_id: string
+          ticket_id: string
+          total_paused_minutes: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          escalation_triggered?: boolean
+          id?: string
+          is_paused?: boolean
+          pause_reason?: string | null
+          paused_at?: string | null
+          resolution_breached?: boolean
+          response_breached?: boolean
+          sla_policy_id: string
+          ticket_id: string
+          total_paused_minutes?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          escalation_triggered?: boolean
+          id?: string
+          is_paused?: boolean
+          pause_reason?: string | null
+          paused_at?: string | null
+          resolution_breached?: boolean
+          response_breached?: boolean
+          sla_policy_id?: string
+          ticket_id?: string
+          total_paused_minutes?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_sla_trackers_sla_policy_id_fkey"
+            columns: ["sla_policy_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_sla_policies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_sla_trackers_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: true
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_subcategories: {
+        Row: {
+          category_id: string
+          code: string
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_deleted: boolean
+          name: string
+          scope_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          category_id: string
+          code: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string
+          code?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_deleted?: boolean
+          name?: string
+          scope_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ticket_subcategories_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ticket_subcategories_scope_fk"
+            columns: ["scope_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_scopes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ticket_watchers: {
+        Row: {
+          created_at: string
+          id: string
+          ticket_id: string
+          user_id: string
+          watch_type: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          ticket_id: string
+          user_id: string
+          watch_type?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          ticket_id?: string
+          user_id?: string
+          watch_type?: string
+        }
+        Relationships: []
+      }
+      tickets: {
+        Row: {
+          asset_id: string | null
+          assignee_id: string | null
+          category_id: string | null
+          code: string
+          created_at: string
+          creator_id: string
+          custom_fields: Json | null
+          deleted_at: string | null
+          deleted_by: string | null
+          department_id: string
+          description: string | null
+          id: string
+          is_deleted: boolean
+          issue_sub_type_id: string | null
+          issue_type_id: string | null
+          module_id: string | null
+          priority_id: string | null
+          queue_owner_id: string | null
+          scope_type: string
+          software_system_id: string | null
+          status_id: string
+          sub_category_id: string | null
+          sub_module_id: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          asset_id?: string | null
+          assignee_id?: string | null
+          category_id?: string | null
+          code: string
+          created_at?: string
+          creator_id: string
+          custom_fields?: Json | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          department_id: string
+          description?: string | null
+          id?: string
+          is_deleted?: boolean
+          issue_sub_type_id?: string | null
+          issue_type_id?: string | null
+          module_id?: string | null
+          priority_id?: string | null
+          queue_owner_id?: string | null
+          scope_type?: string
+          software_system_id?: string | null
+          status_id: string
+          sub_category_id?: string | null
+          sub_module_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          asset_id?: string | null
+          assignee_id?: string | null
+          category_id?: string | null
+          code?: string
+          created_at?: string
+          creator_id?: string
+          custom_fields?: Json | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          department_id?: string
+          description?: string | null
+          id?: string
+          is_deleted?: boolean
+          issue_sub_type_id?: string | null
+          issue_type_id?: string | null
+          module_id?: string | null
+          priority_id?: string | null
+          queue_owner_id?: string | null
+          scope_type?: string
+          software_system_id?: string | null
+          status_id?: string
+          sub_category_id?: string | null
+          sub_module_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_tickets_assignee"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_assignee"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_assignee"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_assignee"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_creator"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_creator"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_creator"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_tickets_creator"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "tickets_asset_id_fkey"
+            columns: ["asset_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_issue_sub_type_id_fkey"
+            columns: ["issue_sub_type_id"]
+            isOneToOne: false
+            referencedRelation: "issue_subtypes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_issue_type_id_fkey"
+            columns: ["issue_type_id"]
+            isOneToOne: false
+            referencedRelation: "issue_types"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "software_modules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_priority_id_fkey"
+            columns: ["priority_id"]
+            isOneToOne: false
+            referencedRelation: "priority_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_queue_owner_id_fkey"
+            columns: ["queue_owner_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_queue_owner_id_fkey"
+            columns: ["queue_owner_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_queue_owner_id_fkey"
+            columns: ["queue_owner_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_queue_owner_id_fkey"
+            columns: ["queue_owner_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "tickets_software_system_id_fkey"
+            columns: ["software_system_id"]
+            isOneToOne: false
+            referencedRelation: "software_systems"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_status_id_fkey"
+            columns: ["status_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_sub_category_id_fkey"
+            columns: ["sub_category_id"]
+            isOneToOne: false
+            referencedRelation: "ticket_subcategories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_sub_module_id_fkey"
+            columns: ["sub_module_id"]
+            isOneToOne: false
+            referencedRelation: "software_submodules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_dashboard_preferences: {
+        Row: {
+          created_at: string | null
+          pinned_analytics: Json | null
+          saved_filters: Json | null
+          selected_theme: string | null
+          updated_at: string | null
+          user_id: string
+          widget_layout: Json | null
+        }
+        Insert: {
+          created_at?: string | null
+          pinned_analytics?: Json | null
+          saved_filters?: Json | null
+          selected_theme?: string | null
+          updated_at?: string | null
+          user_id: string
+          widget_layout?: Json | null
+        }
+        Update: {
+          created_at?: string | null
+          pinned_analytics?: Json | null
+          saved_filters?: Json | null
+          selected_theme?: string | null
+          updated_at?: string | null
+          user_id?: string
+          widget_layout?: Json | null
+        }
+        Relationships: []
+      }
+      user_department_access: {
+        Row: {
+          access_level: string
+          created_at: string
+          department_id: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          access_level: string
+          created_at?: string
+          department_id: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          access_level?: string
+          created_at?: string
+          department_id?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_department_access_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_master: {
+        Row: {
+          assigned_assets: string[] | null
+          created_at: string | null
+          department_id: string | null
+          designation_id: string | null
+          email: string
+          full_name: string
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          last_login_at: string | null
+          last_logout_at: string | null
+          last_active_at: string | null
+          manager_id: string | null
+          profile_photo: string | null
+          role_id: string | null
+          updated_at: string | null
+          user_code: string
+        }
+        Insert: {
+          assigned_assets?: string[] | null
+          created_at?: string | null
+          department_id?: string | null
+          designation_id?: string | null
+          email: string
+          full_name: string
+          id: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          last_login_at?: string | null
+          last_logout_at?: string | null
+          last_active_at?: string | null
+          manager_id?: string | null
+          profile_photo?: string | null
+          role_id?: string | null
+          updated_at?: string | null
+          user_code: string
+        }
+        Update: {
+          assigned_assets?: string[] | null
+          created_at?: string | null
+          department_id?: string | null
+          designation_id?: string | null
+          email?: string
+          full_name?: string
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          last_login_at?: string | null
+          last_logout_at?: string | null
+          last_active_at?: string | null
+          manager_id?: string | null
+          profile_photo?: string | null
+          role_id?: string | null
+          updated_at?: string | null
+          user_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_user_master_department"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_user_master_designation"
+            columns: ["designation_id"]
+            isOneToOne: false
+            referencedRelation: "designations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_user_master_role"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_master_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_master_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_master_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_master_manager_id_fkey"
+            columns: ["manager_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      user_master_audit_logs: {
+        Row: {
+          created_at: string
+          id: string
+          operation: string
+          payload: Json | null
+          performed_by: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          operation: string
+          payload?: Json | null
+          performed_by?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          operation?: string
+          payload?: Json | null
+          performed_by?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_permissions_snapshot: {
+        Row: {
+          company_scope: string[] | null
+          department_scope: string[] | null
+          permission_code: string
+          resource_scope: string | null
+          team_scope: string[] | null
+          updated_at: string
+          user_id: string
+          workspace_scope: string[] | null
+        }
+        Insert: {
+          company_scope?: string[] | null
+          department_scope?: string[] | null
+          permission_code: string
+          resource_scope?: string | null
+          team_scope?: string[] | null
+          updated_at?: string
+          user_id: string
+          workspace_scope?: string[] | null
+        }
+        Update: {
+          company_scope?: string[] | null
+          department_scope?: string[] | null
+          permission_code?: string
+          resource_scope?: string | null
+          team_scope?: string[] | null
+          updated_at?: string
+          user_id?: string
+          workspace_scope?: string[] | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_permissions_snapshot_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_permissions_snapshot_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_permissions_snapshot_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_permissions_snapshot_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      user_profiles: {
+        Row: {
+          created_at: string
+          department_id: string
+          designation_id: string | null
+          email: string
+          employee_code: string
+          employment_status_id: string
+          full_name: string
+          id: string
+          is_deleted: boolean
+          joining_date: string
+          mobile_number: string | null
+          profile_photo: string | null
+          reporting_manager_id: string | null
+          role_id: string
+          timezone: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          department_id: string
+          designation_id?: string | null
+          email: string
+          employee_code: string
+          employment_status_id?: string
+          full_name: string
+          id: string
+          is_deleted?: boolean
+          joining_date?: string
+          mobile_number?: string | null
+          profile_photo?: string | null
+          reporting_manager_id?: string | null
+          role_id: string
+          timezone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          department_id?: string
+          designation_id?: string | null
+          email?: string
+          employee_code?: string
+          employment_status_id?: string
+          full_name?: string
+          id?: string
+          is_deleted?: boolean
+          joining_date?: string
+          mobile_number?: string | null
+          profile_photo?: string | null
+          reporting_manager_id?: string | null
+          role_id?: string
+          timezone?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_profiles_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_profiles_designation_id_fkey"
+            columns: ["designation_id"]
+            isOneToOne: false
+            referencedRelation: "designations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_profiles_reporting_manager_id_fkey"
+            columns: ["reporting_manager_id"]
+            isOneToOne: false
+            referencedRelation: "user_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_profiles_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_roles_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      websocket_queue: {
+        Row: {
+          broadcast_payload: Json
+          channel_scope: string
+          created_at: string
+          event_name: string
+          id: string
+          status: string
+        }
+        Insert: {
+          broadcast_payload?: Json
+          channel_scope: string
+          created_at?: string
+          event_name: string
+          id?: string
+          status?: string
+        }
+        Update: {
+          broadcast_payload?: Json
+          channel_scope?: string
+          created_at?: string
+          event_name?: string
+          id?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      workflow_transition_departments: {
+        Row: {
+          department_id: string
+          transition_id: string
+        }
+        Insert: {
+          department_id: string
+          transition_id: string
+        }
+        Update: {
+          department_id?: string
+          transition_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_transition_departments_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_transition_departments_transition_id_fkey"
+            columns: ["transition_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_transitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_transition_logs: {
+        Row: {
+          actor_id: string
+          created_at: string
+          entity_id: string
+          entity_type: string
+          from_state_id: string | null
+          id: string
+          to_state_id: string | null
+        }
+        Insert: {
+          actor_id: string
+          created_at?: string
+          entity_id: string
+          entity_type: string
+          from_state_id?: string | null
+          id?: string
+          to_state_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          created_at?: string
+          entity_id?: string
+          entity_type?: string
+          from_state_id?: string | null
+          id?: string
+          to_state_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_transition_logs_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_transition_logs_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_transition_master: {
+        Row: {
+          allowed_role_id: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          from_status_id: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          requires_approval: boolean | null
+          scope_type: string
+          to_status_id: string
+        }
+        Insert: {
+          allowed_role_id?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          from_status_id?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          requires_approval?: boolean | null
+          scope_type: string
+          to_status_id: string
+        }
+        Update: {
+          allowed_role_id?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          from_status_id?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          requires_approval?: boolean | null
+          scope_type?: string
+          to_status_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_transition_master_from_status_id_fkey"
+            columns: ["from_status_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_transition_master_to_status_id_fkey"
+            columns: ["to_status_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_transition_roles: {
+        Row: {
+          role_id: string
+          transition_id: string
+        }
+        Insert: {
+          role_id: string
+          transition_id: string
+        }
+        Update: {
+          role_id?: string
+          transition_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_transition_roles_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "roles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_transition_roles_transition_id_fkey"
+            columns: ["transition_id"]
+            isOneToOne: false
+            referencedRelation: "workflow_transitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workflow_transitions: {
+        Row: {
+          created_at: string
+          from_state_id: string
+          id: string
+          is_deleted: boolean
+          to_state_id: string
+        }
+        Insert: {
+          created_at?: string
+          from_state_id: string
+          id?: string
+          is_deleted?: boolean
+          to_state_id: string
+        }
+        Update: {
+          created_at?: string
+          from_state_id?: string
+          id?: string
+          is_deleted?: boolean
+          to_state_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workflow_transitions_from_state_id_fkey"
+            columns: ["from_state_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workflow_transitions_to_state_id_fkey"
+            columns: ["to_state_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workload_snapshots: {
+        Row: {
+          active_tasks: number | null
+          capacity_percentage: number | null
+          created_at: string | null
+          estimated_hours: number | null
+          id: string
+          overdue_tasks: number | null
+          snapshot_date: string
+          user_id: string | null
+        }
+        Insert: {
+          active_tasks?: number | null
+          capacity_percentage?: number | null
+          created_at?: string | null
+          estimated_hours?: number | null
+          id?: string
+          overdue_tasks?: number | null
+          snapshot_date: string
+          user_id?: string | null
+        }
+        Update: {
+          active_tasks?: number | null
+          capacity_percentage?: number | null
+          created_at?: string | null
+          estimated_hours?: number | null
+          id?: string
+          overdue_tasks?: number | null
+          snapshot_date?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workload_snapshots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "admin_check_bypass"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workload_snapshots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_identity_view"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workload_snapshots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workload_snapshots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "vw_user_roles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      workspace_members: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          role: string | null
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          role?: string | null
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          role?: string | null
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_members_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_teams: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          team_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          team_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          team_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_teams_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_teams_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspaces: {
+        Row: {
+          company_id: string | null
+          created_at: string | null
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          description: string | null
+          end_date: string | null
+          id: string
+          is_active: boolean | null
+          is_deleted: boolean | null
+          parent_workspace_id: string | null
+          start_date: string | null
+          status_id: string | null
+          updated_at: string | null
+          workspace_code: string
+          workspace_name: string
+          workspace_owner_id: string
+        }
+        Insert: {
+          company_id?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          parent_workspace_id?: string | null
+          start_date?: string | null
+          status_id?: string | null
+          updated_at?: string | null
+          workspace_code: string
+          workspace_name: string
+          workspace_owner_id: string
+        }
+        Update: {
+          company_id?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          description?: string | null
+          end_date?: string | null
+          id?: string
+          is_active?: boolean | null
+          is_deleted?: boolean | null
+          parent_workspace_id?: string | null
+          start_date?: string | null
+          status_id?: string | null
+          updated_at?: string | null
+          workspace_code?: string
+          workspace_name?: string
+          workspace_owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspaces_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "company_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspaces_parent_workspace_id_fkey"
+            columns: ["parent_workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspaces_status_id_fkey"
+            columns: ["status_id"]
+            isOneToOne: false
+            referencedRelation: "status_master"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      admin_check_bypass: {
+        Row: {
+          code: string | null
+          id: string | null
+        }
+        Relationships: []
+      }
+      user_identity_view: {
+        Row: {
+          id: string | null
+          role_code: string | null
+        }
+        Relationships: []
+      }
+      vw_user_roles: {
+        Row: {
+          role_code: string | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
+    }
+    Functions: {
+      can_access_record: {
+        Args: {
+          p_assignee_id: string
+          p_creator_id: string
+          p_department_id: string
+        }
+        Returns: boolean
+      }
+      can_access_ticket: {
+        Args: { p_assignee_id: string; p_creator_id: string }
+        Returns: boolean
+      }
+      can_see_record: {
+        Args: { p_assignee_id: string; p_creator_id: string }
+        Returns: boolean
+      }
+      can_see_task: {
+        Args: { p_assignee_id: string; p_creator_id: string; p_task_id: string }
+        Returns: boolean
+      }
+      can_see_workspace: {
+        Args: { p_owner_id: string; p_workspace_id: string }
+        Returns: boolean
+      }
+      check_is_admin: { Args: never; Returns: boolean }
+      check_user_permission: {
+        Args: { p_permission_code: string }
+        Returns: boolean
+      }
+      generate_user_permissions_snapshot: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      get_my_role_code: { Args: never; Returns: string }
+      has_department_access: {
+        Args: { p_department_id: string }
+        Returns: boolean
+      }
+      has_permission_snapshot: {
+        Args: { p_permission_code: string }
+        Returns: boolean
+      }
+      is_admin: { Args: never; Returns: boolean }
+      is_super_admin: { Args: never; Returns: boolean }
+      is_super_admin_safe: { Args: never; Returns: boolean }
+      is_task_member: { Args: { p_task_id: string }; Returns: boolean }
+      is_workspace_member: {
+        Args: { p_workspace_id: string }
+        Returns: boolean
+      }
+      rebuild_user_permissions_snapshot: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+      refresh_single_user_permissions_snapshot: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

@@ -1,0 +1,651 @@
+/* Chandak Audit Lens — Workspace-Theme Aligned Design Tokens & Utility Classes
+ * Inherits all active portal theme variables from app/styles/themes.css
+ * (chandak-classic, corporate-blue, teal-ledger, saffron-site, midnight-plum, graphite, etc.).
+ */
+
+.audit-module-root {
+  --font-sans: var(--font-inter, 'Inter', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  --font-heading: var(--font-outfit, 'Outfit', 'Manrope', var(--font-sans));
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
+  --font-report: 'Source Sans 3', 'Inter', -apple-system, sans-serif;
+
+  /* Map legacy Audit tokens directly onto active Chandak Workspace theme tokens */
+  --brand-navy: var(--accent-primary);
+  --brand-navy-dark: var(--bg-sunken);
+  --brand-teal: var(--accent-secondary);
+  --brand-cyan: var(--accent-primary);
+  --brand-ice: var(--bg-sunken);
+  --brand-ink: var(--text-primary);
+  --brand-green: var(--success);
+  --brand-amber: var(--warning);
+  --brand-red: var(--danger);
+
+  --bg-app: var(--bg-primary);
+  --bg-surface-elevated: var(--bg-sunken);
+  --bg-surface-hover: var(--bg-hover);
+  --bg-surface-subtle: var(--bg-sunken);
+  --bg-surface-overlay: var(--bg-elevated);
+
+  --border-medium: var(--border-active);
+  --text-on-accent: var(--btn-primary-text);
+
+  --accent-cyan: var(--accent-primary);
+  --accent-cyan-hover: var(--accent-secondary);
+  --accent-cyan-subtle: var(--accent-soft);
+  --accent-cyan-border: var(--border-active);
+
+  --accent-teal: var(--accent-secondary);
+  --accent-teal-hover: var(--accent-primary);
+  --accent-teal-subtle: var(--accent-soft);
+  --accent-teal-border: var(--border-active);
+
+  --accent-gold: var(--accent-primary);
+  --accent-gold-hover: var(--accent-secondary);
+  --accent-gold-subtle: var(--accent-soft);
+  --accent-gold-border: var(--border-active);
+
+  --accent-blue: var(--info);
+  --accent-blue-subtle: var(--info-soft);
+
+  --risk-critical: var(--danger);
+  --risk-critical-subtle: var(--danger-soft);
+  --risk-critical-border: var(--danger-border);
+  --risk-critical-text: var(--danger-text);
+
+  --risk-high: var(--warning);
+  --risk-high-subtle: var(--warning-soft);
+  --risk-high-border: var(--warning-border);
+  --risk-high-text: var(--warning-text);
+
+  --risk-medium: var(--warning);
+  --risk-medium-subtle: var(--warning-soft);
+  --risk-medium-border: var(--warning-border);
+  --risk-medium-text: var(--warning-text);
+
+  --risk-low: var(--info);
+  --risk-low-subtle: var(--info-soft);
+  --risk-low-border: var(--info-border);
+  --risk-low-text: var(--info-text);
+
+  --status-pass: var(--success);
+  --status-pass-subtle: var(--success-soft);
+  --status-pass-border: var(--success-border);
+  --status-pass-text: var(--success-text);
+
+  --status-fail: var(--danger);
+  --status-fail-subtle: var(--danger-soft);
+  --status-fail-border: var(--danger-border);
+  --status-fail-text: var(--danger-text);
+
+  --status-pending: var(--warning);
+  --status-pending-subtle: var(--warning-soft);
+  --status-info: var(--info);
+  --status-info-subtle: var(--info-soft);
+
+  --glass-card-bg: var(--bg-surface);
+  --glass-card-border: var(--border-subtle);
+  --glass-card-hover-border: var(--border-active);
+  --glass-card-shadow: var(--elevation-md);
+
+  --kpi-card-bg: var(--bg-surface);
+  --kpi-card-border: var(--border-subtle);
+
+  --tab-bar-bg: var(--bg-sunken);
+  --tooltip-bg: var(--bg-elevated);
+  --tooltip-border: var(--border-active);
+  --backdrop-bg: var(--overlay);
+
+  --chart-grid-stroke: var(--border-subtle);
+  --card-inline-subtle: var(--bg-sunken);
+  --card-inline-border: var(--border-subtle);
+
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-full: 9999px;
+
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+  --shadow-cyan: var(--elevation-md);
+  --shadow-gold: var(--elevation-md);
+
+  --transition-fast: 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 260ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-spring: 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.audit-module-root h1,
+.audit-module-root h2,
+.audit-module-root h3,
+.audit-module-root h4,
+.audit-module-root h5,
+.audit-module-root h6 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.audit-module-root code,
+.audit-module-root pre {
+  font-family: var(--font-mono);
+}
+
+/* Cards & Surface Containers */
+.audit-module-root .cal-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+  max-width: 100%;
+}
+
+.audit-module-root .cal-card:hover {
+  border-color: var(--border-medium);
+}
+
+.audit-module-root .cal-card-interactive {
+  cursor: pointer;
+}
+.audit-module-root .cal-card-interactive:hover {
+  border-color: var(--accent-cyan);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.audit-module-root .cal-glass-card {
+  background: var(--glass-card-bg);
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  box-shadow: var(--glass-card-shadow);
+  position: relative;
+  overflow: hidden;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+  max-width: 100%;
+}
+
+.audit-module-root .cal-glass-card:hover {
+  border-color: var(--glass-card-hover-border);
+  box-shadow: var(--shadow-md);
+}
+
+/* Enterprise KPI Cards */
+.audit-module-root .kpi-card-enterprise {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--elevation-sm);
+  transition: all var(--transition-fast);
+  cursor: pointer;
+}
+
+.audit-module-root .kpi-card-enterprise:hover {
+  border-color: var(--accent-primary);
+  transform: translateY(-2px);
+  box-shadow: var(--elevation-md);
+}
+
+.audit-module-root .kpi-card-enterprise .kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.audit-module-root .kpi-card-enterprise .kpi-value {
+  font-size: 1.85rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-family: var(--font-heading);
+  margin: 10px 0 6px;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-module-root .kpi-card-enterprise .kpi-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Metric Display Card */
+.audit-module-root .metric-box {
+  padding: 16px 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: all var(--transition-fast);
+}
+.audit-module-root .metric-box:hover {
+  border-color: var(--border-medium);
+}
+.audit-module-root .metric-box .metric-title {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+.audit-module-root .metric-box .metric-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-family: var(--font-heading);
+  color: var(--text-primary);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.audit-module-root .metric-box .metric-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Buttons */
+.audit-module-root .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 9px 16px;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  outline: none;
+  user-select: none;
+}
+
+.audit-module-root .btn:active {
+  transform: scale(0.98);
+}
+
+.audit-module-root .btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border-color: var(--btn-primary-bg);
+  font-weight: 600;
+  box-shadow: var(--elevation-sm);
+}
+.audit-module-root .btn-primary:hover {
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+}
+
+.audit-module-root .btn-secondary {
+  background: var(--btn-secondary-bg);
+  border-color: var(--btn-secondary-border);
+  color: var(--btn-secondary-text);
+}
+.audit-module-root .btn-secondary:hover {
+  background: var(--btn-secondary-hover);
+  border-color: var(--border-active);
+}
+
+.audit-module-root .btn-teal {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-weight: 600;
+}
+.audit-module-root .btn-navy {
+  background: var(--bg-sunken);
+  color: var(--text-primary);
+  font-weight: 600;
+  border: 1px solid var(--border-active);
+}
+.audit-module-root .btn-danger {
+  background: var(--danger-solid);
+  color: var(--danger-solid-text);
+  font-weight: 600;
+}
+.audit-module-root .btn-sm {
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 0.775rem;
+}
+.audit-module-root .btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.audit-module-root .btn-ghost:hover {
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+/* Status Badges */
+.audit-module-root .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 0.725rem;
+  font-weight: 600;
+  border-radius: var(--radius-full);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.audit-module-root .badge-critical {
+  background: var(--risk-critical-subtle);
+  color: var(--risk-critical-text);
+  border: 1px solid var(--risk-critical-border);
+}
+.audit-module-root .badge-high {
+  background: var(--risk-high-subtle);
+  color: var(--risk-high-text);
+  border: 1px solid var(--risk-high-border);
+}
+.audit-module-root .badge-medium {
+  background: var(--risk-medium-subtle);
+  color: var(--risk-medium-text);
+  border: 1px solid var(--risk-medium-border);
+}
+.audit-module-root .badge-low {
+  background: var(--risk-low-subtle);
+  color: var(--risk-low-text);
+  border: 1px solid var(--risk-low-border);
+}
+.audit-module-root .badge-gold,
+.audit-module-root .badge-cyan,
+.audit-module-root .badge-teal {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  border: 1px solid var(--border-active);
+}
+.audit-module-root .badge-pass {
+  background: var(--status-pass-subtle);
+  color: var(--status-pass-text);
+  border: 1px solid var(--status-pass-border);
+}
+.audit-module-root .badge-fail {
+  background: var(--status-fail-subtle);
+  color: var(--status-fail-text);
+  border: 1px solid var(--status-fail-border);
+}
+
+/* Data Table Framework */
+.audit-module-root .cal-table-wrapper {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.audit-module-root .cal-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.audit-module-root .cal-table th {
+  padding: 12px 16px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 0.725rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-medium);
+  white-space: nowrap;
+}
+
+.audit-module-root .cal-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.audit-module-root .cal-table tr:last-child td {
+  border-bottom: none;
+}
+
+.audit-module-root .cal-table tbody tr:hover td {
+  background: var(--bg-surface-hover);
+}
+
+/* Form Controls */
+.audit-module-root .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.audit-module-root .form-label {
+  font-size: 0.785rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.audit-module-root .form-input,
+.audit-module-root .form-select,
+.audit-module-root .form-textarea {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 9px 14px;
+  font-size: 0.9rem;
+  font-family: var(--font-sans);
+  outline: none;
+  width: 100%;
+  max-width: 100%;
+}
+
+.audit-module-root .form-input:focus,
+.audit-module-root .form-select:focus,
+.audit-module-root .form-textarea:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.audit-module-root .form-textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+/* Segmented Tabs & Filters */
+.audit-module-root .filter-pill {
+  padding: 7px 14px;
+  min-height: 36px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+.audit-module-root .filter-pill.active {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  border-color: var(--accent-primary);
+  font-weight: 700;
+}
+
+.audit-module-root .graphic-tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  background: var(--tab-bar-bg);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+}
+
+.audit-module-root .graphic-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  min-height: 38px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.audit-module-root .graphic-tab-btn.active {
+  color: var(--btn-primary-text);
+  background: var(--btn-primary-bg);
+  font-weight: 600;
+}
+
+/* Modals & Drawers */
+.audit-module-root .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop-bg);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.audit-module-root .modal-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  width: 720px;
+  max-width: 100%;
+  max-height: calc(100dvh - 2rem);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.audit-module-root .drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop-bg);
+  z-index: 1000;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.audit-module-root .drawer-panel {
+  width: 680px;
+  max-width: 95vw;
+  height: 100%;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-medium);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.audit-module-root .gradient-text-gold,
+.audit-module-root .gradient-text-brand {
+  color: var(--heading-text);
+}
+.audit-module-root .gradient-text-crimson {
+  color: var(--danger-text);
+}
+.audit-module-root .gradient-text-teal {
+  color: var(--success-text);
+}
+.audit-module-root .gradient-text-cyan {
+  color: var(--accent-soft-text);
+}
+
+.audit-module-root .kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent-soft-text);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+.audit-module-root .enterprise-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  box-shadow: var(--shadow-sm);
+}
+
+.audit-module-root .filter-control-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.audit-module-root .filter-select {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 7px 14px;
+  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  outline: none;
+  cursor: pointer;
+}
+
+@media (max-width: 1200px) {
+  .audit-module-root .dashboard-duo-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .audit-module-root .enterprise-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .audit-module-root .btn {
+    min-height: 44px;
+  }
+}
