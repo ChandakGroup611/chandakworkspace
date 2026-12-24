@@ -22,6 +22,7 @@ const MAIN_MODULE_CATALOG: {
   { code: "AMC", name: "AMC & Subscriptions", description: "Contracts, Software Renewals & License Allocations" },
   { code: "AUDIT_LENS", name: "Audit Lens", description: "Audit Plans, Checklists, Findings, CAPA & RERA" },
   { code: "LIAISON", name: "Liaison Tracker", description: "Approvals with authorities: cases, stages, tasks and follow-ups" },
+  { code: "HOD_MEET", name: "Chandak HOD Meet", description: "Project tracker for the HOD review: projects, task lists, tasks and due dates" },
   { code: "DASHBOARDS", name: "Dashboards", description: "Executive & Department KPI Analytics" },
 ];
 

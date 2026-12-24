@@ -1,0 +1,191 @@
+"use client";
+
+import React, { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
+import { showActionError } from "@/components/liaison/actionError";
+import { Field, fieldClass } from "@/components/hod-meet/bits";
+import { createHodTask, getHodLookups, updateHodTask, type HodLookups } from "@/lib/actions/hod-meet";
+import { PRIORITIES, TASK_STATUSES, REASON_STATUSES } from "@/lib/hod-meet/constants";
+
+export interface TaskFormValues {
+  project_id: string;
+  tasklist_id: string;
+  parent_task_id: string;
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  owner_id: string;
+  helper_ids: string[];
+  start_date: string;
+  due_date: string;
+}
+
+/** Full-page form for a new task or editing one (owner picker reads only people with HOD Meet access to the project). */
+export function TaskForm({ mode, taskId, initial, projects, parentLabel }: { mode: "new" | "edit"; taskId?: string; initial: TaskFormValues; projects: HodLookups["projects"]; parentLabel?: string | null }) {
+  const router = useRouter();
+  const [v, setV] = useState<TaskFormValues>(initial);
+  const [lookups, setLookups] = useState<Pick<HodLookups, "people" | "tasklists">>({ people: [], tasklists: [] });
+  const [dueReason, setDueReason] = useState("");
+  const [pending, start] = useTransition();
+  const set = <K extends keyof TaskFormValues>(k: K, val: TaskFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
+  const dueChanged = mode === "edit" && v.due_date !== initial.due_date;
+
+  useEffect(() => {
+    if (!v.project_id) return;
+    let live = true;
+    getHodLookups(v.project_id).then((r) => {
+      if (live && r.success) setLookups({ people: r.data.people, tasklists: r.data.tasklists });
+    });
+    return () => {
+      live = false;
+    };
+  }, [v.project_id]);
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!v.project_id) return toast.error("Pick a project.");
+    if (!v.title.trim()) return toast.error("Write the task title.");
+    if (!v.owner_id) return toast.error("Pick an owner.");
+    if (!v.due_date) return toast.error("Pick a due date.");
+    if (dueChanged && !dueReason.trim()) return toast.error("Write the reason for the new due date.");
+    start(async () => {
+      const input = {
+        project_id: v.project_id,
+        tasklist_id: v.tasklist_id || null,
+        parent_task_id: v.parent_task_id || null,
+        title: v.title,
+        description: v.description,
+        priority: v.priority,
+        owner_id: v.owner_id,
+        helper_ids: v.helper_ids,
+        start_date: v.start_date || null,
+        due_date: v.due_date || null,
+      };
+      if (mode === "new") {
+        const r = await createHodTask({ ...input, status: v.status });
+        if (!r.success) return showActionError(r.error);
+        toast.success(`Task ${r.data.code} added`);
+        router.push(`/hod-meet/tasks/${r.data.id}`);
+      } else {
+        const r = await updateHodTask(taskId!, { ...input, status: REASON_STATUSES.includes(v.status) ? undefined : v.status, due_reason: dueChanged ? dueReason : null });
+        if (!r.success) return showActionError(r.error);
+        toast.success("Task saved");
+        router.push(`/hod-meet/tasks/${taskId}`);
+        router.refresh();
+      }
+    });
+  };
+
+  const peopleOptions = lookups.people;
+  return (
+    <form onSubmit={save} className="space-y-4">
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+        <h2 className="mb-3 text-[15px] font-semibold text-heading">Basic information</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label="Project" required>
+            <select value={v.project_id} disabled={mode === "edit" || !!v.parent_task_id} onChange={(e) => setV((x) => ({ ...x, project_id: e.target.value, tasklist_id: "", owner_id: "", helper_ids: [] }))} className={fieldClass}>
+              <option value="">Pick a project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.name} ({p.code})</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Task list">
+            <select value={v.tasklist_id} onChange={(e) => set("tasklist_id", e.target.value)} className={fieldClass} disabled={!v.project_id}>
+              <option value="">No task list</option>
+              {lookups.tasklists.map((l) => (
+                <option key={l.id} value={l.id}>{l.name}</option>
+              ))}
+            </select>
+          </Field>
+          {parentLabel && (
+            <Field label="Sub-task of" className="md:col-span-2">
+              <input value={parentLabel} disabled className={fieldClass} />
+            </Field>
+          )}
+          <Field label="Title" required className="md:col-span-2">
+            <input value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={300} className={fieldClass} />
+          </Field>
+          <Field label="Description" className="md:col-span-2">
+            <textarea value={v.description} onChange={(e) => set("description", e.target.value)} rows={4} className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30" />
+          </Field>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+        <h2 className="mb-3 text-[15px] font-semibold text-heading">People</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label="Owner" required hint="The one person accountable for the task.">
+            <select value={v.owner_id} onChange={(e) => setV((x) => ({ ...x, owner_id: e.target.value, helper_ids: x.helper_ids.filter((h) => h !== e.target.value) }))} className={fieldClass} disabled={!v.project_id}>
+              <option value="">Pick the owner</option>
+              {peopleOptions.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+              {v.owner_id && !peopleOptions.some((p) => p.id === v.owner_id) && <option value={v.owner_id}>Current owner</option>}
+            </select>
+          </Field>
+          <Field label="Helpers" hint="Can post updates and change the status.">
+            <div className="max-h-44 overflow-y-auto rounded-md border border-border p-2">
+              {peopleOptions.filter((p) => p.id !== v.owner_id).length === 0 ? (
+                <span className="text-[12.5px] text-muted">{v.project_id ? "No one else has access to this project." : "Pick a project first."}</span>
+              ) : (
+                peopleOptions
+                  .filter((p) => p.id !== v.owner_id)
+                  .map((p) => (
+                    <label key={p.id} className="flex min-h-9 items-center gap-2 text-[13.5px]">
+                      <input
+                        type="checkbox"
+                        checked={v.helper_ids.includes(p.id)}
+                        onChange={(e) => set("helper_ids", e.target.checked ? [...v.helper_ids, p.id] : v.helper_ids.filter((h) => h !== p.id))}
+                      />
+                      {p.name}
+                    </label>
+                  ))
+              )}
+            </div>
+          </Field>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
+        <h2 className="mb-3 text-[15px] font-semibold text-heading">Schedule and status</h2>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <Field label="Start date">
+            <input type="date" value={v.start_date} onChange={(e) => set("start_date", e.target.value)} className={fieldClass} />
+          </Field>
+          <Field label="Due date" required>
+            <input type="date" value={v.due_date} min={v.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} className={fieldClass} />
+          </Field>
+          <Field label="Priority">
+            <select value={v.priority} onChange={(e) => set("priority", e.target.value)} className={fieldClass}>
+              {PRIORITIES.map((p) => (
+                <option key={p} value={p}>{p === "None" ? "No priority" : p}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Status" hint={mode === "edit" ? "On hold and Cancelled are set from the task, with a reason." : undefined}>
+            <select value={v.status} onChange={(e) => set("status", e.target.value)} className={fieldClass}>
+              {TASK_STATUSES.filter((s) => !REASON_STATUSES.includes(s) || s === initial.status).map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </Field>
+          {dueChanged && (
+            <Field label="Reason for the new due date" required className="md:col-span-4">
+              <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} className={fieldClass} placeholder="Why is the date changing?" />
+            </Field>
+          )}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => router.back()} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-4 text-[14px] font-medium hover:bg-surface-hover sm:h-9">Cancel</button>
+        <button type="submit" disabled={pending} className="inline-flex h-10 items-center rounded-md bg-primary px-5 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60 sm:h-9">
+          {mode === "new" ? "Add task" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}

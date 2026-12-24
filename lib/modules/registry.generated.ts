@@ -10,6 +10,7 @@ import { default as manifest_audit } from "./manifests/audit.manifest";
 import { default as manifest_budget } from "./manifests/budget.manifest";
 import { default as manifest_dashboards } from "./manifests/dashboards.manifest";
 import { default as manifest_design } from "./manifests/design.manifest";
+import { default as manifest_hod_meet } from "./manifests/hod-meet.manifest";
 import { default as manifest_liaison } from "./manifests/liaison.manifest";
 import { default as manifest_meet } from "./manifests/meet.manifest";
 import { default as manifest_messenger } from "./manifests/messenger.manifest";
@@ -22,6 +23,7 @@ export const MODULE_REGISTRY: Record<string, ModuleManifest> = {
   [manifest_budget.code]: manifest_budget,
   [manifest_dashboards.code]: manifest_dashboards,
   [manifest_design.code]: manifest_design,
+  [manifest_hod_meet.code]: manifest_hod_meet,
   [manifest_liaison.code]: manifest_liaison,
   [manifest_meet.code]: manifest_meet,
   [manifest_messenger.code]: manifest_messenger,

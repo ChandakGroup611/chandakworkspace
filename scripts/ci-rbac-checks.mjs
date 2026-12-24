@@ -549,6 +549,38 @@ assertPresent(
   "Liaison summary email builder must filter officers to scoped @chandakgroup.com users"
 );
 
+// 13. Chandak HOD Meet (HOD_MEET): scoped pickers, write validation, no cross-module reads
+assertPresent(
+  "lib/actions/hod-meet.ts",
+  /getModuleScopedUsers\(["']HOD_MEET["'],\s*\{\s*entityScope:\s*\{\s*projectId/,
+  "HOD Meet owner and helper pickers must read HOD_MEET users narrowed to the task's project"
+);
+assertPresent(
+  "lib/actions/hod-meet.ts",
+  /assertUsersHaveModuleAccess\(["']HOD_MEET["'],\s*\[input\.owner_id,\s*\.\.\.helperIds\][\s\S]{0,80}projectId:\s*input\.project_id/,
+  "createHodTask must validate owner and helpers against HOD_MEET access to the project"
+);
+assertPresent(
+  "lib/actions/hod-meet.ts",
+  /assertUsersHaveModuleAccess\(["']HOD_MEET["'],\s*\[owner,\s*\.\.\.helpers\][\s\S]{0,80}projectId:\s*t\.project_id/,
+  "updateHodTask must validate owner and helpers against HOD_MEET access to the project"
+);
+assertAbsent(
+  "lib/actions/hod-meet.ts",
+  /\.from\(["'](workspaces|sub_workspaces|tasks|subtasks|liaison_[a-z_]+)["']\)/,
+  "HOD Meet actions must never read Task & Workspace or Liaison tables"
+);
+assertAbsent(
+  "lib/actions/hod-meet.ts",
+  /\.from\(["']user_master["']\)(?![^\n]*\.(eq\(["']id["']|in\(["']id["']))/,
+  "HOD Meet must never list user_master globally (only look up names by id)"
+);
+assertPresent(
+  "lib/modules/manifests/hod-meet.manifest.ts",
+  /supportedTypes:\s*\["all",\s*"projects"\]/,
+  "HOD Meet manifest must declare project scope"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);

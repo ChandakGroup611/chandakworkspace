@@ -51,6 +51,7 @@ const MODULE_ADMIN_PERMISSIONS: Record<string, string[]> = {
   AMC: ["AMC_MANAGE"],
   AUDIT_LENS: ["AUDIT_SETTINGS"],
   LIAISON: ["LIAISON_MANAGE"],
+  HOD_MEET: ["HOD_MEET_MANAGE"],
   CHANDAK_MESSENGER: ["MESSENGER_GROUP_MANAGE"],
 };
 
@@ -555,6 +556,8 @@ export async function getUniversalModuleRbacAction(
           ? supabaseAdmin.from("audit_projects").select("id, name, code").order("name").limit(300)
           : moduleCode === "LIAISON"
           ? supabaseAdmin.from("liaison_projects").select("id, name, code").eq("is_deleted", false).order("name").limit(300)
+          : moduleCode === "HOD_MEET"
+          ? supabaseAdmin.from("hod_projects").select("id, name, code").eq("is_deleted", false).order("name").limit(300)
           : moduleCode === "ORG_BUDGET"
           ? supabaseAdmin.from("budget_projects").select("id, name, code").order("name").limit(300)
           : supabaseAdmin.from("dmac_projects").select("id, name, code").is("deleted_at", null).order("name").limit(300)

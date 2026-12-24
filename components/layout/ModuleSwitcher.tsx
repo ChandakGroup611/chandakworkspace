@@ -19,7 +19,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import {
-  CalendarClock, FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, MessageSquare, ChevronsUpDown, Check, Star, Loader2, ExternalLink, Landmark } from "lucide-react";
+  CalendarClock, FolderKanban, Car, Compass, Layers, LineChart, Video, Wallet, ShieldCheck, MessageSquare, ChevronsUpDown, Check, Star, Loader2, ExternalLink, Landmark, ClipboardList } from "lucide-react";
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { cn } from "@/lib/utils";
 import { moduleLook } from "@/lib/module-look";
@@ -36,6 +36,7 @@ const ICONS: Record<string, React.ElementType> = {
   AMC: CalendarClock,
   CHANDAK_MESSENGER: MessageSquare,
   LIAISON: Landmark,
+  HOD_MEET: ClipboardList,
 };
 const FALLBACK_NAMES: Record<string, string> = {
   TASK_WORKFLOW: "Task & Workspace Management",
@@ -48,6 +49,7 @@ const FALLBACK_NAMES: Record<string, string> = {
   AMC: "AMC & Subscriptions",
   CHANDAK_MESSENGER: "Chandak Messenger",
   LIAISON: "Liaison Tracker",
+  HOD_MEET: "Chandak HOD Meet",
 };
 const FALLBACK_ROUTES: Record<string, string> = {
   TASK_WORKFLOW: "/",
@@ -60,6 +62,7 @@ const FALLBACK_ROUTES: Record<string, string> = {
   AMC: "/amc",
   CHANDAK_MESSENGER: "/messenger",
   LIAISON: "/liaison",
+  HOD_MEET: "/hod-meet",
 };
 const CORE = new Set(Object.keys(ICONS));
 
@@ -102,6 +105,7 @@ function moduleFromPath(pathname: string, allowCookie = true) {
   if (pathname.startsWith("/audit")) return "AUDIT_LENS";
   if (pathname.startsWith("/amc")) return "AMC";
   if (pathname.startsWith("/liaison")) return "LIAISON";
+  if (pathname.startsWith("/hod-meet")) return "HOD_MEET";
   if (pathname.startsWith("/messenger")) return "CHANDAK_MESSENGER";
   if (isSharedRoute(pathname)) {
     if (allowCookie && typeof document !== "undefined") {
@@ -123,6 +127,7 @@ const SHORT_NAMES: Record<string, string> = {
   AMC: "AMC",
   CHANDAK_MESSENGER: "Messenger",
   LIAISON: "Liaison",
+  HOD_MEET: "HOD Meet",
 };
 
 export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "", variant = "menu" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string; /** "tiles": app-style grid on the phone More page (1 Dec 2026) */ variant?: "menu" | "tiles" }) {

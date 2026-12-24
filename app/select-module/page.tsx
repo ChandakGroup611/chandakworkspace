@@ -109,6 +109,11 @@ const SHORTCUTS: Record<string, { label: string; href: string; icon: React.Eleme
     { label: "Register", href: "/amc/register", icon: BookOpen },
     { label: "Reports", href: "/amc/reports", icon: BarChart3 },
   ],
+  HOD_MEET: [
+    { label: "Tasks", href: "/hod-meet/tasks", icon: FileText },
+    { label: "Projects", href: "/hod-meet/projects", icon: BookOpen },
+    { label: "Home", href: "/hod-meet", icon: BarChart3 },
+  ],
   LIAISON: [
     { label: "Tasks", href: "/liaison/tasks", icon: FileText },
     { label: "Cases", href: "/liaison/cases", icon: BookOpen },
@@ -260,12 +265,13 @@ export default function SelectModulePage() {
           AUDIT_LENS: "/audit",
           AMC: "/amc",
           LIAISON: "/liaison",
+          HOD_MEET: "/hod-meet",
         };
         destination = fallbackRoutes[targetCode] || "/";
       }
 
       if (nextParam && nextParam !== "/" && !nextParam.includes("/login")) {
-        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit") && !nextParam.startsWith("/liaison")) {
+        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit") && !nextParam.startsWith("/liaison") && !nextParam.startsWith("/hod-meet")) {
           destination = nextParam;
         } else if (targetCode === "VEHICLE_DESK" && nextParam.startsWith("/vehicle")) {
           destination = nextParam;
@@ -280,6 +286,8 @@ export default function SelectModulePage() {
         } else if (targetCode === "AUDIT_LENS" && nextParam.startsWith("/audit")) {
           destination = nextParam;
         } else if (targetCode === "LIAISON" && nextParam.startsWith("/liaison")) {
+          destination = nextParam;
+        } else if (targetCode === "HOD_MEET" && nextParam.startsWith("/hod-meet")) {
           destination = nextParam;
         }
       }
@@ -300,6 +308,7 @@ export default function SelectModulePage() {
         AUDIT_LENS: "/audit",
         AMC: "/amc",
         LIAISON: "/liaison",
+        HOD_MEET: "/hod-meet",
       };
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
       window.location.href = goTo || fallbackRoutes[targetCode] || "/";
@@ -322,6 +331,8 @@ export default function SelectModulePage() {
         return { icon: LineChart, features: ["IT and marketing budgets on live IN4 data", "KPI drill-downs and Excel exports", "Scheduled report emails"] };
       case "AMC":
         return { icon: CalendarClock, features: ["Maintenance contracts and warranties", "Renewal reminders", "Vendor service levels"] };
+      case "HOD_MEET":
+        return { icon: ClipboardList, features: ["Projects by group, from Zoho Projects", "Tasks with owners, due dates and reasons for every change", "Overdue reminders and the HOD review"] };
       case "LIAISON":
         return { icon: Landmark, features: ["Approvals with MTNL, MHADA, MCGM and others", "Cases, stages, tasks and follow-ups", "Per-task audit log and role dashboards"] };
       case "DESIGN_TRACKING":
@@ -332,7 +343,7 @@ export default function SelectModulePage() {
   };
 
   const sortedModules = (data?.modules || []).slice().sort((a, b) => {
-    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7, AMC: 8, LIAISON: 9 };
+    const order: Record<string, number> = { TASK_WORKFLOW: 1, VEHICLE_DESK: 2, DESIGN_TRACKING: 3, DASHBOARDS: 4, CHANDAK_MEET: 5, ORG_BUDGET: 6, AUDIT_LENS: 7, AMC: 8, LIAISON: 9, HOD_MEET: 10 };
     return (order[a.code] || 99) - (order[b.code] || 99);
   });
 

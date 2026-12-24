@@ -1,0 +1,294 @@
+"use client";
+
+import React, { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "react-toastify";
+import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
+import { showActionError } from "@/components/liaison/actionError";
+import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
+import { addHodComment, changeHodTaskDue, deleteHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
+import { REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants";
+
+type Tab = "activity" | "dates" | "subtasks";
+
+export function TaskRecord({ data }: { data: HodTaskDetail }) {
+  const router = useRouter();
+  const { task: t, can } = data;
+  const [pending, start] = useTransition();
+  const [body, setBody] = useState("");
+  const [nextStatus, setNextStatus] = useState(t.status);
+  const [tab, setTab] = useState<Tab>("activity");
+  const done = isDone(t.status);
+
+  const feed = useMemo(() => {
+    const items = [
+      ...data.comments.map((c) => ({ key: `c-${c.id}`, at: c.created_at, who: c.author_name, kind: "update" as const, text: c.body })),
+      ...data.activity
+        .filter((a) => a.action !== "created" || true)
+        .map((a) => ({
+          key: `a-${a.id}`,
+          at: a.created_at,
+          who: a.actor_name || "—",
+          kind: "change" as const,
+          text:
+            a.action === "created"
+              ? "Created the task"
+              : a.action === "deleted"
+                ? `Deleted the task: ${a.new_value || ""}`
+                : `${a.field}: ${a.field?.includes("date") ? fmtDate(a.old_value) : a.old_value || "—"} → ${a.field?.includes("date") ? fmtDate(a.new_value) : a.new_value || "—"}`,
+        })),
+    ];
+    return items.sort((a, b) => b.at.localeCompare(a.at));
+  }, [data.comments, data.activity]);
+
+  const run = (fn: () => Promise<{ success: boolean; error?: string }>, msg: string, after?: () => void) =>
+    start(async () => {
+      const r = await fn();
+      if (!r.success) return showActionError(r.error);
+      toast.success(msg);
+      after?.();
+      router.refresh();
+    });
+
+  const post = async () => {
+    const text = body.trim();
+    const statusChanged = nextStatus !== t.status;
+    if (!text && !statusChanged) return;
+    if (statusChanged && REASON_STATUSES.includes(nextStatus) && !text) {
+      toast.error(`Write the reason for ${nextStatus.toLowerCase()} in the update.`);
+      return;
+    }
+    if (statusChanged && isDone(nextStatus)) {
+      const okToClose = await confirmAction({ title: `Mark as ${nextStatus.toLowerCase()}?`, description: `${t.code} will count as done in the project's progress.`, confirmLabel: `Mark ${nextStatus.toLowerCase()}` });
+      if (!okToClose) return;
+    }
+    start(async () => {
+      if (statusChanged) {
+        const r = await setHodTaskStatus(t.id, nextStatus, REASON_STATUSES.includes(nextStatus) ? text : undefined);
+        if (!r.success) return showActionError(r.error);
+      }
+      if (text && !(statusChanged && REASON_STATUSES.includes(nextStatus))) {
+        const r = await addHodComment(t.id, text);
+        if (!r.success) return showActionError(r.error);
+      }
+      toast.success(statusChanged ? `Status changed to ${nextStatus}` : "Update posted");
+      setBody("");
+      router.refresh();
+    });
+  };
+
+  const [dueOpen, setDueOpen] = useState(false);
+  const [newDue, setNewDue] = useState(t.due_date || "");
+  const [dueReason, setDueReason] = useState("");
+  const saveDue = () => {
+    if (!newDue) return toast.error("Pick the new due date.");
+    if (!dueReason.trim()) return toast.error("Write the reason for the new date.");
+    run(() => changeHodTaskDue(t.id, newDue, dueReason), "Due date changed", () => {
+      setDueOpen(false);
+      setDueReason("");
+    });
+  };
+
+  const remove = async () => {
+    const reason = await promptAction({ title: `Delete ${t.code}?`, description: "The task and its sub-tasks leave every list. Its history is kept.", label: "Reason", confirmLabel: "Delete task", tone: "danger" });
+    if (!reason) return;
+    start(async () => {
+      const r = await deleteHodTask(t.id, reason);
+      if (!r.success) return showActionError(r.error);
+      toast.success("Task deleted");
+      router.push(`/hod-meet/projects/${r.data.project_id}`);
+    });
+  };
+
+  const tabBtn = (k: Tab, label: string) => (
+    <button
+      type="button"
+      onClick={() => setTab(k)}
+      className={`shrink-0 border-b-2 px-3 py-2 text-[13.5px] ${tab === k ? "border-primary font-semibold text-foreground" : "border-transparent text-subtle hover:text-foreground"}`}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="w-full space-y-4 pb-24 md:pb-6">
+      <section className="rounded-xl border border-border bg-surface px-4 py-4 shadow-sm sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+          <Link href={`/hod-meet/projects/${t.project_id}`} className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
+            <ChevronLeft className="h-3.5 w-3.5" /> Back to {t.project_name}
+          </Link>
+          <span>· {t.code}</span>
+          {data.parent && (
+            <span>
+              · Sub-task of <Link href={`/hod-meet/tasks/${data.parent.id}`} className="hover:underline">{data.parent.code}</Link>
+            </span>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+          <h1 className="min-w-0 flex-1 text-[22px] font-semibold leading-tight text-heading sm:text-[24px]">{t.title}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            {can.due && !done && (
+              <button type="button" onClick={() => setDueOpen((v) => !v)} disabled={pending} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">
+                Change due date
+              </button>
+            )}
+            {can.edit && (
+              <Link href={`/hod-meet/tasks/${t.id}/edit`} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Link>
+            )}
+            {can.delete && (
+              <button type="button" onClick={remove} disabled={pending} aria-label="Delete task" className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-danger-text hover:bg-danger-soft sm:h-9 sm:w-9">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+        {dueOpen && (
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-hover/40 p-3 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-subtle">New due date</span>
+              <input type="date" value={newDue} min={t.start_date || undefined} onChange={(e) => setNewDue(e.target.value)} className={fieldClass} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-subtle">Reason</span>
+              <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} placeholder="Why is the date changing?" className={fieldClass} />
+            </label>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setDueOpen(false)} className="inline-flex h-10 items-center rounded-md border border-border px-3 text-[13.5px] sm:h-9">Cancel</button>
+              <button type="button" onClick={saveDue} disabled={pending} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">Save</button>
+            </div>
+          </div>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <HodStatus status={t.status} />
+          <DueBadge due={t.due_date} done={done} />
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-[13px] sm:grid-cols-5">
+          <div><dt className="text-[12px] text-muted">Owner</dt><dd className="font-medium">{ownerLabel(t)}</dd></div>
+          <div><dt className="text-[12px] text-muted">Due</dt><dd className="tabular-nums">{fmtDate(t.due_date)}{t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">First due {fmtDate(t.original_due_date)}</span>}</dd></div>
+          <div><dt className="text-[12px] text-muted">Task list</dt><dd>{t.tasklist_name || "—"}</dd></div>
+          <div><dt className="text-[12px] text-muted">Priority</dt><dd>{t.priority === "None" ? "—" : t.priority}</dd></div>
+          <div><dt className="text-[12px] text-muted">Start</dt><dd className="tabular-nums">{fmtDate(t.start_date)}</dd></div>
+        </dl>
+      </section>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-4">
+          <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <h2 className="text-[14.5px] font-semibold text-heading">Post an update</h2>
+              {can.status && (
+                <select aria-label="Status" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} className={`${fieldClass} w-auto`}>
+                  {TASK_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s === t.status ? `${s} (now)` : s}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={3}
+              placeholder={REASON_STATUSES.includes(nextStatus) && nextStatus !== t.status ? `Reason for ${nextStatus.toLowerCase()}` : "Write an update"}
+              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30"
+            />
+            <div className="mt-2 flex justify-end">
+              <button type="button" onClick={post} disabled={pending || (!body.trim() && nextStatus === t.status)} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 sm:h-9">
+                {nextStatus !== t.status ? "Change status" : "Post update"}
+              </button>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border bg-surface shadow-sm">
+            <div className="flex overflow-x-auto border-b border-border px-2">
+              {tabBtn("activity", `Activity (${feed.length})`)}
+              {tabBtn("dates", `Due date changes (${data.dueChanges.length})`)}
+              {!data.parent && tabBtn("subtasks", `Sub-tasks (${data.subtasks.length})`)}
+            </div>
+            <div className="p-4">
+              {tab === "activity" &&
+                (feed.length === 0 ? (
+                  <p className="text-[13px] text-muted">No updates yet.</p>
+                ) : (
+                  <ul className="space-y-3">
+                    {feed.map((f) => (
+                      <li key={f.key} className="text-[13.5px]">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span className="font-medium">{f.who}</span>
+                          <span className="text-[12px] text-muted">{fmtDateTime(f.at)}</span>
+                        </div>
+                        <p className={`mt-0.5 whitespace-pre-line ${f.kind === "change" ? "text-subtle" : "text-foreground"}`}>{f.text}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+              {tab === "dates" &&
+                (data.dueChanges.length === 0 ? (
+                  <p className="text-[13px] text-muted">{t.last_due_change_reason ? `Moved before this module, reason: ${t.last_due_change_reason}` : "The due date has not changed."}</p>
+                ) : (
+                  <ul className="divide-y divide-border">
+                    {data.dueChanges.map((d) => (
+                      <li key={d.id} className="py-2 text-[13.5px]">
+                        <span className="font-medium tabular-nums">{fmtDate(d.old_date)} → {fmtDate(d.new_date)}</span>
+                        <span className="block text-subtle">{d.reason}</span>
+                        <span className="block text-[12px] text-muted">{d.changed_by_name || "—"} · {fmtDateTime(d.changed_at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+              {tab === "subtasks" && (
+                <div className="space-y-2">
+                  {data.subtasks.length === 0 ? (
+                    <p className="text-[13px] text-muted">No sub-tasks.</p>
+                  ) : (
+                    <ul className="divide-y divide-border">
+                      {data.subtasks.map((s) => (
+                        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]">
+                          <Link href={`/hod-meet/tasks/${s.id}`} className="font-medium hover:underline">{s.title}</Link>
+                          <span className="flex items-center gap-2 text-[12.5px] text-subtle">{ownerLabel(s)} <HodStatus status={s.status} /></span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {can.addSubtask && (
+                    <Link href={`/hod-meet/tasks/new?project=${t.project_id}&parent=${t.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline">
+                      <Plus className="h-3.5 w-3.5" /> Add sub-task
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <div className="space-y-4">
+          <Card title="People">
+            <dl className="space-y-2 text-[13.5px]">
+              <div><dt className="text-[12px] text-muted">Owner</dt><dd>{ownerLabel(t)}</dd></div>
+              <div><dt className="text-[12px] text-muted">Helpers</dt><dd>{t.helper_names.length ? t.helper_names.join(", ") : "—"}</dd></div>
+              {t.legacy_owner_names.length > 1 || (t.owner_name && t.legacy_owner_names.length > 0) ? (
+                <div><dt className="text-[12px] text-muted">Also owned in Zoho (no account here)</dt><dd className="text-subtle">{t.legacy_owner_names.join(", ")}</dd></div>
+              ) : null}
+            </dl>
+          </Card>
+          <Card title="Record">
+            <dl className="space-y-2 text-[13.5px]">
+              <div><dt className="text-[12px] text-muted">Created</dt><dd>{fmtDateTime(t.created_at)}{t.created_by_name ? ` by ${t.created_by_name}` : ""}</dd></div>
+              {t.milestone_name && <div><dt className="text-[12px] text-muted">Milestone</dt><dd>{t.milestone_name}</dd></div>}
+              {t.completed_on && <div><dt className="text-[12px] text-muted">Done on</dt><dd>{fmtDate(t.completed_on)}</dd></div>}
+              <div><dt className="text-[12px] text-muted">Times the due date moved</dt><dd className="tabular-nums">{t.due_change_count}</dd></div>
+            </dl>
+          </Card>
+          {t.description && (
+            <Card title="Description">
+              <p className="whitespace-pre-line text-[13.5px] text-subtle">{t.description}</p>
+            </Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

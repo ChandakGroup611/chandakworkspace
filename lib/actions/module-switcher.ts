@@ -43,6 +43,7 @@ const ALLOWED_CORE_MODULE_CODES = new Set([
   "AUDIT_LENS",
   "AMC",
   "LIAISON",
+  "HOD_MEET",
 ]);
 
 const DEFAULT_FALLBACK_MODULES: ModuleInfo[] = [
@@ -251,6 +252,7 @@ const loadUserAllowedModulesCached = cache(async (targetUserIdKey: string): Prom
         if (m.code === "AUDIT_LENS" && !route) route = "/audit";
         if (m.code === "AMC" && !route) route = "/amc";
         if (m.code === "LIAISON" && !route) route = "/liaison";
+        if (m.code === "HOD_MEET" && !route) route = "/hod-meet";
         return {
           ...m,
           route_path: route,

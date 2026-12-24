@@ -11,7 +11,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, Plus, FolderPlus, ChevronRight, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database, GanttChart } from "lucide-react";
+import { LayoutDashboard, FolderKanban, Ticket, FileCheck2, Menu, Plus, FolderPlus, ChevronRight, PlusCircle, Car, Calendar, Wrench, Layers, FileText, CheckCircle2, LineChart, Video, Wallet, ShieldCheck, Database, GanttChart, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -54,6 +54,12 @@ const TABS: Record<string, Tab[]> = {
     { label: "Contracts", href: "/amc/contracts", icon: ShieldCheck, match: (p) => p.startsWith("/amc/contracts"), permission: "AMC_VIEW" },
     { label: "Subscriptions", href: "/amc/subscriptions", icon: FileText, match: (p) => p.startsWith("/amc/subscriptions"), permission: "AMC_VIEW" },
     { label: "Reports", href: "/amc/reports", icon: LineChart, match: (p) => p.startsWith("/amc/reports") || p.startsWith("/amc/transactions") || p.startsWith("/amc/analytics"), permission: "AMC_VIEW" },
+  ],
+  hod: [
+    { label: "Home", href: "/hod-meet", icon: LayoutDashboard, match: (p) => p === "/hod-meet", permission: "HOD_MEET_VIEW" },
+    { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/hod-meet/tasks"), permission: "HOD_MEET_VIEW" },
+    { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, match: (p) => p.startsWith("/hod-meet/projects"), permission: "HOD_MEET_VIEW" },
+    { label: "Settings", href: "/hod-meet/settings", icon: ClipboardList, match: (p) => p.startsWith("/hod-meet/settings"), permission: "HOD_MEET_MANAGE" },
   ],
   liaison: [
     { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
@@ -106,6 +112,7 @@ function moduleCodeForNavKey(key: string): string {
   if (key === "dashboards") return "DASHBOARDS";
   if (key === "amc") return "AMC";
   if (key === "liaison") return "LIAISON";
+  if (key === "hod") return "HOD_MEET";
   return "TASK_WORKFLOW";
 }
 
@@ -132,7 +139,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
 
   if (!mounted) return null;
   if (/^\/users\/[^/]+$/.test(pathname)) return null;
-  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : pathname.startsWith("/liaison") ? "liaison" : "task";
+  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : pathname.startsWith("/liaison") ? "liaison" : pathname.startsWith("/hod-meet") ? "hod" : "task";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);
@@ -144,6 +151,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
       else if (mod === "DESIGN_TRACKING") key = "design";
       else if (mod === "DASHBOARDS") key = "dashboards";
       else if (mod === "LIAISON") key = "liaison";
+      else if (mod === "HOD_MEET") key = "hod";
       else key = "task";
     }
   }

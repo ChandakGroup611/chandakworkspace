@@ -16,7 +16,8 @@ export type ModuleCode =
   | "AMC"
   | "AUDIT_LENS"
   | "CHANDAK_MESSENGER"
-  | "LIAISON";
+  | "LIAISON"
+  | "HOD_MEET";
 
 export interface ModuleScope {
   type:

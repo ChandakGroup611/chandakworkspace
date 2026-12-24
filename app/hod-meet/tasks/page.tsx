@@ -1,0 +1,63 @@
+import React from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import ListFilters from "@/components/meet/lists/ListFilters";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
+import { TaskTable } from "@/components/hod-meet/TaskTable";
+import { getHodContext, getHodLookups, listHodTasks } from "@/lib/actions/hod-meet";
+import { TASK_STATUSES } from "@/lib/hod-meet/constants";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "HOD Meet tasks · Chandak Workspace" };
+
+export default async function HodTasksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const ctxRes = await getHodContext();
+  if (!ctxRes.success) return <ErrorState message={ctxRes.error} />;
+  const ctx = ctxRes.data;
+  const can = (p: string) => ctx.permissions.includes(p as never) || ctx.permissions.includes("HOD_MEET_MANAGE");
+  const filters = { owner: sp.owner || "all", status: sp.status || "open", project: sp.project, group: sp.group, due: sp.due, q: sp.q };
+  const [res, lookups] = await Promise.all([listHodTasks(filters), getHodLookups()]);
+  const rows = res.success ? res.data : [];
+  const people = lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [];
+  const ownerOptions = [{ id: "all", label: "Everyone's" }, { id: "me", label: "Mine" }, ...people];
+  if (!ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: "Selected person" });
+
+  return (
+    <div className="w-full space-y-3 pb-6">
+      <PageHeader
+        title="Tasks"
+        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Tasks" }]}
+        actions={
+          can("HOD_MEET_TASK_CREATE") ? (
+            <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+              <Plus className="h-4 w-4" /> New task
+            </Link>
+          ) : undefined
+        }
+      />
+      <ListFilters
+        compact
+        action="/hod-meet/tasks"
+        search={sp.q}
+        searchPlaceholder="Search tasks by title or code"
+        resultLabel={`${rows.length} task${rows.length === 1 ? "" : "s"}`}
+        fields={[
+          { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: "all", options: ownerOptions },
+          { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: "open", options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }] },
+          { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }, { id: "none", label: "No due date" }, { id: "slipped", label: "Due date moved" }] },
+          { name: "group", label: "Group", type: "select", value: sp.group, anyLabel: "Any group", options: lookups.success ? lookups.data.groups.map((g) => ({ id: g.id, label: g.name })) : [] },
+          { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
+        ]}
+      />
+      {!res.success ? (
+        <ErrorState message={res.error} />
+      ) : rows.length === 0 ? (
+        <EmptyState title="No tasks match" description="Change the filters to see more tasks." />
+      ) : (
+        <TaskTable rows={rows} />
+      )}
+    </div>
+  );
+}

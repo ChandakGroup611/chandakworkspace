@@ -30,6 +30,7 @@ import {
   ListChecks,
   CalendarCheck2,
   TrendingUp,
+  ClipboardList,
 } from "lucide-react";
 import { usePermissions, useProfile } from "@/hooks/usePermissions";
 import { useFleetPermissions } from "@/hooks/useFleetPermissions";
@@ -341,6 +342,24 @@ const meetNavGroups: NavGroup[] = [
   }
 ];
 
+const hodMeetNavGroups: NavGroup[] = [
+  {
+    label: "HOD review",
+    items: [
+      { label: "Home", href: "/hod-meet", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
+      { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },
+      { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
+    ],
+  },
+  {
+    label: "Setup",
+    items: [
+      { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_MANAGE" },
+      { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_MANAGE" },
+    ],
+  },
+];
+
 const liaisonNavGroups: NavGroup[] = [
   {
     label: "Liaison work",
@@ -587,6 +606,8 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
     case "/": return pathname === "/";
     case "/audit": return pathname === "/audit";
     case "/liaison": return pathname === "/liaison";
+    case "/hod-meet": return pathname === "/hod-meet";
+    case "/hod-meet/settings": return pathname === "/hod-meet/settings";
     // Masters and Settings have their own sub-pages in the sidebar (Saved routes, Access & roles): light only the closest one
     case "/liaison/masters": return pathname === "/liaison/masters" || (pathname.startsWith("/liaison/masters/") && !pathname.startsWith("/liaison/masters/templates"));
     case "/liaison/settings": return pathname === "/liaison/settings" || (pathname.startsWith("/liaison/settings/") && !pathname.startsWith("/liaison/settings/rbac"));
@@ -678,6 +699,7 @@ function useModuleContext(pathname: string) {
     if (pathname.startsWith("/meet")) return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
     if (pathname.startsWith("/audit")) return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };
     if (pathname.startsWith("/liaison")) return { code: "LIAISON", groups: liaisonNavGroups, home: "/liaison" };
+    if (pathname.startsWith("/hod-meet")) return { code: "HOD_MEET", groups: hodMeetNavGroups, home: "/hod-meet" };
     if (pathname.startsWith("/vehicle")) return { code: "VEHICLE_DESK", groups: vehicleNavGroups, home: "/vehicle" };
     if (pathname.startsWith("/design")) return { code: "DESIGN_TRACKING", groups: designNavGroups, home: "/design" };
     if (pathname.startsWith("/dashboards")) return { code: "DASHBOARDS", groups: dashboardsNavGroups, home: "/dashboards" };
@@ -693,6 +715,7 @@ function useModuleContext(pathname: string) {
       if (activeCookie === "CHANDAK_MEET") return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
       if (activeCookie === "AUDIT_LENS") return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };
       if (activeCookie === "LIAISON") return { code: "LIAISON", groups: liaisonNavGroups, home: "/liaison" };
+      if (activeCookie === "HOD_MEET") return { code: "HOD_MEET", groups: hodMeetNavGroups, home: "/hod-meet" };
       if (activeCookie === "ORG_BUDGET") {
         const pId = getActiveBudgetProject(pathname);
         return { code: "ORG_BUDGET", groups: getBudgetNavGroups(pId), home: "/budget" };
