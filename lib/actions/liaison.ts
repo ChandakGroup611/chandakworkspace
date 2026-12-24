@@ -6508,7 +6508,7 @@ export async function cloneLiaisonMilestones(input: CloneMilestonesInput): Promi
           owner_id: st.owner_id || null,
           approver_id: st.approver_id || null,
           task_type: st.task_type || null,
-          status: "Open",
+          status: "Not started",
         }))
       );
       if (!stInsErr) {
@@ -7015,7 +7015,7 @@ export async function applyProjectPackTemplate(input: {
           needs_approval: Boolean(st.needs_approval),
           owner_id: st.owner_id || m.owner_id || ctx.userId,
           approver_id: st.needs_approval ? st.approver_id || null : null,
-          status: "Open",
+          status: "Not started",
         }))
       );
       if (stErr) return fail(stErr.message);
