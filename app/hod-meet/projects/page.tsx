@@ -7,8 +7,10 @@ import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { RowLink } from "@/components/liaison/RowLink";
 import { HodStatus, Progress, fmtDate } from "@/components/hod-meet/bits";
 import { GroupButton } from "@/components/hod-meet/ProjectActions";
+import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
 import { getHodContext, listHodProjects } from "@/lib/actions/hod-meet";
 import { PROJECT_STATUSES, type HodProjectRow } from "@/lib/hod-meet/constants";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "HOD Meet projects · Chandak Workspace" };
@@ -65,6 +67,53 @@ function Rows({ rows }: { rows: HodProjectRow[] }) {
   );
 }
 
+const dayN = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86400000;
+
+/** Projects on a timeline (Zoho's Gantt view of projects): planned start to end, with progress filled in. */
+function ProjectTimeline({ rows }: { rows: HodProjectRow[] }) {
+  const dated = rows.filter((r) => r.start_date || r.end_date).sort((a, b) => (a.start_date || a.end_date || "").localeCompare(b.start_date || b.end_date || ""));
+  if (!dated.length) return <EmptyState title="No dates to draw" description="None of these projects has a start or end date." />;
+  const today = todayIST();
+  const min = Math.min(...dated.map((r) => dayN(r.start_date || r.end_date!)), dayN(today)) - 10;
+  const max = Math.max(...dated.map((r) => dayN(r.end_date || r.start_date!)), dayN(today)) + 10;
+  const pct = (v: number) => `${((v - min) / Math.max(max - min, 1)) * 100}%`;
+  const years: number[] = [];
+  for (let y = new Date(min * 86400000).getUTCFullYear(); y <= new Date(max * 86400000).getUTCFullYear(); y++) years.push(y);
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="min-w-[760px]">
+        <div className="relative ml-[240px] h-7 border-b border-border text-[11px] text-muted">
+          {years.map((y) => {
+            const v = Date.UTC(y, 0, 1) / 86400000;
+            return v >= min && v <= max ? <span key={y} className="absolute top-1.5 -translate-x-1/2" style={{ left: pct(v) }}>{y}</span> : null;
+          })}
+        </div>
+        <ul>
+          {dated.map((r) => {
+            const s = dayN(r.start_date || r.end_date!);
+            const e = Math.max(dayN(r.end_date || r.start_date!), s) + 1;
+            return (
+              <li key={r.id} className="flex items-center border-b border-border last:border-b-0">
+                <Link href={`/hod-meet/projects/${r.id}`} className="w-[240px] shrink-0 truncate px-3 py-2 text-[13px] hover:underline" title={r.name}>
+                  <span className="block truncate font-medium">{r.name}</span>
+                  <span className="block truncate text-[11.5px] text-muted">{r.code} · {fmtDate(r.start_date)} to {fmtDate(r.end_date)}</span>
+                </Link>
+                <div className="relative h-10 flex-1">
+                  <span className="absolute inset-y-0 w-px bg-danger-text/60" style={{ left: pct(dayN(today)) }} aria-hidden="true" />
+                  <span className="absolute top-3 h-4 overflow-hidden rounded-full border border-primary/40 bg-primary/10" style={{ left: pct(s), width: `max(6px, calc(${pct(e)} - ${pct(s)}))` }} title={`${r.progress}% done, ${r.overdue} overdue`}>
+                    <span className="block h-full bg-primary/60" style={{ width: `${r.progress}%` }} />
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="border-t border-border px-3 py-2 text-[12px] text-muted">The filled part of each bar is the share of tasks done. The red line is today.{rows.length > dated.length ? ` ${rows.length - dated.length} project${rows.length - dated.length === 1 ? " has" : "s have"} no dates and ${rows.length - dated.length === 1 ? "is" : "are"} not shown.` : ""}</p>
+      </div>
+    </div>
+  );
+}
+
 export default async function HodProjectsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const ctxRes = await getHodContext();
@@ -74,6 +123,7 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
   const res = await listHodProjects({ group: sp.group, status: sp.status || "all", q: sp.q });
   if (!res.success) return <ErrorState message={res.error} />;
   const { groups, rows } = res.data;
+  const view = sp.view === "list" || sp.view === "timeline" ? sp.view : "group";
   const sections = [
     ...groups.map((g) => ({ id: g.id as string | null, name: g.name, rows: rows.filter((r) => r.group_id === g.id) })),
     { id: null, name: "Not in a group", rows: rows.filter((r) => !r.group_id || !groups.some((g) => g.id === r.group_id)) },
@@ -97,16 +147,22 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
       />
       <ListFilters
         compact
+        hidden={sp.view ? { view: sp.view } : {}}
         action="/hod-meet/projects"
         search={sp.q}
         searchPlaceholder="Search projects by name or code"
         resultLabel={`${rows.length} project${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "group", label: "Group", type: "select", value: sp.group, anyLabel: "Any group", options: [...groups.map((g) => ({ id: g.id, label: g.name })), { id: "none", label: "Not in a group" }] },
-          { name: "status", label: "Status", type: "select", value: sp.status || "all", defaultValue: "all", options: [{ id: "all", label: "Any status" }, ...PROJECT_STATUSES.map((s) => ({ id: s, label: s }))] },
+          { name: "status", label: "Status", type: "select", value: sp.status || "all", defaultValue: "all", options: [{ id: "all", label: "Any status" }, ...PROJECT_STATUSES.map((s) => ({ id: s, label: s })), { id: "archived", label: "Archived" }] },
         ]}
       />
-      {sections.length === 0 ? (
+      <ViewSwitch base="/hod-meet/projects" params={{ group: sp.group, status: sp.status, q: sp.q }} name="view" value={view} options={[{ id: "group", label: "By group" }, { id: "list", label: "List" }, { id: "timeline", label: "Timeline" }]} label="Project view" />
+      {view === "timeline" ? (
+        <ProjectTimeline rows={rows} />
+      ) : view === "list" ? (
+        rows.length ? <section className="rounded-xl border border-border bg-surface px-2 py-1 shadow-sm"><Rows rows={rows} /></section> : <EmptyState title="No projects match" description="Change the filters to see more projects." />
+      ) : sections.length === 0 ? (
         <EmptyState title="No projects match" description="Change the filters to see more projects." />
       ) : (
         sections.map((s) => (

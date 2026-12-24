@@ -13,7 +13,7 @@ import { REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants
 
 type Tab = "activity" | "dates" | "subtasks";
 
-export function TaskRecord({ data }: { data: HodTaskDetail }) {
+export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers?: React.ReactNode }) {
   const router = useRouter();
   const { task: t, can } = data;
   const [pending, start] = useTransition();
@@ -194,7 +194,7 @@ export function TaskRecord({ data }: { data: HodTaskDetail }) {
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={3}
-              placeholder={REASON_STATUSES.includes(nextStatus) && nextStatus !== t.status ? `Reason for ${nextStatus.toLowerCase()}` : "Write an update"}
+              placeholder={REASON_STATUSES.includes(nextStatus) && nextStatus !== t.status ? `Reason for ${nextStatus.toLowerCase()}` : "Write an update. Type @ and a name to alert someone."}
               className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
             <div className="mt-2 flex justify-end">
@@ -276,6 +276,7 @@ export function TaskRecord({ data }: { data: HodTaskDetail }) {
               ) : null}
             </dl>
           </Card>
+          {followers}
           <Card title="Record">
             <dl className="space-y-2 text-[13.5px]">
               <div><dt className="text-[12px] text-muted">Created</dt><dd>{fmtDateTime(t.created_at)}{t.created_by_name ? ` by ${t.created_by_name}` : ""}</dd></div>

@@ -5,6 +5,10 @@ import ListFilters from "@/components/meet/lists/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { TaskTable } from "@/components/hod-meet/TaskTable";
+import { TaskBoard } from "@/components/hod-meet/TaskBoard";
+import { TaskTimeline } from "@/components/hod-meet/TaskTimeline";
+import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
+import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { getHodContext, getHodLookups, listHodTasks } from "@/lib/actions/hod-meet";
 import { TASK_STATUSES } from "@/lib/hod-meet/constants";
 
@@ -20,6 +24,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   const filters = { owner: sp.owner || "all", status: sp.status || "open", project: sp.project, group: sp.group, due: sp.due, q: sp.q };
   const [res, lookups] = await Promise.all([listHodTasks(filters), getHodLookups()]);
   const rows = res.success ? res.data : [];
+  const view = sp.view === "board" || sp.view === "timeline" ? sp.view : "list";
   const people = lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [];
   const ownerOptions = [{ id: "all", label: "Everyone's" }, { id: "me", label: "Mine" }, ...people];
   if (!ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: "Selected person" });
@@ -39,6 +44,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
       />
       <ListFilters
         compact
+        hidden={sp.view ? { view: sp.view } : {}}
         action="/hod-meet/tasks"
         search={sp.q}
         searchPlaceholder="Search tasks by title or code"
@@ -51,10 +57,18 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
         ]}
       />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ViewSwitch base="/hod-meet/tasks" params={sp} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Timeline" }]} label="Task view" />
+        {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" />}
+      </div>
       {!res.success ? (
         <ErrorState message={res.error} />
       ) : rows.length === 0 ? (
         <EmptyState title="No tasks match" description="Change the filters to see more tasks." />
+      ) : view === "board" ? (
+        <TaskBoard rows={rows} />
+      ) : view === "timeline" ? (
+        <TaskTimeline rows={rows} />
       ) : (
         <TaskTable rows={rows} />
       )}

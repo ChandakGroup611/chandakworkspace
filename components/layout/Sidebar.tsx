@@ -349,11 +349,13 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Home", href: "/hod-meet", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
       { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },
       { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
+      { label: "Portfolio", href: "/hod-meet/portfolio", icon: BarChart3, permission: "HOD_MEET_VIEW" },
     ],
   },
   {
     label: "Setup",
     items: [
+      { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_TASK_EDIT" },
       { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_MANAGE" },
       { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_MANAGE" },
     ],
