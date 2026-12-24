@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, Download, Eye, FileText, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, Download, Eye, FileText, GripVertical, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
@@ -258,6 +258,11 @@ export function MilestoneEditorPage({
     end: milestone?.original_end_date || milestone?.end_date || "",
   }));
   const [templateId, setTemplateId] = useState(() => initialTpl?.id || "");
+  const [ownerMode, setOwnerMode] = useState<"default" | "custom">("default");
+  const [bulkOwnerId, setBulkOwnerId] = useState(() => me || "");
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [defaultOwnersByKey, setDefaultOwnersByKey] = useState<Record<string, string>>({});
   const [section, setSection] = useState<"details" | "stages">("details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
@@ -593,6 +598,66 @@ export function MilestoneEditorPage({
     });
   }
 
+  /** Recomputes sequential start/end dates from milestone start_date and each stage's duration_days. */
+  function recalcSequentialDates(stages: StageDraft[], baseStart: string): { stages: StageDraft[]; endDate: string } {
+    let cursor = parentMinStart && baseStart < parentMinStart ? parentMinStart : baseStart || todayIST();
+    let maxEnd = cursor;
+    const next = stages.map((st) => {
+      if (st.locked || st.dates_locked) {
+        if (st.planned_end && st.planned_end > maxEnd) maxEnd = st.planned_end;
+        return st;
+      }
+      const dur = Math.max(1, Number(st.duration_days) || computeInclusiveDurationDays(st.planned_start, st.planned_end) || 1);
+      const ps = cursor;
+      const pe = computeInclusiveEndDate(ps, dur) || ps;
+      cursor = addDaysYYYYMMDD(pe, 1) || pe;
+      if (pe > maxEnd) maxEnd = pe;
+      return { ...st, planned_start: ps, planned_end: pe, duration_days: String(dur) };
+    });
+    return { stages: next, endDate: maxEnd };
+  }
+
+  function moveStageTo(fromIndex: number, toIndex: number) {
+    if (fromIndex === toIndex || toIndex < 0 || toIndex >= d.stages.length) return;
+    setD((p) => {
+      const next = [...p.stages];
+      const [item] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, item);
+      const { stages: dated, endDate } = recalcSequentialDates(next, p.start_date || todayIST());
+      return { ...p, stages: dated, end_date: endDate || p.end_date };
+    });
+  }
+
+  function addStageAfter(index: number) {
+    const newOwner = ownerMode === "custom" && bulkOwnerId ? bulkOwnerId : d.stages[index]?.owner_id || d.owner_id;
+    const st = blankStage(newOwner);
+    st.duration_days = "1";
+    setD((p) => {
+      const next = [...p.stages];
+      next.splice(index + 1, 0, st);
+      const { stages: dated, endDate } = recalcSequentialDates(next, p.start_date || todayIST());
+      return { ...p, stages: dated, end_date: endDate || p.end_date };
+    });
+    setOpen(st.key);
+  }
+
+  function applyOwnerMode(mode: "default" | "custom", customId?: string) {
+    setOwnerMode(mode);
+    const targetOwner = customId ?? bulkOwnerId;
+    if (mode === "custom" && targetOwner) {
+      setBulkOwnerId(targetOwner);
+      setD((p) => ({
+        ...p,
+        stages: p.stages.map((st) => (st.locked ? st : { ...st, owner_id: targetOwner })),
+      }));
+    } else if (mode === "default") {
+      setD((p) => ({
+        ...p,
+        stages: p.stages.map((st) => (st.locked ? st : { ...st, owner_id: defaultOwnersByKey[st.key] || st.owner_id })),
+      }));
+    }
+  }
+
   function addStage() {
     const prev = d.stages[d.stages.length - 1];
     const st = blankStage(prev?.owner_id || d.owner_id);
@@ -623,7 +688,14 @@ export function MilestoneEditorPage({
     setOpen(st.key);
   }
   function removeStage(key: string) {
-    setD((p) => ({ ...p, stages: p.stages.filter((x) => x.key !== key).map((x) => ({ ...x, depends_on: x.depends_on.filter((k) => k !== key) })) }));
+    setD((p) => {
+      const filtered = p.stages.filter((x) => x.key !== key).map((x) => ({ ...x, depends_on: x.depends_on.filter((k) => k !== key) }));
+      if (!milestone) {
+        const { stages: dated, endDate } = recalcSequentialDates(filtered, p.start_date || todayIST());
+        return { ...p, stages: dated, end_date: endDate || p.end_date };
+      }
+      return { ...p, stages: filtered };
+    });
   }
   function addDoc(key: string) {
     const st = d.stages.find((x) => x.key === key);
@@ -643,7 +715,15 @@ export function MilestoneEditorPage({
       toast.info(`"${t.name}" has no scheduled stages yet.`);
       return;
     }
-    setD(built.draft);
+    const ownersMap: Record<string, string> = {};
+    built.draft.stages.forEach((st) => {
+      ownersMap[st.key] = st.owner_id;
+    });
+    setDefaultOwnersByKey(ownersMap);
+    const finalDraft = ownerMode === "custom" && bulkOwnerId
+      ? { ...built.draft, stages: built.draft.stages.map((st) => ({ ...st, owner_id: bulkOwnerId })) }
+      : built.draft;
+    setD(finalDraft);
     setOpen(null);
     toast.info(`${built.count} stages filled from "${t.name}". Change anything you need before you save.`);
   }
@@ -910,37 +990,93 @@ export function MilestoneEditorPage({
                 </div>
               </div>
             )}
+            {d.stages.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-sunken/40 px-3 py-2 text-[12.5px]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-semibold text-subtle">Stage owners:</span>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-foreground">
+                    <input type="radio" name="milestone-owner-mode" checked={ownerMode === "default"} onChange={() => applyOwnerMode("default")} className="accent-primary" />
+                    Keep template defaults
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-foreground">
+                    <input type="radio" name="milestone-owner-mode" checked={ownerMode === "custom"} onChange={() => applyOwnerMode("custom")} className="accent-primary" />
+                    Change all to:
+                  </label>
+                  <select
+                    aria-label="Bulk stage owner"
+                    disabled={ownerMode !== "custom"}
+                    value={bulkOwnerId}
+                    onChange={(e) => applyOwnerMode("custom", e.target.value)}
+                    className="h-8 rounded-md border border-border bg-surface px-2 text-[12.5px] text-foreground disabled:opacity-50"
+                  >
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <span className="text-[11.5px] text-muted">Drag ⋮⋮ or pick Seq # to reorder — dates recalculate automatically.</span>
+              </div>
+            )}
             <ol className="space-y-2.5">
               {d.stages.map((x, i) => {
                 const isOpen = open === x.key;
                 const deps = x.depends_on.map((k) => posOf(k)).filter((n) => n > 0 && n < i + 1).sort((a, b) => a - b);
                 const outcome = stageOutcome(x, x.approver_id ? personName.get(x.approver_id) : undefined);
                 const invalid = tried && !x.locked && (!x.name.trim() || !x.owner_id || !x.planned_end || (x.needs_approval && !x.approver_id));
+                const isDefaultOwner = Boolean(defaultOwnersByKey[x.key]) && x.owner_id === defaultOwnersByKey[x.key];
                 return (
-                  <li key={x.key} className={`rounded-xl border ${invalid ? "border-danger" : isOpen ? "border-primary/40 shadow-sm" : "border-border"} bg-surface`}>
-                    <div className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
-                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${x.is_milestone ? "bg-accent-soft text-accent-soft-text" : "bg-sunken text-subtle"}`}>{i + 1}</span>
+                  <React.Fragment key={x.key}>
+                  <li
+                    draggable={!isOpen && !x.locked}
+                    onDragStart={() => setDragIdx(i)}
+                    onDragEnd={() => { setDragIdx(null); setDragOverIdx(null); }}
+                    onDragOver={(e) => { e.preventDefault(); if (dragIdx !== null && dragIdx !== i) setDragOverIdx(i); }}
+                    onDragLeave={() => setDragOverIdx(null)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOverIdx(null);
+                      if (dragIdx !== null && dragIdx !== i) moveStageTo(dragIdx, i);
+                      setDragIdx(null);
+                    }}
+                    className={`rounded-xl border transition-colors ${dragOverIdx === i ? "border-2 border-primary bg-primary/[0.03]" : invalid ? "border-danger" : isOpen ? "border-primary/40 shadow-sm" : "border-border"} ${dragIdx === i ? "opacity-50" : ""} bg-surface`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-4">
+                      <div className="flex shrink-0 items-center gap-1">
+                        {!x.locked && (
+                          <span className="hidden cursor-grab text-muted hover:text-foreground sm:inline-flex" title="Drag to reorder" aria-hidden>
+                            <GripVertical className="h-4 w-4" />
+                          </span>
+                        )}
+                        <select
+                          aria-label={`Sequence position for stage ${i + 1}`}
+                          disabled={x.locked}
+                          value={i}
+                          onChange={(e) => moveStageTo(i, Number(e.target.value))}
+                          className="h-7 rounded-md border border-border bg-sunken px-1.5 text-[12px] font-semibold tabular-nums text-foreground"
+                        >
+                          {d.stages.map((_, pos) => (
+                            <option key={pos} value={pos}>#{pos + 1}</option>
+                          ))}
+                        </select>
+                      </div>
                       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(isOpen ? null : x.key)} aria-expanded={isOpen}>
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-[14px] font-semibold text-foreground">{x.name || <span className="font-normal text-muted">Unnamed stage</span>}</span>
                           <AppBadge variant={outcome.tone}>{outcome.text}</AppBadge>
+                          {x.is_milestone && (
+                            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent-soft-text">
+                              <Diamond className="h-3 w-3" aria-hidden /> Key milestone
+                            </span>
+                          )}
                         </span>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] text-muted">
-                          <span className="inline-flex items-center gap-1">
-                            <UserRound className="h-3.5 w-3.5" aria-hidden />
-                            {x.owner_id ? personName.get(x.owner_id) || "—" : "No one yet"}
-                          </span>
-                          <span className="tabular-nums">{x.planned_end ? `Due ${fmtDate(x.planned_end)}` : "No due date"}</span>
+                          <span className="tabular-nums">{x.planned_start ? fmtDate(x.planned_start) : "—"} → {x.planned_end ? fmtDate(x.planned_end) : "No due date"}</span>
+                          {x.duration_days && <span className="tabular-nums">({x.duration_days}d)</span>}
                           {deps.length > 0 && <span>After stage {deps.join(", ")}</span>}
                           {x.documents.length > 0 && (
                             <span className="inline-flex items-center gap-1">
                               <FileText className="h-3.5 w-3.5" aria-hidden />
-                              {x.documents.length} document{x.documents.length === 1 ? "" : "s"}
-                            </span>
-                          )}
-                          {x.is_milestone && (
-                            <span className="inline-flex items-center gap-1 text-accent-soft-text">
-                              <Diamond className="h-3.5 w-3.5" aria-hidden /> Key milestone
+                              {x.documents.length} doc{x.documents.length === 1 ? "" : "s"}
                             </span>
                           )}
                           {x.needs_approval && (
@@ -950,11 +1086,29 @@ export function MilestoneEditorPage({
                           )}
                         </span>
                       </button>
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <UserRound className="hidden h-3.5 w-3.5 text-muted sm:inline" aria-hidden />
+                        <select
+                          aria-label={`Owner for stage ${i + 1}`}
+                          disabled={x.locked}
+                          value={x.owner_id}
+                          onChange={(e) => setStage(x.key, { owner_id: e.target.value })}
+                          className="h-7 max-w-[140px] rounded-md border border-border bg-surface px-1.5 text-[12px] text-foreground"
+                        >
+                          <option value="">No owner</option>
+                          {people.map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                        {defaultOwnersByKey[x.key] && (
+                          <AppBadge variant={isDefaultOwner ? "neutral" : "info"}>{isDefaultOwner ? "Default" : "Changed"}</AppBadge>
+                        )}
+                      </div>
                       <span className="flex flex-wrap items-center gap-0.5 sm:shrink-0">
-                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} up`} disabled={i === 0} onClick={() => setD((p) => ({ ...p, stages: move(p.stages, i, -1) }))}>
+                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} up`} disabled={i === 0} onClick={() => moveStageTo(i, i - 1)}>
                           <ArrowUp className="h-4 w-4" />
                         </AppButton>
-                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} down`} disabled={i === d.stages.length - 1} onClick={() => setD((p) => ({ ...p, stages: move(p.stages, i, 1) }))}>
+                        <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} down`} disabled={i === d.stages.length - 1} onClick={() => moveStageTo(i, i + 1)}>
                           <ArrowDown className="h-4 w-4" />
                         </AppButton>
                         <AppButton size="icon" variant="ghost" aria-label={isOpen ? `Close stage ${i + 1}` : `Edit stage ${i + 1}`} onClick={() => setOpen(isOpen ? null : x.key)}>
@@ -1286,6 +1440,16 @@ export function MilestoneEditorPage({
                       </div>
                     )}
                   </li>
+                  <div className="flex justify-center py-0.5">
+                    <button
+                      type="button"
+                      onClick={() => addStageAfter(i)}
+                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/40 bg-primary/5 px-3 py-1 text-[11.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden /> Add stage after #{i + 1}
+                    </button>
+                  </div>
+                  </React.Fragment>
                 );
               })}
             </ol>

@@ -2,8 +2,11 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, FileSpreadsheet } from "lucide-react";
-import type { CaseTimelineData } from "@/lib/actions/liaison";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
+import { BookmarkPlus, Check, FileSpreadsheet } from "lucide-react";
+import { saveMilestoneAsTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { todayIST } from "@/lib/utils/date-utils";
 import { SERIES } from "@/components/ui/charts/chartTheme";
 import { milestoneTone, stageTone, TONE_INFO } from "./statusColors";
@@ -528,7 +531,8 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
 
 /** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
 /** readOnly: a copy opened without a login (email report link): nothing links into the app. */
-export function TimelineExplorer({ timelines, calendar, readOnly = false, canExport = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean; canExport?: boolean }) {
+export function TimelineExplorer({ timelines, calendar, readOnly = false, canExport = false, canCreateTemplate = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean; canExport?: boolean; canCreateTemplate?: boolean }) {
+  const router = useRouter();
   const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
   // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
   const [caseScope, setCaseScope] = useState<"open" | "all">("all");
@@ -551,6 +555,55 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false, canExp
     ...(tasks ? [{ id: "tasks" as const, label: "My tasks", note: "Your open tasks by due date." }] : []),
   ];
   const [exporting, setExporting] = useState(false);
+  const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [tplSourceId, setTplSourceId] = useState("");
+  const [tplName, setTplName] = useState("");
+  const [savingTpl, setSavingTpl] = useState(false);
+  const openSaveTemplate = () => {
+    const src = (view === "stages" && current ? current : inScope[0]) || null;
+    if (!src) return;
+    setTplSourceId(src.id);
+    setTplName(`${src.project_name} — ${src.title}`.slice(0, 120));
+    setTplModalOpen(true);
+  };
+  const tplSource = inScope.find((t) => t.id === tplSourceId) || cases.find((t) => t.id === tplSourceId) || null;
+  const tplPreview = useMemo(() => {
+    if (!tplSource) return [];
+    const starts = tplSource.stages.map((st) => st.planned_start).filter((d): d is string => Boolean(d)).sort();
+    const base = starts[0] || todayIST();
+    const diff = (a: string, b: string) => {
+      const t1 = new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime();
+      const t2 = new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime();
+      return Number.isNaN(t1) || Number.isNaN(t2) ? 0 : Math.round((t2 - t1) / 86400000);
+    };
+    return tplSource.stages.map((st, idx) => {
+      const ps = st.planned_start?.slice(0, 10);
+      const pe = st.planned_end?.slice(0, 10);
+      return {
+        seq: idx + 1,
+        name: st.name,
+        party: st.responsible_party || "",
+        offset: ps ? Math.max(0, diff(base, ps)) : idx,
+        days: ps && pe && pe >= ps ? Math.max(1, diff(ps, pe) + 1) : 1,
+      };
+    });
+  }, [tplSource]);
+  const handleSaveTemplate = async () => {
+    if (!tplSourceId) return;
+    setSavingTpl(true);
+    try {
+      const res = await saveMilestoneAsTemplate(tplSourceId, tplName);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`Saved template "${res.data.name}" (${res.data.stageCount} stages).`);
+      setTplModalOpen(false);
+      router.push(`/liaison/milestones/new?template=${encodeURIComponent(res.data.id)}`);
+    } finally {
+      setSavingTpl(false);
+    }
+  };
   const slipDays = (planned: string | null, actual: string | null, status: string) => {
     if (!planned) return null;
     const end = actual || (status !== "Closed" && status !== "Done" && status !== "Completed" ? todayIST() : null);
@@ -706,20 +759,92 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false, canExp
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.</p>
-        {canExport && !readOnly && (
-          <AppButton
-            type="button"
-            size="sm"
-            variant="outline"
-            isLoading={exporting}
-            disabled={view === "tasks" ? !tasks?.stages.length : inScope.length === 0}
-            onClick={exportTimeline}
-            leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
-          >
-            Export to Excel
-          </AppButton>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canCreateTemplate && view !== "tasks" && inScope.length > 0 && (
+              <AppButton
+                type="button"
+                size="sm"
+                variant="primary"
+                onClick={openSaveTemplate}
+                leftIcon={<BookmarkPlus className="h-3.5 w-3.5" />}
+              >
+                Save as template
+              </AppButton>
+            )}
+            {canExport && (
+              <AppButton
+                type="button"
+                size="sm"
+                variant="outline"
+                isLoading={exporting}
+                disabled={view === "tasks" ? !tasks?.stages.length : inScope.length === 0}
+                onClick={exportTimeline}
+                leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
+              >
+                Export to Excel
+              </AppButton>
+            )}
+          </div>
         )}
       </div>
+      <Dialog open={tplModalOpen} onOpenChange={setTplModalOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Save timeline as template</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-muted">Milestone to capture</span>
+              <select
+                value={tplSourceId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setTplSourceId(id);
+                  const found = inScope.find((t) => t.id === id);
+                  if (found) setTplName(`${found.project_name} — ${found.title}`.slice(0, 120));
+                }}
+                className={`${fieldCls} w-full`}
+              >
+                {inScope.map((t) => (
+                  <option key={t.id} value={t.id}>{`${t.case_no} · ${t.title} (${t.stages.length} stages)`}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[12px] font-medium text-muted">Template name</span>
+              <input
+                type="text"
+                value={tplName}
+                onChange={(e) => setTplName(e.target.value)}
+                placeholder="e.g. Kanheri — Municipal Approvals"
+                className={`${fieldCls} w-full`}
+              />
+            </label>
+            <div className="space-y-1">
+              <span className="text-[12px] font-medium text-muted">Dates converted to relative offsets</span>
+              {tplPreview.length === 0 ? (
+                <p className="rounded-lg border border-border bg-sunken px-3 py-2 text-[12.5px] text-muted">This milestone has no stages yet.</p>
+              ) : (
+                <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border text-[12.5px]">
+                  {tplPreview.map((st) => (
+                    <div key={st.seq} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <span className="min-w-0 truncate font-medium text-foreground">{st.seq}. {st.name}{st.party ? <span className="font-normal text-muted"> · {st.party}</span> : null}</span>
+                      <span className="shrink-0 tabular-nums text-muted">Day +{st.offset} · {st.days}d</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <AppButton type="button" variant="outline" size="sm" onClick={() => setTplModalOpen(false)}>Cancel</AppButton>
+            <AppButton type="button" variant="primary" size="sm" isLoading={savingTpl} disabled={!tplName.trim() || tplPreview.length === 0} onClick={handleSaveTemplate}>
+              Save &amp; use template
+            </AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         {view === "milestones" &&
           (inScope.length ? (

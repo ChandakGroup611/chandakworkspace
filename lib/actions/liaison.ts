@@ -6524,3 +6524,104 @@ export async function cloneLiaisonMilestones(input: CloneMilestonesInput): Promi
     targetProjectName: String(targetProj.name),
   });
 }
+
+/**
+ * Saves an existing milestone's stages, relative date offsets, owners, authorities,
+ * approvers, dependencies, and documents as a reusable Saved Route template.
+ * Zero new DB tables — reuses liaison_process_templates via saveLiaisonTemplate().
+ */
+export async function saveMilestoneAsTemplate(
+  caseId: string,
+  templateName: string
+): Promise<Result<{ id: string; name: string; stageCount: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_TEMPLATE_CREATE")) {
+    return fail("Your role cannot create saved routes / templates.");
+  }
+  const cleanName = (templateName || "").trim();
+  if (!cleanName) return fail("Enter a template name.");
+
+  const { data: kase, error: kErr } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, description, liaison_type_id, project_id, is_deleted")
+    .eq("id", caseId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+
+  if (kErr || !kase) return fail("Milestone not found.");
+  if (!inScope(ctx, kase.project_id)) return fail("You do not have access to this project.");
+
+  const { data: stages, error: sErr } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id, seq, name, responsible_party, authority_id, owner_id, approver_id, planned_start, planned_end, is_milestone, needs_approval, depends_on_ids")
+    .eq("case_id", caseId)
+    .eq("is_deleted", false)
+    .order("seq", { ascending: true });
+
+  if (sErr) return fail(sErr.message);
+  if (!stages || stages.length === 0) return fail("This milestone has no stages to save as a template.");
+
+  const dayDiff = (fromIso: string, toIso: string): number => {
+    const a = new Date(`${fromIso.slice(0, 10)}T00:00:00Z`).getTime();
+    const b = new Date(`${toIso.slice(0, 10)}T00:00:00Z`).getTime();
+    if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+    return Math.round((b - a) / 86400000);
+  };
+
+  const datedStarts = stages.map((st) => st.planned_start).filter((d): d is string => Boolean(d)).sort();
+  const baseStart = datedStarts[0] || todayIST();
+  const seqById = new Map<string, number>();
+  stages.forEach((st, idx) => seqById.set(st.id, idx + 1));
+
+  const templateStages: TemplateStageInput[] = stages.map((st, idx) => {
+    const ps = st.planned_start ? st.planned_start.slice(0, 10) : null;
+    const pe = st.planned_end ? st.planned_end.slice(0, 10) : null;
+    const duration = ps && pe && pe >= ps ? Math.min(365, Math.max(1, dayDiff(ps, pe) + 1)) : 1;
+    const offset = ps ? Math.min(3650, Math.max(0, dayDiff(baseStart, ps))) : idx;
+    const deps = Array.isArray(st.depends_on_ids)
+      ? st.depends_on_ids
+          .map((depId: string) => seqById.get(depId))
+          .filter((n: number | undefined): n is number => typeof n === "number" && n < idx + 1)
+      : [];
+    return {
+      name: st.name || `Stage ${idx + 1}`,
+      responsible_party: st.responsible_party || null,
+      authority_id: st.authority_id || null,
+      default_days: duration,
+      start_offset_days: offset,
+      unscheduled: false,
+      is_milestone: Boolean(st.is_milestone),
+      needs_approval: Boolean(st.needs_approval),
+      default_owner_id: st.owner_id || null,
+      default_approver_id: st.needs_approval ? st.approver_id || null : null,
+      depends_on_seqs: deps,
+    };
+  });
+
+  const { data: docs } = await supabaseAdmin
+    .from("liaison_case_documents")
+    .select("stage_id, name")
+    .eq("case_id", caseId)
+    .eq("is_deleted", false);
+
+  const templateDocs: TemplateDocumentInput[] = (docs || [])
+    .filter((d) => Boolean(d.name))
+    .map((d) => ({
+      name: String(d.name),
+      stage_seq: d.stage_id ? seqById.get(d.stage_id) || null : null,
+    }));
+
+  const saved = await saveLiaisonTemplate({
+    name: cleanName,
+    description: kase.description || `Saved from milestone ${kase.case_no} (${kase.title})`,
+    liaison_type_id: kase.liaison_type_id || null,
+    is_active: true,
+    stages: templateStages,
+    documents: templateDocs,
+    risks: [],
+  });
+
+  if (!saved.success) return saved;
+  return ok({ id: saved.data.id, name: cleanName, stageCount: templateStages.length });
+}

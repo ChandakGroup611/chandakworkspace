@@ -12,10 +12,11 @@ export default async function LiaisonTimelinePage() {
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
   const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
+  const canCreateTemplate = ctx.data.permissions.includes("LIAISON_TEMPLATE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   return (
     <div className="w-full space-y-4 pb-6">
       <PageHeader title="Timeline" description="Every milestone and its stages on a calendar, plus your open tasks." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
-      <TimelineExplorer timelines={res.data.timelines} calendar={res.data.calendar} canExport={canExport} />
+      <TimelineExplorer timelines={res.data.timelines} calendar={res.data.calendar} canExport={canExport} canCreateTemplate={canCreateTemplate} />
     </div>
   );
 }

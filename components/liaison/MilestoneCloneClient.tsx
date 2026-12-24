@@ -234,8 +234,8 @@ export function MilestoneCloneClient({
         </div>
       )}
 
-      {/* Bulk Selection Bar */}
-      {canCreate && selectedIds.length > 0 && (
+      {/* Bulk Clone bar removed in favor of Save as template on Timeline */}
+      {false && canCreate && selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5">
           <span className="text-xs sm:text-sm font-semibold text-foreground">
             {selectedIds.length} milestone{selectedIds.length === 1 ? "" : "s"} selected
@@ -404,7 +404,7 @@ export function MilestoneCloneClient({
                 </div>
 
                 <div className="flex shrink-0 items-center justify-end gap-1 px-4 pb-3 lg:w-[124px] lg:px-0 lg:pb-0 lg:pr-4">
-                  {canCreate && (
+                  {false && canCreate && (
                     <button
                       type="button"
                       onClick={() => openCloneModal([c.id])}
