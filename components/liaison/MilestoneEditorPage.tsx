@@ -1444,7 +1444,7 @@ export function MilestoneEditorPage({
                     <button
                       type="button"
                       onClick={() => addStageAfter(i)}
-                      className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary/40 bg-primary/5 px-3 py-1 text-[11.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
+                      className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-[11.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
                     >
                       <Plus className="h-3 w-3" aria-hidden /> Add stage after #{i + 1}
                     </button>
