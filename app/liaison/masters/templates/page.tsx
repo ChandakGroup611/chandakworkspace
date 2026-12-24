@@ -8,10 +8,10 @@ import { ExportWorkbookButton } from "@/components/liaison/ExportWorkbookButton"
 import type { SheetSpec } from "@/components/liaison/excel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
-import { projectPackSummaryText } from "@/lib/liaison/project-pack";
+import { isProjectPackDescription } from "@/lib/liaison/project-pack";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Pre Defined Templates · Liaison · Chandak Workspace" };
+export const metadata = { title: "Saved routes · Liaison · Chandak Workspace" };
 
 export default async function LiaisonTemplatesPage() {
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonTemplates(), getLiaisonLookups()]);
@@ -19,7 +19,7 @@ export default async function LiaisonTemplatesPage() {
   if (!res.success) return <ErrorState message={res.error} />;
   const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const types = lookups.success ? lookups.data.types.map((t) => ({ id: t.id, name: t.name })) : [];
-  const projects = lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, name: p.name })) : [];
+  const routeTemplates = res.data.templates.filter((t) => !isProjectPackDescription(t.description));
   const typeName = new Map(types.map((t) => [t.id, t.name]));
   const exportSheets: SheetSpec[] = [
     {
@@ -34,7 +34,7 @@ export default async function LiaisonTemplatesPage() {
         { header: "Milestones using", key: "used", width: 16 },
         { header: "Description", key: "desc", width: 38 },
       ],
-      rows: res.data.templates.map((t) => ({
+      rows: routeTemplates.map((t) => ({
         name: t.name,
         type: t.liaison_type_id ? typeName.get(t.liaison_type_id) || "" : "",
         active: t.is_active ? "Yes" : "No",
@@ -42,7 +42,7 @@ export default async function LiaisonTemplatesPage() {
         docs: t.documents.length,
         risks: t.risks.length,
         used: t.cases_using,
-        desc: projectPackSummaryText(t.description) || t.description || "",
+        desc: t.description || "",
       })),
     },
     {
@@ -54,7 +54,7 @@ export default async function LiaisonTemplatesPage() {
         { header: "Default days", key: "days", width: 13 },
         { header: "Milestone", key: "milestone", width: 11 },
       ],
-      rows: res.data.templates.flatMap((t) =>
+      rows: routeTemplates.flatMap((t) =>
         t.stages.map((s) => ({
           route: t.name,
           seq: s.seq,
@@ -68,16 +68,16 @@ export default async function LiaisonTemplatesPage() {
   return (
     <div className="space-y-3 pb-6">
       <PageHeader
-        title="Pre Defined Templates"
-        description="Reusable multi-milestone project packs and single-milestone templates."
-        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Pre Defined Templates" }]}
+        title="Saved routes"
+        description="Reusable stage, document and risk blueprints for single milestones."
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Masters", href: "/liaison/masters" }, { label: "Saved routes" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canExport && (
               <ExportWorkbookButton
-                fileName={`liaison-pre-defined-templates-${todayIST()}.xlsx`}
+                fileName={`liaison-saved-routes-${todayIST()}.xlsx`}
                 sheets={exportSheets}
-                disabled={res.data.templates.length === 0}
+                disabled={routeTemplates.length === 0}
               />
             )}
             {res.data.can_create && (
@@ -85,19 +85,19 @@ export default async function LiaisonTemplatesPage() {
                 href="/liaison/masters/templates/new"
                 className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9"
               >
-                <Plus className="h-4 w-4" aria-hidden /> New template
+                <Plus className="h-4 w-4" aria-hidden /> New saved route
               </Link>
             )}
           </div>
         }
       />
       <TemplatesClient
-        templates={res.data.templates}
+        mode="routes"
+        templates={routeTemplates}
         canCreate={res.data.can_create}
         canEdit={res.data.can_edit}
         canArchive={res.data.can_delete}
         types={types}
-        projects={projects}
       />
     </div>
   );

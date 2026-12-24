@@ -25,6 +25,7 @@ import { parseProjectPack, projectPackSummaryText } from "@/lib/liaison/project-
 type Opt = { id: string; name: string };
 
 export function TemplatesClient({
+  mode = "routes",
   templates,
   canCreate,
   canEdit,
@@ -32,6 +33,7 @@ export function TemplatesClient({
   types,
   projects = [],
 }: {
+  mode?: "routes" | "packs";
   templates: TemplateDetail[];
   canCreate: boolean;
   canEdit: boolean;
@@ -39,6 +41,7 @@ export function TemplatesClient({
   types: Opt[];
   projects?: Opt[];
 }) {
+  const isPacks = mode === "packs";
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState("");
@@ -89,24 +92,24 @@ export function TemplatesClient({
 
   return (
     <div className="space-y-3">
-      {(templates.length > 0 || (canCreate && projects.length > 0)) && (
+      {(templates.length > 0 || (isPacks && canCreate && projects.length > 0)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
           <label className="relative min-w-0 flex-1 sm:max-w-sm">
-            <span className="sr-only">Search Pre Defined Templates</span>
+            <span className="sr-only">{isPacks ? "Search Pre Defined Templates" : "Search saved routes"}</span>
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search Pre Defined Templates or type"
+              placeholder={isPacks ? "Search Pre Defined Templates" : "Search saved routes or type"}
               className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
             />
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            {canCreate && projects.length > 0 && (
+            {isPacks && canCreate && projects.length > 0 && (
               <AppButton
                 type="button"
-                variant="outline"
+                variant="primary"
                 size="sm"
                 leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden />}
                 onClick={() => {
@@ -121,7 +124,7 @@ export function TemplatesClient({
               </AppButton>
             )}
             <span className="text-[12.5px] text-muted tabular-nums">
-              {shown.length} of {templates.length} template{templates.length === 1 ? "" : "s"}
+              {shown.length} of {templates.length} {isPacks ? "template" : "route"}{templates.length === 1 ? "" : "s"}
             </span>
           </div>
         </div>
@@ -129,10 +132,27 @@ export function TemplatesClient({
       {!templates.length ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
-            title="No saved routes yet"
-            description={canCreate ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go." : "Ask your liaison admin to add one."}
+            title={isPacks ? "No Pre Defined Templates yet" : "No saved routes yet"}
+            description={
+              isPacks
+                ? canCreate
+                  ? "Save a project's timeline milestones (and their nested stages) once, then reuse it on any new project."
+                  : "Ask your liaison admin to save a project timeline template."
+                : canCreate
+                  ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go."
+                  : "Ask your liaison admin to add one."
+            }
             action={
-              canCreate ? (
+              isPacks && canCreate && projects.length > 0 ? (
+                <AppButton
+                  type="button"
+                  variant="primary"
+                  leftIcon={<Layers className="h-4 w-4" aria-hidden />}
+                  onClick={() => setPackModalOpen(true)}
+                >
+                  Save project as template
+                </AppButton>
+              ) : !isPacks && canCreate ? (
                 <Link href="/liaison/masters/templates/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
                   <Plus className="h-4 w-4" aria-hidden /> New saved route
                 </Link>
