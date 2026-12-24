@@ -24,6 +24,8 @@ import {
 } from "@/lib/liaison/schedule-rules";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
+import { parseProjectPack, projectPackSummaryText } from "@/lib/liaison/project-pack";
+import { ProjectPackApplyPanel } from "./ProjectPackApplyPanel";
 import { buildBoundaryConfirmOptions, buildBoundaryRemarkText, buildParentFloorAlertOptions } from "./BoundaryConfirmContent";
 
 type Opt = { id: string; name: string };
@@ -710,6 +712,9 @@ export function MilestoneEditorPage({
     if (!id) return;
     const t = templates.find((x) => x.id === id);
     if (!t) return;
+    if (parseProjectPack(t.description)) {
+      return; // Rendered via ProjectPackApplyPanel below
+    }
     const built = buildDraftFromTemplate(d, t);
     if (!built) {
       toast.info(`"${t.name}" has no scheduled stages yet.`);
@@ -736,6 +741,15 @@ export function MilestoneEditorPage({
       return aMatch - bMatch;
     });
   }, [templates, d.liaison_type_id]);
+
+  const selectedTemplate = useMemo(
+    () => templates.find((t) => t.id === templateId) || null,
+    [templates, templateId]
+  );
+  const selectedPack = useMemo(
+    () => (!milestone && selectedTemplate ? parseProjectPack(selectedTemplate.description) : null),
+    [milestone, selectedTemplate]
+  );
 
   const subs = subProjects.filter((x) => x.project_id === d.project_id);
 
@@ -781,8 +795,8 @@ export function MilestoneEditorPage({
               {!milestone && (
                 <div className="rounded-lg border border-primary/25 bg-primary/[0.04] p-3.5 sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <span className="text-[13px] font-semibold text-heading">Saved route template</span>
-                    {templateId && (
+                    <span className="text-[13px] font-semibold text-heading">Use Pre Defined Template</span>
+                    {templateId && !selectedPack && (
                       <button
                         type="button"
                         onClick={() => copyFromTemplate(templateId)}
@@ -794,8 +808,8 @@ export function MilestoneEditorPage({
                   </div>
                   {orderedTemplates.length > 0 ? (
                     <Field
-                      label="Start from a saved route"
-                      hint="Optional. Fills stages, planned dates, documents and risks automatically."
+                      label="Choose a Pre Defined Template"
+                      hint="Supports both multi-milestone project packs and single-milestone templates."
                     >
                       <select
                         className={fieldClass}
@@ -803,28 +817,76 @@ export function MilestoneEditorPage({
                         onChange={(e) => copyFromTemplate(e.target.value)}
                       >
                         <option value="">Start from blank (add stages manually)</option>
-                        {orderedTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} ({t.stages.length} stage{t.stages.length === 1 ? "" : "s"}
-                            {t.risks.length ? ` · ${t.risks.length} risk${t.risks.length === 1 ? "" : "s"}` : ""})
-                          </option>
-                        ))}
+                        {orderedTemplates.map((t) => {
+                          const packSummary = projectPackSummaryText(t.description);
+                          return (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({packSummary || `${t.stages.length} stage${t.stages.length === 1 ? "" : "s"}${t.risks.length ? ` · ${t.risks.length} risk${t.risks.length === 1 ? "" : "s"}` : ""}`})
+                            </option>
+                          );
+                        })}
                       </select>
                     </Field>
                   ) : (
                     <p className="text-[12.5px] text-muted">
-                      No active saved routes yet.{" "}
+                      No active Pre Defined Templates yet.{" "}
                       {canManageTemplates ? (
                         <Link href="/liaison/masters/templates/new" className="font-semibold text-primary hover:underline">
-                          Create a saved route →
+                          Create a template →
                         </Link>
                       ) : (
-                        "Add stages below or ask your admin to create a saved route."
+                        "Add stages below or ask your admin to save a template."
                       )}
                     </p>
                   )}
                 </div>
               )}
+              {selectedPack && selectedTemplate ? (
+                <div className="sm:col-span-2 space-y-3">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Project" required>
+                      <select
+                        className={bad(!d.project_id)}
+                        value={d.project_id}
+                        onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "" }))}
+                      >
+                        <option value="">Choose a project</option>
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Sub-project">
+                      <select
+                        className={fieldClass}
+                        value={d.sub_project_id}
+                        disabled={!subs.length}
+                        onChange={(e) => setD((p) => ({ ...p, sub_project_id: e.target.value }))}
+                      >
+                        <option value="">{subs.length ? "Whole project" : "No sub-projects"}</option>
+                        {subs.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                  <ProjectPackApplyPanel
+                    templateId={selectedTemplate.id}
+                    templateName={selectedTemplate.name}
+                    initialMilestones={selectedPack.milestones}
+                    projectId={d.project_id}
+                    subProjectId={d.sub_project_id || null}
+                    initialStartDate={d.start_date || todayIST()}
+                    people={people}
+                    onClear={() => setTemplateId("")}
+                  />
+                </div>
+              ) : (
+                <>
               <Field label="Milestone name" required className="sm:col-span-2">
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
@@ -935,12 +997,14 @@ export function MilestoneEditorPage({
               <Field label="What it delivers" className="sm:col-span-2">
                 <textarea className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} min-h-[84px] py-2`} value={d.description} onChange={(e) => setD((p) => ({ ...p, description: e.target.value }))} placeholder="Signed NOC from BMC, needed before the plinth inspection" />
               </Field>
+                </>
+              )}
             </div>
           </section>
 
           )}
 
-          {section === "details" && (
+          {section === "details" && !selectedPack && (
             <div className="flex justify-end">
               <AppButton variant="secondary" onClick={() => setSection("stages")}>
                 Next: stages
@@ -1041,7 +1105,7 @@ export function MilestoneEditorPage({
                     className={`rounded-xl border transition-colors ${dragOverIdx === i ? "border-2 border-primary bg-primary/[0.03]" : invalid ? "border-danger" : isOpen ? "border-primary/40 shadow-sm" : "border-border"} ${dragIdx === i ? "opacity-50" : ""} bg-surface`}
                   >
                     <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-4">
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1 sm:shrink-0">
                         {!x.locked && (
                           <span className="hidden cursor-grab text-muted hover:text-foreground sm:inline-flex" title="Drag to reorder" aria-hidden>
                             <GripVertical className="h-4 w-4" />

@@ -4,9 +4,14 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Check, ChevronRight, Copy, Diamond, Download, Loader2, Pencil } from "lucide-react";
+import { Check, ChevronRight, Copy, Diamond, Download, Layers, Loader2, Pencil } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
-import { cloneLiaisonMilestones } from "@/lib/actions/liaison";
+import {
+  cloneLiaisonMilestones,
+  getMilestoneStagesForDrawer,
+  saveProjectAsPreDefinedTemplate,
+  type DrawerStageRow,
+} from "@/lib/actions/liaison";
 import { AppButton } from "@/components/ui/AppButton";
 import {
   Dialog,
@@ -16,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DeleteMilestoneButton } from "./CaseClient";
+import { LiveStagesDrawer, StageCountPill } from "./MilestoneStagesDrawer";
 import { PriorityBadge, StatusBadge, fmtDate } from "./bits";
 
 interface ProjectOption {
@@ -84,6 +90,69 @@ export function MilestoneCloneClient({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [exporting, setExporting] = useState(false);
+
+  // Overlapping right-side stages drawer state
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<{ id: string; case_no: string; title: string } | null>(null);
+  const [drawerStages, setDrawerStages] = useState<DrawerStageRow[]>([]);
+
+  // Save Project as Pre Defined Template modal
+  const [packModalOpen, setPackModalOpen] = useState(false);
+  const [packProjectId, setPackProjectId] = useState<string>(projects[0]?.id || "");
+  const [packName, setPackName] = useState("");
+  const [savingPack, setSavingPack] = useState(false);
+
+  const openStagesDrawer = async (c: CaseRow) => {
+    setDrawerTarget({ id: c.id, case_no: c.case_no, title: c.title });
+    setDrawerStages([]);
+    setDrawerError(null);
+    setDrawerLoading(true);
+    setDrawerOpen(true);
+    try {
+      const res = await getMilestoneStagesForDrawer(c.id);
+      if (!res.success) {
+        setDrawerError(res.error);
+      } else {
+        setDrawerStages(res.data.stages);
+      }
+    } catch {
+      setDrawerError("Could not load stages. Please try again.");
+    } finally {
+      setDrawerLoading(false);
+    }
+  };
+
+  const handleSaveProjectPack = async () => {
+    const cleanName = packName.trim();
+    if (!packProjectId) {
+      toast.error("Select a project.");
+      return;
+    }
+    if (!cleanName) {
+      toast.error("Enter a template name.");
+      return;
+    }
+    setSavingPack(true);
+    try {
+      const res = await saveProjectAsPreDefinedTemplate(packProjectId, cleanName);
+      if (!res.success) {
+        toast.error(res.error);
+      } else {
+        toast.success(
+          `Saved "${res.data.name}" (${res.data.milestoneCount} milestones · ${res.data.stageCount} stages).`
+        );
+        setPackModalOpen(false);
+        setPackName("");
+        router.refresh();
+      }
+    } catch {
+      toast.error("Failed to save Pre Defined Template.");
+    } finally {
+      setSavingPack(false);
+    }
+  };
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -218,19 +287,38 @@ export function MilestoneCloneClient({
 
   return (
     <div className="space-y-2.5">
-      {/* Export Toolbar */}
-      {canExport && rows.length > 0 && (
-        <div className="flex items-center justify-end">
-          <AppButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={handleExportExcel}
-            isLoading={exporting}
-            leftIcon={<Download className="h-3.5 w-3.5" aria-hidden />}
-          >
-            Export to Excel
-          </AppButton>
+      {/* Actions Toolbar */}
+      {(canExport || canCreate) && rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {canCreate && projects.length > 0 && (
+            <AppButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const activeProj = rows[0]?.project_id || projects[0]?.id || "";
+                setPackProjectId(activeProj);
+                const pName = projects.find((p) => p.id === activeProj)?.name || "";
+                setPackName(pName ? `${pName} Pre Defined Template` : "");
+                setPackModalOpen(true);
+              }}
+              leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden />}
+            >
+              Save as Pre Defined Template
+            </AppButton>
+          )}
+          {canExport && (
+            <AppButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleExportExcel}
+              isLoading={exporting}
+              leftIcon={<Download className="h-3.5 w-3.5" aria-hidden />}
+            >
+              Export to Excel
+            </AppButton>
+          )}
         </div>
       )}
 
@@ -333,13 +421,12 @@ export function MilestoneCloneClient({
                         </div>
                       )}
                     </div>
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <MiniTrack track={c.track} />
-                      {c.stages_total > 0 && (
-                        <span className="shrink-0 text-[12px] tabular-nums text-muted">
-                          {c.stages_done}/{c.stages_total}
-                        </span>
-                      )}
+                      <StageCountPill
+                        count={c.stages_total}
+                        onClick={() => openStagesDrawer(c)}
+                      />
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-[13.5px] font-semibold text-foreground">
@@ -403,7 +490,7 @@ export function MilestoneCloneClient({
                   </Link>
                 </div>
 
-                <div className="flex shrink-0 items-center justify-end gap-1 px-4 pb-3 lg:w-[124px] lg:px-0 lg:pb-0 lg:pr-4">
+                <div className="flex flex-wrap items-center justify-end gap-1 px-4 pb-3 sm:shrink-0 lg:w-[124px] lg:px-0 lg:pb-0 lg:pr-4">
                   {false && canCreate && (
                     <button
                       type="button"
@@ -592,6 +679,82 @@ export function MilestoneCloneClient({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Save Project as Pre Defined Template Dialog */}
+      <Dialog open={packModalOpen} onOpenChange={(o) => !savingPack && setPackModalOpen(o)}>
+        <DialogContent className="max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Save as Pre Defined Template</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="mb-1 block text-[12.5px] font-semibold text-foreground">
+                Source project
+              </label>
+              <select
+                value={packProjectId}
+                onChange={(e) => {
+                  setPackProjectId(e.target.value);
+                  const pName = projects.find((p) => p.id === e.target.value)?.name || "";
+                  if (pName) setPackName(`${pName} Pre Defined Template`);
+                }}
+                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13.5px]"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[12.5px] font-semibold text-foreground">
+                Template name
+              </label>
+              <input
+                type="text"
+                value={packName}
+                onChange={(e) => setPackName(e.target.value)}
+                placeholder="e.g. Kanheri Standard High-Rise"
+                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13.5px]"
+              />
+            </div>
+            <p className="text-[12px] text-muted">
+              Captures all active milestones of this project along with their nested stages (including milestones with 0 stages) and default owners.
+            </p>
+          </div>
+          <DialogFooter className="flex-wrap gap-2">
+            <AppButton
+              type="button"
+              variant="secondary"
+              disabled={savingPack}
+              onClick={() => setPackModalOpen(false)}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="button"
+              variant="primary"
+              isLoading={savingPack}
+              onClick={handleSaveProjectPack}
+            >
+              Save template
+            </AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Overlapping Right-Side Stages Drawer */}
+      <LiveStagesDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        loading={drawerLoading}
+        error={drawerError}
+        caseId={drawerTarget?.id || null}
+        caseNo={drawerTarget?.case_no || ""}
+        title={drawerTarget?.title || "Milestone stages"}
+        stages={drawerStages}
+      />
     </div>
   );
 }

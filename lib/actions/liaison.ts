@@ -20,6 +20,12 @@ import { addDaysYYYYMMDD, todayIST, formatTenantDate, toISTDateString } from "@/
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import { buildTracker, type StepKind } from "@/lib/liaison/tracker";
 import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
+import {
+  serializeProjectPack,
+  schedulePackMilestones,
+  type PackMilestoneDraft,
+  type PackStageDraft,
+} from "@/lib/liaison/project-pack";
 import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
 import { processStageBoundaryGovernance } from "@/lib/liaison/extension-workflow";
 import {
@@ -6624,4 +6630,288 @@ export async function saveMilestoneAsTemplate(
 
   if (!saved.success) return saved;
   return ok({ id: saved.data.id, name: cleanName, stageCount: templateStages.length });
+}
+
+/* ------------------------------------------------------------------ */
+/* Multi-milestone Pre Defined Templates & Stages Drawer               */
+/* ------------------------------------------------------------------ */
+
+export interface DrawerStageRow {
+  id: string;
+  seq: number;
+  name: string;
+  status: string;
+  responsible_party: string | null;
+  owner_id: string | null;
+  owner_name: string | null;
+  planned_start: string | null;
+  planned_end: string | null;
+  duration_days: number;
+  open_tasks: number;
+}
+
+export async function getMilestoneStagesForDrawer(
+  caseId: string
+): Promise<Result<{ case_id: string; case_no: string; title: string; project_id: string; stages: DrawerStageRow[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: kase, error: kErr } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, project_id, is_deleted")
+    .eq("id", caseId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+
+  if (kErr || !kase) return fail("Milestone not found.");
+  if (!inScope(ctx, String(kase.project_id))) return fail("You do not have access to this project.");
+
+  const { data: stages, error: sErr } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id, seq, name, status, responsible_party, owner_id, planned_start, planned_end")
+    .eq("case_id", caseId)
+    .order("seq", { ascending: true });
+
+  if (sErr) return fail(sErr.message);
+
+  const stageIds = (stages || []).map((s) => String(s.id));
+  const ownerIds = [...new Set((stages || []).map((s) => s.owner_id).filter(Boolean).map(String))];
+
+  const [peopleRes, tasksRes] = await Promise.all([
+    ownerIds.length
+      ? supabaseAdmin.from("user_master").select("id, full_name").in("id", ownerIds)
+      : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
+    stageIds.length
+      ? supabaseAdmin
+          .from("liaison_tasks")
+          .select("stage_id")
+          .in("stage_id", stageIds)
+          .eq("is_deleted", false)
+          .neq("status", "Done")
+      : Promise.resolve({ data: [] as { stage_id: string | null }[] }),
+  ]);
+
+  const ownerMap = new Map<string, string>();
+  for (const p of peopleRes.data || []) {
+    if (p.id && p.full_name) ownerMap.set(String(p.id), String(p.full_name));
+  }
+  const taskCounts = new Map<string, number>();
+  for (const t of tasksRes.data || []) {
+    if (t.stage_id) {
+      const key = String(t.stage_id);
+      taskCounts.set(key, (taskCounts.get(key) || 0) + 1);
+    }
+  }
+
+  const dayDiff = (a: string | null, b: string | null) => {
+    if (!a || !b) return 1;
+    const msA = new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime();
+    const msB = new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime();
+    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
+    return Math.max(1, Math.round((msB - msA) / 86400000) + 1);
+  };
+
+  return ok({
+    case_id: String(kase.id),
+    case_no: String(kase.case_no),
+    title: String(kase.title),
+    project_id: String(kase.project_id),
+    stages: (stages || []).map((s) => ({
+      id: String(s.id),
+      seq: Number(s.seq) || 0,
+      name: String(s.name || ""),
+      status: String(s.status || "Open"),
+      responsible_party: s.responsible_party ? String(s.responsible_party) : null,
+      owner_id: s.owner_id ? String(s.owner_id) : null,
+      owner_name: s.owner_id ? ownerMap.get(String(s.owner_id)) || null : null,
+      planned_start: s.planned_start ? String(s.planned_start).slice(0, 10) : null,
+      planned_end: s.planned_end ? String(s.planned_end).slice(0, 10) : null,
+      duration_days: dayDiff(s.planned_start, s.planned_end),
+      open_tasks: taskCounts.get(String(s.id)) || 0,
+    })),
+  });
+}
+
+export async function saveProjectAsPreDefinedTemplate(
+  projectId: string,
+  templateName: string
+): Promise<Result<{ id: string; name: string; milestoneCount: number; stageCount: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_TEMPLATE_CREATE")) {
+    return fail("Your role cannot create Pre Defined Templates.");
+  }
+  const cleanName = (templateName || "").trim();
+  if (!cleanName) return fail("Enter a template name.");
+  if (!inScope(ctx, projectId)) return fail("You do not have access to this project.");
+
+  const { data: project } = await supabaseAdmin
+    .from("liaison_projects")
+    .select("id, name")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!project) return fail("Project not found.");
+
+  const { data: cases, error: cErr } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, liaison_type_id, priority, owner_id, start_date, target_date, end_date, created_at")
+    .eq("project_id", projectId)
+    .eq("is_deleted", false)
+    .order("start_date", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: true });
+
+  if (cErr) return fail(cErr.message);
+  if (!cases || cases.length === 0) return fail("This project has no active milestones to save.");
+
+  const caseIds = cases.map((c) => String(c.id));
+  const { data: allStages, error: sErr } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("case_id, seq, name, responsible_party, authority_id, owner_id, approver_id, needs_approval, planned_start, planned_end")
+    .in("case_id", caseIds)
+    .order("seq", { ascending: true });
+
+  if (sErr) return fail(sErr.message);
+
+  const dayDiff = (a?: string | null, b?: string | null) => {
+    if (!a || !b) return 1;
+    const msA = new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime();
+    const msB = new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime();
+    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
+    return Math.min(365, Math.max(1, Math.round((msB - msA) / 86400000) + 1));
+  };
+
+  const stagesByCase = new Map<string, PackStageDraft[]>();
+  let totalStages = 0;
+  for (const st of allStages || []) {
+    const cid = String(st.case_id);
+    const list = stagesByCase.get(cid) || [];
+    list.push({
+      key: `s-${cid}-${st.seq}`,
+      name: String(st.name || `Stage ${list.length + 1}`),
+      responsible_party: String(st.responsible_party || "Internal"),
+      authority_id: st.authority_id ? String(st.authority_id) : null,
+      owner_id: st.owner_id ? String(st.owner_id) : null,
+      duration_days: dayDiff(st.planned_start, st.planned_end),
+      needs_approval: Boolean(st.needs_approval),
+      approver_id: st.needs_approval && st.approver_id ? String(st.approver_id) : null,
+    });
+    stagesByCase.set(cid, list);
+    totalStages += 1;
+  }
+
+  const milestones: PackMilestoneDraft[] = cases.map((c, idx) => {
+    const stList = stagesByCase.get(String(c.id)) || [];
+    const fallbackDays = dayDiff(c.start_date, c.end_date || c.target_date);
+    return {
+      key: `m-${idx + 1}`,
+      title: String(c.title || `Milestone ${idx + 1}`),
+      liaison_type_id: c.liaison_type_id ? String(c.liaison_type_id) : null,
+      priority: String(c.priority || "Medium"),
+      owner_id: c.owner_id ? String(c.owner_id) : null,
+      default_owner_id: c.owner_id ? String(c.owner_id) : null,
+      duration_days: stList.length > 0 ? stList.reduce((acc, s) => acc + s.duration_days, 0) : fallbackDays,
+      stages: stList,
+    };
+  });
+
+  const saved = await saveLiaisonTemplate({
+    name: cleanName,
+    description: serializeProjectPack({
+      kind: "project_pack",
+      source_project_name: String(project.name || ""),
+      milestones,
+    }),
+    liaison_type_id: milestones[0]?.liaison_type_id || null,
+    is_active: true,
+    stages: [],
+    documents: [],
+    risks: [],
+  });
+
+  if (!saved.success) return saved;
+  revalidatePath("/liaison/masters/templates");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/milestones/new");
+  return ok({ id: saved.data.id, name: cleanName, milestoneCount: milestones.length, stageCount: totalStages });
+}
+
+export async function applyProjectPackTemplate(input: {
+  projectId: string;
+  subProjectId?: string | null;
+  templateId?: string | null;
+  startDate: string;
+  milestones: PackMilestoneDraft[];
+}): Promise<Result<{ createdCount: number; stageCount: number; firstCaseId: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_CASE_CREATE")) {
+    return fail("Your role cannot create milestones.");
+  }
+  if (!inScope(ctx, input.projectId)) return fail("You do not have access to this project.");
+  if (!input.milestones || input.milestones.length === 0) {
+    return fail("Include at least one milestone to save.");
+  }
+  const cleanStart = (input.startDate || "").slice(0, 10) || todayIST();
+  const scheduled = schedulePackMilestones(cleanStart, input.milestones);
+
+  const createdIds: string[] = [];
+  let stageCount = 0;
+
+  for (const m of scheduled) {
+    const title = (m.title || "").trim();
+    if (!title) continue;
+
+    const { data: inserted, error: insErr } = await supabaseAdmin
+      .from("liaison_cases")
+      .insert({
+        title,
+        description: null,
+        project_id: input.projectId,
+        sub_project_id: nullIfBlank(input.subProjectId),
+        liaison_type_id: m.liaison_type_id || null,
+        template_id: input.templateId || null,
+        owner_id: m.owner_id || ctx.userId,
+        start_date: m.planned_start,
+        target_date: m.planned_end,
+        end_date: m.planned_end,
+        status: "Open",
+        priority: m.priority || "Medium",
+        created_by: ctx.userId,
+      })
+      .select("id")
+      .single();
+
+    if (insErr || !inserted?.id) {
+      return fail(insErr?.message || `Failed to create milestone "${title}".`);
+    }
+    createdIds.push(String(inserted.id));
+
+    if (m.scheduled_stages.length > 0) {
+      const { error: stErr } = await supabaseAdmin.from("liaison_case_stages").insert(
+        m.scheduled_stages.map((st, sIdx) => ({
+          case_id: inserted.id,
+          seq: sIdx + 1,
+          name: (st.name || `Stage ${sIdx + 1}`).trim(),
+          responsible_party: st.responsible_party || "Internal",
+          authority_id: st.authority_id || null,
+          planned_start: st.planned_start,
+          planned_end: st.planned_end,
+          is_milestone: false,
+          needs_approval: Boolean(st.needs_approval),
+          owner_id: st.owner_id || m.owner_id || ctx.userId,
+          approver_id: st.needs_approval ? st.approver_id || null : null,
+          status: "Open",
+        }))
+      );
+      if (stErr) return fail(stErr.message);
+      stageCount += m.scheduled_stages.length;
+    }
+  }
+
+  if (createdIds.length === 0) return fail("No valid milestones were provided.");
+
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/timeline");
+  revalidatePath("/liaison/cases");
+  return ok({ createdCount: createdIds.length, stageCount, firstCaseId: createdIds[0] });
 }
