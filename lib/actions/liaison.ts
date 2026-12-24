@@ -6907,25 +6907,47 @@ export async function saveProjectAsPreDefinedTemplate(
     };
   });
 
-  const saved = await saveLiaisonTemplate({
-    name: cleanName,
-    description: serializeProjectPack({
-      kind: "project_pack",
-      source_project_name: String(project.name || ""),
-      milestones,
-    }),
-    liaison_type_id: milestones[0]?.liaison_type_id || null,
-    is_active: true,
-    stages: [],
-    documents: [],
-    risks: [],
-  });
+  const { data: insertedTpl, error: tplErr } = await supabaseAdmin
+    .from("liaison_process_templates")
+    .insert({
+      name: cleanName,
+      description: serializeProjectPack({
+        kind: "project_pack",
+        source_project_name: String(project.name || ""),
+        milestones,
+      }),
+      liaison_type_id: milestones[0]?.liaison_type_id || null,
+      is_active: true,
+      updated_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
 
-  if (!saved.success) return saved;
+  if (tplErr || !insertedTpl?.id) {
+    return fail(tplErr?.message || "Could not save Pre Defined Template.");
+  }
+
+  await writeAudit(ctx, [
+    {
+      entity_type: "template",
+      entity_id: String(insertedTpl.id),
+      case_id: null,
+      action: "Pre Defined Template created",
+      field_label: cleanName,
+      new_display: `${milestones.length} milestone${milestones.length === 1 ? "" : "s"} · ${totalStages} stage${totalStages === 1 ? "" : "s"}`,
+    },
+  ]);
+
+  revalidatePath("/liaison/pre-defined-templates");
   revalidatePath("/liaison/masters/templates");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/milestones/new");
-  return ok({ id: saved.data.id, name: cleanName, milestoneCount: milestones.length, stageCount: totalStages });
+  return ok({
+    id: String(insertedTpl.id),
+    name: cleanName,
+    milestoneCount: milestones.length,
+    stageCount: totalStages,
+  });
 }
 
 export async function applyProjectPackTemplate(input: {
