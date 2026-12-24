@@ -6560,9 +6560,8 @@ export async function saveMilestoneAsTemplate(
 
   const { data: stages, error: sErr } = await supabaseAdmin
     .from("liaison_case_stages")
-    .select("id, seq, name, responsible_party, authority_id, owner_id, approver_id, planned_start, planned_end, is_milestone, needs_approval, depends_on_ids")
+    .select("id, seq, name, responsible_party, authority_id, owner_id, approver_id, planned_start, planned_end, is_milestone, needs_approval, depends_on_stage_ids")
     .eq("case_id", caseId)
-    .eq("is_deleted", false)
     .order("seq", { ascending: true });
 
   if (sErr) return fail(sErr.message);
@@ -6585,8 +6584,8 @@ export async function saveMilestoneAsTemplate(
     const pe = st.planned_end ? st.planned_end.slice(0, 10) : null;
     const duration = ps && pe && pe >= ps ? Math.min(365, Math.max(1, dayDiff(ps, pe) + 1)) : 1;
     const offset = ps ? Math.min(3650, Math.max(0, dayDiff(baseStart, ps))) : idx;
-    const deps = Array.isArray(st.depends_on_ids)
-      ? st.depends_on_ids
+    const deps = Array.isArray(st.depends_on_stage_ids)
+      ? st.depends_on_stage_ids
           .map((depId: string) => seqById.get(depId))
           .filter((n: number | undefined): n is number => typeof n === "number" && n < idx + 1)
       : [];
