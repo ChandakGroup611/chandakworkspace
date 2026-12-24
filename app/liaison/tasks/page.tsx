@@ -70,6 +70,7 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
   const canAdd = ctx.permissions.includes("LIAISON_TASK_CREATE") || ctx.permissions.includes("LIAISON_MANAGE");
   const rows = res.success ? res.data : [];
   const query = new URLSearchParams(Object.entries(sp).filter(([, v]) => typeof v === "string" && v) as [string, string][]).toString();
+  const returnTo = sp.returnTo && sp.returnTo.startsWith("/liaison/timeline") ? sp.returnTo : null;
 
   return (
     <div className="w-full space-y-3 pb-6">
@@ -79,6 +80,14 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Tasks" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {returnTo && (
+              <Link
+                href={returnTo}
+                className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover sm:h-9"
+              >
+                ← Back to Timeline
+              </Link>
+            )}
             {canExport && <ExportButton rows={rows} />}
             {canAdd && (
               <Link href="/liaison/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">

@@ -65,6 +65,7 @@ export function LiveStagesDrawer({
   loading,
   error,
   caseId,
+  projectId,
   caseNo,
   title,
   stages,
@@ -74,6 +75,7 @@ export function LiveStagesDrawer({
   loading: boolean;
   error: string | null;
   caseId: string | null;
+  projectId?: string | null;
   caseNo: string;
   title: string;
   stages: DrawerStageRow[];
@@ -159,14 +161,14 @@ export function LiveStagesDrawer({
                     {caseId && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Link
-                          href={`/liaison/tasks?new=1&case=${encodeURIComponent(caseId)}&stage=${encodeURIComponent(s.id)}`}
+                          href={`/liaison/tasks/new?${projectId ? `project=${encodeURIComponent(projectId)}&` : ""}case=${encodeURIComponent(caseId)}&stage=${encodeURIComponent(s.id)}`}
                           className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
                         >
                           <CheckSquare className="h-3.5 w-3.5" aria-hidden />
                           Task{s.open_tasks > 0 ? ` (${s.open_tasks})` : ""}
                         </Link>
                         <Link
-                          href={`/liaison/daily-tracker?case=${encodeURIComponent(caseId)}&stage=${encodeURIComponent(s.id)}`}
+                          href={`/liaison/daily-tracker?${projectId ? `projectId=${encodeURIComponent(projectId)}&` : ""}q=${encodeURIComponent(caseNo)}`}
                           className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
                         >
                           <Activity className="h-3.5 w-3.5" aria-hidden />
@@ -185,14 +187,14 @@ export function LiveStagesDrawer({
           {caseId ? (
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href={`/liaison/tasks?new=1&case=${encodeURIComponent(caseId)}`}
+                href={`/liaison/tasks/new?${projectId ? `project=${encodeURIComponent(projectId)}&` : ""}case=${encodeURIComponent(caseId)}`}
                 className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
               >
                 <CheckSquare className="h-3.5 w-3.5" aria-hidden />
                 Milestone task
               </Link>
               <Link
-                href={`/liaison/daily-tracker?case=${encodeURIComponent(caseId)}`}
+                href={`/liaison/daily-tracker?${projectId ? `projectId=${encodeURIComponent(projectId)}&` : ""}q=${encodeURIComponent(caseNo)}`}
                 className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
               >
                 <Activity className="h-3.5 w-3.5" aria-hidden />

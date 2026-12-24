@@ -12,6 +12,7 @@ import { PRIORITIES, REMINDERS, REPEAT_RULES, TASK_STATUSES, TASK_TYPES, type Ch
 import { todayIST, addDaysYYYYMMDD } from "@/lib/utils/date-utils";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { Field, fieldClass, fmtDate } from "./bits";
+import { ReminderScheduler } from "./ReminderScheduler";
 
 type FormState = Required<Omit<TaskInput, "estimated_hours" | "expected_cost">> & { estimated_hours: string; expected_cost: string };
 
@@ -315,7 +316,9 @@ export function TaskForm({
           <Field label="Due time">
             <input type="time" className={fieldClass} value={f.due_time || ""} onChange={(e) => set("due_time", e.target.value)} />
           </Field>
-          <Field label="Reminder">{select(f.reminder, (v) => set("reminder", v), plain(REMINDERS))}</Field>
+          <Field label="Reminder">
+            <ReminderScheduler value={f.reminder} onChange={(v) => set("reminder", v)} />
+          </Field>
           <Field label="Repeat">{select(f.repeat_rule, (v) => set("repeat_rule", v), plain(REPEAT_RULES))}</Field>
           <Field label="Estimated hours">
             <input type="number" min={0} step={0.5} inputMode="decimal" className={fieldClass} value={f.estimated_hours} onChange={(e) => set("estimated_hours", e.target.value)} />

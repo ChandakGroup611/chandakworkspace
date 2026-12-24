@@ -64,6 +64,7 @@ export interface GanttRow {
   label: string;
   /** Second column: responsibility, owner or project. Also picks the bar colour. */
   group: string | null;
+  groupHref?: string | null;
   start: string | null;
   end: string | null;
   /** Share done, 0 to 1, drawn as a darker fill inside the bar. */
@@ -73,6 +74,7 @@ export interface GanttRow {
   milestone?: boolean;
   /** Third column, when the chart has one: the person who answers for the row. */
   owner?: string | null;
+  ownerHref?: string | null;
   /** Fixed bar colour and its legend name, such as a status. Without it the bar takes its group's colour. */
   tone?: { label: string; color: string };
   closed?: boolean;
@@ -299,12 +301,29 @@ export function Gantt({
                     <span className="mt-0.5 block text-[11.5px] font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
                   </td>
                   <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">
-                    <span className="inline-flex items-center gap-1.5">
-                      {!r.tone && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />}
-                      {r.group || "—"}
-                    </span>
+                    {r.groupHref ? (
+                      <Link href={r.groupHref} className="inline-flex items-center gap-1.5 hover:text-primary hover:underline">
+                        {!r.tone && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />}
+                        {r.group || "—"}
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5">
+                        {!r.tone && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />}
+                        {r.group || "—"}
+                      </span>
+                    )}
                   </td>
-                  {ownerHead && <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">{r.owner || "—"}</td>}
+                  {ownerHead && (
+                    <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">
+                      {r.ownerHref && r.owner ? (
+                        <Link href={r.ownerHref} className="hover:text-primary hover:underline">
+                          {r.owner}
+                        </Link>
+                      ) : (
+                        r.owner || "—"
+                      )}
+                    </td>
+                  )}
                   <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 tabular-nums text-subtle sm:table-cell">{range(r.start, r.end)}</td>
                   <td className="hidden border-r border-border px-2 py-1.5 text-center tabular-nums text-subtle sm:table-cell">{len ?? "—"}</td>
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
@@ -440,12 +459,17 @@ export function CasesOverviewTimeline({ timelines, calendar, readOnly = false }:
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => s.status !== "Not started");
       const tone = TONE_INFO[milestoneTone(t, today)];
+      const backUrl = encodeURIComponent("/liaison/timeline");
       return {
         id: t.id,
         seq: t.case_no,
         label: t.title,
         group: t.project_name,
+        groupHref: `/liaison/tasks?milestone=${encodeURIComponent(t.id)}&returnTo=${backUrl}`,
         owner: t.owner_name || null,
+        ownerHref: t.owner_name
+          ? `/liaison/tasks?milestone=${encodeURIComponent(t.id)}&q=${encodeURIComponent(t.owner_name)}&returnTo=${backUrl}`
+          : null,
         holidays: t.holidays,
         tone,
         // A milestone without planned stages still shows, from its start date to its target.

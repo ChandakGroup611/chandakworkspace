@@ -95,7 +95,7 @@ export function MilestoneCloneClient({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
-  const [drawerTarget, setDrawerTarget] = useState<{ id: string; case_no: string; title: string } | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<{ id: string; project_id: string; case_no: string; title: string } | null>(null);
   const [drawerStages, setDrawerStages] = useState<DrawerStageRow[]>([]);
 
   // Save Project as Pre Defined Template modal
@@ -105,7 +105,7 @@ export function MilestoneCloneClient({
   const [savingPack, setSavingPack] = useState(false);
 
   const openStagesDrawer = async (c: CaseRow) => {
-    setDrawerTarget({ id: c.id, case_no: c.case_no, title: c.title });
+    setDrawerTarget({ id: c.id, project_id: c.project_id, case_no: c.case_no, title: c.title });
     setDrawerStages([]);
     setDrawerError(null);
     setDrawerLoading(true);
@@ -490,24 +490,24 @@ export function MilestoneCloneClient({
                   </Link>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-1 px-4 pb-3 sm:shrink-0 lg:w-[192px] lg:px-0 lg:pb-0 lg:pr-4">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 px-4 pb-3 sm:shrink-0 lg:w-[258px] lg:px-0 lg:pb-0 lg:pr-4">
                   <Link
-                    href={`/liaison/tasks?new=1&case=${encodeURIComponent(c.id)}`}
+                    href={`/liaison/tasks/new?project=${encodeURIComponent(c.project_id)}&case=${encodeURIComponent(c.id)}`}
                     aria-label={`Create task for ${c.case_no}`}
                     title="Create task"
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary whitespace-nowrap"
                   >
                     <CheckSquare className="h-3.5 w-3.5" aria-hidden />
-                    <span className="lg:sr-only">Task</span>
+                    <span>Task</span>
                   </Link>
                   <Link
-                    href={`/liaison/daily-tracker?case=${encodeURIComponent(c.id)}`}
+                    href={`/liaison/daily-tracker?projectId=${encodeURIComponent(c.project_id)}&q=${encodeURIComponent(c.case_no)}`}
                     aria-label={`Log daily activity for ${c.case_no}`}
                     title="Log daily activity"
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text whitespace-nowrap"
                   >
                     <Activity className="h-3.5 w-3.5" aria-hidden />
-                    <span className="lg:sr-only">Activity</span>
+                    <span>Activity</span>
                   </Link>
                   {false && canCreate && (
                     <button
@@ -769,6 +769,7 @@ export function MilestoneCloneClient({
         loading={drawerLoading}
         error={drawerError}
         caseId={drawerTarget?.id || null}
+        projectId={drawerTarget?.project_id || null}
         caseNo={drawerTarget?.case_no || ""}
         title={drawerTarget?.title || "Milestone stages"}
         stages={drawerStages}
