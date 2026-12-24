@@ -35,7 +35,9 @@ export function TaskRecord({ data }: { data: HodTaskDetail }) {
           text:
             a.action === "created"
               ? "Created the task"
-              : a.action === "deleted"
+              : a.action === "imported"
+                ? "Brought over from Zoho Projects"
+                : a.action === "deleted"
                 ? `Deleted the task: ${a.new_value || ""}`
                 : `${a.field}: ${a.field?.includes("date") ? fmtDate(a.old_value) : a.old_value || "—"} → ${a.field?.includes("date") ? fmtDate(a.new_value) : a.new_value || "—"}`,
         })),
@@ -127,7 +129,7 @@ export function TaskRecord({ data }: { data: HodTaskDetail }) {
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
-          <h1 className="min-w-0 flex-1 text-[22px] font-semibold leading-tight text-heading sm:text-[24px]">{t.title}</h1>
+          <h1 className="min-w-0 basis-full text-[22px] font-semibold leading-tight text-heading sm:basis-auto sm:flex-1 sm:text-[24px]">{t.title}</h1>
           <div className="flex flex-wrap items-center gap-2">
             {can.due && !done && (
               <button type="button" onClick={() => setDueOpen((v) => !v)} disabled={pending} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">

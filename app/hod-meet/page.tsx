@@ -60,7 +60,7 @@ export default async function HodMeetHome() {
                   <ul className="divide-y divide-border rounded-lg border border-border">
                     {g.projects.map((p) => (
                       <li key={p.id}>
-                        <Link href={`/hod-meet/projects/${p.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 hover:bg-surface-hover">
+                        <Link href={`/hod-meet/projects/${p.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 hover:bg-surface-hover sm:flex-nowrap">
                           <span className="min-w-0 flex-1 basis-56">
                             <span className="block truncate text-[13.5px] font-medium text-foreground">{p.name}</span>
                             <span className="block text-[12px] text-muted">
@@ -69,10 +69,12 @@ export default async function HodMeetHome() {
                               {p.status !== "Active" ? ` · ${p.status}` : ""}
                             </span>
                           </span>
-                          <span className="text-[12.5px] tabular-nums text-subtle">{p.open} open</span>
-                          {p.overdue > 0 && <span className="text-[12.5px] font-medium tabular-nums text-danger-text">{p.overdue} overdue</span>}
-                          <Progress value={p.progress} />
-                          <ChevronRight className="hidden h-4 w-4 text-muted sm:block" />
+                          <span className="flex shrink-0 items-center gap-x-4">
+                            <span className="text-[12.5px] tabular-nums text-subtle">{p.open} open</span>
+                            {p.overdue > 0 && <span className="text-[12.5px] font-medium tabular-nums text-danger-text">{p.overdue} overdue</span>}
+                            <Progress value={p.progress} />
+                            <ChevronRight className="hidden h-4 w-4 text-muted sm:block" />
+                          </span>
                         </Link>
                       </li>
                     ))}
