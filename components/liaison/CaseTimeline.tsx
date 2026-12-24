@@ -459,17 +459,28 @@ export function CasesOverviewTimeline({ timelines, calendar, readOnly = false }:
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => s.status !== "Not started");
       const tone = TONE_INFO[milestoneTone(t, today)];
-      const backUrl = encodeURIComponent("/liaison/timeline");
+      const tlParams = new URLSearchParams();
+      if (project) tlParams.set("project", project);
+      if (owner) tlParams.set("owner", owner);
+      if (caseScope && caseScope !== "open") tlParams.set("scope", caseScope);
+      const backUrl = encodeURIComponent(
+        tlParams.toString() ? `/liaison/timeline?${tlParams.toString()}` : "/liaison/timeline"
+      );
+      const projParam = t.project_id ? `&project=${encodeURIComponent(t.project_id)}` : "";
       return {
         id: t.id,
         seq: t.case_no,
         label: t.title,
         group: t.project_name,
-        groupHref: `/liaison/tasks?milestone=${encodeURIComponent(t.id)}&returnTo=${backUrl}`,
+        groupHref: t.project_id
+          ? `/liaison/tasks?project=${encodeURIComponent(t.project_id)}&owner=all&status=all&returnTo=${backUrl}`
+          : `/liaison/tasks?milestone=${encodeURIComponent(t.id)}&owner=all&status=all&returnTo=${backUrl}`,
         owner: t.owner_name || null,
-        ownerHref: t.owner_name
-          ? `/liaison/tasks?milestone=${encodeURIComponent(t.id)}&q=${encodeURIComponent(t.owner_name)}&returnTo=${backUrl}`
-          : null,
+        ownerHref: t.owner_id
+          ? `/liaison/tasks?milestone=${encodeURIComponent(t.id)}${projParam}&owner=${encodeURIComponent(t.owner_id)}&status=all&returnTo=${backUrl}`
+          : t.owner_name
+            ? `/liaison/tasks?milestone=${encodeURIComponent(t.id)}${projParam}&owner=all&status=all&returnTo=${backUrl}`
+            : null,
         holidays: t.holidays,
         tone,
         // A milestone without planned stages still shows, from its start date to its target.

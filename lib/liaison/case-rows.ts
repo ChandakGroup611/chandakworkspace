@@ -12,6 +12,7 @@ export interface CaseRow {
   project_id: string;
   project_name: string;
   type_name: string | null;
+  owner_id?: string | null;
   owner_name: string | null;
   status: string;
   priority: string;
@@ -49,7 +50,7 @@ export interface CaseRow {
 export async function loadCaseRows(projectIds: string[] | null, caseIds?: string[]): Promise<{ error: string | null; rows: CaseRow[] }> {
   let q = supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, status, priority, target_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
+    .select("id, case_no, title, project_id, owner_id, status, priority, target_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
     .eq("is_deleted", false)
     .order("case_no");
   if (projectIds) q = q.in("project_id", projectIds.length ? projectIds : ["00000000-0000-0000-0000-000000000000"]);
@@ -103,6 +104,7 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
         case_no: String(c.case_no),
         title: String(c.title),
         project_id: String(c.project_id),
+        owner_id: c.owner_id ? String(c.owner_id) : null,
         project_name: one(c.project as { name: string } | null)?.name || "—",
         type_name: one(c.type as { name: string } | null)?.name || null,
         owner_name: one(c.owner as { full_name: string } | null)?.full_name || null,

@@ -3426,8 +3426,10 @@ export interface CaseTimelineData {
   id: string;
   case_no: string;
   title: string;
+  project_id?: string;
   project_name: string;
-  /** The milestone owner's name. */
+  /** The milestone owner's id and name. */
+  owner_id?: string | null;
   owner_name?: string | null;
   /** Holidays for this milestone's project: all-region ones plus its region's. */
   holidays?: string[];
@@ -3832,7 +3834,9 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     id: c.id,
     case_no: c.case_no,
     title: c.title,
+    project_id: c.project_id,
     project_name: c.project_name,
+    owner_id: c.owner_id || null,
     owner_name: c.owner_name,
     holidays: projectHolidays(settings, c.project_id),
     status: c.status,
