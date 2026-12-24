@@ -183,12 +183,28 @@ export function LiveStagesDrawer({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-sunken px-5 py-3">
           {caseId ? (
-            <Link
-              href={`/liaison/cases/${caseId}`}
-              className="text-[12.5px] font-semibold text-primary hover:underline"
-            >
-              Open full milestone ›
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/liaison/tasks?new=1&case=${encodeURIComponent(caseId)}`}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
+              >
+                <CheckSquare className="h-3.5 w-3.5" aria-hidden />
+                Milestone task
+              </Link>
+              <Link
+                href={`/liaison/daily-tracker?case=${encodeURIComponent(caseId)}`}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
+              >
+                <Activity className="h-3.5 w-3.5" aria-hidden />
+                Milestone activity
+              </Link>
+              <Link
+                href={`/liaison/cases/${caseId}`}
+                className="text-[12.5px] font-semibold text-primary hover:underline"
+              >
+                Open full ›
+              </Link>
+            </div>
           ) : (
             <span />
           )}

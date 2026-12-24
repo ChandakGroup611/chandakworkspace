@@ -4,7 +4,7 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Check, ChevronRight, Copy, Diamond, Download, Layers, Loader2, Pencil } from "lucide-react";
+import { Activity, Check, CheckSquare, ChevronRight, Copy, Diamond, Download, Layers, Loader2, Pencil } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
 import {
   cloneLiaisonMilestones,
@@ -490,7 +490,25 @@ export function MilestoneCloneClient({
                   </Link>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-1 px-4 pb-3 sm:shrink-0 lg:w-[124px] lg:px-0 lg:pb-0 lg:pr-4">
+                <div className="flex flex-wrap items-center justify-end gap-1 px-4 pb-3 sm:shrink-0 lg:w-[192px] lg:px-0 lg:pb-0 lg:pr-4">
+                  <Link
+                    href={`/liaison/tasks?new=1&case=${encodeURIComponent(c.id)}`}
+                    aria-label={`Create task for ${c.case_no}`}
+                    title="Create task"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" aria-hidden />
+                    <span className="lg:sr-only">Task</span>
+                  </Link>
+                  <Link
+                    href={`/liaison/daily-tracker?case=${encodeURIComponent(c.id)}`}
+                    aria-label={`Log daily activity for ${c.case_no}`}
+                    title="Log daily activity"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
+                  >
+                    <Activity className="h-3.5 w-3.5" aria-hidden />
+                    <span className="lg:sr-only">Activity</span>
+                  </Link>
                   {false && canCreate && (
                     <button
                       type="button"
