@@ -1,4 +1,5 @@
 import React from "react";
+import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
 import { RowLink } from "@/components/liaison/RowLink";
 import { DueBadge, HodStatus, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
@@ -40,10 +41,10 @@ export function TaskTable({ rows, showProject = true }: { rows: HodTaskRow[]; sh
                     {ownerLabel(t)}
                     {t.helper_names.length > 0 && <span className="block text-[12px] text-muted">+ {t.helper_names.join(", ")}</span>}
                   </td>
-                  <td className="px-3 py-2"><HodStatus status={t.status} /></td>
+                  <td className="px-3 py-2"><HodStatus status={t.status} />{t.health && <span className="mt-1 block" title={t.health_note || undefined}><HealthBadge health={t.health} /></span>}</td>
                   <td className="whitespace-nowrap px-3 py-2">
                     <span className="block tabular-nums">{fmtDate(t.due_date)}</span>
-                    <DueBadge due={t.due_date} done={done} />
+                    <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
                     {t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">Moved {t.due_change_count === 1 ? "once" : `${t.due_change_count} times`}</span>}
                   </td>
                 </RowLink>
@@ -60,7 +61,8 @@ export function TaskTable({ rows, showProject = true }: { rows: HodTaskRow[]; sh
               <span className="mt-0.5 block text-[14px] font-medium text-foreground">{t.title}</span>
               <span className="mt-2 flex flex-wrap items-center gap-2">
                 <HodStatus status={t.status} />
-                <DueBadge due={t.due_date} done={isDone(t.status)} />
+                <DueBadge due={t.due_date} workDays={t.work_days} done={isDone(t.status)} />
+                <HealthBadge health={t.health} />
               </span>
               <span className="mt-2 flex flex-wrap justify-between gap-2 text-[12.5px] text-subtle">
                 <span>{ownerLabel(t)}</span>

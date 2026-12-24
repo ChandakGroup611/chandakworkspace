@@ -76,7 +76,7 @@ export function ReassignTable({ rows, people, canReassign }: { rows: HodTaskRow[
                   </Link>
                   <HodStatus status={r.status} />
                   <span className="tabular-nums text-subtle">{fmtDate(r.due_date)}</span>
-                  <DueBadge due={r.due_date} done={false} />
+                  <DueBadge due={r.due_date} workDays={r.work_days} done={false} />
                 </li>
               ))}
             </ul>

@@ -67,7 +67,7 @@ export function ProjectDashboard({ tasks, members }: { tasks: HodTaskRow[]; memb
                 <Link href={`/hod-meet/tasks/${t.id}`} className="min-w-0 flex-1 basis-60 font-medium hover:underline">{t.title}</Link>
                 <span className="text-subtle">{ownerLabel(t)}</span>
                 <span className="tabular-nums text-subtle">{fmtDate(t.due_date)}</span>
-                <DueBadge due={t.due_date} done={false} />
+                <DueBadge due={t.due_date} workDays={t.work_days} done={false} />
               </li>
             ))}
           </ul>

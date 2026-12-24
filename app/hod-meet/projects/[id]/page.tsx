@@ -11,7 +11,7 @@ import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { AddTaskListButton } from "@/components/hod-meet/ProjectActions";
 import { FeedPanel, MilestonesPanel, ProjectMoreActions, TaskListControls } from "@/components/hod-meet/ProjectPanels";
 import { MembersPanel, ProjectDashboard } from "@/components/hod-meet/ProjectOverview";
-import { getHodLookups, getHodProject, getHodProjectExtras } from "@/lib/actions/hod-meet";
+import { getHodLookups, getHodProject, getHodProjectCompany, getHodProjectExtras } from "@/lib/actions/hod-meet";
 import { isDone } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ const TABS = [
 export default async function HodProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const [res, extrasRes, lookups] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id)]);
+  const [res, extrasRes, lookups, companyRes] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id)]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { project: p, tasklists, milestones, tasks, can, groups } = res.data;
   const extras = extrasRes.success ? extrasRes.data : null;
@@ -93,8 +93,8 @@ export default async function HodProjectPage({ params, searchParams }: { params:
         {p.description && <p className="mt-3 whitespace-pre-line text-[13.5px] text-subtle">{p.description}</p>}
         {can.editProject && (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            <span className="text-[12.5px] text-muted">Group</span>
-            <ProjectMoreActions projectId={p.id} archived={Boolean(extras?.isArchived)} groupId={p.group_id} groups={groups} />
+            <span className="text-[12.5px] text-muted">Group and company</span>
+            <ProjectMoreActions projectId={p.id} archived={Boolean(extras?.isArchived)} groupId={p.group_id} groups={groups} company={companyRes.success && companyRes.data.ready ? companyRes.data : null} />
           </div>
         )}
       </section>

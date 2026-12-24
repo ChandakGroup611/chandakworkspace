@@ -7,11 +7,12 @@ import { ChevronLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { showActionError } from "@/components/liaison/actionError";
+import { CheckInCard } from "@/components/hod-meet/CheckIn";
 import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
 import { addHodComment, changeHodTaskDue, deleteHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants";
+import { DUE_REASON_TYPES, REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants";
 
-type Tab = "activity" | "dates" | "subtasks";
+type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
 export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers?: React.ReactNode }) {
   const router = useRouter();
@@ -84,12 +85,15 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
   const [dueOpen, setDueOpen] = useState(false);
   const [newDue, setNewDue] = useState(t.due_date || "");
   const [dueReason, setDueReason] = useState("");
+  const [dueType, setDueType] = useState("");
   const saveDue = () => {
     if (!newDue) return toast.error("Pick the new due date.");
+    if (!dueType) return toast.error("Pick the reason type.");
     if (!dueReason.trim()) return toast.error("Write the reason for the new date.");
-    run(() => changeHodTaskDue(t.id, newDue, dueReason), "Due date changed", () => {
+    run(() => changeHodTaskDue(t.id, newDue, dueReason, dueType), "Due date changed", () => {
       setDueOpen(false);
       setDueReason("");
+      setDueType("");
     });
   };
 
@@ -149,13 +153,20 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
           </div>
         </div>
         {dueOpen && (
-          <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-hover/40 p-3 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-hover/40 p-3 sm:grid-cols-[170px_170px_minmax(0,1fr)_auto] sm:items-end">
             <label className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-subtle">New due date</span>
               <input type="date" value={newDue} min={t.start_date || undefined} onChange={(e) => setNewDue(e.target.value)} className={fieldClass} />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-subtle">Reason</span>
+              <span className="text-[12px] font-medium text-subtle">Reason type</span>
+              <select value={dueType} onChange={(e) => setDueType(e.target.value)} className={fieldClass}>
+                <option value="">Pick one</option>
+                {DUE_REASON_TYPES.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-subtle">Details</span>
               <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} placeholder="Why is the date changing?" className={fieldClass} />
             </label>
             <div className="flex gap-2">
@@ -166,7 +177,7 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <HodStatus status={t.status} />
-          <DueBadge due={t.due_date} done={done} />
+          <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-[13px] sm:grid-cols-5">
           <div><dt className="text-[12px] text-muted">Owner</dt><dd className="font-medium">{ownerLabel(t)}</dd></div>
@@ -209,6 +220,7 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
               {tabBtn("activity", `Activity (${feed.length})`)}
               {tabBtn("dates", `Due date changes (${data.dueChanges.length})`)}
               {!data.parent && tabBtn("subtasks", `Sub-tasks (${data.subtasks.length})`)}
+              {tabBtn("timeline", "Status timeline")}
             </div>
             <div className="p-4">
               {tab === "activity" &&
@@ -241,6 +253,7 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
                     ))}
                   </ul>
                 ))}
+              {tab === "timeline" && <StatusTimeline task={t} activity={data.activity} />}
               {tab === "subtasks" && (
                 <div className="space-y-2">
                   {data.subtasks.length === 0 ? (
@@ -276,6 +289,7 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
               ) : null}
             </dl>
           </Card>
+          {data.checkInReady && <CheckInCard taskId={t.id} health={t.health} note={t.health_note} at={t.health_at} canCheckIn={can.status && !done} />}
           {followers}
           <Card title="Record">
             <dl className="space-y-2 text-[13.5px]">
@@ -292,6 +306,38 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Time spent in each status, worked out from the status changes in the history. */
+function StatusTimeline({ task, activity }: { task: HodTaskDetail["task"]; activity: HodTaskDetail["activity"] }) {
+  const changes = activity.filter((a) => a.field === "Status").slice().sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const spans: { status: string; from: string; to: string | null; by: string | null }[] = [];
+  let status = changes.length ? changes[0].old_value || task.status : task.status;
+  let from = task.created_at;
+  let by: string | null = task.created_by_name;
+  for (const c of changes) {
+    spans.push({ status, from, to: c.created_at, by });
+    status = c.new_value || status;
+    from = c.created_at;
+    by = c.actor_name;
+  }
+  spans.push({ status, from, to: null, by });
+  const days = (a: string, b: string | null) => Math.max(0, Math.round(((b ? Date.parse(b) : Date.now()) - Date.parse(a)) / 86400000));
+  return (
+    <div className="space-y-2">
+      <p className="text-[12.5px] text-muted">Counted from when the task was added here{changes.length ? "" : "; the status has not changed since"}. Calendar days.</p>
+      <ol className="divide-y divide-border">
+        {spans.map((sp, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[13.5px]">
+            <HodStatus status={sp.status} />
+            <span className="tabular-nums font-medium">{days(sp.from, sp.to)} day{days(sp.from, sp.to) === 1 ? "" : "s"}</span>
+            <span className="text-subtle">{fmtDateTime(sp.from)} to {sp.to ? fmtDateTime(sp.to) : "now"}</span>
+            {sp.by && <span className="text-[12px] text-muted">set by {sp.by}</span>}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

@@ -17,6 +17,18 @@ export type Priority = (typeof PRIORITIES)[number];
 export const PROJECT_STATUSES = ["Active", "On hold", "Completed", "Cancelled"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
+/** Reason types for a due-date change (spec of 24 Dec 2026). Stored as "Type: note" in the reason text. */
+export const DUE_REASON_TYPES = ["Design change", "Authority delay", "Vendor delay", "Site condition", "Funds", "Other"] as const;
+/** Split a stored reason into its type and note; reasons without a known type count as "Other". */
+export function splitDueReason(reason: string | null | undefined): { type: string; note: string } {
+  const r = String(reason || "").trim();
+  for (const t of DUE_REASON_TYPES) if (r.startsWith(`${t}:`)) return { type: t, note: r.slice(t.length + 1).trim() };
+  return { type: "Other", note: r };
+}
+
+/** Weekly check-in values. */
+export const HOD_HEALTH = ["On track", "At risk", "Blocked"] as const;
+
 export const isDone = (status: string | null | undefined) => DONE_STATUSES.includes(String(status || ""));
 
 /** One colour per status, using the shared --status-* tokens (same tones as Liaison). */
@@ -64,6 +76,12 @@ export interface HodTaskRow {
   completed_on: string | null;
   updated_at: string;
   comment_count: number;
+  /** Working days to the due date (negative = late); null when the working-day calendar is off. */
+  work_days: number | null;
+  /** Weekly check-in; null until the first one. */
+  health: string | null;
+  health_note: string | null;
+  health_at: string | null;
 }
 
 export interface HodProjectRow {

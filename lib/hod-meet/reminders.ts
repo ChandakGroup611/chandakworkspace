@@ -7,12 +7,15 @@ import { DEFAULT_HOD_SETTINGS, DONE_STATUSES } from "@/lib/hod-meet/constants";
  * Once a day after 09:00 India time (Zoho sent its reminders at 09:00 and 10:00):
  *  - each task owner gets one notice listing tasks due in N days (setting, default 3),
  *    due today, and overdue;
+ *  - each owner's reporting manager (user_master.manager_id) gets the tasks overdue by at least
+ *    MANAGER_AFTER_DAYS (3), when the manager has HOD Meet access to that project;
  *  - each project owner gets one notice listing tasks in their projects overdue by at least
  *    M days (setting, default 7): the escalation Zoho never had.
  * In-app always; by email too when HOD Meet settings turn email alerts on.
  * A lock row in meet_activity_log makes sure it runs once a day across server processes.
  */
 const LOCK_ID = "00000000-0000-0000-0000-0000000011b1";
+const MANAGER_AFTER_DAYS = 3;
 
 export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skipped?: string; recipients?: number }> {
   const istHour = new Date(now.getTime() + 5.5 * 3600 * 1000).getUTCHours();
@@ -59,11 +62,47 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
   const { data: projects } = await supabaseAdmin.from("hod_projects").select("id, name, owner_id, status").eq("is_deleted", false);
   const pmap = new Map((projects || []).map((p: { id: string; name: string; owner_id: string | null; status: string }) => [p.id, p]));
 
-  type Bucket = { overdue: string[]; today: string[]; soon: string[]; escalated: string[] };
+  // Reporting managers, and who may see which project (no alert about a project the reader can't open).
+  const ownerIds = Array.from(new Set(tasks.map((t) => t.owner_id).filter(Boolean) as string[]));
+  const managerOf = new Map<string, string>();
+  for (let i = 0; i < ownerIds.length; i += 300) {
+    const { data } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 300));
+    (data || []).forEach((u: { id: string; manager_id: string | null }) => u.manager_id && managerOf.set(u.id, u.manager_id));
+  }
+  const { data: access } = await supabaseAdmin.from("user_module_access").select("user_id, scope").eq("module_code", "HOD_MEET");
+  const scopeOf = new Map<string, { type?: string; project_ids?: string[] } | null>();
+  (access || []).forEach((a: { user_id: string; scope: { type?: string; project_ids?: string[] } | null }) => scopeOf.set(a.user_id, a.scope));
+  const canSee = (userId: string, projectId: string) => {
+    if (!scopeOf.has(userId)) return false;
+    const sc = scopeOf.get(userId);
+    if (!sc || sc.type === "all" || !Array.isArray(sc.project_ids)) return sc?.type !== "none";
+    return sc.project_ids.map(String).includes(projectId);
+  };
+  const managerBefore = addDaysYYYYMMDD(today, -MANAGER_AFTER_DAYS) || today;
+
+  // Mondays: owners whose open tasks have had no weekly check-in for 7 days (needs the check-in columns).
+  const checkinDue = new Map<string, number>();
+  if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) {
+    const weekAgo = new Date(now.getTime() - 7 * 86400000).toISOString();
+    const { data: stale, error: staleErr } = await supabaseAdmin
+      .from("hod_tasks")
+      .select("owner_id, health_at, project_id")
+      .eq("is_deleted", false)
+      .not("status", "in", `(${DONE_STATUSES.map((s) => `"${s}"`).join(",")})`)
+      .not("owner_id", "is", null)
+      .or(`health_at.is.null,health_at.lt.${weekAgo}`)
+      .limit(5000);
+    if (!staleErr)
+      (stale || []).forEach((t: { owner_id: string; project_id: string }) => {
+        if (pmap.get(t.project_id)?.status === "Active") checkinDue.set(t.owner_id, (checkinDue.get(t.owner_id) || 0) + 1);
+      });
+  }
+
+  type Bucket = { overdue: string[]; today: string[]; soon: string[]; team: string[]; escalated: string[] };
   const per = new Map<string, Bucket>();
   const add = (u: string | null | undefined, k: keyof Bucket, line: string) => {
     if (!u) return;
-    const b = per.get(u) || { overdue: [], today: [], soon: [], escalated: [] };
+    const b = per.get(u) || { overdue: [], today: [], soon: [], team: [], escalated: [] };
     if (!b[k].includes(line)) b[k].push(line);
     per.set(u, b);
   };
@@ -73,6 +112,8 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     const line = `${t.code} ${t.title} · ${p.name} (due ${formatTenantDate(t.due_date)})`;
     if (t.due_date < today) {
       add(t.owner_id, "overdue", line);
+      const mgr = t.owner_id ? managerOf.get(t.owner_id) : undefined;
+      if (t.due_date <= managerBefore && mgr && mgr !== t.owner_id && canSee(mgr, t.project_id)) add(mgr, "team", line);
       if (t.due_date <= escalateBefore && p.owner_id && p.owner_id !== t.owner_id) add(p.owner_id, "escalated", line);
     } else if (t.due_date === today) add(t.owner_id, "today", line);
     else if (t.due_date === soonDay) add(t.owner_id, "soon", line);
@@ -80,22 +121,28 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
 
   const { dispatchNotification } = await import("@/lib/actions/notifications");
   let recipients = 0;
+  for (const u of checkinDue.keys()) if (!per.has(u)) per.set(u, { overdue: [], today: [], soon: [], team: [], escalated: [] });
   for (const [userId, b] of per) {
     const parts: string[] = [];
     if (b.overdue.length) parts.push(`${b.overdue.length} overdue`);
     if (b.today.length) parts.push(`${b.today.length} due today`);
     if (b.soon.length) parts.push(`${b.soon.length} due in ${settings.remind_days_before} days`);
+    if (b.team.length) parts.push(`${b.team.length} overdue in your team`);
     if (b.escalated.length) parts.push(`${b.escalated.length} overdue in your projects`);
+    const nCheck = checkinDue.get(userId) || 0;
+    if (nCheck) parts.push(`${nCheck} need${nCheck === 1 ? "s" : ""} a weekly check-in`);
     if (!parts.length) continue;
     const all = [
       ...b.today.map((l) => `Due today: ${l}`),
       ...b.soon.map((l) => `Due soon: ${l}`),
       ...b.overdue.map((l) => `Overdue: ${l}`),
+      ...b.team.map((l) => `Overdue ${MANAGER_AFTER_DAYS}+ days, your team: ${l}`),
       ...b.escalated.map((l) => `Overdue ${settings.escalate_after_days}+ days, owned by someone else: ${l}`),
     ];
+    if (nCheck && all.length === 0) all.push(`Say on track, at risk or blocked on ${nCheck} open task${nCheck === 1 ? "" : "s"}.`);
     const lines = all.slice(0, 15);
     const more = all.length - lines.length;
-    const link = b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
+    const link = nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/hod-meet/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
     try {
       await dispatchNotification(userId, `HOD Meet today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts });
       recipients++;

@@ -13,6 +13,7 @@ import {
   deleteHodProjectUpdate,
   deleteHodTaskList,
   moveHodProjectToGroup,
+  setHodProjectCompany,
   saveHodMilestone,
   setHodProjectArchived,
   updateHodTaskList,
@@ -295,7 +296,7 @@ export function FeedPanel({ projectId, feed, ready, canDeleteAny }: { projectId:
 
 /* Archive and group ----------------------------------------------------------- */
 
-export function ProjectMoreActions({ projectId, archived, groupId, groups }: { projectId: string; archived: boolean; groupId: string | null; groups: HodGroup[] }) {
+export function ProjectMoreActions({ projectId, archived, groupId, groups, company }: { projectId: string; archived: boolean; groupId: string | null; groups: HodGroup[]; company?: { companyId: string | null; companies: { id: string; name: string }[] } | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
@@ -317,6 +318,26 @@ export function ProjectMoreActions({ projectId, archived, groupId, groups }: { p
         <option value="">Not in a group</option>
         {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
+      {company && (
+        <select
+          aria-label="Company (decides holidays)"
+          title="The company's holidays decide this project's working days"
+          value={company.companyId || ""}
+          disabled={pending}
+          onChange={(e) =>
+            start(async () => {
+              const r = await setHodProjectCompany(projectId, e.target.value || null);
+              if (!r.success) return showActionError(r.error);
+              toast.success("Company saved");
+              router.refresh();
+            })
+          }
+          className="h-10 max-w-[220px] rounded-md border border-border bg-surface px-2 text-[13.5px] sm:h-9"
+        >
+          <option value="">No company (no holidays)</option>
+          {company.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      )}
       <button
         type="button"
         disabled={pending}

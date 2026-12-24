@@ -350,12 +350,15 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },
       { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
       { label: "Portfolio", href: "/hod-meet/portfolio", icon: BarChart3, permission: "HOD_MEET_VIEW" },
+      { label: "Slippage", href: "/hod-meet/slippage", icon: LineChart, permission: "HOD_MEET_VIEW" },
+      { label: "Review meeting", href: "/hod-meet/meeting", icon: Users, permission: "HOD_MEET_VIEW" },
     ],
   },
   {
     label: "Setup",
     items: [
       { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_TASK_EDIT" },
+      { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_TASK_DELETE" },
       { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_MANAGE" },
       { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_MANAGE" },
     ],

@@ -85,7 +85,7 @@ export function TaskBoard({ rows, showProject = true }: { rows: HodTaskRow[]; sh
                     <p className="mt-0.5 truncate text-[11.5px] text-muted">{r.code}{showProject ? ` · ${r.project_name}` : r.tasklist_name ? ` · ${r.tasklist_name}` : ""}</p>
                     <p className="mt-1 truncate text-[12.5px] text-subtle">{ownerLabel(r)}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <DueBadge due={r.due_date} done={isDone(statusOf(r))} />
+                      <DueBadge due={r.due_date} workDays={r.work_days} done={isDone(statusOf(r))} />
                       <select
                         aria-label={`Move ${r.code}`}
                         value={statusOf(r)}

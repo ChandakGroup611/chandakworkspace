@@ -1,0 +1,29 @@
+import React from "react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
+import { BinTable } from "@/components/hod-meet/BinTable";
+import { listHodDeletedTasks } from "@/lib/actions/hod-meet";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Recycle bin · HOD Meet · Chandak Workspace" };
+
+export default async function HodBinPage() {
+  const res = await listHodDeletedTasks();
+  if (!res.success) return <ErrorState message={res.error} />;
+  return (
+    <div className="w-full space-y-3 pb-6">
+      <PageHeader
+        title="Recycle bin"
+        description={`Tasks deleted in the last ${res.data.days} days. Restoring brings back the task with its updates and history.`}
+        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Recycle bin" }]}
+      />
+      {!res.data.canRestore ? (
+        <EmptyState title="Only project managers and admins can restore tasks" description="Ask a HOD Meet admin if a task needs to come back." />
+      ) : res.data.rows.length === 0 ? (
+        <EmptyState title="The recycle bin is empty" description={`No task was deleted in the last ${res.data.days} days.`} />
+      ) : (
+        <BinTable rows={res.data.rows} />
+      )}
+    </div>
+  );
+}

@@ -13,19 +13,27 @@ export function HodStatus({ status }: { status: string }) {
   );
 }
 
-/** "Overdue by 3 days", "Due today", "Due in 2 days" or nothing special. */
-export function dueState(due: string | null, done: boolean): { label: string; tone: "danger" | "warning" | null } {
-  if (!due || done) return { label: "", tone: null };
-  const diff = Math.round((Date.parse(`${due}T12:00:00Z`) - Date.parse(`${todayIST()}T12:00:00Z`)) / 86400000);
-  if (diff < 0) return { label: `Overdue by ${-diff} day${diff === -1 ? "" : "s"}`, tone: "danger" };
-  if (diff === 0) return { label: "Due today", tone: "warning" };
-  if (diff <= 3) return { label: `Due in ${diff} day${diff === 1 ? "" : "s"}`, tone: "warning" };
-  return { label: "", tone: null };
+/**
+ * "Overdue by 3 working days", "Due today", "Due in 2 working days" or nothing special.
+ * workDays is the server's working-day gap (lib/hod-meet/workdays.ts); without it, calendar days.
+ */
+export function dueState(due: string | null, done: boolean, workDays?: number | null): { label: string; tone: "danger" | "warning" | null; calendar: number } {
+  if (!due || done) return { label: "", tone: null, calendar: 0 };
+  const calendar = Math.round((Date.parse(`${due}T12:00:00Z`) - Date.parse(`${todayIST()}T12:00:00Z`)) / 86400000);
+  const working = typeof workDays === "number";
+  const diff = working ? (calendar === 0 ? 0 : workDays) : calendar;
+  const unit = (n: number) => `${working ? "working " : ""}day${n === 1 ? "" : "s"}`;
+  if (calendar < 0) return { label: `Overdue by ${Math.max(1, -diff)} ${unit(Math.max(1, -diff))}`, tone: "danger", calendar };
+  if (calendar === 0) return { label: "Due today", tone: "warning", calendar };
+  if (diff <= 3) return { label: `Due in ${diff} ${unit(diff)}`, tone: "warning", calendar };
+  return { label: "", tone: null, calendar };
 }
 
-export function DueBadge({ due, done }: { due: string | null; done: boolean }) {
-  const s = dueState(due, done);
-  return s.tone ? <AppBadge variant={s.tone}>{s.label}</AppBadge> : null;
+export function DueBadge({ due, done, workDays }: { due: string | null; done: boolean; workDays?: number | null }) {
+  const s = dueState(due, done, workDays);
+  if (!s.tone) return null;
+  const hover = typeof workDays === "number" && s.calendar !== 0 ? `${Math.abs(s.calendar)} calendar day${Math.abs(s.calendar) === 1 ? "" : "s"}` : undefined;
+  return <span title={hover}><AppBadge variant={s.tone}>{s.label}</AppBadge></span>;
 }
 
 /** Owner name, or the Zoho owner kept by name when they have no account here. */

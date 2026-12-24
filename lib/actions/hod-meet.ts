@@ -25,14 +25,18 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
+import { DEFAULT_WEEKLY_OFF, readWeeklyOff, workingDayGap, type HodCalendar, type WeeklyOff } from "@/lib/hod-meet/workdays";
 import {
   DEFAULT_HOD_SETTINGS,
   DONE_STATUSES,
+  DUE_REASON_TYPES,
   PRIORITIES,
   PROJECT_STATUSES,
   REASON_STATUSES,
   TASK_STATUSES,
   isDone,
+  splitDueReason,
+  HOD_HEALTH,
   type HodGroup,
   type HodPerson,
   type HodProjectRow,
@@ -103,6 +107,16 @@ async function loadContext(): Promise<HodContext | null> {
 
 function has(ctx: HodContext, p: HodMeetPermission): boolean {
   return ctx.permissions.includes(p) || ctx.permissions.includes("HOD_MEET_MANAGE");
+}
+
+/**
+ * Zoho rule kept from the spec: an HOD edits tasks they added or own; project managers and admins
+ * (who hold HOD_MEET_PROJECT_EDIT) edit every task in their projects.
+ */
+function mayEditTask(ctx: HodContext, t: { owner_id?: unknown; created_by?: unknown }): boolean {
+  if (!has(ctx, "HOD_MEET_TASK_EDIT")) return false;
+  if (has(ctx, "HOD_MEET_PROJECT_EDIT")) return true;
+  return t.owner_id === ctx.userId || t.created_by === ctx.userId;
 }
 
 function inScope(ctx: HodContext, projectId: string | null | undefined): boolean {
@@ -184,8 +198,39 @@ type RawTask = {
   sort_order: number | null;
 };
 
+/* Working-day calendar (needs migration 20261224180000; until then day counts stay in calendar days). */
+
+interface HodCalendars {
+  on: boolean;
+  patterns: WeeklyOff[];
+  byCompany: Map<string, string[]>;
+}
+
+async function loadCalendars(): Promise<HodCalendars> {
+  const off: HodCalendars = { on: false, patterns: DEFAULT_WEEKLY_OFF, byCompany: new Map() };
+  const { data: st, error } = await supabaseAdmin.from("hod_settings").select("weekly_off, working_days_on").eq("id", 1).maybeSingle();
+  if (error || !st || st.working_days_on === false) return off;
+  const { data: hol } = await supabaseAdmin.from("hod_holidays").select("company_id, holiday_date").eq("is_deleted", false).limit(5000);
+  const byCompany = new Map<string, string[]>();
+  (hol || []).forEach((h: { company_id: string; holiday_date: string }) => byCompany.set(h.company_id, [...(byCompany.get(h.company_id) || []), h.holiday_date]));
+  return { on: true, patterns: readWeeklyOff(st.weekly_off), byCompany };
+}
+
+function calendarFor(cals: HodCalendars, companyId: string | null | undefined): HodCalendar {
+  return { patterns: cals.patterns, holidays: (companyId && cals.byCompany.get(companyId)) || [] };
+}
+
 async function decorateTasks(rows: RawTask[], projects: Map<string, { code: string; name: string }>): Promise<HodTaskRow[]> {
   if (!rows.length) return [];
+  const today = todayIST();
+  const cals = await loadCalendars();
+  const companyOf = new Map<string, string | null>();
+  const health = new Map<string, { health: string | null; health_note: string | null; health_at: string | null }>();
+  if (cals.on) {
+    const pids = Array.from(new Set(rows.map((r) => r.project_id)));
+    const { data: pc } = await supabaseAdmin.from("hod_projects").select("id, company_id").in("id", pids);
+    (pc || []).forEach((p: { id: string; company_id: string | null }) => companyOf.set(p.id, p.company_id));
+  }
   const ids = rows.map((r) => r.id);
   const listIds = Array.from(new Set(rows.map((r) => r.tasklist_id).filter(Boolean) as string[]));
   const helpers: { task_id: string; user_id: string }[] = [];
@@ -197,6 +242,8 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
       supabaseAdmin.from("hod_task_comments").select("task_id").eq("is_deleted", false).in("task_id", part),
     ]);
     helpers.push(...((h.data || []) as { task_id: string; user_id: string }[]));
+    const hc = await supabaseAdmin.from("hod_tasks").select("id, health, health_note, health_at").in("id", part);
+    if (!hc.error) (hc.data || []).forEach((x: { id: string; health: string | null; health_note: string | null; health_at: string | null }) => health.set(x.id, x));
     (c.data || []).forEach((x: { task_id: string }) => counts.set(x.task_id, (counts.get(x.task_id) || 0) + 1));
   }
   const lists = new Map<string, string>();
@@ -231,6 +278,10 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     completed_on: r.completed_on,
     updated_at: r.updated_at,
     comment_count: counts.get(r.id) || 0,
+    work_days: cals.on && r.due_date ? workingDayGap(today, r.due_date, calendarFor(cals, companyOf.get(r.project_id))) : null,
+    health: health.get(r.id)?.health || null,
+    health_note: health.get(r.id)?.health_note || null,
+    health_at: health.get(r.id)?.health_at || null,
   }));
 }
 
@@ -595,6 +646,7 @@ export interface HodTaskFilters {
   group?: string;
   due?: string; // overdue | today | week | none | slipped
   q?: string;
+  health?: string; // risk (at risk or blocked) | blocked | stale (no check-in in 7 days)
 }
 
 export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result<HodTaskRow[]>> {
@@ -612,7 +664,13 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
     else if (status !== "all") rows = rows.filter((t) => t.status === status);
     const owner = filters.owner || "all";
     let helperTaskIds: Set<string> | null = null;
-    if (owner !== "all") {
+    if (owner === "following") {
+      const { data: f } = await supabaseAdmin.from("hod_task_followers").select("task_id").eq("user_id", ctx.userId);
+      const ids = new Set((f || []).map((x: { task_id: string }) => x.task_id));
+      rows = rows.filter((t) => ids.has(t.id));
+    } else if (owner === "unassigned") {
+      rows = rows.filter((t) => !t.owner_id);
+    } else if (owner !== "all") {
       const uid = owner === "me" ? ctx.userId : owner;
       const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("task_id").eq("user_id", uid);
       helperTaskIds = new Set((h || []).map((x: { task_id: string }) => x.task_id));
@@ -627,7 +685,11 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
     if (q) rows = rows.filter((t) => t.title.toLowerCase().includes(q) || t.code.toLowerCase().includes(q));
     rows.sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || a.code.localeCompare(b.code));
     const pm = new Map(projects.map((p) => [p.id, { code: p.code, name: p.name }]));
-    return ok(await decorateTasks(rows.slice(0, 1500), pm));
+    let out = await decorateTasks(rows.slice(0, 1500), pm);
+    if (filters.health === "risk") out = out.filter((t) => t.health === "At risk" || t.health === "Blocked");
+    else if (filters.health === "blocked") out = out.filter((t) => t.health === "Blocked");
+    else if (filters.health === "stale") out = out.filter((t) => !isDone(t.status) && (!t.health_at || Date.now() - Date.parse(t.health_at) > 7 * 86400000));
+    return ok(out);
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't load tasks.");
   }
@@ -645,6 +707,8 @@ export interface HodTaskDetail {
   dueChanges: { id: string; old_date: string | null; new_date: string | null; reason: string; changed_by_name: string | null; changed_at: string }[];
   activity: { id: string; action: string; field: string | null; old_value: string | null; new_value: string | null; actor_name: string | null; created_at: string }[];
   can: { edit: boolean; status: boolean; due: boolean; comment: boolean; delete: boolean; addSubtask: boolean };
+  /** True once the weekly check-in columns exist. */
+  checkInReady: boolean;
 }
 
 export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
@@ -674,8 +738,10 @@ export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
   const helperIds = (helpers || []).map((h: { user_id: string }) => h.user_id);
   const isOwner = t.owner_id === ctx.userId;
   const isHelper = helperIds.includes(ctx.userId);
-  const editor = has(ctx, "HOD_MEET_TASK_EDIT");
+  const editor = mayEditTask(ctx, t);
+  const { error: healthMissing } = await supabaseAdmin.from("hod_tasks").select("health").eq("id", id).maybeSingle();
   return ok({
+    checkInReady: !healthMissing,
     task: {
       ...row,
       description: (t.description as string) || null,
@@ -821,7 +887,7 @@ export async function updateHodTask(id: string, patch: Partial<HodTaskInput>): P
   const { data: t } = await supabaseAdmin.from("hod_tasks").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!t) return fail("Task not found.");
   if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
-  if (!has(ctx, "HOD_MEET_TASK_EDIT")) return fail("You can't edit this task.");
+  if (!mayEditTask(ctx, t)) return fail(has(ctx, "HOD_MEET_TASK_EDIT") ? "You can edit only tasks you added or own." : "You can't edit this task.");
   const err = validateTaskFields(patch);
   if (err) return fail(err);
   const { data: helperRows } = await supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", id);
@@ -921,16 +987,18 @@ export async function setHodTaskStatus(id: string, status: string, reason?: stri
 }
 
 /** Due date change with a reason: editors and the owner. The original date is kept. */
-export async function changeHodTaskDue(id: string, newDate: string, reason: string): Promise<Result<undefined>> {
+export async function changeHodTaskDue(id: string, newDate: string, reason: string, reasonType?: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   if (!DAY_RE.test(newDate || "")) return fail("Pick a valid date.");
-  const why = (reason || "").trim();
-  if (!why) return fail("Give a reason for the new due date.");
-  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, due_date, original_due_date, due_change_count, start_date").eq("id", id).eq("is_deleted", false).maybeSingle();
+  const note = (reason || "").trim();
+  if (!note) return fail("Give a reason for the new due date.");
+  if (reasonType && !(DUE_REASON_TYPES as readonly string[]).includes(reasonType)) return fail("Pick a reason type from the list.");
+  const why = reasonType ? `${reasonType}: ${note}` : note;
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, created_by, due_date, original_due_date, due_change_count, start_date").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!t) return fail("Task not found.");
   if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
-  if (!has(ctx, "HOD_MEET_TASK_EDIT") && t.owner_id !== ctx.userId) return fail("Only the owner or an editor can move the due date.");
+  if (!mayEditTask(ctx, t) && t.owner_id !== ctx.userId) return fail("Only the owner, the person who added it or a project manager can move the due date.");
   if (t.start_date && newDate < t.start_date) return fail("Due date is before the start date.");
   if (newDate === t.due_date) return ok(undefined);
   const { error } = await supabaseAdmin
@@ -1455,4 +1523,336 @@ export async function getHodPortfolio(): Promise<Result<HodPortfolio>> {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't load the portfolio.");
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Spec of 24 Dec 2026: slippage report, recycle bin, bulk edit        */
+/* ------------------------------------------------------------------ */
+
+export interface HodSlipRow {
+  task: HodTaskRow;
+  slipDays: number;
+  changes: number;
+  lastType: string;
+}
+export interface HodSlippage {
+  rows: HodSlipRow[];
+  byType: { label: string; changes: number; tasks: number }[];
+  totals: { tasks: number; changes: number; days: number };
+}
+
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+
+/** Tasks whose due date has moved: total slip against the first due date, and reasons by type. */
+export async function getHodSlippage(filters: { project?: string; open?: boolean } = {}): Promise<Result<HodSlippage>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  try {
+    let projects = await scopedProjects(ctx);
+    if (filters.project) projects = projects.filter((p) => p.id === filters.project);
+    let raw = (await tasksOfProjects(projects.map((p) => p.id))).filter((t) => (t.due_change_count || 0) > 0);
+    if (filters.open) raw = raw.filter((t) => !isDone(t.status));
+    const ids = raw.map((t) => t.id);
+    const changes: { task_id: string; reason: string }[] = [];
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data } = await supabaseAdmin.from("hod_task_due_changes").select("task_id, reason").in("task_id", ids.slice(i, i + 300));
+      changes.push(...((data || []) as typeof changes));
+    }
+    const typeCount = new Map<string, { changes: number; tasks: Set<string> }>();
+    changes.forEach((c) => {
+      const k = splitDueReason(c.reason).type;
+      const e = typeCount.get(k) || { changes: 0, tasks: new Set<string>() };
+      e.changes++;
+      e.tasks.add(c.task_id);
+      typeCount.set(k, e);
+    });
+    const pm = new Map(projects.map((p) => [p.id, { code: p.code, name: p.name }]));
+    const decorated = await decorateTasks(raw, pm);
+    const rows = decorated
+      .map((t) => ({
+        task: t,
+        slipDays: t.original_due_date && t.due_date ? dayDiff(t.original_due_date, t.due_date) : 0,
+        changes: t.due_change_count,
+        lastType: splitDueReason(t.last_due_change_reason).type,
+      }))
+      .sort((a, b) => b.slipDays - a.slipDays || b.changes - a.changes);
+    return ok({
+      rows,
+      byType: (DUE_REASON_TYPES as readonly string[])
+        .map((label) => ({ label, changes: typeCount.get(label)?.changes || 0, tasks: typeCount.get(label)?.tasks.size || 0 }))
+        .filter((r) => r.changes > 0),
+      totals: { tasks: rows.length, changes: changes.length, days: rows.reduce((n, r) => n + Math.max(0, r.slipDays), 0) },
+    });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Couldn't load the slippage report.");
+  }
+}
+
+export interface HodDeletedRow {
+  id: string;
+  code: string;
+  title: string;
+  project_name: string;
+  deleted_at: string | null;
+  deleted_by_name: string | null;
+  reason: string | null;
+  is_subtask: boolean;
+}
+
+const BIN_DAYS = 60;
+
+/** Deleted tasks of the last 60 days, for people who may delete (and so restore) tasks. */
+export async function listHodDeletedTasks(): Promise<Result<{ rows: HodDeletedRow[]; canRestore: boolean; days: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_TASK_DELETE")) return ok({ rows: [], canRestore: false, days: BIN_DAYS });
+  const projects = await scopedProjects(ctx);
+  const pm = new Map(projects.map((p) => [p.id, p.name as string]));
+  const since = new Date(Date.now() - BIN_DAYS * 86400000).toISOString();
+  const rows: { id: string; code: string; title: string; project_id: string; parent_task_id: string | null; deleted_at: string | null; deleted_by: string | null }[] = [];
+  const ids = projects.map((p) => p.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await supabaseAdmin
+      .from("hod_tasks")
+      .select("id, code, title, project_id, parent_task_id, deleted_at, deleted_by")
+      .eq("is_deleted", true)
+      .gte("deleted_at", since)
+      .in("project_id", ids.slice(i, i + 100))
+      .order("deleted_at", { ascending: false })
+      .limit(500);
+    rows.push(...((data || []) as typeof rows));
+  }
+  const reasons = new Map<string, string>();
+  for (let i = 0; i < rows.length; i += 300) {
+    const { data } = await supabaseAdmin.from("hod_task_activity").select("task_id, new_value, created_at").eq("action", "deleted").in("task_id", rows.slice(i, i + 300).map((r) => r.id)).order("created_at");
+    (data || []).forEach((a: { task_id: string; new_value: string | null }) => a.new_value && reasons.set(a.task_id, a.new_value));
+  }
+  const names = await nameMap(rows.map((r) => r.deleted_by));
+  rows.sort((a, b) => String(b.deleted_at).localeCompare(String(a.deleted_at)));
+  return ok({
+    rows: rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      title: r.title,
+      project_name: pm.get(r.project_id) || "",
+      deleted_at: r.deleted_at,
+      deleted_by_name: r.deleted_by ? names.get(r.deleted_by) || null : null,
+      reason: reasons.get(r.id) || null,
+      is_subtask: !!r.parent_task_id,
+    })),
+    canRestore: true,
+    days: BIN_DAYS,
+  });
+}
+
+/**
+ * Restores a deleted task with its comments and history (they were never removed).
+ * Sub-tasks deleted together with it come back too; restoring a sub-task also restores its parent.
+ */
+export async function restoreHodTask(id: string): Promise<Result<{ restored: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_TASK_DELETE")) return fail("You can't restore tasks.");
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, parent_task_id, deleted_at, is_deleted").eq("id", id).maybeSingle();
+  if (!t || !t.is_deleted) return fail("This task is not in the recycle bin.");
+  if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
+  const now = new Date().toISOString();
+  const back = { is_deleted: false, deleted_at: null, deleted_by: null, updated_at: now };
+  const ids = [id];
+  if (t.parent_task_id) {
+    const { data: parent } = await supabaseAdmin.from("hod_tasks").select("id, is_deleted").eq("id", t.parent_task_id).maybeSingle();
+    if (parent?.is_deleted) ids.push(parent.id as string);
+  } else if (t.deleted_at) {
+    const { data: kids } = await supabaseAdmin.from("hod_tasks").select("id").eq("parent_task_id", id).eq("is_deleted", true).eq("deleted_at", t.deleted_at);
+    (kids || []).forEach((k: { id: string }) => ids.push(k.id));
+  }
+  const { error } = await supabaseAdmin.from("hod_tasks").update(back).in("id", ids);
+  if (error) return fail(error.message);
+  for (const x of ids) await logActivity(x, ctx, "restored");
+  revalidatePath("/hod-meet/bin");
+  revalidatePath(`/hod-meet/projects/${t.project_id}`);
+  return ok({ restored: ids.length });
+}
+
+export interface HodBulkChange {
+  owner_id?: string;
+  status?: string;
+  status_reason?: string;
+  priority?: string;
+  due_date?: string;
+  due_reason_type?: string;
+  due_reason?: string;
+}
+
+/** Applies one change to up to 100 tasks, each with the same checks as a single edit. Reports each task. */
+export async function bulkUpdateHodTasks(taskIds: string[], change: HodBulkChange): Promise<Result<{ done: string[]; failed: { code: string; error: string }[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const ids = Array.from(new Set(taskIds)).slice(0, 100);
+  if (!ids.length) return fail("Pick at least one task.");
+  if (!change.owner_id && !change.status && !change.priority && !change.due_date) return fail("Pick what to change.");
+  const { data: rows } = await supabaseAdmin.from("hod_tasks").select("id, code").in("id", ids).eq("is_deleted", false);
+  const codes = new Map((rows || []).map((r: { id: string; code: string }) => [r.id, r.code]));
+  const done: string[] = [];
+  const failed: { code: string; error: string }[] = [];
+  for (const id of ids) {
+    const code = codes.get(id) || id;
+    const steps: (() => Promise<Result<unknown>>)[] = [];
+    if (change.owner_id || change.priority) {
+      const patch: Partial<HodTaskInput> = {};
+      if (change.owner_id) patch.owner_id = change.owner_id;
+      if (change.priority) patch.priority = change.priority;
+      steps.push(() => updateHodTask(id, patch));
+    }
+    if (change.status) steps.push(() => setHodTaskStatus(id, change.status as string, change.status_reason));
+    if (change.due_date) steps.push(() => changeHodTaskDue(id, change.due_date as string, change.due_reason || "", change.due_reason_type));
+    let err: string | null = null;
+    for (const s of steps) {
+      const r = await s();
+      if (!r.success) {
+        err = r.error;
+        break;
+      }
+    }
+    if (err) failed.push({ code, error: err });
+    else done.push(code);
+  }
+  revalidatePath("/hod-meet/tasks");
+  return ok({ done, failed });
+}
+
+/* ------------------------------------------------------------------ */
+/* Working-day calendar, company holidays, weekly check-in             */
+/* (needs migration 20261224180000_hod_meet_calendar_checkin.sql)      */
+/* ------------------------------------------------------------------ */
+
+export interface HodCalendarSettings {
+  ready: boolean;
+  on: boolean;
+  patterns: WeeklyOff[];
+  companies: { id: string; name: string }[];
+  holidays: { id: string; company_id: string; holiday_date: string; name: string }[];
+  canEdit: boolean;
+}
+
+async function readCompanies(): Promise<{ id: string; name: string }[]> {
+  const { data } = await supabaseAdmin.from("company_master").select("id, company_name").eq("is_deleted", false).order("company_name");
+  return (data || []).map((c: { id: string; company_name: string }) => ({ id: c.id, name: c.company_name }));
+}
+
+export async function getHodCalendarSettings(): Promise<Result<HodCalendarSettings>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const companies = await readCompanies();
+  const { data: st, error } = await supabaseAdmin.from("hod_settings").select("weekly_off, working_days_on").eq("id", 1).maybeSingle();
+  if (error) return ok({ ready: false, on: false, patterns: DEFAULT_WEEKLY_OFF, companies, holidays: [], canEdit: false });
+  const { data: hol } = await supabaseAdmin.from("hod_holidays").select("id, company_id, holiday_date, name").eq("is_deleted", false).order("holiday_date");
+  return ok({
+    ready: true,
+    on: st?.working_days_on !== false,
+    patterns: readWeeklyOff(st?.weekly_off),
+    companies,
+    holidays: (hol || []) as HodCalendarSettings["holidays"],
+    canEdit: has(ctx, "HOD_MEET_MANAGE"),
+  });
+}
+
+/**
+ * Saves whether day counts use working days, and a new weekly-off pattern from a date.
+ * Earlier patterns stay, so dates before `from` keep being counted the old way.
+ */
+export async function saveHodWorkingDays(input: { on?: boolean; pattern?: WeeklyOff }): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change the working days.");
+  const { data: st, error } = await supabaseAdmin.from("hod_settings").select("weekly_off").eq("id", 1).maybeSingle();
+  if (error) return fail("The working-day calendar isn't set up in the database yet.");
+  const row: Record<string, unknown> = { id: 1, updated_by: ctx.userId, updated_at: new Date().toISOString() };
+  if (input.on !== undefined) row.working_days_on = Boolean(input.on);
+  if (input.pattern) {
+    const p = input.pattern;
+    if (!DAY_RE.test(p.from || "")) return fail("Pick the date the new pattern starts from.");
+    const sats = Array.from(new Set((p.saturdays || []).map(Number).filter((n) => n >= 1 && n <= 5))).sort();
+    const list = readWeeklyOff(st?.weekly_off).filter((x) => x.from !== p.from);
+    list.push({ from: p.from, sunday: p.sunday !== false, saturdays: sats });
+    list.sort((a, b) => a.from.localeCompare(b.from));
+    row.weekly_off = list;
+  }
+  const { error: e2 } = await supabaseAdmin.from("hod_settings").upsert(row);
+  if (e2) return fail(e2.message);
+  revalidatePath("/hod-meet/settings");
+  return ok(undefined);
+}
+
+/** Adds holidays to one company's list; dates already on the list are skipped. */
+export async function addHodHolidays(companyId: string, items: { date: string; name: string }[]): Promise<Result<{ added: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change holidays.");
+  if (!(await readCompanies()).some((c) => c.id === companyId)) return fail("Pick a company.");
+  const clean = items.map((i) => ({ date: String(i.date || ""), name: String(i.name || "").trim() })).filter((i) => DAY_RE.test(i.date) && i.name).slice(0, 100);
+  if (!clean.length) return fail("Give each holiday a date and a name.");
+  const { data: have } = await supabaseAdmin.from("hod_holidays").select("holiday_date").eq("company_id", companyId).eq("is_deleted", false);
+  const taken = new Set((have || []).map((h: { holiday_date: string }) => h.holiday_date));
+  const rows = clean.filter((i) => !taken.has(i.date)).map((i) => ({ company_id: companyId, holiday_date: i.date, name: i.name.slice(0, 120), created_by: ctx.userId }));
+  if (rows.length) {
+    const { error } = await supabaseAdmin.from("hod_holidays").insert(rows);
+    if (error) return fail(error.message);
+  }
+  revalidatePath("/hod-meet/settings");
+  return ok({ added: rows.length });
+}
+
+export async function removeHodHoliday(id: string): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change holidays.");
+  const { error } = await supabaseAdmin.from("hod_holidays").update({ is_deleted: true }).eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath("/hod-meet/settings");
+  return ok(undefined);
+}
+
+/** Sets the company of a project, so its tasks use that company's holidays. */
+export async function setHodProjectCompany(projectId: string, companyId: string | null): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_PROJECT_EDIT") || !inScope(ctx, projectId)) return fail("You can't change this project.");
+  if (companyId && !(await readCompanies()).some((c) => c.id === companyId)) return fail("Pick a company.");
+  const { error } = await supabaseAdmin.from("hod_projects").update({ company_id: companyId || null, updated_at: new Date().toISOString() }).eq("id", projectId);
+  if (error) return fail(error.message.includes("company_id") ? "Companies on projects aren't set up in the database yet." : error.message);
+  revalidatePath(`/hod-meet/projects/${projectId}`);
+  return ok(undefined);
+}
+
+export async function getHodProjectCompany(projectId: string): Promise<Result<{ ready: boolean; companyId: string | null; companies: { id: string; name: string }[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!inScope(ctx, projectId)) return fail("This project is not in your HOD Meet projects.");
+  const { data, error } = await supabaseAdmin.from("hod_projects").select("company_id").eq("id", projectId).maybeSingle();
+  if (error) return ok({ ready: false, companyId: null, companies: [] });
+  return ok({ ready: true, companyId: (data?.company_id as string | null) || null, companies: await readCompanies() });
+}
+
+/** Weekly check-in: owner, helpers or editors say how the task stands, in one line. Saved as an update too. */
+export async function checkInHodTask(id: string, health: string, note: string): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!(HOD_HEALTH as readonly string[]).includes(health)) return fail("Pick on track, at risk or blocked.");
+  const line = (note || "").trim();
+  if (!line) return fail("Write one line on where the task stands.");
+  if (line.length > 500) return fail("Keep the check-in under 500 characters.");
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, created_by, status").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (!t) return fail("Task not found.");
+  if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
+  const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", id).eq("user_id", ctx.userId).maybeSingle();
+  if (!mayEditTask(ctx, t) && t.owner_id !== ctx.userId && !h) return fail("Only the owner, a helper or an editor can check in.");
+  const now = new Date().toISOString();
+  const { error } = await supabaseAdmin.from("hod_tasks").update({ health, health_note: line, health_at: now, health_by: ctx.userId, updated_at: now }).eq("id", id);
+  if (error) return fail(error.message.includes("health") ? "The weekly check-in isn't set up in the database yet." : error.message);
+  await logActivity(id, ctx, "changed", "Check-in", null, health);
+  await supabaseAdmin.from("hod_task_comments").insert({ task_id: id, author_id: ctx.userId, author_name: ctx.name, body: `Check-in, ${health.toLowerCase()}: ${line}` });
+  if (health !== "On track") await alertTaskPeople(id, ctx, `is ${health.toLowerCase()}`, `${ctx.name}: ${line}`, "HOD_MEET_TASK_HEALTH");
+  revalidatePath(`/hod-meet/tasks/${id}`);
+  return ok(undefined);
 }
