@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowRight, Layers, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import {
   Dialog,
@@ -17,7 +17,9 @@ import { EmptyState } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import {
   archiveLiaisonTemplate,
+  getProjectMilestonesForTemplate,
   saveProjectAsPreDefinedTemplate,
+  type ProjectTemplateMilestonePreview,
   type TemplateDetail,
 } from "@/lib/actions/liaison";
 import { parseProjectPack, projectPackSummaryText } from "@/lib/liaison/project-pack";
@@ -49,6 +51,44 @@ export function TemplatesClient({
   const [packProjectId, setPackProjectId] = useState(projects[0]?.id || "");
   const [packName, setPackName] = useState(projects[0]?.name ? `${projects[0].name} Pre Defined Template` : "");
   const [savingPack, setSavingPack] = useState(false);
+  const [projMilestones, setProjMilestones] = useState<ProjectTemplateMilestonePreview[]>([]);
+  const [loadingMilestones, setLoadingMilestones] = useState(false);
+  const [selectedCaseIds, setSelectedCaseIds] = useState<string[]>([]);
+  const [expandedCaseId, setExpandedCaseId] = useState<string | null>(null);
+
+  async function loadMilestonesForProject(projectId: string) {
+    if (!projectId) {
+      setProjMilestones([]);
+      setSelectedCaseIds([]);
+      return;
+    }
+    setLoadingMilestones(true);
+    try {
+      const res = await getProjectMilestonesForTemplate(projectId);
+      if (!res.success) {
+        toast.error(res.error);
+        setProjMilestones([]);
+        setSelectedCaseIds([]);
+      } else {
+        setProjMilestones(res.data);
+        setSelectedCaseIds(res.data.map((m) => m.id));
+        setExpandedCaseId(null);
+      }
+    } catch {
+      toast.error("Could not load milestones for this project.");
+    } finally {
+      setLoadingMilestones(false);
+    }
+  }
+
+  function openPackModal() {
+    const pid = packProjectId || projects[0]?.id || "";
+    setPackProjectId(pid);
+    const pname = projects.find((p) => p.id === pid)?.name || "";
+    if (!packName && pname) setPackName(`${pname} Pre Defined Template`);
+    setPackModalOpen(true);
+    void loadMilestonesForProject(pid);
+  }
 
   const typeName = new Map(types.map((t) => [t.id, t.name]));
   const query = q.trim().toLowerCase();
@@ -65,9 +105,10 @@ export function TemplatesClient({
     const cleanName = packName.trim();
     if (!packProjectId) return void toast.error("Select a project.");
     if (!cleanName) return void toast.error("Enter a template name.");
+    if (selectedCaseIds.length === 0) return void toast.error("Select at least one milestone to include.");
     setSavingPack(true);
     try {
-      const res = await saveProjectAsPreDefinedTemplate(packProjectId, cleanName);
+      const res = await saveProjectAsPreDefinedTemplate(packProjectId, cleanName, selectedCaseIds);
       if (!res.success) return void toast.error(res.error);
       toast.success(`Saved "${res.data.name}" (${res.data.milestoneCount} milestones · ${res.data.stageCount} stages).`);
       setPackModalOpen(false);
@@ -112,13 +153,7 @@ export function TemplatesClient({
                 variant="primary"
                 size="sm"
                 leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden />}
-                onClick={() => {
-                  const pid = packProjectId || projects[0]?.id || "";
-                  setPackProjectId(pid);
-                  const pname = projects.find((p) => p.id === pid)?.name || "";
-                  if (!packName && pname) setPackName(`${pname} Pre Defined Template`);
-                  setPackModalOpen(true);
-                }}
+                onClick={openPackModal}
               >
                 Save project as template
               </AppButton>
@@ -148,7 +183,7 @@ export function TemplatesClient({
                   type="button"
                   variant="primary"
                   leftIcon={<Layers className="h-4 w-4" aria-hidden />}
-                  onClick={() => setPackModalOpen(true)}
+                  onClick={openPackModal}
                 >
                   Save project as template
                 </AppButton>
@@ -249,53 +284,164 @@ export function TemplatesClient({
       )}
 
       <Dialog open={packModalOpen} onOpenChange={(o) => !savingPack && setPackModalOpen(o)}>
-        <DialogContent className="max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Save project as Pre Defined Template</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <div>
-              <label className="mb-1 block text-[12.5px] font-semibold text-foreground">
-                Source project
-              </label>
-              <select
-                value={packProjectId}
-                onChange={(e) => {
-                  setPackProjectId(e.target.value);
-                  const pname = projects.find((p) => p.id === e.target.value)?.name || "";
-                  if (pname) setPackName(`${pname} Pre Defined Template`);
-                }}
-                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13.5px]"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[12.5px] font-semibold text-foreground">
+                  Source project
+                </label>
+                <select
+                  value={packProjectId}
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    setPackProjectId(pid);
+                    const pname = projects.find((p) => p.id === pid)?.name || "";
+                    if (pname) setPackName(`${pname} Pre Defined Template`);
+                    void loadMilestonesForProject(pid);
+                  }}
+                  className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13.5px]"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[12.5px] font-semibold text-foreground">
+                  Template name
+                </label>
+                <input
+                  type="text"
+                  value={packName}
+                  onChange={(e) => setPackName(e.target.value)}
+                  placeholder="e.g. Kanheri Standard High-Rise"
+                  className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13.5px]"
+                />
+              </div>
             </div>
-            <div>
-              <label className="mb-1 block text-[12.5px] font-semibold text-foreground">
-                Template name
-              </label>
-              <input
-                type="text"
-                value={packName}
-                onChange={(e) => setPackName(e.target.value)}
-                placeholder="e.g. Kanheri Standard High-Rise"
-                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13.5px]"
-              />
+
+            <div className="rounded-lg border border-border bg-sunken/40">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
+                <span className="text-[12.5px] font-semibold text-heading">
+                  Select milestones to include ({selectedCaseIds.length}/{projMilestones.length})
+                </span>
+                {projMilestones.length > 0 && (
+                  <div className="flex items-center gap-2 text-[12px]">
+                    <button
+                      type="button"
+                      className="font-semibold text-primary hover:underline cursor-pointer"
+                      onClick={() => setSelectedCaseIds(projMilestones.map((m) => m.id))}
+                    >
+                      Select all
+                    </button>
+                    <span className="text-muted">·</span>
+                    <button
+                      type="button"
+                      className="font-medium text-muted hover:text-foreground hover:underline cursor-pointer"
+                      onClick={() => setSelectedCaseIds([])}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {loadingMilestones ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                  Loading milestones…
+                </div>
+              ) : projMilestones.length === 0 ? (
+                <p className="py-6 text-center text-[12.5px] text-muted">
+                  No active milestones found for this project. Choose another project.
+                </p>
+              ) : (
+                <ul className="max-h-72 divide-y divide-border overflow-y-auto bg-surface">
+                  {projMilestones.map((m) => {
+                    const checked = selectedCaseIds.includes(m.id);
+                    const expanded = expandedCaseId === m.id;
+                    return (
+                      <li key={m.id} className="px-3 py-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex min-w-0 flex-1 items-center gap-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedCaseIds((prev) => [...prev, m.id]);
+                                } else {
+                                  setSelectedCaseIds((prev) => prev.filter((id) => id !== m.id));
+                                }
+                              }}
+                              className="h-4 w-4 rounded border-border accent-primary"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-[13px] font-semibold text-heading">
+                                {m.title}
+                              </p>
+                              <p className="text-[11.5px] text-muted">
+                                {m.case_no}{m.owner_name ? ` · ${m.owner_name}` : ""}
+                              </p>
+                            </div>
+                          </label>
+                          {m.stage_count > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedCaseId(expanded ? null : m.id)}
+                              className="inline-flex h-7 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 text-[11.5px] font-semibold text-primary hover:bg-primary hover:text-primary-foreground cursor-pointer"
+                            >
+                              {m.stage_count} stage{m.stage_count === 1 ? "" : "s"}
+                              {expanded ? (
+                                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                              )}
+                            </button>
+                          ) : (
+                            <span className="inline-flex h-6 items-center rounded-full border border-border bg-sunken px-2 text-[11px] font-medium text-muted">
+                              0 stages
+                            </span>
+                          )}
+                        </div>
+                        {expanded && m.stages.length > 0 && (
+                          <ol className="mt-2 ml-6 space-y-1 rounded-md border border-border bg-sunken/60 p-2 text-[12px] text-subtle">
+                            {m.stages.map((st) => (
+                              <li key={st.seq} className="flex items-center justify-between gap-2">
+                                <span className="truncate">
+                                  <strong className="text-foreground">#{st.seq}</strong> {st.name}
+                                  {st.owner_name ? <span className="text-muted"> · {st.owner_name}</span> : null}
+                                </span>
+                                <span className="shrink-0 tabular-nums text-muted">{st.duration_days}d</span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
-            <p className="text-[12px] text-muted">
-              Captures all active milestones of the project, their nested stages (including milestones with 0 stages), and default owners.
-            </p>
           </div>
           <DialogFooter className="flex-wrap gap-2">
             <AppButton type="button" variant="secondary" disabled={savingPack} onClick={() => setPackModalOpen(false)}>
               Cancel
             </AppButton>
-            <AppButton type="button" variant="primary" isLoading={savingPack} onClick={handleSaveProjectPack}>
-              Save template
+            <AppButton
+              type="button"
+              variant="primary"
+              isLoading={savingPack}
+              disabled={selectedCaseIds.length === 0 || loadingMilestones}
+              onClick={handleSaveProjectPack}
+            >
+              Save template ({selectedCaseIds.length})
             </AppButton>
           </DialogFooter>
         </DialogContent>

@@ -6731,9 +6731,97 @@ export async function getMilestoneStagesForDrawer(
   });
 }
 
+export interface ProjectTemplateMilestonePreview {
+  id: string;
+  case_no: string;
+  title: string;
+  owner_name: string | null;
+  stage_count: number;
+  stages: { seq: number; name: string; duration_days: number; owner_name: string | null }[];
+}
+
+export async function getProjectMilestonesForTemplate(
+  projectId: string
+): Promise<Result<ProjectTemplateMilestonePreview[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!inScope(ctx, projectId)) return fail("You do not have access to this project.");
+
+  const { data: cases, error: cErr } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, owner_id, start_date, created_at")
+    .eq("project_id", projectId)
+    .eq("is_deleted", false)
+    .order("start_date", { ascending: true, nullsFirst: false })
+    .order("created_at", { ascending: true });
+
+  if (cErr) return fail(cErr.message);
+  if (!cases || cases.length === 0) return ok([]);
+
+  const caseIds = cases.map((c) => String(c.id));
+  const { data: stages, error: sErr } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("case_id, seq, name, owner_id, planned_start, planned_end")
+    .in("case_id", caseIds)
+    .order("seq", { ascending: true });
+
+  if (sErr) return fail(sErr.message);
+
+  const ownerIds = [
+    ...new Set(
+      [...cases.map((c) => c.owner_id), ...(stages || []).map((s) => s.owner_id)]
+        .filter(Boolean)
+        .map(String)
+    ),
+  ];
+  const { data: people } = ownerIds.length
+    ? await supabaseAdmin.from("user_master").select("id, full_name").in("id", ownerIds)
+    : { data: [] as { id: string; full_name: string | null }[] };
+  const ownerMap = new Map<string, string>();
+  for (const p of people || []) {
+    if (p.id && p.full_name) ownerMap.set(String(p.id), String(p.full_name));
+  }
+
+  const dayDiff = (a?: string | null, b?: string | null) => {
+    if (!a || !b) return 1;
+    const msA = new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime();
+    const msB = new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime();
+    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
+    return Math.max(1, Math.round((msB - msA) / 86400000) + 1);
+  };
+
+  const stagesByCase = new Map<string, { seq: number; name: string; duration_days: number; owner_name: string | null }[]>();
+  for (const st of stages || []) {
+    const cid = String(st.case_id);
+    const list = stagesByCase.get(cid) || [];
+    list.push({
+      seq: Number(st.seq) || list.length + 1,
+      name: String(st.name || `Stage ${list.length + 1}`),
+      duration_days: dayDiff(st.planned_start, st.planned_end),
+      owner_name: st.owner_id ? ownerMap.get(String(st.owner_id)) || null : null,
+    });
+    stagesByCase.set(cid, list);
+  }
+
+  return ok(
+    cases.map((c) => {
+      const list = stagesByCase.get(String(c.id)) || [];
+      return {
+        id: String(c.id),
+        case_no: String(c.case_no),
+        title: String(c.title),
+        owner_name: c.owner_id ? ownerMap.get(String(c.owner_id)) || null : null,
+        stage_count: list.length,
+        stages: list,
+      };
+    })
+  );
+}
+
 export async function saveProjectAsPreDefinedTemplate(
   projectId: string,
-  templateName: string
+  templateName: string,
+  selectedCaseIds?: string[]
 ): Promise<Result<{ id: string; name: string; milestoneCount: number; stageCount: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
@@ -6751,7 +6839,7 @@ export async function saveProjectAsPreDefinedTemplate(
     .maybeSingle();
   if (!project) return fail("Project not found.");
 
-  const { data: cases, error: cErr } = await supabaseAdmin
+  let casesQuery = supabaseAdmin
     .from("liaison_cases")
     .select("id, case_no, title, liaison_type_id, priority, owner_id, start_date, target_date, end_date, created_at")
     .eq("project_id", projectId)
@@ -6759,8 +6847,14 @@ export async function saveProjectAsPreDefinedTemplate(
     .order("start_date", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: true });
 
+  if (selectedCaseIds && selectedCaseIds.length > 0) {
+    casesQuery = casesQuery.in("id", selectedCaseIds);
+  }
+
+  const { data: cases, error: cErr } = await casesQuery;
+
   if (cErr) return fail(cErr.message);
-  if (!cases || cases.length === 0) return fail("This project has no active milestones to save.");
+  if (!cases || cases.length === 0) return fail("Select at least one milestone to save.");
 
   const caseIds = cases.map((c) => String(c.id));
   const { data: allStages, error: sErr } = await supabaseAdmin
