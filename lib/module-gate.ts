@@ -16,6 +16,18 @@
 
 export const MODULE_CHOSEN_COOKIE = "module_chosen";
 
+// =========================================================================
+// SWITCHED-OFF MODULES — hidden from every module list and closed to visitors.
+// Nothing is deleted: the module's pages, data, roles and access rows all stay.
+// To switch a module back on, remove its code from this list and release.
+//   CHANDAK_MEET: switched off on 24 Dec 2026 at the owner's request (not in use for now).
+// =========================================================================
+export const DISABLED_MODULE_CODES: ReadonlySet<string> = new Set(["CHANDAK_MEET"]);
+
+export function isModuleDisabled(code?: string | null): boolean {
+  return Boolean(code && DISABLED_MODULE_CODES.has(code));
+}
+
 export const MODULE_HOME: Record<string, string> = {
   TASK_WORKFLOW: "/",
   VEHICLE_DESK: "/vehicle",

@@ -23,6 +23,7 @@ import {
 import type { UserModulesResult } from "@/lib/actions/module-switcher";
 import { cn } from "@/lib/utils";
 import { moduleLook } from "@/lib/module-look";
+import { isModuleDisabled } from "@/lib/module-gate";
 
 const ICONS: Record<string, React.ElementType> = {
   TASK_WORKFLOW: FolderKanban,
@@ -74,7 +75,7 @@ function loadModules(force = false) {
       .then((r) => (r.ok ? r.json() : null))
       .then((res) => {
         if (res) {
-          resolvedModulesCache = { ...res, modules: (res.modules || []).filter((m: any) => CORE.has(m.code)) };
+          resolvedModulesCache = { ...res, modules: (res.modules || []).filter((m: any) => CORE.has(m.code) && !isModuleDisabled(m.code)) };
         }
         return resolvedModulesCache;
       })

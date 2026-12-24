@@ -32,9 +32,14 @@ async function tick() {
     if (recent) return; // another process (or the GitHub backup) ran this round
 
     await supabaseAdmin.from("meet_activity_log").insert({ entity_type: "system", entity_id: LOCK_ID, action: "jobs_tick", channel: "system" });
-    const { runMeetJobs } = await import("@/workers/meet_jobs");
-    const r = await runMeetJobs();
-    if (r.errors?.length) console.warn("[meet-scheduler] finished with errors:", r.errors.join(" | "));
+    // Chandak Meet reminders and nudges stop while the module is switched off (lib/module-gate.ts).
+    // The other jobs below keep running on the same 10-minute round.
+    const { isModuleDisabled } = await import("@/lib/module-gate");
+    if (!isModuleDisabled("CHANDAK_MEET")) {
+      const { runMeetJobs } = await import("@/workers/meet_jobs");
+      const r = await runMeetJobs();
+      if (r.errors?.length) console.warn("[meet-scheduler] finished with errors:", r.errors.join(" | "));
+    }
     const { processDueDrawingCoordinationTasksAndSlaAction } = await import("@/lib/dmac/coordination-internal");
     await processDueDrawingCoordinationTasksAndSlaAction().catch((e) =>
       console.warn("[meet-scheduler] drawing coordination tick failed:", e)

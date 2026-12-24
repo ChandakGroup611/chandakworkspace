@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { updateSession } from "@/utils/supabase/middleware";
 import { roleNeedsTwoFactor, TWO_FACTOR_PATH } from "@/lib/auth/two-factor";
-import { MODULE_CHOSEN_COOKIE, moduleOfPath } from "@/lib/module-gate";
+import { MODULE_CHOSEN_COOKIE, moduleOfPath, isModuleDisabled } from "@/lib/module-gate";
 import { resilientFetch } from "@/lib/supabase/resilient-fetch";
 
 // Pages that never go through the module gate (sign-in flow, onboarding, public share links, shared user settings).
@@ -408,8 +408,19 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  // A switched-off module (lib/module-gate.ts DISABLED_MODULE_CODES): its pages send people to the
+  // module selection screen, and a cookie still pointing at it no longer counts as a chosen module.
+  if (user && !isApiRoute && !isServerAction && isModuleDisabled(moduleOfPath(pathname))) {
+    const response = NextResponse.redirect(new URL("/select-module", request.url));
+    response.cookies.delete("active_module");
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      response.cookies.set(cookie.name, cookie.value, cookie);
+    });
+    return response;
+  }
+
   const activeModule = request.cookies.get("active_module")?.value;
-  const hasActiveModule = Boolean(activeModule && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC", "LIAISON"].includes(activeModule));
+  const hasActiveModule = Boolean(activeModule && !isModuleDisabled(activeModule) && ["TASK_WORKFLOW", "VEHICLE_DESK", "DESIGN_TRACKING", "DASHBOARDS", "CHANDAK_MEET", "ORG_BUDGET", "AUDIT_LENS", "AMC", "LIAISON"].includes(activeModule));
   const moduleChosen = request.cookies.get(MODULE_CHOSEN_COOKIE)?.value === "1" || hasActiveModule;
 
   // If user is authenticated and trying to access login/register, redirect to active module or workspaces
@@ -422,7 +433,7 @@ export async function middleware(request: NextRequest) {
     if (activeModule === "VEHICLE_DESK") defaultDest = "/vehicle";
     else if (activeModule === "DESIGN_TRACKING") defaultDest = "/design/matrix";
     else if (activeModule === "DASHBOARDS") defaultDest = "/dashboards";
-    else if (activeModule === "CHANDAK_MEET") defaultDest = "/meet";
+    else if (activeModule === "CHANDAK_MEET" && !isModuleDisabled("CHANDAK_MEET")) defaultDest = "/meet";
     else if (activeModule === "ORG_BUDGET") defaultDest = "/budget";
     else if (activeModule === "AUDIT_LENS") defaultDest = "/audit";
     else if (activeModule === "AMC") defaultDest = "/amc";

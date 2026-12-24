@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { runMeetJobs } from "@/workers/meet_jobs";
+import { isModuleDisabled } from "@/lib/module-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,9 @@ async function handle(request: Request) {
       { success: false, error: "Unauthorized: missing or invalid authorization header" },
       { status: 401 }
     );
+  }
+  if (isModuleDisabled("CHANDAK_MEET")) {
+    return NextResponse.json({ success: true, skipped: "Chandak Meet is switched off" });
   }
   const result = await runMeetJobs();
   return NextResponse.json({ success: result.errors.length === 0, ...result });

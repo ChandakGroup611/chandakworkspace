@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { isModuleDisabled } from "@/lib/module-gate";
 
 // Static metadata cache for modules_master
 let cachedActiveModules: any[] | null = null;
@@ -230,6 +231,7 @@ const loadUserAllowedModulesCached = cache(async (targetUserIdKey: string): Prom
     let allowedModules: ModuleInfo[] = (allActiveModules || DEFAULT_FALLBACK_MODULES)
       .filter(m => {
         if (!ALLOWED_CORE_MODULE_CODES.has(m.code)) return false;
+        if (isModuleDisabled(m.code)) return false;
         if (isAdmin) {
           if (assignedModuleCodes.size > 0) {
             return assignedModuleCodes.has(m.code);

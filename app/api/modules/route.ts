@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { isModuleDisabled } from "@/lib/module-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -190,6 +191,7 @@ export async function GET(request: NextRequest) {
     const allowedModules = allActive
       .filter(m => {
         if (!ALLOWED_CORE_MODULE_CODES.has(m.code)) return false;
+        if (isModuleDisabled(m.code)) return false;
         if (isAdmin) {
           if (assignedModuleCodes.size > 0 || assignedModuleIds.size > 0) {
             return assignedModuleCodes.has(m.code) || assignedModuleIds.has(m.id) || assignedModuleIds.has(m.code);
