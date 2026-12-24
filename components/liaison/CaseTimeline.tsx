@@ -447,8 +447,19 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
 }
 
 /** Every case as one bar: first planned start to last planned (or actual) end, filled by the share of stages done. */
-export function CasesOverviewTimeline({ timelines, calendar, readOnly = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean }) {
+export function CasesOverviewTimeline({
+  timelines,
+  calendar,
+  readOnly = false,
+  backHref = "/liaison/timeline",
+}: {
+  timelines: CaseTimelineData[];
+  calendar?: WorkCalendar;
+  readOnly?: boolean;
+  backHref?: string;
+}) {
   const today = todayIST();
+  const backUrl = encodeURIComponent(backHref);
   const rows: GanttRow[] = timelines
     .filter((t) => t.id !== "tasks")
     .map((t) => {
@@ -459,13 +470,6 @@ export function CasesOverviewTimeline({ timelines, calendar, readOnly = false }:
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => s.status !== "Not started");
       const tone = TONE_INFO[milestoneTone(t, today)];
-      const tlParams = new URLSearchParams();
-      if (project) tlParams.set("project", project);
-      if (owner) tlParams.set("owner", owner);
-      if (caseScope && caseScope !== "open") tlParams.set("scope", caseScope);
-      const backUrl = encodeURIComponent(
-        tlParams.toString() ? `/liaison/timeline?${tlParams.toString()}` : "/liaison/timeline"
-      );
       const projParam = t.project_id ? `&project=${encodeURIComponent(t.project_id)}` : "";
       return {
         id: t.id,
@@ -883,7 +887,18 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false, canExp
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
         {view === "milestones" &&
           (inScope.length ? (
-            <CasesOverviewTimeline timelines={inScope} calendar={calendar} readOnly={readOnly} />
+            <CasesOverviewTimeline
+              timelines={inScope}
+              calendar={calendar}
+              readOnly={readOnly}
+              backHref={(() => {
+                const p = new URLSearchParams();
+                if (project) p.set("project", project);
+                if (owner) p.set("owner", owner);
+                if (caseScope && caseScope !== "open") p.set("scope", caseScope);
+                return p.toString() ? `/liaison/timeline?${p.toString()}` : "/liaison/timeline";
+              })()}
+            />
           ) : (
             <p className="text-[13.5px] text-muted">No milestones match these filters.</p>
           ))}
