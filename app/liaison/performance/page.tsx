@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { PerformanceClient, type PerfRange } from "@/components/liaison/PerformanceClient";
@@ -19,6 +20,9 @@ export default async function LiaisonPerformancePage({
   const userId = sp.userId || "";
   const initialOpen = sp.open === "workload" || sp.open === "breakdown" ? sp.open : undefined;
   const initialTab = sp.tab === "timeline" ? "timeline" : "scorecard";
+  const initialTimelineView: "list" | "date" | "task" =
+    sp.view === "task" || sp.view === "date" ? sp.view : "list";
+  const returnTo = sp.returnTo && sp.returnTo.startsWith("/liaison/timeline") ? sp.returnTo : null;
   const month = sp.month || "";
 
   const [ctx, res, tlRes] = await Promise.all([
@@ -46,6 +50,16 @@ export default async function LiaisonPerformancePage({
         title="User performance & workload"
         description="How each person is doing on their tasks: open work and workload, on-time finish, extensions, approvals and daily logs."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Performance" }]}
+        actions={
+          returnTo ? (
+            <Link
+              href={returnTo}
+              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover sm:h-9"
+            >
+              ← Back to Timeline
+            </Link>
+          ) : undefined
+        }
       />
       <PerformanceClient
         data={res.data}
@@ -58,6 +72,8 @@ export default async function LiaisonPerformancePage({
         userId={userId}
         initialOpen={initialOpen}
         initialTab={initialTab}
+        initialTimelineView={initialTimelineView}
+        returnTo={returnTo || undefined}
         canExport={canExport}
       />
     </div>

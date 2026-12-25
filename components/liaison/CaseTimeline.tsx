@@ -470,20 +470,21 @@ export function CasesOverviewTimeline({
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => s.status !== "Not started");
       const tone = TONE_INFO[milestoneTone(t, today)];
-      const projParam = t.project_id ? `&project=${encodeURIComponent(t.project_id)}` : "";
+      const projParam = t.project_id ? `&projectId=${encodeURIComponent(t.project_id)}` : "";
+      const caseParam = t.case_no ? `&q=${encodeURIComponent(t.case_no)}` : "";
       return {
         id: t.id,
         seq: t.case_no,
         label: t.title,
         group: t.project_name,
         groupHref: t.project_id
-          ? `/liaison/tasks?project=${encodeURIComponent(t.project_id)}&owner=all&status=all&returnTo=${backUrl}`
-          : `/liaison/tasks?milestone=${encodeURIComponent(t.id)}&owner=all&status=all&returnTo=${backUrl}`,
+          ? `/liaison/performance?tab=timeline&view=task&projectId=${encodeURIComponent(t.project_id)}&returnTo=${backUrl}`
+          : `/liaison/performance?tab=timeline&view=task${caseParam}&returnTo=${backUrl}`,
         owner: t.owner_name || null,
         ownerHref: t.owner_id
-          ? `/liaison/tasks?milestone=${encodeURIComponent(t.id)}${projParam}&owner=${encodeURIComponent(t.owner_id)}&status=all&returnTo=${backUrl}`
+          ? `/liaison/performance?tab=timeline&view=task${projParam}&userId=${encodeURIComponent(t.owner_id)}${caseParam}&returnTo=${backUrl}`
           : t.owner_name
-            ? `/liaison/tasks?milestone=${encodeURIComponent(t.id)}${projParam}&owner=all&status=all&returnTo=${backUrl}`
+            ? `/liaison/performance?tab=timeline&view=task${projParam}${caseParam}&returnTo=${backUrl}`
             : null,
         holidays: t.holidays,
         tone,
@@ -494,7 +495,9 @@ export function CasesOverviewTimeline({
         marker: t.target_date,
         closed: caseClosed,
         late,
-        href: readOnly ? undefined : `/liaison/cases/${t.id}`,
+        href: readOnly
+          ? undefined
+          : `/liaison/performance?tab=timeline&view=task${projParam}${caseParam}&returnTo=${backUrl}`,
       };
     })
     .sort((a, b) => ((a.start || "9") < (b.start || "9") ? -1 : (a.start || "9") > (b.start || "9") ? 1 : String(a.seq).localeCompare(String(b.seq))));

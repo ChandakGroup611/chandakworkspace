@@ -26,6 +26,8 @@ interface PerformanceTimelineTabProps {
   people: { id: string; name: string }[];
   projectId: string;
   userId: string;
+  initialMode?: "list" | "date" | "task";
+  initialQuery?: string;
   canExport?: boolean;
   onFilterChange: (next: { month?: string; projectId?: string; userId?: string }) => void;
 }
@@ -56,11 +58,13 @@ export function PerformanceTimelineTab({
   people,
   projectId,
   userId,
+  initialMode = "list",
+  initialQuery = "",
   canExport = false,
   onFilterChange,
 }: PerformanceTimelineTabProps) {
-  const [mode, setMode] = useState<"list" | "date" | "task">("list");
-  const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<"list" | "date" | "task">(initialMode);
+  const [query, setQuery] = useState(initialQuery);
   const [loggedOnly, setLoggedOnly] = useState(false);
   const [kind, setKind] = useState<string[]>([]);
   const [link, setLink] = useState<"" | WorkLink>("");

@@ -62,6 +62,8 @@ export function PerformanceClient({
   userId,
   initialOpen,
   initialTab = "scorecard",
+  initialTimelineView = "list",
+  returnTo,
   initialView = {},
   canExport = false,
 }: {
@@ -89,6 +91,8 @@ export function PerformanceClient({
   userId: string;
   initialOpen?: "workload" | "breakdown";
   initialTab?: "scorecard" | "timeline";
+  initialTimelineView?: "list" | "date" | "task";
+  returnTo?: string;
   /** Filters that run in the browser, read from the address. */
   initialView?: { q?: string; role?: string; workload?: string; rating?: string; overdue?: string; sort?: string };
   canExport?: boolean;
@@ -120,7 +124,9 @@ export function PerformanceClient({
     const t = next.tab ?? activeTab;
     const m = next.month ?? timeline?.month;
     if (t === "timeline") p.set("tab", "timeline");
+    if (t === "timeline" && initialTimelineView !== "list") p.set("view", initialTimelineView);
     if (m && t === "timeline") p.set("month", m);
+    if (returnTo) p.set("returnTo", returnTo);
     if (r && r !== "month") p.set("range", r);
     if (r === "custom") {
       p.set("from", next.from ?? customFrom);
@@ -313,6 +319,8 @@ export function PerformanceClient({
           people={data.people}
           projectId={projectId}
           userId={userId}
+          initialMode={initialTimelineView}
+          initialQuery={initialView.q || ""}
           canExport={canExport}
           onFilterChange={(next) => pushFilter({ tab: "timeline", ...next })}
         />
