@@ -30,9 +30,9 @@ const base =
 
 const variants: Record<NonNullable<AppButtonProps["variant"]>, string> = {
   primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover",
-  secondary: "bg-surface text-foreground border border-border-active shadow-sm hover:bg-surface-hover",
-  outline: "bg-transparent text-foreground border border-border-active hover:bg-surface-hover",
-  ghost: "bg-transparent text-subtle hover:bg-surface-hover hover:text-foreground",
+  secondary: "bg-accent-soft/55 text-accent-soft-text border border-primary/30 shadow-sm hover:bg-accent-soft hover:border-primary/60",
+  outline: "bg-surface text-accent-soft-text border border-primary/35 shadow-xs hover:bg-accent-soft/65 hover:border-primary/65",
+  ghost: "bg-transparent text-subtle hover:bg-accent-soft/50 hover:text-accent-soft-text",
   destructive: "bg-danger-solid text-white shadow-sm hover:brightness-95",
   link: "bg-transparent text-accent-soft-text underline-offset-4 hover:underline px-0 h-auto min-h-0",
 };
