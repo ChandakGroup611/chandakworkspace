@@ -810,7 +810,7 @@ export function MultiLineActivityModal({
                       <div
                         className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
                           freezeHalf
-                            ? "border-dashed border-border bg-sunken opacity-50"
+                            ? "border-border bg-sunken opacity-50"
                             : le.session || le.cat1
                             ? "border-danger bg-surface"
                             : has1
@@ -872,7 +872,7 @@ export function MultiLineActivityModal({
                       <div
                         className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
                           freezeHalf
-                            ? "border-dashed border-border bg-sunken opacity-50"
+                            ? "border-border bg-sunken opacity-50"
                             : le.session || le.cat2
                             ? "border-danger bg-surface"
                             : has2
@@ -934,7 +934,7 @@ export function MultiLineActivityModal({
                       <div
                         className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
                           freezeFull
-                            ? "border-dashed border-border bg-sunken opacity-50"
+                            ? "border-border bg-sunken opacity-50"
                             : le.session || le.cat3
                             ? "border-danger bg-surface"
                             : has3

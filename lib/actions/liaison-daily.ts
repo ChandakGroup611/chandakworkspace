@@ -4077,21 +4077,18 @@ export async function getExistingActivitiesForDate(
 
   const caseIds = Array.from(new Set(rows.map((r: any) => r.case_id).filter(Boolean) as string[]));
   const stageIds = Array.from(new Set(rows.map((r: any) => r.stage_id).filter(Boolean) as string[]));
-  const userIds = Array.from(new Set(rows.map((r: any) => r.user_id).filter(Boolean) as string[]));
-  const [cRes, sRes, uRes] = await Promise.all([
+  const [cRes, sRes, scopedUsers] = await Promise.all([
     caseIds.length
       ? supabaseAdmin.from("liaison_cases").select("id, case_no, title").in("id", caseIds)
       : Promise.resolve({ data: [] as any[] }),
     stageIds.length
       ? supabaseAdmin.from("liaison_case_stages").select("id, seq, name").in("id", stageIds)
       : Promise.resolve({ data: [] as any[] }),
-    userIds.length
-      ? supabaseAdmin.from("user_master").select("id, full_name").in("id", userIds)
-      : Promise.resolve({ data: [] as any[] }),
+    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
   ]);
   const caseMap = new Map((cRes.data || []).map((c: any) => [String(c.id), `${c.case_no} · ${c.title}`]));
   const stageMap = new Map((sRes.data || []).map((s: any) => [String(s.id), `${s.seq}. ${s.name}`]));
-  const userMap = new Map((uRes.data || []).map((u: any) => [String(u.id), String(u.full_name || "Officer")]));
+  const userMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
   const canEditAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const canEdit = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
 
