@@ -66,9 +66,9 @@ export default async function HodSlippagePage({ searchParams }: { searchParams: 
                   </td>
                   <td className="px-2 py-2">{ownerLabel(r.task)}</td>
                   <td className="px-2 py-2"><HodStatus status={r.task.status} /></td>
-                  <td className="px-2 py-2 tabular-nums">{fmtDate(r.task.original_due_date)}</td>
-                  <td className="px-2 py-2 tabular-nums">{fmtDate(r.task.due_date)}<span className="block"><DueBadge due={r.task.due_date} workDays={r.task.work_days} done={isDone(r.task.status)} /></span></td>
-                  <td className={`px-2 py-2 text-right tabular-nums ${r.slipDays > 0 ? "font-semibold text-danger-text" : ""}`}>{r.slipDays} days</td>
+                  <td className="whitespace-nowrap px-2 py-2 tabular-nums">{fmtDate(r.task.original_due_date)}</td>
+                  <td className="whitespace-nowrap px-2 py-2 tabular-nums">{fmtDate(r.task.due_date)}<span className="block"><DueBadge due={r.task.due_date} workDays={r.task.work_days} done={isDone(r.task.status)} /></span></td>
+                  <td className={`whitespace-nowrap px-2 py-2 text-right tabular-nums ${r.slipDays > 0 ? "font-semibold text-danger-text" : ""}`}>{r.slipDays} days</td>
                   <td className="px-2 py-2 text-right tabular-nums">{r.changes}×</td>
                   <td className="px-4 py-2 text-subtle">{r.task.last_due_change_reason || "—"}</td>
                 </tr>
