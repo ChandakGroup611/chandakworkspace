@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { RowLink } from "./RowLink";
 import { toast } from "react-toastify";
-import { Download, Search } from "lucide-react";
+import { Download, GanttChart, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonReports } from "@/lib/actions/liaison";
@@ -12,10 +12,9 @@ import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
-import { TimelineExplorer } from "./CaseTimeline";
 
-type Key = "stages" | "letters" | "payments" | "followups" | "risks";
-type Tab = Key | "timeline";
+type Key = "daily" | "stages" | "letters" | "payments" | "risks";
+type Tab = Key | "followups";
 type Col<T> = { header: string; value: (r: T) => string | number; width?: number; cell?: (r: T) => React.ReactNode; num?: boolean };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
@@ -27,6 +26,54 @@ const rowHref = (r: object): string => {
 const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{no}</Link>;
 
 function columns(today: string) {
+  const daily: Col<LiaisonReports["daily_activities"][number]>[] = [
+    { header: "Date", value: (r) => fmtDate(r.log_date), width: 13 },
+    {
+      header: "Session",
+      value: (r) => r.session,
+      cell: (r) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+            r.session === "1st half"
+              ? "bg-info-soft text-info-text"
+              : r.session === "2nd half"
+                ? "bg-warning-soft text-warning-text"
+                : "bg-success-soft text-success-text"
+          }`}
+        >
+          {r.session}
+        </span>
+      ),
+      width: 12,
+    },
+    {
+      header: "Type",
+      value: (r) => r.mode,
+      cell: (r) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+            r.mode === "Task-Based"
+              ? "bg-primary/10 text-primary"
+              : "bg-sunken text-subtle"
+          }`}
+        >
+          {r.mode}
+        </span>
+      ),
+      width: 12,
+    },
+    { header: "Category", value: (r) => r.category, width: 18 },
+    { header: "Project", value: (r) => r.project_name, width: 18 },
+    {
+      header: "Milestone",
+      value: (r) => r.case_no,
+      cell: (r) => (r.case_id ? caseLink(r.case_id, r.case_no) : "—"),
+      width: 11,
+    },
+    { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 14 },
+    { header: "Logged by", value: (r) => r.user_name, width: 18 },
+    { header: "What was done", value: (r) => r.note, width: 46 },
+  ];
   const stages: Col<LiaisonReports["stages"][number]>[] = [
     { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
     { header: "Project", value: (r) => r.project_name, width: 20 },
@@ -92,20 +139,26 @@ function columns(today: string) {
     { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 11 },
     { header: "Mitigation", value: (r) => r.mitigation || "", width: 40 },
   ];
-  return { stages, letters, payments, followups, risks };
+  return { daily, stages, letters, payments, followups, risks };
 }
 
-const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
+const TITLES: Record<Tab, { tab: string; note: string; file: string }> = {
+  daily: { tab: "Daily Activity", note: "Task-Based and General daily work logs with 1st / 2nd half sessions.", file: "daily-activity" },
   stages: { tab: "Stage delays", note: "Every milestone stage against its plan. Open stages count delay up to today.", file: "stage-delays" },
   letters: { tab: "Letters awaiting reply", note: "Open letters with a reply due date, most overdue first.", file: "letters-awaiting-reply" },
   payments: { tab: "Payments", note: "By milestone. GST is added and TDS deducted on paid amounts.", file: "payments" },
-  followups: { tab: "Visits and calls", note: "Latest first. A late next step is shown in red.", file: "visits" },
   risks: { tab: "Risks", note: "Open and watched risks first.", file: "risks" },
+  followups: { tab: "Visits and calls (legacy)", note: "Legacy follow-up records. New visits and calls are logged under Daily Activity.", file: "visits" },
 };
 
+const VISIBLE_TABS: Key[] = ["daily", "stages", "letters", "payments", "risks"];
+
 export function ReportsClient({ data, initialTab }: { data: LiaisonReports; initialTab?: string }) {
-  const [tab, setTab] = useState<Tab>(initialTab === "timeline" || (initialTab && initialTab in TITLES) ? (initialTab as Tab) : "stages");
+  const [tab, setTab] = useState<Tab>(
+    initialTab && initialTab in TITLES ? (initialTab as Tab) : "daily"
+  );
   const [onlyLate, setOnlyLate] = useState(true);
+  const [actModeFilter, setActModeFilter] = useState<"all" | "Task-Based" | "General">("all");
   const [q, setQ] = useState("");
   const [caseId, setCaseId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,18 +176,22 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
   // One milestone across every tab (each report row belongs to a milestone).
   const milestones = Array.from(
     new Map(
-      [...data.stages, ...data.letters, ...data.payments, ...data.followups, ...data.risks].map((r) => [r.case_id, { id: r.case_id, no: r.case_no, title: (r as { case_title?: string }).case_title || "" }] as const)
+      [...data.daily_activities.filter((d) => d.case_id), ...data.stages, ...data.letters, ...data.payments, ...data.followups, ...data.risks].map((r) => [r.case_id as string, { id: r.case_id as string, no: r.case_no, title: (r as { case_title?: string }).case_title || "" }] as const)
     ).values()
   ).sort((a, b) => a.no.localeCompare(b.no, undefined, { numeric: true }));
-  const byMilestone = <T extends { case_id: string }>(xs: T[]): T[] => (caseId ? xs.filter((r) => r.case_id === caseId) : xs);
-  const rowsFor = (k: Key): Record<string, unknown>[] => {
+  const byMilestone = <T extends { case_id: string | null }>(xs: T[]): T[] => (caseId ? xs.filter((r) => r.case_id === caseId) : xs);
+  const rowsFor = (k: Tab): Record<string, unknown>[] => {
+    if (k === "daily") {
+      const base = byMilestone(data.daily_activities);
+      return (actModeFilter === "all" ? base : base.filter((r) => r.mode === actModeFilter)) as unknown as Record<string, unknown>[];
+    }
     if (k === "stages") return byMilestone(onlyLate ? data.stages.filter((r) => (r.delay_days ?? 0) > 0) : data.stages);
     if (k === "letters") return byMilestone(data.letters.filter((r) => r.status === "Open" && r.reply_due).sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1)));
     if (k === "risks") return byMilestone([...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0)));
     return byMilestone(data[k] as { case_id: string }[]) as unknown as Record<string, unknown>[];
   };
-  const allRows = tab === "timeline" ? [] : rowsFor(tab);
-  const c = (tab === "timeline" ? [] : cols[tab]) as unknown as Col<Record<string, unknown>>[];
+  const allRows = rowsFor(tab);
+  const c = cols[tab] as unknown as Col<Record<string, unknown>>[];
   const query = q.trim().toLowerCase();
   const rows = query
     ? allRows.filter((r) => c.some((col) => String(col.value(r) ?? "").toLowerCase().includes(query)))
@@ -143,7 +200,7 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
   async function exportAll() {
     setBusy(true);
     try {
-      const sheets: SheetSpec[] = (Object.keys(TITLES) as Key[]).map((k) => {
+      const sheets: SheetSpec[] = VISIBLE_TABS.map((k) => {
         const cs = cols[k] as unknown as Col<Record<string, unknown>>[];
         return { name: TITLES[k].tab, columns: cs.map((x, i) => ({ header: x.header, key: `c${i}`, width: x.width })), rows: rowsFor(k).map((r) => Object.fromEntries(cs.map((x, i) => [`c${i}`, x.value(r)]))) };
       });
@@ -159,23 +216,25 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div role="tablist" className="flex gap-1 overflow-x-auto pb-0.5">
-          {(Object.keys(TITLES) as Key[]).map((k) => (
+          {VISIBLE_TABS.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => selectTab(k)} className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${tab === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
               {TITLES[k].tab} ({rowsFor(k).length})
             </button>
           ))}
-          <button type="button" role="tab" aria-selected={tab === "timeline"} onClick={() => selectTab("timeline")} className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${tab === "timeline" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
-            Timeline
-          </button>
         </div>
-        {data.can_export && (
-          <AppButton variant="secondary" onClick={exportAll} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>Export to Excel</AppButton>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/liaison/timeline"
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover sm:h-9"
+          >
+            <GanttChart className="h-4 w-4 text-primary" aria-hidden />
+            Open Timeline
+          </Link>
+          {data.can_export && (
+            <AppButton variant="secondary" onClick={exportAll} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>Export to Excel</AppButton>
+          )}
+        </div>
       </div>
-      {tab === "timeline" ? (
-        <TimelineExplorer timelines={data.timelines} calendar={data.calendar} />
-      ) : (
-      <>
       <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <label className="relative block w-full sm:w-64 sm:shrink-0">
           <span className="sr-only">Search report rows</span>
@@ -188,6 +247,18 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
             className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
           />
         </label>
+        {tab === "daily" && (
+          <select
+            value={actModeFilter}
+            onChange={(e) => setActModeFilter(e.target.value as "all" | "Task-Based" | "General")}
+            aria-label="Filter by activity type"
+            className="h-10 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none sm:h-9 sm:w-44"
+          >
+            <option value="all">All activities</option>
+            <option value="Task-Based">Task-Based only</option>
+            <option value="General">General only</option>
+          </select>
+        )}
         {milestones.length > 1 && (
           <select
             value={caseId}
@@ -275,8 +346,6 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
             ))}
           </ul>
         </>
-      )}
-      </>
       )}
     </div>
   );
