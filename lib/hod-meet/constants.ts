@@ -36,6 +36,8 @@ export const HOD_ALERT_EVENTS: { id: string; label: string }[] = [
   { id: "HOD_MEET_TASK_UPDATED", label: "A task is edited" },
   { id: "HOD_MEET_TASK_HEALTH", label: "A check-in says at risk or blocked" },
   { id: "HOD_MEET_DAILY_REMINDER", label: "Daily reminder of due and overdue tasks" },
+  { id: "HOD_MEET_DIGEST", label: "Personal daily or weekly digest" },
+  { id: "HOD_MEET_EXPORT", label: "Scheduled export ready" },
 ];
 
 /** Widgets a custom dashboard can hold. */

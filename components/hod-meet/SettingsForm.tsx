@@ -32,7 +32,10 @@ export function SettingsForm({ initial, canEdit }: { initial: HodSettings; canEd
           </label>
           <label className="flex min-h-10 items-center gap-2 text-[13.5px]">
             <input type="checkbox" disabled={!canEdit} checked={v.email_alerts} onChange={(e) => setV({ ...v, email_alerts: e.target.checked })} />
-            Also send reminders by email
+            <span>
+              Send alerts by email too
+              <span className="block text-[12px] text-muted">Covers every alert type below, digests and scheduled exports. While off, people get in-app alerts only.</span>
+            </span>
           </label>
           <Field label="Remind this many days before the due date">
             <input type="number" inputMode="numeric" min={0} max={30} disabled={!canEdit} value={v.remind_days_before} onChange={(e) => setV({ ...v, remind_days_before: Number(e.target.value) })} className={fieldClass} />

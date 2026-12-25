@@ -193,9 +193,13 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
  */
 async function runHodDigestsAndExports(today: string, emailOn: boolean) {
   const { dispatchNotification } = await import("@/lib/actions/notifications");
+  const { data: ap } = await supabaseAdmin.from("hod_settings").select("alert_prefs").eq("id", 1).maybeSingle();
+  const modeOf = (id: string) => String((ap?.alert_prefs as Record<string, string> | null)?.[id] || "both");
+  const digestMode = modeOf("HOD_MEET_DIGEST");
+  const exportMode = modeOf("HOD_MEET_EXPORT");
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
   const { data: prefs, error } = await supabaseAdmin.from("hod_user_prefs").select("user_id, digest, digest_day, digest_items, last_digest_on").neq("digest", "off");
-  if (!error && prefs?.length) {
+  if (!error && prefs?.length && digestMode !== "off") {
     const week = addDaysYYYYMMDD(today, 7) || today;
     for (const p of prefs as { user_id: string; digest: string; digest_day: number; digest_items: string[]; last_digest_on: string | null }[]) {
       if (p.last_digest_on === today) continue;
@@ -228,11 +232,11 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
       }
       await supabaseAdmin.from("hod_user_prefs").update({ last_digest_on: today }).eq("user_id", p.user_id);
       if (!parts.length) continue;
-      await dispatchNotification(p.user_id, `Your Leadership Action Meeting ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/hod-meet/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn });
+      await dispatchNotification(p.user_id, `Your Leadership Action Meeting ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/hod-meet/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn || digestMode === "app" });
     }
   }
   const { data: exps, error: e2 } = await supabaseAdmin.from("hod_scheduled_exports").select("id, user_id, name, query, frequency, last_sent_on").eq("is_deleted", false);
-  if (e2 || !exps?.length) return;
+  if (e2 || !exps?.length || exportMode === "off") return;
   const dom = Number(today.slice(8, 10));
   for (const x of exps as { id: string; user_id: string; name: string; query: string; frequency: string; last_sent_on: string | null }[]) {
     if (x.last_sent_on === today) continue;
@@ -241,6 +245,6 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
     await supabaseAdmin.from("hod_scheduled_exports").update({ last_sent_on: today }).eq("id", x.id);
     const qs = new URLSearchParams(x.query || "");
     qs.set("export", "1");
-    await dispatchNotification(x.user_id, `Leadership Action Meeting export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/hod-meet/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn });
+    await dispatchNotification(x.user_id, `Leadership Action Meeting export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/hod-meet/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn || exportMode === "app" });
   }
 }
