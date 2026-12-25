@@ -8,6 +8,7 @@ import { BookmarkPlus, Check, FileSpreadsheet } from "lucide-react";
 import { saveMilestoneAsTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { todayIST } from "@/lib/utils/date-utils";
+import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { SERIES } from "@/components/ui/charts/chartTheme";
 import { milestoneTone, stageTone, TONE_INFO } from "./statusColors";
 import { downloadWorkbook } from "./excel";
@@ -597,8 +598,10 @@ export function TimelineExplorer({
   const [view, setView] = useState<"milestones" | "stages" | "tasks">(initialFilters?.view || "milestones");
   // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
   const [caseScope, setCaseScope] = useState<"open" | "all">(initialFilters?.scope === "open" ? "open" : "all");
-  const [project, setProject] = useState(initialFilters?.project || "");
-  const [owner, setOwner] = useState(initialFilters?.owner || "");
+  const [projectsPicked, setProjectsPicked] = useState<string[]>(() => splitIds(initialFilters?.project || ""));
+  const [ownersPicked, setOwnersPicked] = useState<string[]>(() => splitIds(initialFilters?.owner || ""));
+  const project = joinIds(projectsPicked);
+  const owner = joinIds(ownersPicked);
 
   // Keep filters mirrored into the URL so Back to Timeline, browser Back, and refresh all restore exact state.
   useEffect(() => {
@@ -620,7 +623,10 @@ export function TimelineExplorer({
   const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
   const owners = Array.from(new Set(cases.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
   const inScope = cases.filter(
-    (t) => (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) && (!project || t.project_name === project) && (!owner || (owner === NO_OWNER ? !t.owner_name : t.owner_name === owner))
+    (t) =>
+      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
+      pass(projectsPicked, t.project_name) &&
+      (ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER))
   );
   const withStages = inScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
   const [picked, setPicked] = useState("");
@@ -811,19 +817,25 @@ export function TimelineExplorer({
               <option value="all">All milestones, closed too</option>
               <option value="open">Milestones in progress</option>
             </select>
-            <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
-              <option value="">Any project</option>
-              {projects.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-            <select aria-label="Milestone owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={fieldCls}>
-              <option value="">Any owner</option>
-              {owners.map((o) => (
-                <option key={o} value={o}>{o}</option>
-              ))}
-              {cases.some((t) => !t.owner_name) && <option value={NO_OWNER}>No owner</option>}
-            </select>
+            <MultiPick
+              ariaLabel="Project"
+              allLabel="Any project"
+              noun="projects"
+              value={projectsPicked}
+              onChange={setProjectsPicked}
+              options={projects.map((p) => ({ id: p, label: p }))}
+            />
+            <MultiPick
+              ariaLabel="Milestone owner"
+              allLabel="Any owner"
+              noun="owners"
+              value={ownersPicked}
+              onChange={setOwnersPicked}
+              options={[
+                ...owners.map((o) => ({ id: o, label: o })),
+                ...(cases.some((t) => !t.owner_name) ? [{ id: NO_OWNER, label: "No owner" }] : []),
+              ]}
+            />
             {view === "stages" && withStages.length > 0 && (
               <select aria-label="Milestone" value={current?.id || ""} onChange={(e) => setPicked(e.target.value)} className={`${fieldCls} sm:w-72`}>
                 {withStages.map((t) => (

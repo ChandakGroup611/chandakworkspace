@@ -67,17 +67,17 @@ export function PerformanceTimelineTab({
   const [query, setQuery] = useState(initialQuery);
   const [loggedOnly, setLoggedOnly] = useState(false);
   const [kind, setKind] = useState<string[]>([]);
-  const [link, setLink] = useState<"" | WorkLink>("");
-  const [halves, setHalves] = useState<"" | "both" | "missing">("");
+  const [link, setLink] = useState<string[]>([]);
+  const [halves, setHalves] = useState<string[]>([]);
   const [status, setStatus] = useState<string[]>([]);
   const statuses = useMemo(() => Array.from(new Set(timeline.logs.map((l) => l.status))).sort(), [timeline.logs]);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const localFilters = [query.trim(), kind.length, link, halves, status.length].filter(Boolean).length;
+  const localFilters = [query.trim(), kind.length, link.length, halves.length, status.length].filter(Boolean).length;
   const resetLocal = () => {
     setQuery("");
     setKind([]);
-    setLink("");
-    setHalves("");
+    setLink([]);
+    setHalves([]);
     setStatus([]);
   };
 
@@ -85,10 +85,14 @@ export function PerformanceTimelineTab({
     const q = query.trim().toLowerCase();
     return timeline.logs.filter((l) => {
       if (!pass(kind, l.origin)) return false;
-      if (link && workLinkOf(l) !== link) return false;
+      if (!pass(link, workLinkOf(l))) return false;
       if (!pass(status, l.status)) return false;
-      if (halves === "both" && !(l.first_half_log && l.second_half_log)) return false;
-      if (halves === "missing" && l.first_half_log && l.second_half_log) return false;
+      if (halves.length > 0) {
+        const hasBoth = Boolean(l.first_half_log && l.second_half_log);
+        const matchesBoth = halves.includes("both") && hasBoth;
+        const matchesMissing = halves.includes("missing") && !hasBoth;
+        if (!matchesBoth && !matchesMissing) return false;
+      }
       if (!q) return true;
       const hay = [
         WORK_ORIGIN_LABEL[l.origin],
@@ -242,16 +246,28 @@ export function PerformanceTimelineTab({
           <MultiPick ariaLabel="Project" allLabel="All projects" noun="projects" value={splitIds(projectId)} onChange={(v) => onFilterChange({ projectId: joinIds(v) })} options={projects.map((p) => ({ id: p.id, label: p.name }))} />
           <MultiPick ariaLabel="Person" allLabel="Everyone" noun="people" value={splitIds(userId)} onChange={(v) => onFilterChange({ userId: joinIds(v) })} options={people.map((u) => ({ id: u.id, label: u.name }))} />
           <MultiPick ariaLabel="Kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />
-          <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Linked to" className={fieldClass}>
-            <option value="">Any link</option>
-            <option value="milestone">A milestone</option>
-            <option value="project">Project only</option>
-          </select>
-          <select value={halves} onChange={(e) => setHalves(e.target.value as "" | "both" | "missing")} aria-label="Half-day notes" className={fieldClass}>
-            <option value="">Any notes</option>
-            <option value="both">Both halves written</option>
-            <option value="missing">A half is missing</option>
-          </select>
+          <MultiPick
+            ariaLabel="Linked to"
+            allLabel="Any link"
+            noun="links"
+            value={link}
+            onChange={setLink}
+            options={[
+              { id: "milestone", label: "A milestone" },
+              { id: "project", label: "Project only" },
+            ]}
+          />
+          <MultiPick
+            ariaLabel="Half-day notes"
+            allLabel="Any notes"
+            noun="note filters"
+            value={halves}
+            onChange={setHalves}
+            options={[
+              { id: "both", label: "Both halves written" },
+              { id: "missing", label: "A half is missing" },
+            ]}
+          />
           <MultiPick ariaLabel="Status" allLabel="Any status" noun="statuses" value={status} onChange={setStatus} options={statuses.map((x) => ({ id: x, label: x }))} />
         </div>
         <AppButton size="sm" variant="outline" className="w-full sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}>

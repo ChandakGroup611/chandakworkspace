@@ -77,10 +77,10 @@ export function DailyTrackerClient({
   const [ownerId, setOwnerId] = useState<string[]>(splitIds(initial.ownerId));
   const [statusId, setStatusId] = useState<string[]>(splitIds(initial.statusId));
   const [priorityId, setPriorityId] = useState<string[]>(splitIds(initial.priorityId));
-  const [slaFilter, setSlaFilter] = useState<SlaFilter>((["On time", "Extended", "Breached"].includes(initial.sla || "") ? initial.sla : "") as SlaFilter);
-  const [entryFilter, setEntryFilter] = useState<EntryFilter>((["logged", "not-logged"].includes(initial.entry || "") ? initial.entry : "") as EntryFilter);
+  const [slaFilter, setSlaFilter] = useState<string[]>(() => splitIds(initial.sla).filter((x) => ["On time", "Extended", "Breached"].includes(x)));
+  const [entryFilter, setEntryFilter] = useState<string[]>(() => splitIds(initial.entry).filter((x) => ["logged", "not-logged"].includes(x)));
   const [kind, setKind] = useState<string[]>(splitIds(initial.kind).filter((k) => WORK_ORIGIN_OPTIONS.some((o) => o.id === k)));
-  const [link, setLink] = useState<"" | WorkLink>((initial.link === "milestone" || initial.link === "project" ? initial.link : "") as "" | WorkLink);
+  const [link, setLink] = useState<string[]>(() => splitIds(initial.link).filter((x) => ["milestone", "project"].includes(x)));
   const isToday = data.selectedDate === data.today;
 
   // Keep the filters in the address (replace, so typing in search does not fill the Back history).
@@ -98,10 +98,10 @@ export function DailyTrackerClient({
       if (ownerId.length) sp.set("ownerId", joinIds(ownerId));
       if (statusId.length) sp.set("status", joinIds(statusId));
       if (priorityId.length) sp.set("priority", joinIds(priorityId));
-      if (slaFilter) sp.set("sla", slaFilter);
-      if (entryFilter) sp.set("entry", entryFilter);
+      if (slaFilter.length) sp.set("sla", joinIds(slaFilter));
+      if (entryFilter.length) sp.set("entry", joinIds(entryFilter));
       if (kind.length) sp.set("kind", joinIds(kind));
-      if (link) sp.set("link", link);
+      if (link.length) sp.set("link", joinIds(link));
       const qs = sp.toString();
       // The filters run in the browser, so only the address changes: no reload of the day's data.
       window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
@@ -122,17 +122,17 @@ export function DailyTrackerClient({
       window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
     }
   }, []);
-  const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter, entryFilter, kind.length, link, q.trim()].filter(Boolean).length;
+  const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter.length, entryFilter.length, kind.length, link.length, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
     setProjectId([]);
     setOwnerId([]);
     setStatusId([]);
     setPriorityId([]);
-    setSlaFilter("");
-    setEntryFilter("");
+    setSlaFilter([]);
+    setEntryFilter([]);
     setKind([]);
-    setLink("");
+    setLink([]);
   }
 
   // Sub-tasks modal for an individual parent task
@@ -176,11 +176,13 @@ export function DailyTrackerClient({
       if (!pass(ownerId, r.user_id)) return false;
       if (!pass(statusId, r.status_id)) return false;
       if (!pass(priorityId, r.priority_id)) return false;
-      if (slaFilter && r.sla_label !== slaFilter) return false;
-      if (entryFilter === "logged" && isNotLogged(r)) return false;
-      if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
+      if (!pass(slaFilter, r.sla_label)) return false;
+      if (entryFilter.length > 0) {
+        const notLog = isNotLogged(r);
+        if (!((entryFilter.includes("logged") && !notLog) || (entryFilter.includes("not-logged") && notLog))) return false;
+      }
       if (!pass(kind, r.origin)) return false;
-      if (link && workLinkOf(r) !== link) return false;
+      if (!pass(link, workLinkOf(r))) return false;
       if (query) {
         const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -196,10 +198,12 @@ export function DailyTrackerClient({
       if (!pass(ownerId, r.user_id)) return false;
       if (!pass(statusId, r.status_id)) return false;
       if (!pass(priorityId, r.priority_id)) return false;
-      if (entryFilter === "logged" && isNotLogged(r)) return false;
-      if (entryFilter === "not-logged" && !isNotLogged(r)) return false;
+      if (entryFilter.length > 0) {
+        const notLog = isNotLogged(r);
+        if (!((entryFilter.includes("logged") && !notLog) || (entryFilter.includes("not-logged") && notLog))) return false;
+      }
       if (!pass(kind, r.origin)) return false;
-      if (link && workLinkOf(r) !== link) return false;
+      if (!pass(link, workLinkOf(r))) return false;
       const query = q.trim().toLowerCase();
       if (query) {
         const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
@@ -441,12 +445,12 @@ export function DailyTrackerClient({
           value={metrics.total}
           hint={metrics.notLogged ? `${metrics.total - metrics.notLogged} logged · ${metrics.notLogged} not logged yet` : "All logged"}
           tone="text-heading"
-          active={!slaFilter}
-          onClick={() => setSlaFilter("")}
+          active={slaFilter.length === 0}
+          onClick={() => setSlaFilter([])}
         />
-        <SlaTile label="On time" value={metrics.onTime} hint="Within the planned due date" tone="text-success-text" active={slaFilter === "On time"} onClick={() => setSlaFilter(slaFilter === "On time" ? "" : "On time")} />
-        <SlaTile label="Extended" value={metrics.extended} hint="Past the first due date, within the extension" tone="text-warning-text" active={slaFilter === "Extended"} onClick={() => setSlaFilter(slaFilter === "Extended" ? "" : "Extended")} />
-        <SlaTile label="Late" value={metrics.breached} hint="Past the due date (SLA breached)" tone="text-danger-text" active={slaFilter === "Breached"} onClick={() => setSlaFilter(slaFilter === "Breached" ? "" : "Breached")} />
+        <SlaTile label="On time" value={metrics.onTime} hint="Within the planned due date" tone="text-success-text" active={slaFilter.includes("On time")} onClick={() => setSlaFilter((prev) => (prev.includes("On time") ? prev.filter((x) => x !== "On time") : [...prev, "On time"]))} />
+        <SlaTile label="Extended" value={metrics.extended} hint="Past the first due date, within the extension" tone="text-warning-text" active={slaFilter.includes("Extended")} onClick={() => setSlaFilter((prev) => (prev.includes("Extended") ? prev.filter((x) => x !== "Extended") : [...prev, "Extended"]))} />
+        <SlaTile label="Late" value={metrics.breached} hint="Past the due date (SLA breached)" tone="text-danger-text" active={slaFilter.includes("Breached")} onClick={() => setSlaFilter((prev) => (prev.includes("Breached") ? prev.filter((x) => x !== "Breached") : [...prev, "Breached"]))} />
       </div>
 
       <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
@@ -595,26 +599,44 @@ export function DailyTrackerClient({
 
           <MultiPick ariaLabel="Filter by priority" allLabel="All priorities" noun="priorities" value={priorityId} onChange={setPriorityId} options={data.priorities.map((x) => ({ id: x.id, label: x.name }))} />
 
-          <select value={slaFilter} onChange={(e) => setSlaFilter(e.target.value as SlaFilter)} aria-label="Filter by SLA" className={fieldClass}>
-            <option value="">All SLA</option>
-            <option value="On time">On time</option>
-            <option value="Extended">Extended</option>
-            <option value="Breached">Late</option>
-          </select>
+          <MultiPick
+            ariaLabel="Filter by SLA"
+            allLabel="All SLA"
+            noun="SLA statuses"
+            value={slaFilter}
+            onChange={setSlaFilter}
+            options={[
+              { id: "On time", label: "On time" },
+              { id: "Extended", label: "Extended" },
+              { id: "Breached", label: "Late" },
+            ]}
+          />
 
           <MultiPick ariaLabel="Filter by kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />
 
-          <select value={link} onChange={(e) => setLink(e.target.value as "" | WorkLink)} aria-label="Filter by what it is linked to" className={fieldClass}>
-            <option value="">Any link</option>
-            <option value="milestone">A milestone</option>
-            <option value="project">Project only</option>
-          </select>
+          <MultiPick
+            ariaLabel="Filter by what it is linked to"
+            allLabel="Any link"
+            noun="links"
+            value={link}
+            onChange={setLink}
+            options={[
+              { id: "milestone", label: "A milestone" },
+              { id: "project", label: "Project only" },
+            ]}
+          />
 
-          <select value={entryFilter} onChange={(e) => setEntryFilter(e.target.value as EntryFilter)} aria-label="Filter by log entry" className={fieldClass}>
-            <option value="">Logged or not</option>
-            <option value="logged">Logged</option>
-            <option value="not-logged">Not logged yet</option>
-          </select>
+          <MultiPick
+            ariaLabel="Filter by log entry"
+            allLabel="Logged or not"
+            noun="log states"
+            value={entryFilter}
+            onChange={setEntryFilter}
+            options={[
+              { id: "logged", label: "Logged" },
+              { id: "not-logged", label: "Not logged yet" },
+            ]}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">

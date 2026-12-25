@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { RowLink } from "./RowLink";
 import { toast } from "react-toastify";
+import { MultiPick, pass } from "@/components/ui/MultiPick";
 import { Download, GanttChart, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
@@ -158,9 +159,9 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
     initialTab && initialTab in TITLES ? (initialTab as Tab) : "daily"
   );
   const [onlyLate, setOnlyLate] = useState(true);
-  const [actModeFilter, setActModeFilter] = useState<"all" | "Task-Based" | "General">("all");
+  const [actModeFilter, setActModeFilter] = useState<string[]>([]);
   const [q, setQ] = useState("");
-  const [caseId, setCaseId] = useState("");
+  const [caseIds, setCaseIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const cols = columns(data.today);
 
@@ -179,11 +180,12 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
       [...data.daily_activities.filter((d) => d.case_id), ...data.stages, ...data.letters, ...data.payments, ...data.followups, ...data.risks].map((r) => [r.case_id as string, { id: r.case_id as string, no: r.case_no, title: (r as { case_title?: string }).case_title || "" }] as const)
     ).values()
   ).sort((a, b) => a.no.localeCompare(b.no, undefined, { numeric: true }));
-  const byMilestone = <T extends { case_id: string | null }>(xs: T[]): T[] => (caseId ? xs.filter((r) => r.case_id === caseId) : xs);
+  const byMilestone = <T extends { case_id: string | null }>(xs: T[]): T[] =>
+    caseIds.length ? xs.filter((r) => Boolean(r.case_id) && pass(caseIds, r.case_id as string)) : xs;
   const rowsFor = (k: Tab): Record<string, unknown>[] => {
     if (k === "daily") {
       const base = byMilestone(data.daily_activities);
-      return (actModeFilter === "all" ? base : base.filter((r) => r.mode === actModeFilter)) as unknown as Record<string, unknown>[];
+      return (actModeFilter.length ? base.filter((r) => pass(actModeFilter, r.mode)) : base) as unknown as Record<string, unknown>[];
     }
     if (k === "stages") return byMilestone(onlyLate ? data.stages.filter((r) => (r.delay_days ?? 0) > 0) : data.stages);
     if (k === "letters") return byMilestone(data.letters.filter((r) => r.status === "Open" && r.reply_due).sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1)));
@@ -248,29 +250,30 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
           />
         </label>
         {tab === "daily" && (
-          <select
+          <MultiPick
+            ariaLabel="Filter by activity type"
+            allLabel="All activities"
+            noun="types"
             value={actModeFilter}
-            onChange={(e) => setActModeFilter(e.target.value as "all" | "Task-Based" | "General")}
-            aria-label="Filter by activity type"
-            className="h-10 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none sm:h-9 sm:w-44"
-          >
-            <option value="all">All activities</option>
-            <option value="Task-Based">Task-Based only</option>
-            <option value="General">General only</option>
-          </select>
+            onChange={setActModeFilter}
+            options={[
+              { id: "Task-Based", label: "Task-Based only" },
+              { id: "General", label: "General only" },
+            ]}
+          />
         )}
         {milestones.length > 1 && (
-          <select
-            value={caseId}
-            onChange={(e) => setCaseId(e.target.value)}
-            aria-label="Filter by milestone"
-            className="h-10 w-full rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9 sm:w-64 sm:shrink-0"
-          >
-            <option value="">All milestones</option>
-            {milestones.map((m) => (
-              <option key={m.id} value={m.id}>{m.title ? `${m.no} · ${m.title}` : m.no}</option>
-            ))}
-          </select>
+          <MultiPick
+            ariaLabel="Filter by milestone"
+            allLabel="All milestones"
+            noun="milestones"
+            value={caseIds}
+            onChange={setCaseIds}
+            options={milestones.map((m) => ({
+              id: m.id,
+              label: m.title ? `${m.no} · ${m.title}` : m.no,
+            }))}
+          />
         )}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:justify-end">
           <p className="min-w-0 text-[12.5px] text-muted">{TITLES[tab].note}</p>
