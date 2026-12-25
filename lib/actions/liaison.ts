@@ -4512,6 +4512,8 @@ export interface LiaisonReports {
     case_no: string;
     case_title: string;
     case_status: string;
+    case_start: string | null;
+    case_end: string | null;
     stage_id: string | null;
     stage_name: string;
     stage_status: string;
@@ -4578,7 +4580,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       .eq("is_deleted", false)
       .in("project_id", inProjIds)
       .order("log_date", { ascending: false })
-      .limit(500),
+      .limit(2000),
     loadTimelines(cases),
     readSettings(),
     getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
@@ -4656,6 +4658,8 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       case_no: l.case_id ? cn(String(l.case_id)) : "—",
       case_title: cs?.title || "",
       case_status: cs?.status || (l.case_id ? String(l.status || "Open") : ""),
+      case_start: cs?.extended_start_date || cs?.original_start_date || null,
+      case_end: cs?.target_date || null,
       stage_id: l.stage_id ? String(l.stage_id) : null,
       stage_name: sg?.name || "",
       stage_status: sg?.status || (l.stage_id ? String(l.status || "Not started") : ""),

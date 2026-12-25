@@ -1065,32 +1065,32 @@ export function MultiLineActivityModal({
         </DialogContent>
       </Dialog>
 
-      {/* Duplicate Activity Warning Popup (1 per day per Milestone or Stage) */}
+      {/* Duplicate Activity Warning Popup (1 per day per Project, Milestone, or Stage) */}
       <Dialog open={Boolean(dupCtx)} onOpenChange={(o) => !o && handleDupChangeSelection()}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-warning-text">
-              <AlertTriangle className="h-4 w-4" aria-hidden />
-              Activity already exists for this day
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+              <span>Activity already exists for this day</span>
             </DialogTitle>
           </DialogHeader>
           {dupCtx && (
             <div className="space-y-3 text-[13px] text-foreground">
-              <p>
+              <p className="break-words">
                 An activity is already created for this{" "}
                 <strong>{dupCtx.target}</strong> on{" "}
                 <strong>{formatTenantDate(dupCtx.existing.log_date)}</strong>. If you want to change anything,
                 kindly edit <strong>{dupCtx.existing.label}</strong>.
               </p>
               <div className="rounded-lg border border-border bg-sunken/60 p-3 text-[12px]">
-                <div className="font-semibold text-primary">{dupCtx.existing.label}</div>
+                <div className="break-words font-semibold text-primary">{dupCtx.existing.label}</div>
                 <div className="mt-0.5 text-muted">
                   Owner: {dupCtx.existing.user_name} · Status: {dupCtx.existing.status}
                 </div>
               </div>
             </div>
           )}
-          <DialogFooter className="gap-2">
+          <DialogFooter className="flex flex-wrap items-center justify-end gap-2 pt-2">
             <AppButton type="button" variant="outline" size="sm" onClick={handleDupChangeSelection}>
               Change selection
             </AppButton>

@@ -1,12 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RowLink } from "./RowLink";
 import { toast } from "react-toastify";
+import * as Popover from "@radix-ui/react-popover";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  BookmarkCheck,
+  Columns3,
+  Download,
+  Flag,
+  GanttChart,
+  GripVertical,
+  RotateCcw,
+  Search,
+} from "lucide-react";
 import { MultiPick, pass } from "@/components/ui/MultiPick";
-import { ArrowLeft, Download, Eye, Flag, GanttChart, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonReports } from "@/lib/actions/liaison";
@@ -16,34 +29,77 @@ import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
 import { MultiLineActivityModal, type ActivityModalRecord } from "./MultiLineActivityModal";
 
-type Key = "daily" | "stages" | "letters" | "payments" | "risks";
-type Tab = Key | "followups";
-type Col<T> = { header: string; value: (r: T) => string | number; width?: number; cell?: (r: T) => React.ReactNode; num?: boolean };
+type Key = "daily" | "stages" | "letters";
+type RangePreset = "7d" | "30d" | "90d" | "this_month" | "custom" | "all";
+type Col<T> = {
+  key: string;
+  header: string;
+  value: (r: T) => string | number;
+  width?: number;
+  cell?: (r: T) => React.ReactNode;
+  num?: boolean;
+};
 
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
-/** Every report row opens what it is about: its task, else its milestone (round 2 rule 1). */
+interface SavedDailyFilter {
+  range: RangePreset;
+  month: string;
+  from: string;
+  to: string;
+  q: string;
+  projectIds: string[];
+  ownerNames: string[];
+  caseIds: string[];
+  links: string[];
+  statuses: string[];
+  sessions: string[];
+}
+
+interface ColPref {
+  order: string[];
+  hidden: string[];
+}
+
+const FILTER_STORAGE_KEY = "liaison_reports_daily_filter_v1";
+const COL_STORAGE_PREFIX = "liaison_reports_cols_v1_";
+
+function addDaysIso(iso: string, delta: number): string {
+  const dt = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return iso;
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  return dt.toISOString().slice(0, 10);
+}
+
+function spanDays(start?: string | null, end?: string | null): number | null {
+  if (!start || !end) return null;
+  const a = Date.parse(`${start.slice(0, 10)}T12:00:00Z`);
+  const b = Date.parse(`${end.slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.max(1, Math.round((b - a) / 86400000) + 1);
+}
+
 const rowHref = (r: object): string => {
   const x = r as { task_id?: string | null; case_id?: string | null };
   return x.task_id ? `/liaison/tasks/${x.task_id}` : x.case_id ? `/liaison/cases/${x.case_id}` : "/liaison/milestones";
 };
-const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{no}</Link>;
 
-function columns(
-  today: string,
-  onOpenActivity?: (r: LiaisonReports["daily_activities"][number]) => void,
-  returnHref?: string
-) {
+const caseLink = (id: string, no: string) => (
+  <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">
+    {no}
+  </Link>
+);
+
+function buildColumns(today: string, selfReturn: string) {
   const qs = (base: string) =>
-    returnHref ? `${base}${base.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(returnHref)}` : base;
+    `${base}${base.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(selfReturn)}`;
 
   const daily: Col<LiaisonReports["daily_activities"][number]>[] = [
-    { header: "Date", value: (r) => fmtDate(r.log_date), width: 13 },
+    { key: "date", header: "Date", value: (r) => fmtDate(r.log_date), width: 13 },
     {
+      key: "hierarchy",
       header: "Project / Milestone / Stage",
-      value: (r) =>
-        [r.project_name, r.case_title, r.stage_name].filter(Boolean).join(" / "),
+      value: (r) => [r.project_name, r.case_title, r.stage_name].filter(Boolean).join(" / "),
       cell: (r) => (
-        <div className="space-y-0.5 min-w-[170px]">
+        <div className="min-w-[180px] space-y-0.5">
           <div className="font-semibold text-heading">{r.project_name}</div>
           {r.case_title && (
             <div className="text-[12px] font-medium text-primary">{r.case_title}</div>
@@ -56,6 +112,7 @@ function columns(
       width: 34,
     },
     {
+      key: "status",
       header: "Status",
       value: (r) => {
         const parts: string[] = [];
@@ -67,12 +124,12 @@ function columns(
         r.case_id || r.stage_id ? (
           <div className="flex flex-col items-start gap-1">
             {r.case_id && r.case_status && (
-              <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary whitespace-nowrap">
+              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
                 Milestone: {r.case_status}
               </span>
             )}
             {r.stage_id && r.stage_status && (
-              <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text whitespace-nowrap">
+              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text">
                 Stage: {r.stage_status}
               </span>
             )}
@@ -82,19 +139,61 @@ function columns(
         ),
       width: 24,
     },
-    { header: "Owner", value: (r) => r.user_name, width: 18 },
     {
+      key: "timeline",
+      header: "Milestone timeline",
+      value: (r) => {
+        if (!r.case_id) return "—";
+        const s = r.case_start ? fmtDate(r.case_start) : "";
+        const e = r.case_end ? fmtDate(r.case_end) : "";
+        const d = spanDays(r.case_start, r.case_end);
+        if (!s && !e) return "Open timeline";
+        return `${s || "?"} → ${e || "?"}${d ? ` (${d}d)` : ""}`;
+      },
+      cell: (r) => {
+        if (!r.case_id) return <span className="text-[12px] text-muted">—</span>;
+        const s = r.case_start ? fmtDate(r.case_start) : "";
+        const e = r.case_end ? fmtDate(r.case_end) : "";
+        const d = spanDays(r.case_start, r.case_end);
+        const endPassed = Boolean(r.case_end && r.case_end.slice(0, 10) < today && r.case_status !== "Closed" && r.case_status !== "Dropped");
+        return (
+          <Link
+            href={qs(`/liaison/timeline?project=${encodeURIComponent(r.project_id)}`)}
+            onClick={(ev) => ev.stopPropagation()}
+            className={`inline-flex flex-col gap-0.5 rounded-lg border px-2.5 py-1 text-[11px] transition-colors hover:border-primary ${
+              endPassed
+                ? "border-danger/30 bg-danger-soft/40 text-danger-text"
+                : "border-border bg-sunken/50 text-foreground"
+            }`}
+          >
+            <span className="flex items-center gap-1 whitespace-nowrap font-semibold">
+              <GanttChart className="h-3 w-3 shrink-0" aria-hidden />
+              {s || e ? `${s || "—"} → ${e || "—"}` : "View timeline"}
+            </span>
+            {d && (
+              <span className="text-[10.5px] opacity-80">
+                {d} days{endPassed ? " · Behind plan" : ""}
+              </span>
+            )}
+          </Link>
+        );
+      },
+      width: 24,
+    },
+    { key: "owner", header: "Owner", value: (r) => r.user_name, width: 18 },
+    {
+      key: "h1",
       header: "1st Half (Category + Note)",
       value: (r) => (r.h1_note ? (r.h1_cat ? `${r.h1_cat} · ${r.h1_note}` : r.h1_note) : "—"),
       cell: (r) =>
         r.h1_note ? (
-          <div className="space-y-0.5 max-w-[220px]">
+          <div className="max-w-[230px] space-y-0.5 break-words">
             {r.h1_cat && (
               <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                 {r.h1_cat}
               </span>
             )}
-            <div className="text-[12px] text-foreground whitespace-pre-wrap">{r.h1_note}</div>
+            <div className="whitespace-pre-wrap text-[12px] text-foreground">{r.h1_note}</div>
           </div>
         ) : (
           <span className="text-muted">—</span>
@@ -102,17 +201,18 @@ function columns(
       width: 30,
     },
     {
+      key: "h2",
       header: "2nd Half (Category + Note)",
       value: (r) => (r.h2_note ? (r.h2_cat ? `${r.h2_cat} · ${r.h2_note}` : r.h2_note) : "—"),
       cell: (r) =>
         r.h2_note ? (
-          <div className="space-y-0.5 max-w-[220px]">
+          <div className="max-w-[230px] space-y-0.5 break-words">
             {r.h2_cat && (
               <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                 {r.h2_cat}
               </span>
             )}
-            <div className="text-[12px] text-foreground whitespace-pre-wrap">{r.h2_note}</div>
+            <div className="whitespace-pre-wrap text-[12px] text-foreground">{r.h2_note}</div>
           </div>
         ) : (
           <span className="text-muted">—</span>
@@ -120,73 +220,33 @@ function columns(
       width: 30,
     },
     {
+      key: "fd",
       header: "Full Day (Category + Note)",
       value: (r) => (r.fd_note ? (r.fd_cat ? `${r.fd_cat} · ${r.fd_note}` : r.fd_note) : "—"),
       cell: (r) =>
         r.fd_note ? (
-          <div className="space-y-0.5 max-w-[220px]">
+          <div className="max-w-[230px] space-y-0.5 break-words">
             {r.fd_cat && (
               <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                 {r.fd_cat}
               </span>
             )}
-            <div className="text-[12px] text-foreground whitespace-pre-wrap">{r.fd_note}</div>
+            <div className="whitespace-pre-wrap text-[12px] text-foreground">{r.fd_note}</div>
           </div>
         ) : (
           <span className="text-muted">—</span>
         ),
       width: 30,
     },
-    {
-      header: "Actions",
-      value: () => "",
-      cell: (r) => (
-        <div
-          className="flex flex-wrap items-center gap-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {onOpenActivity && (
-            <AppButton
-              type="button"
-              size="sm"
-              variant="primary"
-              onClick={() => onOpenActivity(r)}
-              leftIcon={<Eye className="h-3.5 w-3.5" />}
-            >
-              View
-            </AppButton>
-          )}
-          <Link
-            href={qs(
-              `/liaison/timeline?project=${encodeURIComponent(r.project_id)}`
-            )}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2 text-[11.5px] font-semibold text-primary hover:bg-accent-soft"
-          >
-            <GanttChart className="h-3 w-3" aria-hidden />
-            Timeline
-          </Link>
-          <Link
-            href={qs(
-              r.case_id
-                ? `/liaison/cases/${r.case_id}`
-                : `/liaison/milestones?projectId=${encodeURIComponent(r.project_id)}`
-            )}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2 text-[11.5px] font-semibold text-primary hover:bg-accent-soft"
-          >
-            <Flag className="h-3 w-3" aria-hidden />
-            Milestones
-          </Link>
-        </div>
-      ),
-      width: 24,
-    },
   ];
+
   const stages: Col<LiaisonReports["stages"][number]>[] = [
-    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
-    { header: "Project", value: (r) => r.project_name, width: 20 },
-    { header: "Stage", value: (r) => `${r.seq}. ${r.name}`, width: 40 },
-    { header: "Responsibility", value: (r) => r.responsible_party || "", width: 20 },
+    { key: "milestone", header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { key: "project", header: "Project", value: (r) => r.project_name, width: 20 },
+    { key: "stage", header: "Stage", value: (r) => `${r.seq}. ${r.name}`, width: 40 },
+    { key: "resp", header: "Responsibility", value: (r) => r.responsible_party || "", width: 20 },
     {
+      key: "plan_end",
       header: "Plan end",
       value: (r) => {
         const ext = extractDateExtension(r);
@@ -204,61 +264,80 @@ function columns(
       ),
       width: 16,
     },
-    { header: "Actual end", value: (r) => fmtDate(r.actual_end), width: 13 },
-    { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 14 },
-    { header: "Delay (days)", value: (r) => r.delay_days ?? "", num: true, width: 12, cell: (r) => (r.delay_days && r.delay_days > 0 ? <span className="font-semibold text-danger-text">{r.delay_days}</span> : r.delay_days ?? "—") },
+    { key: "actual_end", header: "Actual end", value: (r) => fmtDate(r.actual_end), width: 13 },
+    { key: "status", header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 14 },
+    {
+      key: "delay",
+      header: "Delay (days)",
+      value: (r) => r.delay_days ?? "",
+      num: true,
+      width: 12,
+      cell: (r) =>
+        r.delay_days && r.delay_days > 0 ? (
+          <span className="font-semibold text-danger-text">{r.delay_days}</span>
+        ) : (
+          r.delay_days ?? "—"
+        ),
+    },
   ];
+
   const letters: Col<LiaisonReports["letters"][number]>[] = [
-    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
-    { header: "In or out", value: (r) => r.direction, width: 10 },
-    { header: "Ref no.", value: (r) => r.ref_no || "", width: 18 },
-    { header: "Date", value: (r) => fmtDate(r.letter_date), width: 13 },
-    { header: "Subject", value: (r) => r.subject, width: 44 },
-    { header: "From / to", value: (r) => r.party || "", width: 22 },
-    { header: "Reply due", value: (r) => fmtDate(r.reply_due), width: 13 },
-    { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 10 },
-    { header: "Days overdue", value: (r) => r.days_overdue ?? "", num: true, width: 12, cell: (r) => (r.days_overdue ? <span className="font-semibold text-danger-text">{r.days_overdue}</span> : "—") },
+    { key: "milestone", header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
+    { key: "dir", header: "In or out", value: (r) => r.direction, width: 10 },
+    { key: "ref", header: "Ref no.", value: (r) => r.ref_no || "", width: 18 },
+    { key: "date", header: "Date", value: (r) => fmtDate(r.letter_date), width: 13 },
+    { key: "subject", header: "Subject", value: (r) => r.subject, width: 44 },
+    { key: "party", header: "From / to", value: (r) => r.party || "", width: 22 },
+    { key: "due", header: "Reply due", value: (r) => fmtDate(r.reply_due), width: 13 },
+    { key: "status", header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 10 },
+    {
+      key: "overdue",
+      header: "Days overdue",
+      value: (r) => r.days_overdue ?? "",
+      num: true,
+      width: 12,
+      cell: (r) => (r.days_overdue ? <span className="font-semibold text-danger-text">{r.days_overdue}</span> : "—"),
+    },
   ];
-  const payments: Col<LiaisonReports["payments"][number]>[] = [
-    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
-    { header: "Title", value: (r) => r.case_title, width: 40 },
-    { header: "Planned (₹)", value: (r) => Math.round(r.planned), cell: (r) => inr.format(r.planned), num: true, width: 14 },
-    { header: "Paid before tax (₹)", value: (r) => Math.round(r.paid), cell: (r) => inr.format(r.paid), num: true, width: 16 },
-    { header: "GST paid (₹)", value: (r) => Math.round(r.gst), cell: (r) => inr.format(r.gst), num: true, width: 14 },
-    { header: "TDS deducted (₹)", value: (r) => Math.round(r.tds), cell: (r) => inr.format(r.tds), num: true, width: 14 },
-    { header: "Net paid (₹)", value: (r) => Math.round(r.paid + r.gst - r.tds), cell: (r) => inr.format(r.paid + r.gst - r.tds), num: true, width: 14 },
-    { header: "Refunded (₹)", value: (r) => Math.round(r.refunded), cell: (r) => inr.format(r.refunded), num: true, width: 14 },
-  ];
-  const followups: Col<LiaisonReports["followups"][number]>[] = [
-    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
-    { header: "Date", value: (r) => fmtDate(r.held_on), width: 13 },
-    { header: "Type", value: (r) => r.kind, width: 10 },
-    { header: "Met with", value: (r) => r.met_with || "", width: 22 },
-    { header: "What happened", value: (r) => r.outcome, width: 48 },
-    { header: "Next step", value: (r) => r.next_action || "", width: 30 },
-    { header: "Next step by", value: (r) => fmtDate(r.next_date), width: 13, cell: (r) => <span className={r.next_date && r.next_date < today ? "font-semibold text-danger-text" : ""}>{fmtDate(r.next_date)}</span> },
-  ];
-  const risks: Col<LiaisonReports["risks"][number]>[] = [
-    { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },
-    { header: "Risk", value: (r) => r.risk, width: 48 },
-    { header: "Impact", value: (r) => r.impact, width: 10 },
-    { header: "Likelihood", value: (r) => r.likelihood, width: 11 },
-    { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 11 },
-    { header: "Mitigation", value: (r) => r.mitigation || "", width: 40 },
-  ];
-  return { daily, stages, letters, payments, followups, risks };
+
+  return { daily, stages, letters };
 }
 
-const TITLES: Record<Tab, { tab: string; note: string; file: string }> = {
-  daily: { tab: "Daily Activity", note: "Task-Based and General daily work logs with 1st / 2nd half sessions.", file: "daily-activity" },
-  stages: { tab: "Stage delays", note: "Every milestone stage against its plan. Open stages count delay up to today.", file: "stage-delays" },
-  letters: { tab: "Letters awaiting reply", note: "Open letters with a reply due date, most overdue first.", file: "letters-awaiting-reply" },
-  payments: { tab: "Payments", note: "By milestone. GST is added and TDS deducted on paid amounts.", file: "payments" },
-  risks: { tab: "Risks", note: "Open and watched risks first.", file: "risks" },
-  followups: { tab: "Visits and calls (legacy)", note: "Legacy follow-up records. New visits and calls are logged under Daily Activity.", file: "visits" },
+const TITLES: Record<Key, { tab: string; note: string; file: string }> = {
+  daily: {
+    tab: "Daily Activity",
+    note: "Click any row to view/edit activity. Drag headers or use Columns to customize.",
+    file: "daily-activity",
+  },
+  stages: {
+    tab: "Stage delays",
+    note: "Every milestone stage against its plan. Open stages count delay up to today.",
+    file: "stage-delays",
+  },
+  letters: {
+    tab: "Letters awaiting reply",
+    note: "Open letters with a reply due date, most overdue first.",
+    file: "letters-awaiting-reply",
+  },
 };
 
-const VISIBLE_TABS: Key[] = ["daily", "stages", "letters", "payments", "risks"];
+const VISIBLE_TABS: Key[] = ["daily", "stages", "letters"];
+
+function defaultFilter(today: string): SavedDailyFilter {
+  return {
+    range: "7d",
+    month: today.slice(0, 7),
+    from: addDaysIso(today, -6),
+    to: today,
+    q: "",
+    projectIds: [],
+    ownerNames: [],
+    caseIds: [],
+    links: [],
+    statuses: [],
+    sessions: [],
+  };
+}
 
 export function ReportsClient({
   data,
@@ -270,14 +349,31 @@ export function ReportsClient({
   returnTo?: string;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(
-    initialTab && initialTab in TITLES ? (initialTab as Tab) : "daily"
+  const [tab, setTab] = useState<Key>(
+    initialTab && initialTab in TITLES ? (initialTab as Key) : "daily"
   );
   const [onlyLate, setOnlyLate] = useState(true);
-  const [actModeFilter, setActModeFilter] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [caseIds, setCaseIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+
+  // By Activity multi-select filters + Date range presets
+  const [range, setRange] = useState<RangePreset>("7d");
+  const [month, setMonth] = useState(() => data.today.slice(0, 7));
+  const [customFrom, setCustomFrom] = useState(() => addDaysIso(data.today, -6));
+  const [customTo, setCustomTo] = useState(() => data.today);
+  const [projectIds, setProjectIds] = useState<string[]>([]);
+  const [ownerNames, setOwnerNames] = useState<string[]>([]);
+  const [links, setLinks] = useState<string[]>([]);
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const [sessions, setSessions] = useState<string[]>([]);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  // Per-tab custom column order & visibility
+  const [colPrefs, setColPrefs] = useState<Partial<Record<Key, ColPref>>>({});
+  const [dragColKey, setDragColKey] = useState<string | null>(null);
+
+  // Inline Activity modal
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"view" | "edit">("view");
   const [modalRecord, setModalRecord] = useState<ActivityModalRecord | null>(null);
@@ -285,6 +381,88 @@ export function ReportsClient({
   const safeReturnTo =
     returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : null;
   const selfReturn = `/liaison/reports?tab=${tab}`;
+
+  // Restore saved filters & column preferences from localStorage once on mount
+  useEffect(() => {
+    try {
+      const rawF = localStorage.getItem(FILTER_STORAGE_KEY);
+      if (rawF) {
+        const f = JSON.parse(rawF) as Partial<SavedDailyFilter>;
+        if (f.range) setRange(f.range);
+        if (f.month) setMonth(f.month);
+        if (f.from) setCustomFrom(f.from);
+        if (f.to) setCustomTo(f.to);
+        if (typeof f.q === "string") setQ(f.q);
+        if (Array.isArray(f.projectIds)) setProjectIds(f.projectIds);
+        if (Array.isArray(f.ownerNames)) setOwnerNames(f.ownerNames);
+        if (Array.isArray(f.caseIds)) setCaseIds(f.caseIds);
+        if (Array.isArray(f.links)) setLinks(f.links);
+        if (Array.isArray(f.statuses)) setStatuses(f.statuses);
+        if (Array.isArray(f.sessions)) setSessions(f.sessions);
+      }
+      const loadedPrefs: Partial<Record<Key, ColPref>> = {};
+      for (const k of VISIBLE_TABS) {
+        const rawC = localStorage.getItem(`${COL_STORAGE_PREFIX}${k}`);
+        if (rawC) loadedPrefs[k] = JSON.parse(rawC) as ColPref;
+      }
+      setColPrefs(loadedPrefs);
+    } catch {
+      // ignore corrupted storage
+    }
+  }, []);
+
+  const persistColPref = (k: Key, next: ColPref) => {
+    setColPrefs((prev) => ({ ...prev, [k]: next }));
+    try {
+      localStorage.setItem(`${COL_STORAGE_PREFIX}${k}`, JSON.stringify(next));
+    } catch {
+      // ignore quota
+    }
+  };
+
+  const saveCurrentFilter = () => {
+    const payload: SavedDailyFilter = {
+      range,
+      month,
+      from: customFrom,
+      to: customTo,
+      q,
+      projectIds,
+      ownerNames,
+      caseIds,
+      links,
+      statuses,
+      sessions,
+    };
+    try {
+      localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(payload));
+      setSavedNotice(true);
+      toast.success("Filters saved.");
+      setTimeout(() => setSavedNotice(false), 2000);
+    } catch {
+      toast.error("Could not save filters.");
+    }
+  };
+
+  const resetFilters = () => {
+    const d = defaultFilter(data.today);
+    setRange(d.range);
+    setMonth(d.month);
+    setCustomFrom(d.from);
+    setCustomTo(d.to);
+    setQ("");
+    setProjectIds([]);
+    setOwnerNames([]);
+    setCaseIds([]);
+    setLinks([]);
+    setStatuses([]);
+    setSessions([]);
+    try {
+      localStorage.removeItem(FILTER_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   const openActivityModal = (r: LiaisonReports["daily_activities"][number]) => {
     setModalMode("view");
@@ -306,9 +484,7 @@ export function ReportsClient({
     setModalOpen(true);
   };
 
-  const cols = columns(data.today, openActivityModal, selfReturn);
-
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: Key) => {
     setTab(next);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -317,37 +493,198 @@ export function ReportsClient({
     }
   };
 
-  // One milestone across every tab (each report row belongs to a milestone).
-  const milestones = Array.from(
-    new Map(
-      [...data.daily_activities.filter((d) => d.case_id), ...data.stages, ...data.letters, ...data.payments, ...data.followups, ...data.risks].map((r) => [r.case_id as string, { id: r.case_id as string, no: r.case_no, title: (r as { case_title?: string }).case_title || "" }] as const)
-    ).values()
-  ).sort((a, b) => a.no.localeCompare(b.no, undefined, { numeric: true }));
-  const byMilestone = <T extends { case_id: string | null }>(xs: T[]): T[] =>
-    caseIds.length ? xs.filter((r) => Boolean(r.case_id) && pass(caseIds, r.case_id as string)) : xs;
-  const rowsFor = (k: Tab): Record<string, unknown>[] => {
-    if (k === "daily") {
-      const base = byMilestone(data.daily_activities);
-      return (actModeFilter.length ? base.filter((r) => pass(actModeFilter, r.mode)) : base) as unknown as Record<string, unknown>[];
+  const allColsMap = useMemo(() => buildColumns(data.today, selfReturn), [data.today, selfReturn]);
+
+  // Apply saved column order & visibility for a given tab
+  const orderedColsFor = (k: Key) => {
+    const raw = allColsMap[k] as unknown as Col<Record<string, unknown>>[];
+    const pref = colPrefs[k];
+    if (!pref) return { ordered: raw, visible: raw, hiddenSet: new Set<string>() };
+    const byKey = new Map(raw.map((c) => [c.key, c]));
+    const ordered: Col<Record<string, unknown>>[] = [];
+    for (const key of pref.order || []) {
+      const found = byKey.get(key);
+      if (found) {
+        ordered.push(found);
+        byKey.delete(key);
+      }
     }
-    if (k === "stages") return byMilestone(onlyLate ? data.stages.filter((r) => (r.delay_days ?? 0) > 0) : data.stages);
-    if (k === "letters") return byMilestone(data.letters.filter((r) => r.status === "Open" && r.reply_due).sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1)));
-    if (k === "risks") return byMilestone([...data.risks].sort((a, b) => (a.status === "Closed" ? 1 : 0) - (b.status === "Closed" ? 1 : 0)));
-    return byMilestone(data[k] as { case_id: string }[]) as unknown as Record<string, unknown>[];
+    for (const rest of byKey.values()) ordered.push(rest);
+    const hiddenSet = new Set(pref.hidden || []);
+    const visible = ordered.filter((c) => !hiddenSet.has(c.key));
+    return { ordered, visible: visible.length ? visible : ordered, hiddenSet };
   };
+
+  const { ordered: orderedCols, visible: visibleCols, hiddenSet } = orderedColsFor(tab);
+
+  const moveCol = (key: string, dir: -1 | 1) => {
+    const list = orderedCols.map((c) => c.key);
+    const idx = list.indexOf(key);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    persistColPref(tab, { order: list, hidden: Array.from(hiddenSet) });
+  };
+
+  const toggleCol = (key: string) => {
+    const nextHidden = new Set(hiddenSet);
+    if (nextHidden.has(key)) nextHidden.delete(key);
+    else if (orderedCols.length - nextHidden.size > 1) nextHidden.add(key);
+    persistColPref(tab, { order: orderedCols.map((c) => c.key), hidden: Array.from(nextHidden) });
+  };
+
+  const dropColOn = (targetKey: string) => {
+    if (!dragColKey || dragColKey === targetKey) {
+      setDragColKey(null);
+      return;
+    }
+    const list = orderedCols.map((c) => c.key);
+    const fromIdx = list.indexOf(dragColKey);
+    const toIdx = list.indexOf(targetKey);
+    if (fromIdx >= 0 && toIdx >= 0) {
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      persistColPref(tab, { order: list, hidden: Array.from(hiddenSet) });
+    }
+    setDragColKey(null);
+  };
+
+  const resetCols = () => {
+    setColPrefs((prev) => {
+      const next = { ...prev };
+      delete next[tab];
+      return next;
+    });
+    try {
+      localStorage.removeItem(`${COL_STORAGE_PREFIX}${tab}`);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Computed active date bounds for Daily Activity
+  const activeBounds = useMemo(() => {
+    if (range === "all") return { from: "", to: "" };
+    if (range === "7d") return { from: addDaysIso(data.today, -6), to: data.today };
+    if (range === "30d") return { from: addDaysIso(data.today, -29), to: data.today };
+    if (range === "90d") return { from: addDaysIso(data.today, -89), to: data.today };
+    if (range === "this_month" && /^\d{4}-\d{2}$/.test(month)) {
+      const [yr, mo] = month.split("-").map(Number);
+      const last = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+      return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
+    }
+    const a = customFrom || "";
+    const b = customTo || "";
+    return a && b && a > b ? { from: b, to: a } : { from: a, to: b };
+  }, [range, month, customFrom, customTo, data.today]);
+
+  // Distinct multi-select options
+  const projectOptions = useMemo(
+    () =>
+      Array.from(
+        new Map(data.daily_activities.map((d) => [d.project_id, { id: d.project_id, label: d.project_name }])).values()
+      ).sort((a, b) => a.label.localeCompare(b.label)),
+    [data.daily_activities]
+  );
+
+  const ownerOptions = useMemo(
+    () =>
+      Array.from(new Set(data.daily_activities.map((d) => d.user_name).filter((n) => n && n !== "—")))
+        .sort((a, b) => a.localeCompare(b))
+        .map((n) => ({ id: n, label: n })),
+    [data.daily_activities]
+  );
+
+  const statusOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of data.daily_activities) {
+      if (d.case_status) set.add(d.case_status);
+      if (d.stage_status) set.add(d.stage_status);
+    }
+    return Array.from(set)
+      .sort((a, b) => a.localeCompare(b))
+      .map((s) => ({ id: s, label: s }));
+  }, [data.daily_activities]);
+
+  const milestones = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          [
+            ...data.daily_activities
+              .filter((d) => d.case_id)
+              .map((d) => [d.case_id as string, { id: d.case_id as string, label: d.case_title || d.case_no }] as const),
+            ...data.stages.map((s) => [s.case_id, { id: s.case_id, label: s.case_title || s.case_no }] as const),
+            ...data.letters.map((l) => [l.case_id, { id: l.case_id, label: l.case_no }] as const),
+          ]
+        ).values()
+      ).sort((a, b) => a.label.localeCompare(b.label)),
+    [data.daily_activities, data.stages, data.letters]
+  );
+
+  const rowsFor = (k: Key): Record<string, unknown>[] => {
+    if (k === "daily") {
+      return data.daily_activities.filter((r) => {
+        if (activeBounds.from && r.log_date < activeBounds.from) return false;
+        if (activeBounds.to && r.log_date > activeBounds.to) return false;
+        if (!pass(projectIds, r.project_id)) return false;
+        if (!pass(ownerNames, r.user_name)) return false;
+        if (caseIds.length > 0 && (!r.case_id || !pass(caseIds, r.case_id))) return false;
+        if (links.length > 0) {
+          const rk = r.stage_id ? "stage" : r.case_id ? "milestone" : "project";
+          if (!links.includes(rk)) return false;
+        }
+        if (statuses.length > 0) {
+          const okMs = r.case_status && statuses.includes(r.case_status);
+          const okSt = r.stage_status && statuses.includes(r.stage_status);
+          if (!okMs && !okSt) return false;
+        }
+        if (sessions.length > 0) {
+          const ok1 = sessions.includes("1st") && Boolean(r.h1_note);
+          const ok2 = sessions.includes("2nd") && Boolean(r.h2_note);
+          const ok3 = sessions.includes("full") && Boolean(r.fd_note);
+          if (!ok1 && !ok2 && !ok3) return false;
+        }
+        return true;
+      }) as unknown as Record<string, unknown>[];
+    }
+    if (k === "stages") {
+      const base = caseIds.length ? data.stages.filter((r) => pass(caseIds, r.case_id)) : data.stages;
+      return (onlyLate ? base.filter((r) => (r.delay_days ?? 0) > 0) : base) as unknown as Record<string, unknown>[];
+    }
+    const base = caseIds.length ? data.letters.filter((r) => pass(caseIds, r.case_id)) : data.letters;
+    return base
+      .filter((r) => r.status === "Open" && r.reply_due)
+      .sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1)) as unknown as Record<string, unknown>[];
+  };
+
   const allRows = rowsFor(tab);
-  const c = cols[tab] as unknown as Col<Record<string, unknown>>[];
   const query = q.trim().toLowerCase();
   const rows = query
-    ? allRows.filter((r) => c.some((col) => String(col.value(r) ?? "").toLowerCase().includes(query)))
+    ? allRows.filter((r) => orderedCols.some((col) => String(col.value(r) ?? "").toLowerCase().includes(query)))
     : allRows;
+
+  const activeFilterCount = [
+    query,
+    range !== "all" ? range : "",
+    projectIds.length,
+    ownerNames.length,
+    caseIds.length,
+    links.length,
+    statuses.length,
+    sessions.length,
+  ].filter(Boolean).length;
 
   async function exportAll() {
     setBusy(true);
     try {
       const sheets: SheetSpec[] = VISIBLE_TABS.map((k) => {
-        const cs = cols[k] as unknown as Col<Record<string, unknown>>[];
-        return { name: TITLES[k].tab, columns: cs.map((x, i) => ({ header: x.header, key: `c${i}`, width: x.width })), rows: rowsFor(k).map((r) => Object.fromEntries(cs.map((x, i) => [`c${i}`, x.value(r)]))) };
+        const cs = orderedColsFor(k).visible;
+        return {
+          name: TITLES[k].tab,
+          columns: cs.map((x, i) => ({ header: x.header, key: `c${i}`, width: x.width })),
+          rows: rowsFor(k).map((r) => Object.fromEntries(cs.map((x, i) => [`c${i}`, x.value(r)]))),
+        };
       });
       await downloadWorkbook(`liaison-reports-${data.today}.xlsx`, sheets);
     } catch {
@@ -371,10 +708,23 @@ export function ReportsClient({
           </Link>
         </div>
       )}
+
+      {/* Header tabs & top actions */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div role="tablist" className="flex gap-1 overflow-x-auto pb-0.5">
           {VISIBLE_TABS.map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => selectTab(k)} className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${tab === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}>
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => selectTab(k)}
+              className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${
+                tab === k
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-surface text-subtle hover:bg-surface-hover"
+              }`}
+            >
               {TITLES[k].tab} ({rowsFor(k).length})
             </button>
           ))}
@@ -382,80 +732,292 @@ export function ReportsClient({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/liaison/timeline?returnTo=${encodeURIComponent(selfReturn)}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13.5px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
           >
             <GanttChart className="h-4 w-4" aria-hidden />
             Open Timeline
           </Link>
           <Link
             href={`/liaison/milestones?returnTo=${encodeURIComponent(selfReturn)}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13.5px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
           >
             <Flag className="h-4 w-4" aria-hidden />
             Open Milestones
           </Link>
+          <Popover.Root>
+            <Popover.Trigger asChild>
+              <AppButton type="button" size="sm" variant="outline" leftIcon={<Columns3 className="h-4 w-4" />}>
+                Columns
+              </AppButton>
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                align="end"
+                sideOffset={6}
+                className="z-[var(--z-popover)] w-72 rounded-xl border border-border bg-elevated p-3 shadow-lg outline-none"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[12.5px] font-bold text-foreground">Customize columns</span>
+                  <button
+                    type="button"
+                    onClick={resetCols}
+                    className="text-[11.5px] font-semibold text-primary hover:underline"
+                  >
+                    Reset
+                  </button>
+                </div>
+                <ul className="max-h-72 space-y-1 overflow-y-auto">
+                  {orderedCols.map((col, idx) => {
+                    const checked = !hiddenSet.has(col.key);
+                    return (
+                      <li
+                        key={col.key}
+                        className="flex items-center justify-between gap-2 rounded-md border border-border bg-surface px-2 py-1.5 text-[12px]"
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleCol(col.key)}
+                            className="h-3.5 w-3.5 accent-primary"
+                          />
+                          <span className="truncate font-medium text-foreground">{col.header}</span>
+                        </label>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveCol(col.key, -1)}
+                            aria-label={`Move ${col.header} up`}
+                            className="rounded p-1 text-muted hover:bg-sunken hover:text-foreground disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === orderedCols.length - 1}
+                            onClick={() => moveCol(col.key, 1)}
+                            aria-label={`Move ${col.header} down`}
+                            className="rounded p-1 text-muted hover:bg-sunken hover:text-foreground disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
           {data.can_export && (
-            <AppButton variant="secondary" onClick={exportAll} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>Export to Excel</AppButton>
+            <AppButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={exportAll}
+              isLoading={busy}
+              leftIcon={<Download className="h-4 w-4" />}
+            >
+              Export to Excel
+            </AppButton>
           )}
         </div>
       </div>
-      <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <label className="relative block w-full sm:w-64 sm:shrink-0">
-          <span className="sr-only">Search report rows</span>
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={`Search ${TITLES[tab].tab.toLowerCase()}...`}
-            className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
-          />
-        </label>
+
+      {/* Filters bar (matches Performance > Daily Timeline > By Activity) */}
+      <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-xs">
         {tab === "daily" && (
-          <MultiPick
-            ariaLabel="Filter by activity type"
-            allLabel="All activities"
-            noun="types"
-            value={actModeFilter}
-            onChange={setActModeFilter}
-            options={[
-              { id: "Task-Based", label: "Task-Based only" },
-              { id: "General", label: "General only" },
-            ]}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "7d", label: "7 days" },
+                  { id: "30d", label: "30 days" },
+                  { id: "90d", label: "90 days" },
+                  { id: "this_month", label: "This month" },
+                  { id: "custom", label: "Date range" },
+                  { id: "all", label: "All dates" },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setRange(preset.id)}
+                  className={`h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+                    range === preset.id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-surface text-subtle hover:bg-surface-hover"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              {range === "this_month" && (
+                <input
+                  type="month"
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                />
+              )}
+              {range === "custom" && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={customFrom}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                    className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                  />
+                  <span className="text-[12px] text-muted">to</span>
+                  <input
+                    type="date"
+                    value={customTo}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                    className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <AppButton
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={saveCurrentFilter}
+                leftIcon={<BookmarkCheck className="h-3.5 w-3.5" />}
+              >
+                {savedNotice ? "Saved!" : "Save filter"}
+              </AppButton>
+              {activeFilterCount > 0 && (
+                <AppButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={resetFilters}
+                  leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                >
+                  Reset
+                </AppButton>
+              )}
+            </div>
+          </div>
         )}
-        {milestones.length > 1 && (
-          <MultiPick
-            ariaLabel="Filter by milestone"
-            allLabel="All milestones"
-            noun="milestones"
-            value={caseIds}
-            onChange={setCaseIds}
-            options={milestones.map((m) => ({
-              id: m.id,
-              label: m.title ? `${m.no} · ${m.title}` : m.no,
-            }))}
-          />
-        )}
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:justify-end">
-          <p className="min-w-0 text-[12.5px] text-muted">{TITLES[tab].note}</p>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+          <label className="relative block sm:col-span-2 lg:col-span-2 xl:col-span-2">
+            <span className="sr-only">Search report rows</span>
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={`Search ${TITLES[tab].tab.toLowerCase()}...`}
+              className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13px] text-foreground focus:border-primary focus:outline-none sm:h-9"
+            />
+          </label>
+
+          {tab === "daily" && (
+            <>
+              <MultiPick
+                ariaLabel="Filter by project"
+                allLabel="All projects"
+                noun="projects"
+                value={projectIds}
+                onChange={setProjectIds}
+                options={projectOptions}
+              />
+              <MultiPick
+                ariaLabel="Filter by owner"
+                allLabel="All owners"
+                noun="owners"
+                value={ownerNames}
+                onChange={setOwnerNames}
+                options={ownerOptions}
+              />
+              <MultiPick
+                ariaLabel="Filter by linked level"
+                allLabel="Any link"
+                noun="links"
+                value={links}
+                onChange={setLinks}
+                options={[
+                  { id: "milestone", label: "Milestone" },
+                  { id: "stage", label: "Stage" },
+                  { id: "project", label: "Project only" },
+                ]}
+              />
+              <MultiPick
+                ariaLabel="Filter by status"
+                allLabel="All statuses"
+                noun="statuses"
+                value={statuses}
+                onChange={setStatuses}
+                options={statusOptions}
+              />
+              <MultiPick
+                ariaLabel="Filter by session"
+                allLabel="All sessions"
+                noun="sessions"
+                value={sessions}
+                onChange={setSessions}
+                options={[
+                  { id: "1st", label: "1st Half" },
+                  { id: "2nd", label: "2nd Half" },
+                  { id: "full", label: "Full Day" },
+                ]}
+              />
+            </>
+          )}
+
+          {milestones.length > 0 && (
+            <MultiPick
+              ariaLabel="Filter by milestone"
+              allLabel="All milestones"
+              noun="milestones"
+              value={caseIds}
+              onChange={setCaseIds}
+              options={milestones}
+            />
+          )}
+
           {tab === "stages" && (
-            <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px]">
-              <input type="checkbox" className="h-4 w-4 accent-primary" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only stages behind plan
+            <label className="flex items-center gap-2 whitespace-nowrap px-1 text-[13px]">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-primary"
+                checked={onlyLate}
+                onChange={(e) => setOnlyLate(e.target.checked)}
+              />
+              Only stages behind plan
             </label>
           )}
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
+          <span>
+            Showing <strong className="text-foreground">{rows.length}</strong> of {allRows.length} records
+            {tab === "daily" && activeBounds.from && activeBounds.to
+              ? ` · ${fmtDate(activeBounds.from)} to ${fmtDate(activeBounds.to)}`
+              : ""}
+          </span>
+          <span>{TITLES[tab].note}</span>
+        </div>
       </div>
+
+      {/* Table */}
       {!rows.length ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
             compact
-            title={query || caseIds.length > 0 ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
-            description={tab === "stages" && onlyLate && !query ? "Every milestone stage is currently on plan." : undefined}
+            title={query || activeFilterCount > 0 ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
             action={
-              tab === "stages" && onlyLate && !query ? (
-                <AppButton size="sm" variant="secondary" onClick={() => setOnlyLate(false)}>
-                  Show all stages
+              activeFilterCount > 0 ? (
+                <AppButton size="sm" variant="secondary" onClick={resetFilters}>
+                  Reset filters
                 </AppButton>
               ) : undefined
             }
@@ -467,7 +1029,25 @@ export function ReportsClient({
             <table className="w-full text-left text-[13px]">
               <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
                 <tr>
-                  {c.map((x) => <th key={x.header} className={`px-3 py-2.5 font-semibold ${x.num ? "text-right" : ""}`}>{x.header}</th>)}
+                  {visibleCols.map((x) => (
+                    <th
+                      key={x.key}
+                      draggable
+                      onDragStart={() => setDragColKey(x.key)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => dropColOn(x.key)}
+                      onDragEnd={() => setDragColKey(null)}
+                      title="Drag to reorder column"
+                      className={`cursor-grab select-none px-3 py-2.5 font-semibold active:cursor-grabbing ${
+                        x.num ? "text-right" : ""
+                      } ${dragColKey === x.key ? "bg-accent-soft opacity-70" : ""}`}
+                    >
+                      <span className={`inline-flex items-center gap-1 ${x.num ? "justify-end" : ""}`}>
+                        <GripVertical className="h-3 w-3 text-muted/60" aria-hidden />
+                        {x.header}
+                      </span>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -476,18 +1056,24 @@ export function ReportsClient({
                     <tr
                       key={i}
                       onClick={() => openActivityModal(r as unknown as LiaisonReports["daily_activities"][number])}
-                      className="cursor-pointer border-b border-border align-top last:border-0 hover:bg-surface-hover"
+                      className="cursor-pointer border-b border-border align-top transition-colors last:border-0 hover:bg-surface-hover"
                     >
-                      {c.map((x) => (
-                        <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>
+                      {visibleCols.map((x) => (
+                        <td
+                          key={x.key}
+                          className={`px-3 py-2.5 align-top ${x.num ? "text-right tabular-nums" : ""}`}
+                        >
                           {x.cell ? x.cell(r) : x.value(r) || "—"}
                         </td>
                       ))}
                     </tr>
                   ) : (
                     <RowLink key={i} href={rowHref(r)} className="border-b border-border align-top last:border-0">
-                      {c.map((x) => (
-                        <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>
+                      {visibleCols.map((x) => (
+                        <td
+                          key={x.key}
+                          className={`px-3 py-2.5 align-top ${x.num ? "text-right tabular-nums" : ""}`}
+                        >
                           {x.cell ? x.cell(r) : x.value(r) || "—"}
                         </td>
                       ))}
@@ -497,39 +1083,65 @@ export function ReportsClient({
               </tbody>
             </table>
           </div>
+
           <ul className="space-y-2 md:hidden">
-            {rows.map((r, i) => (
-              <li key={i} className="rounded-xl border border-border bg-surface p-3 shadow-xs">
-                <Link href={rowHref(r)} className="block space-y-1.5">
+            {rows.map((r, i) => {
+              const cardContent = (
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">
-                    <span className="font-semibold text-primary">{String(c[0]?.value(r) || "—")}</span>
-                    {c[c.length - 1] && (
+                    <span className="font-semibold text-primary">{String(visibleCols[0]?.value(r) || "—")}</span>
+                    {visibleCols[2] && (
                       <span className="font-medium text-foreground">
-                        {c[c.length - 1].cell ? c[c.length - 1].cell!(r) : c[c.length - 1].value(r) || "—"}
+                        {visibleCols[2].cell ? visibleCols[2].cell(r) : visibleCols[2].value(r) || "—"}
                       </span>
                     )}
                   </div>
-                  {c[1] && (
-                    <p className="text-[13.5px] font-semibold text-heading">
-                      {c[2]?.value(r) ? `${c[1].value(r)} · ${c[2].value(r)}` : String(c[1].value(r) || "—")}
-                    </p>
+                  {visibleCols[1] && (
+                    <div className="text-[13.5px] font-semibold text-heading">
+                      {visibleCols[1].cell ? visibleCols[1].cell(r) : visibleCols[1].value(r) || "—"}
+                    </div>
                   )}
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
-                    {c.slice(3, -1).map((col) => (
-                      <div key={col.header} className="min-w-0">
+                  <dl className="grid grid-cols-1 gap-1.5 pt-1 text-[12px] sm:grid-cols-2">
+                    {visibleCols.slice(3).map((col) => (
+                      <div key={col.key} className="min-w-0">
                         <dt className="text-muted">{col.header}</dt>
-                        <dd className="truncate font-medium text-foreground tabular-nums">
+                        <dd className="break-words font-medium text-foreground tabular-nums">
                           {col.cell ? col.cell(r) : col.value(r) || "—"}
                         </dd>
                       </div>
                     ))}
                   </dl>
-                </Link>
-              </li>
-            ))}
+                </div>
+              );
+              return (
+                <li key={i} className="rounded-xl border border-border bg-surface p-3 shadow-xs">
+                  {tab === "daily" ? (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openActivityModal(r as unknown as LiaisonReports["daily_activities"][number])}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openActivityModal(r as unknown as LiaisonReports["daily_activities"][number]);
+                        }
+                      }}
+                      className="cursor-pointer"
+                    >
+                      {cardContent}
+                    </div>
+                  ) : (
+                    <Link href={rowHref(r)} className="block">
+                      {cardContent}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
+
       <MultiLineActivityModal
         open={modalOpen}
         onOpenChange={setModalOpen}
