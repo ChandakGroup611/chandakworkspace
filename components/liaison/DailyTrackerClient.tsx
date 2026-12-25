@@ -36,6 +36,7 @@ import { fieldClass, fmtDate } from "./bits";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
 import * as Popover from "@radix-ui/react-popover";
 import { DeleteTaskDialog } from "./DeleteTaskButton";
+import { QuickActivityModal } from "./QuickActivityModal";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
@@ -109,6 +110,7 @@ export function DailyTrackerClient({
   }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, data.selectedDate, data.today]);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [logModalOpen, setLogModalOpen] = useState(false);
   const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter, entryFilter, kind.length, link, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
@@ -557,11 +559,14 @@ export function DailyTrackerClient({
               >
                 {myDrafts ? `Submit day (${myDrafts})` : "Submit day"}
               </AppButton>
-              <Link href="/liaison/daily-tracker/new">
-                <AppButton size="sm" variant="primary" leftIcon={<Plus className="h-4 w-4" />}>
-                  Log activity
-                </AppButton>
-              </Link>
+              <AppButton
+                size="sm"
+                variant="primary"
+                onClick={() => setLogModalOpen(true)}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                Log activity
+              </AppButton>
               </>)}
           </div>
         </div>
@@ -623,9 +628,9 @@ export function DailyTrackerClient({
               activeFilters ? (
                 <AppButton size="sm" variant="secondary" onClick={resetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>Reset filters</AppButton>
               ) : data.canCreate ? (
-                <Link href="/liaison/daily-tracker/new">
-                  <AppButton size="sm" leftIcon={<Plus className="h-4 w-4" />}>Log activity</AppButton>
-                </Link>
+                <AppButton size="sm" onClick={() => setLogModalOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
+                  Log activity
+                </AppButton>
               ) : undefined
             }
           />
@@ -1207,6 +1212,12 @@ export function DailyTrackerClient({
           </form>
         </DialogContent>
       </Dialog>
+
+      <QuickActivityModal
+        open={logModalOpen}
+        onOpenChange={setLogModalOpen}
+        onSaved={() => router.refresh()}
+      />
     </div>
   );
 }
