@@ -4072,12 +4072,16 @@ export async function getExistingActivitiesForDate(
   }
   const { data: logs, error } = await q;
   if (error) return fail(error.message);
-  const rows = (logs || []).filter((r: any) => Boolean(r.case_id || r.stage_id));
+  const rows = logs || [];
   if (!rows.length) return ok([]);
 
+  const projIds = Array.from(new Set(rows.map((r: any) => r.project_id).filter(Boolean) as string[]));
   const caseIds = Array.from(new Set(rows.map((r: any) => r.case_id).filter(Boolean) as string[]));
   const stageIds = Array.from(new Set(rows.map((r: any) => r.stage_id).filter(Boolean) as string[]));
-  const [cRes, sRes, scopedUsers] = await Promise.all([
+  const [pRes, cRes, sRes, scopedUsers] = await Promise.all([
+    projIds.length
+      ? supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds)
+      : Promise.resolve({ data: [] as any[] }),
     caseIds.length
       ? supabaseAdmin.from("liaison_cases").select("id, case_no, title").in("id", caseIds)
       : Promise.resolve({ data: [] as any[] }),
@@ -4086,6 +4090,7 @@ export async function getExistingActivitiesForDate(
       : Promise.resolve({ data: [] as any[] }),
     getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
   ]);
+  const projMap = new Map((pRes.data || []).map((p: any) => [String(p.id), String(p.name || "Project")]));
   const caseMap = new Map((cRes.data || []).map((c: any) => [String(c.id), `${c.case_no} · ${c.title}`]));
   const stageMap = new Map((sRes.data || []).map((s: any) => [String(s.id), `${s.seq}. ${s.name}`]));
   const userMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
@@ -4094,6 +4099,7 @@ export async function getExistingActivitiesForDate(
 
   return ok(
     rows.map((r: any) => {
+      const pLabel = projMap.get(String(r.project_id)) || "Project";
       const cLabel = r.case_id ? caseMap.get(String(r.case_id)) || "Milestone" : "";
       const sLabel = r.stage_id ? stageMap.get(String(r.stage_id)) || "Stage" : "";
       const isOwner = r.user_id === ctx.userId || r.created_by === ctx.userId;
@@ -4110,7 +4116,7 @@ export async function getExistingActivitiesForDate(
         second_half_log: r.second_half_log ? String(r.second_half_log) : null,
         due_date: r.due_date ? String(r.due_date) : null,
         user_name: userMap.get(String(r.user_id)) || "Officer",
-        label: sLabel ? `${sLabel} (${cLabel})` : cLabel,
+        label: sLabel ? `${sLabel} (${cLabel})` : cLabel || `${pLabel} (Project level)`,
         can_edit: canEdit && (canEditAny || isOwner) && (!isSignOffLocked(r.approval_status) || hasPerm(ctx, "LIAISON_MANAGE")),
       };
     })
@@ -4191,24 +4197,30 @@ export async function updateDailyActivityStructured(
     return fail("Select Full Day Category.");
   }
 
-  // Enforce 1 activity per day per Milestone / per Stage (excluding this row)
-  if (caseId) {
+  // Enforce 1 activity per day per Project-only / Milestone / Stage (excluding this row)
+  {
     let dupQ = supabaseAdmin
       .from("liaison_daily_work_logs")
       .select("id")
       .eq("log_date", logDate)
       .eq("project_id", input.project_id)
-      .eq("case_id", caseId)
       .eq("is_deleted", false)
       .neq("id", rowId)
       .limit(1);
-    dupQ = stageId ? dupQ.eq("stage_id", stageId) : dupQ.is("stage_id", null);
+    if (caseId) {
+      dupQ = dupQ.eq("case_id", caseId);
+      dupQ = stageId ? dupQ.eq("stage_id", stageId) : dupQ.is("stage_id", null);
+    } else {
+      dupQ = dupQ.is("case_id", null).is("stage_id", null);
+    }
     const { data: dupRows } = await dupQ;
     if (dupRows && dupRows.length > 0) {
       return fail(
         stageId
           ? "An activity is already created for this stage on the selected date."
-          : "An activity is already created for this milestone on the selected date."
+          : caseId
+          ? "An activity is already created for this milestone on the selected date."
+          : "An activity is already created for this project on the selected date."
       );
     }
   }
@@ -4276,13 +4288,12 @@ export async function saveMultiLineActivities(input: {
   const stageStatusUpdates: { id: string; status: string }[] = [];
   const batchKeys = new Set<string>();
 
-  // Load existing milestone/stage activities for this date once
+  // Load existing activities (Project-only, Milestone, and Stage) for this date once
   const { data: existingForDate } = await supabaseAdmin
     .from("liaison_daily_work_logs")
     .select("project_id, case_id, stage_id")
     .eq("log_date", logDate)
-    .eq("is_deleted", false)
-    .not("case_id", "is", null);
+    .eq("is_deleted", false);
 
   const existingKeys = new Set(
     (existingForDate || []).map((r: any) => `${r.project_id}|${r.case_id || ""}|${r.stage_id || ""}`)
@@ -4310,20 +4321,24 @@ export async function saveMultiLineActivities(input: {
     if (h2 && !c2) return fail(`Line #${i + 1}: Select 2nd Half Category.`);
     if (fd && !c3) return fail(`Line #${i + 1}: Select Full Day Category.`);
 
-    if (l.case_id) {
-      const key = `${l.project_id}|${l.case_id}|${l.stage_id || ""}`;
+    {
+      const key = `${l.project_id}|${l.case_id || ""}|${l.stage_id || ""}`;
       if (existingKeys.has(key)) {
         return fail(
           l.stage_id
             ? `Line #${i + 1}: An activity is already created for this stage on ${logDate}. Please edit the existing activity.`
-            : `Line #${i + 1}: An activity is already created for this milestone on ${logDate}. Please edit the existing activity.`
+            : l.case_id
+            ? `Line #${i + 1}: An activity is already created for this milestone on ${logDate}. Please edit the existing activity.`
+            : `Line #${i + 1}: An activity is already created for this project on ${logDate}. Please edit the existing activity.`
         );
       }
       if (batchKeys.has(key)) {
         return fail(
           l.stage_id
             ? `Line #${i + 1}: Duplicate stage in this batch for ${logDate}. Only one activity per stage per day is allowed.`
-            : `Line #${i + 1}: Duplicate milestone in this batch for ${logDate}. Only one activity per milestone per day is allowed.`
+            : l.case_id
+            ? `Line #${i + 1}: Duplicate milestone in this batch for ${logDate}. Only one activity per milestone per day is allowed.`
+            : `Line #${i + 1}: Duplicate project-level activity in this batch for ${logDate}. Only one project-level activity per day is allowed.`
         );
       }
       batchKeys.add(key);

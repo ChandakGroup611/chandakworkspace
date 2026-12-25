@@ -132,7 +132,7 @@ export function MultiLineActivityModal({
   const [reopeningId, setReopeningId] = useState<string | null>(null);
   const [dupCtx, setDupCtx] = useState<{
     lineUid: string;
-    target: "milestone" | "stage";
+    target: "project" | "milestone" | "stage";
     existing: ExistingDayActivityRef;
   } | null>(null);
 
@@ -204,17 +204,17 @@ export function MultiLineActivityModal({
     setExistingForDate(res.data);
     if (isCreate) {
       for (const l of lines) {
-        if (!l.project_id || !l.case_id) continue;
+        if (!l.project_id) continue;
         const dup = res.data.find(
           (r) =>
             r.project_id === l.project_id &&
-            r.case_id === l.case_id &&
+            (r.case_id || "") === (l.case_id || "") &&
             (r.stage_id || "") === (l.stage_id || "")
         );
         if (dup) {
           setDupCtx({
             lineUid: l.uid,
-            target: l.stage_id ? "stage" : "milestone",
+            target: l.stage_id ? "stage" : l.case_id ? "milestone" : "project",
             existing: dup,
           });
           break;
@@ -229,12 +229,12 @@ export function MultiLineActivityModal({
     stageId: string,
     excludeRowId?: string | null
   ): ExistingDayActivityRef | undefined => {
-    if (!projectId || !caseId) return undefined;
+    if (!projectId) return undefined;
     return existingForDate.find(
       (r) =>
         r.id !== excludeRowId &&
         r.project_id === projectId &&
-        r.case_id === caseId &&
+        (r.case_id || "") === (caseId || "") &&
         (r.stage_id || "") === (stageId || "")
     );
   };
@@ -260,6 +260,12 @@ export function MultiLineActivityModal({
           next.stage_id = "";
           next.status = "";
           clearLineError(uid, "project_id");
+          if (patch.project_id && isCreate) {
+            const dup = findDuplicate(patch.project_id, "", "");
+            if (dup) {
+              setDupCtx({ lineUid: uid, target: "project", existing: dup });
+            }
+          }
         }
         if (patch.case_id !== undefined && patch.case_id !== l.case_id) {
           next.stage_id = "";
@@ -378,8 +384,10 @@ export function MultiLineActivityModal({
     setDupCtx(null);
     if (target === "stage") {
       updateLine(lineUid, { stage_id: "" });
-    } else {
+    } else if (target === "milestone") {
       updateLine(lineUid, { case_id: "", stage_id: "", status: "" });
+    } else {
+      updateLine(lineUid, { project_id: "", case_id: "", stage_id: "", status: "" });
     }
   };
 
@@ -456,13 +464,17 @@ export function MultiLineActivityModal({
         if (!firstBadElId) firstBadElId = `al-c3-${l.uid}`;
       }
 
-      if (l.case_id && isCreate) {
-        const key = `${l.project_id}|${l.case_id}|${l.stage_id || ""}`;
+      if (l.project_id && isCreate) {
+        const key = `${l.project_id}|${l.case_id || ""}|${l.stage_id || ""}`;
         if (batchKeys.has(key)) {
-          le.status = l.stage_id
+          le.project_id = l.stage_id
             ? "Duplicate stage in this batch for this day."
-            : "Duplicate milestone in this batch for this day.";
-          if (!firstBadElId) firstBadElId = l.stage_id ? `al-sg-${l.uid}` : `al-ms-${l.uid}`;
+            : l.case_id
+            ? "Duplicate milestone in this batch for this day."
+            : "Duplicate project-level activity in this batch for this day.";
+          if (!firstBadElId) {
+            firstBadElId = l.stage_id ? `al-sg-${l.uid}` : l.case_id ? `al-ms-${l.uid}` : `al-proj-${l.uid}`;
+          }
         }
         batchKeys.add(key);
       }
@@ -1045,7 +1057,7 @@ export function MultiLineActivityModal({
             <div className="space-y-3 text-[13px] text-foreground">
               <p>
                 An activity is already created for this{" "}
-                <strong>{dupCtx.target === "stage" ? "stage" : "milestone"}</strong> on{" "}
+                <strong>{dupCtx.target}</strong> on{" "}
                 <strong>{formatTenantDate(dupCtx.existing.log_date)}</strong>. If you want to change anything,
                 kindly edit <strong>{dupCtx.existing.label}</strong>.
               </p>
@@ -1061,6 +1073,11 @@ export function MultiLineActivityModal({
             <AppButton type="button" variant="outline" size="sm" onClick={handleDupChangeSelection}>
               Change selection
             </AppButton>
+            {dupCtx?.target === "project" && (
+              <AppButton type="button" variant="outline" size="sm" onClick={() => setDupCtx(null)}>
+                Select milestone / stage
+              </AppButton>
+            )}
             <AppButton type="button" variant="primary" size="sm" onClick={handleDupEditExisting}>
               {dupCtx?.existing.can_edit ? "Edit existing activity" : "View existing activity"}
             </AppButton>
