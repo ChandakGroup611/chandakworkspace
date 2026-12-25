@@ -3552,11 +3552,15 @@ export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: s
 }
 
 export async function getLiaisonPerformanceTimeline(filters?: {
+  range?: "7d" | "30d" | "90d" | "this_month" | "custom";
+  from?: string;
+  to?: string;
   month?: string;
   projectId?: string;
   userId?: string;
 }): Promise<
   Result<{
+    range: "7d" | "30d" | "90d" | "this_month" | "custom";
     month: string;
     fromDate: string;
     toDate: string;
@@ -3571,13 +3575,56 @@ export async function getLiaisonPerformanceTimeline(filters?: {
   }
 
   const today = todayIST();
+  const isIsoDate = (v?: string) => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
+  const addDays = (iso: string, delta: number) => {
+    const dt = new Date(`${iso}T00:00:00Z`);
+    dt.setUTCDate(dt.getUTCDate() + delta);
+    return dt.toISOString().slice(0, 10);
+  };
+
   const rawMonth = String(filters?.month || "").trim();
+  const validRange =
+    filters?.range === "7d" ||
+    filters?.range === "30d" ||
+    filters?.range === "90d" ||
+    filters?.range === "this_month" ||
+    filters?.range === "custom"
+      ? filters.range
+      : /^\d{4}-\d{2}$/.test(rawMonth)
+      ? "this_month"
+      : "7d";
+
+  let fromDate: string;
+  let toDate: string;
   const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : today.slice(0, 7);
-  const [yr, mo] = month.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-  const fromDate = `${month}-01`;
-  const toDate = `${month}-${String(lastDay).padStart(2, "0")}`;
-  const days = Array.from({ length: lastDay }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+
+  if (validRange === "custom" && isIsoDate(filters?.from) && isIsoDate(filters?.to)) {
+    const a = filters!.from as string;
+    const b = filters!.to as string;
+    fromDate = a <= b ? a : b;
+    toDate = a <= b ? b : a;
+  } else if (validRange === "this_month") {
+    const [yr, mo] = month.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+    fromDate = `${month}-01`;
+    toDate = `${month}-${String(lastDay).padStart(2, "0")}`;
+  } else if (validRange === "90d") {
+    fromDate = addDays(today, -89);
+    toDate = today;
+  } else if (validRange === "30d") {
+    fromDate = addDays(today, -29);
+    toDate = today;
+  } else {
+    fromDate = addDays(today, -6);
+    toDate = today;
+  }
+
+  const days: string[] = [];
+  let cursor = fromDate;
+  while (cursor <= toDate && days.length < 366) {
+    days.push(cursor);
+    cursor = addDays(cursor, 1);
+  }
 
   let q = supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -3662,7 +3709,7 @@ export async function getLiaisonPerformanceTimeline(filters?: {
     };
   });
 
-  return ok({ month, fromDate, toDate, days, logs });
+  return ok({ range: validRange, month, fromDate, toDate, days, logs });
 }
 
 /* ------------------------------------------------------------------ */

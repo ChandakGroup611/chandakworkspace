@@ -16,6 +16,7 @@ import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkO
 
 interface PerformanceTimelineTabProps {
   timeline: {
+    range?: "7d" | "30d" | "90d" | "this_month" | "custom";
     month: string;
     fromDate: string;
     toDate: string;
@@ -29,7 +30,14 @@ interface PerformanceTimelineTabProps {
   initialMode?: "list" | "date" | "task";
   initialQuery?: string;
   canExport?: boolean;
-  onFilterChange: (next: { month?: string; projectId?: string; userId?: string }) => void;
+  onFilterChange: (next: {
+    tlRange?: "7d" | "30d" | "90d" | "this_month" | "custom";
+    tlFrom?: string;
+    tlTo?: string;
+    month?: string;
+    projectId?: string;
+    userId?: string;
+  }) => void;
 }
 
 function statusVariant(status: string): "success" | "info" | "warning" | "neutral" {
@@ -65,6 +73,9 @@ export function PerformanceTimelineTab({
 }: PerformanceTimelineTabProps) {
   const [mode, setMode] = useState<"list" | "date" | "task">(initialMode);
   const [query, setQuery] = useState(initialQuery);
+  const activeRange = timeline.range || "7d";
+  const [customFrom, setCustomFrom] = useState(timeline.fromDate);
+  const [customTo, setCustomTo] = useState(timeline.toDate);
   const [loggedOnly, setLoggedOnly] = useState(false);
   const [kind, setKind] = useState<string[]>([]);
   const [link, setLink] = useState<string[]>([]);
@@ -236,13 +247,80 @@ export function PerformanceTimelineTab({
           )}
         </div>
 
-        <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 ${filtersOpen ? "" : "max-sm:[&>*:not(:first-child)]:hidden"}`}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: "7d", label: "7 days" },
+              { id: "30d", label: "30 days" },
+              { id: "90d", label: "90 days" },
+              { id: "this_month", label: "This month" },
+              { id: "custom", label: "Date range" },
+            ] as const
+          ).map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                if (preset.id === "custom") {
+                  onFilterChange({ tlRange: "custom", tlFrom: customFrom || timeline.fromDate, tlTo: customTo || timeline.toDate });
+                } else if (preset.id === "this_month") {
+                  onFilterChange({ tlRange: "this_month", month: timeline.month });
+                } else {
+                  onFilterChange({ tlRange: preset.id });
+                }
+              }}
+              className={`h-8 rounded-md px-2.5 text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                activeRange === preset.id
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "border border-primary/30 bg-surface text-accent-soft-text hover:bg-accent-soft/65"
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+          {activeRange === "this_month" && (
+            <input
+              type="month"
+              value={timeline.month}
+              onChange={(e) => e.target.value && onFilterChange({ tlRange: "this_month", month: e.target.value })}
+              aria-label="Month"
+              className={`${fieldClass} h-8 sm:w-40`}
+            />
+          )}
+          {activeRange === "custom" && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="From date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className={`${fieldClass} h-8 sm:w-36`}
+              />
+              <span className="text-xs text-muted">to</span>
+              <input
+                type="date"
+                aria-label="To date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className={`${fieldClass} h-8 sm:w-36`}
+              />
+              <AppButton
+                size="sm"
+                variant="primary"
+                onClick={() => customFrom && customTo && onFilterChange({ tlRange: "custom", tlFrom: customFrom, tlTo: customTo })}
+              >
+                Apply
+              </AppButton>
+            </div>
+          )}
+        </div>
+
+        <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 ${filtersOpen ? "" : "max-sm:[&>*:not(:first-child)]:hidden"}`}>
           <label className="relative col-span-2 block sm:col-span-3 lg:col-span-4 2xl:col-span-1">
             <span className="sr-only">Search</span>
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search activity, T-no, person or note" className={`${fieldClass} pl-8`} />
           </label>
-          <input type="month" value={timeline.month} onChange={(e) => e.target.value && onFilterChange({ month: e.target.value })} aria-label="Month" className={fieldClass} />
           <MultiPick ariaLabel="Project" allLabel="All projects" noun="projects" value={splitIds(projectId)} onChange={(v) => onFilterChange({ projectId: joinIds(v) })} options={projects.map((p) => ({ id: p.id, label: p.name }))} />
           <MultiPick ariaLabel="Person" allLabel="Everyone" noun="people" value={splitIds(userId)} onChange={(v) => onFilterChange({ userId: joinIds(v) })} options={people.map((u) => ({ id: u.id, label: u.name }))} />
           <MultiPick ariaLabel="Kind of work" allLabel="Any kind" noun="kinds" value={kind} onChange={setKind} options={WORK_ORIGIN_OPTIONS} />

@@ -24,6 +24,15 @@ export default async function LiaisonPerformancePage({
     sp.view === "task" || sp.view === "date" ? sp.view : "list";
   const returnTo = sp.returnTo && sp.returnTo.startsWith("/liaison/timeline") ? sp.returnTo : null;
   const month = sp.month || "";
+  const tlRange: "7d" | "30d" | "90d" | "this_month" | "custom" =
+    sp.tlRange === "30d" ||
+    sp.tlRange === "90d" ||
+    sp.tlRange === "this_month" ||
+    sp.tlRange === "custom"
+      ? sp.tlRange
+      : month
+      ? "this_month"
+      : "7d";
 
   const [ctx, res, tlRes] = await Promise.all([
     getLiaisonContext(),
@@ -35,6 +44,9 @@ export default async function LiaisonPerformancePage({
       userId: userId || undefined,
     }),
     getLiaisonPerformanceTimeline({
+      range: tlRange,
+      from: sp.tlFrom || undefined,
+      to: sp.tlTo || undefined,
       month: month || undefined,
       projectId: projectId || undefined,
       userId: userId || undefined,

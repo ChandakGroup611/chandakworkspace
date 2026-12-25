@@ -78,6 +78,7 @@ export function PerformanceClient({
     rows: UserPerformanceRow[];
   };
   timeline?: {
+    range?: "7d" | "30d" | "90d" | "this_month" | "custom";
     month: string;
     fromDate: string;
     toDate: string;
@@ -116,16 +117,24 @@ export function PerformanceClient({
   const [sort, setSort] = useState<SortKey>((SORTS.some((x) => x.id === initialView.sort) ? initialView.sort : "overdue") as SortKey);
 
   /** Address for the page: server filters (period, project, person) plus the browser ones. */
-  function buildQuery(next: { range?: PerfRange; from?: string; to?: string; projectId?: string; userId?: string; tab?: "scorecard" | "timeline"; month?: string } = {}) {
+  function buildQuery(next: { range?: PerfRange; from?: string; to?: string; projectId?: string; userId?: string; tab?: "scorecard" | "timeline"; month?: string; tlRange?: "7d" | "30d" | "90d" | "this_month" | "custom"; tlFrom?: string; tlTo?: string } = {}) {
     const p = new URLSearchParams();
     const r = next.range ?? range;
     const pid = next.projectId ?? projectId;
     const uid = next.userId ?? userId;
     const t = next.tab ?? activeTab;
     const m = next.month ?? timeline?.month;
+    const tr = next.tlRange ?? timeline?.range;
     if (t === "timeline") p.set("tab", "timeline");
     if (t === "timeline" && initialTimelineView !== "list") p.set("view", initialTimelineView);
-    if (m && t === "timeline") p.set("month", m);
+    if (t === "timeline" && tr && tr !== "7d") p.set("tlRange", tr);
+    if (t === "timeline" && tr === "custom") {
+      const tf = next.tlFrom ?? timeline?.fromDate;
+      const tt = next.tlTo ?? timeline?.toDate;
+      if (tf) p.set("tlFrom", tf);
+      if (tt) p.set("tlTo", tt);
+    }
+    if (m && t === "timeline" && tr === "this_month") p.set("month", m);
     if (returnTo) p.set("returnTo", returnTo);
     if (r && r !== "month") p.set("range", r);
     if (r === "custom") {
