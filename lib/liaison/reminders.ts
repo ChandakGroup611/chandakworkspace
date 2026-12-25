@@ -13,6 +13,52 @@ import { REMINDER_LEAD_DAYS } from "@/lib/liaison/constants";
  */
 const LOCK_ID = "00000000-0000-0000-0000-0000000011a1";
 
+/**
+ * Parse both legacy REMINDER_LEAD_DAYS strings and the new ReminderScheduler format:
+ *   "Daily at 10:00 | Notify: Task Owner, Task Watchers"
+ *   "On due date at 09:00 | Notify: Project Owner"
+ *   "3 days before at 09:00 | Notify: Task Owner, Reporting Manager of Task Owner"
+ *   "2 days after at 10:00 | Notify: Task Created By"
+ */
+function parseTaskReminderRule(raw: string): {
+  mode: "none" | "daily" | "before" | "after";
+  days: number;
+  notifyRoles: string[] | null;
+} {
+  const s = (raw || "").trim();
+  if (!s || s === "None" || s === "No reminder") {
+    return { mode: "none", days: 0, notifyRoles: null };
+  }
+  const notifyMatch = s.match(/Notify:\s*([^|]+)/i);
+  const notifyRoles = notifyMatch
+    ? notifyMatch[1].split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
+    : null;
+
+  // Legacy static lookup first
+  const legacy = REMINDER_LEAD_DAYS[s];
+  if (legacy !== undefined) {
+    if (legacy === null) return { mode: "none", days: 0, notifyRoles };
+    return { mode: "before", days: legacy, notifyRoles };
+  }
+
+  const lower = s.toLowerCase();
+  if (lower.startsWith("daily")) {
+    return { mode: "daily", days: 0, notifyRoles };
+  }
+  if (lower.startsWith("on due") || lower.startsWith("on ")) {
+    return { mode: "before", days: 0, notifyRoles };
+  }
+  const dayMatch = s.match(/(\d+)\s*day/i);
+  const days = dayMatch ? Math.max(0, Number(dayMatch[1])) : 1;
+  if (lower.includes("after")) {
+    return { mode: "after", days, notifyRoles };
+  }
+  if (lower.includes("before")) {
+    return { mode: "before", days, notifyRoles };
+  }
+  return { mode: "none", days: 0, notifyRoles };
+}
+
 export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skipped?: string; recipients?: number }> {
   const istHour = new Date(now.getTime() + 5.5 * 3600 * 1000).getUTCHours();
   if (istHour < 9) return { skipped: "Before 9 AM" };
@@ -31,9 +77,14 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
   await supabaseAdmin.from("meet_activity_log").insert({ entity_type: "system", entity_id: LOCK_ID, action: "liaison_reminders", channel: "system" });
 
   const tomorrow = addDaysYYYYMMDD(today, 1) || today;
-  const weekAhead = addDaysYYYYMMDD(today, 7) || today;
+  const monthAhead = addDaysYYYYMMDD(today, 30) || today;
   const [{ data: tasks, error }, { data: stages }, { data: letters }, { data: visits }, { data: settings }] = await Promise.all([
-    supabaseAdmin.from("liaison_tasks").select("id, task_no, title, owner_id, co_owner_ids, due_date, status, reminder").eq("is_deleted", false).neq("status", "Done").lte("due_date", weekAhead),
+    supabaseAdmin
+      .from("liaison_tasks")
+      .select("id, task_no, title, owner_id, co_owner_ids, watcher_ids, created_by, case_id, due_date, status, reminder")
+      .eq("is_deleted", false)
+      .neq("status", "Done")
+      .or(`due_date.lte.${monthAhead},reminder.ilike.Daily%`),
     supabaseAdmin
       .from("liaison_case_stages")
       // "*" so this still works before the stage-owner script has run (owner_id then is absent).
@@ -59,6 +110,26 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
     return { skipped: error.message };
   }
 
+  // Batch-load reporting managers for task owners and case owners for "Project Owner" notifications.
+  const ownerIds = Array.from(new Set((tasks || []).map((t) => t.owner_id).filter(Boolean).map(String)));
+  const caseIds = Array.from(new Set((tasks || []).map((t) => t.case_id).filter(Boolean).map(String)));
+  const [mgrUsersRes, taskCasesRes] = await Promise.all([
+    ownerIds.length
+      ? supabaseAdmin.from("user_master").select("id, reporting_manager_id").in("id", ownerIds)
+      : Promise.resolve({ data: [] as { id: string; reporting_manager_id: string | null }[] }),
+    caseIds.length
+      ? supabaseAdmin.from("liaison_cases").select("id, owner_id, manager_id").in("id", caseIds)
+      : Promise.resolve({ data: [] as { id: string; owner_id: string | null; manager_id: string | null }[] }),
+  ]);
+  const reportingMgrByOwner = new Map<string, string>();
+  for (const u of mgrUsersRes.data || []) {
+    if (u.id && u.reporting_manager_id) reportingMgrByOwner.set(String(u.id), String(u.reporting_manager_id));
+  }
+  const caseOwnerById = new Map<string, { owner_id: string | null; manager_id: string | null }>();
+  for (const c of taskCasesRes.data || []) {
+    if (c.id) caseOwnerById.set(String(c.id), { owner_id: c.owner_id ? String(c.owner_id) : null, manager_id: c.manager_id ? String(c.manager_id) : null });
+  }
+
   type Bucket = { overdue: string[]; soon: string[]; stages: string[]; letters: string[] };
   const per = new Map<string, Bucket>();
   const add = (u: string | null | undefined, k: keyof Bucket, line: string) => {
@@ -68,17 +139,55 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
     per.set(u, b);
   };
   for (const t of tasks || []) {
-    const due = t.due_date as string;
+    const due = (t.due_date as string) || today;
     const late = due < today;
+    const rule = parseTaskReminderRule(String(t.reminder || ""));
     if (!late) {
-      // The task's own reminder: its lead time decides the first day it shows up.
-      const lead = REMINDER_LEAD_DAYS[String(t.reminder)];
-      if (lead === null || lead === undefined) continue;
-      const from = addDaysYYYYMMDD(due, -lead) || due;
+      if (rule.mode === "none") continue;
+      if (rule.mode === "before") {
+        const from = addDaysYYYYMMDD(due, -rule.days) || due;
+        if (today < from) continue;
+      } else if (rule.mode === "after") {
+        // "after" only applies after due date
+        continue;
+      }
+      // "daily" always matches
+    } else if (rule.mode === "after") {
+      const from = addDaysYYYYMMDD(due, rule.days) || due;
       if (today < from) continue;
     }
+
     const line = `T-${t.task_no} ${t.title} (${late ? `due ${formatTenantDate(due)}` : due === today ? "due today" : due === tomorrow ? "due tomorrow" : `due ${formatTenantDate(due)}`})`;
-    for (const u of [t.owner_id as string, ...((t.co_owner_ids as string[]) || [])]) add(u, late ? "overdue" : "soon", line);
+    const bucketKey: keyof Bucket = late ? "overdue" : "soon";
+
+    // Resolve recipients from ReminderScheduler Notify roles (or legacy default: owner + co-owners)
+    const recipients = new Set<string>();
+    const addId = (id?: string | null) => { if (id) recipients.add(String(id)); };
+    if (rule.notifyRoles && rule.notifyRoles.length > 0) {
+      const hasRole = (needle: string) => rule.notifyRoles!.some((r) => r.includes(needle));
+      if (hasRole("task owner")) {
+        addId(t.owner_id as string | null);
+        for (const co of ((t.co_owner_ids as string[]) || [])) addId(co);
+      }
+      if (hasRole("created by")) addId(t.created_by as string | null);
+      if (hasRole("watcher") || hasRole("follower")) {
+        for (const w of ((t.watcher_ids as string[]) || [])) addId(w);
+      }
+      if (hasRole("project owner") && t.case_id) {
+        const co = caseOwnerById.get(String(t.case_id));
+        addId(co?.owner_id);
+        addId(co?.manager_id);
+      }
+      if (hasRole("reporting manager") && t.owner_id) {
+        addId(reportingMgrByOwner.get(String(t.owner_id)));
+      }
+    }
+    // Always fall back to owner + co-owners if no specific roles matched
+    if (recipients.size === 0) {
+      addId(t.owner_id as string | null);
+      for (const co of ((t.co_owner_ids as string[]) || [])) addId(co);
+    }
+    for (const u of recipients) add(u, bucketKey, line);
   }
   for (const s of stages || []) {
     const c = (Array.isArray(s.kase) ? s.kase[0] : s.kase) as { case_no: string; owner_id: string | null; manager_id: string | null; status: string; is_deleted: boolean } | null;
