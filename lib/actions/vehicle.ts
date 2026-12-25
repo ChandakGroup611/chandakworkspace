@@ -5634,6 +5634,7 @@ export interface VehiclePartLineItemInput {
   tds_rate?: number;
   tds_deduction?: number;
   other_deductions?: number;
+  other_deductions_note?: string;
   manufacturing_date?: string;
   expiry_date?: string;
   warranty_type?: string;
@@ -5775,6 +5776,7 @@ export async function createVehiclePartsBatchAction(
           tds_rate: tdsRate,
           tds_deduction: tdsDeduction,
           other_deductions: otherDeductions,
+          other_deductions_note: otherDeductions > 0 ? (item.other_deductions_note?.trim() || undefined) : undefined,
           net_invoiced: finalPurchaseAmount
         }
       };

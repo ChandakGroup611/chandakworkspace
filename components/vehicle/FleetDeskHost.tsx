@@ -1333,6 +1333,7 @@ export default function FleetDeskHost({
     tds_rate: number;
     tds_deduction: number;
     other_deductions: number;
+    other_deductions_note: string;
     purchase_amount: number;
     manufacturing_date: string;
     expiry_date: string;
@@ -1376,6 +1377,7 @@ export default function FleetDeskHost({
       tds_rate: 0,
       tds_deduction: 0,
       other_deductions: 0,
+      other_deductions_note: "",
       purchase_amount: 0,
       manufacturing_date: "",
       expiry_date: "",
@@ -1863,6 +1865,7 @@ export default function FleetDeskHost({
   const [newMaintTdsRate, setNewMaintTdsRate] = useState<number>(0);
   const [newMaintTdsAmount, setNewMaintTdsAmount] = useState<number>(0);
   const [newMaintOtherDeductions, setNewMaintOtherDeductions] = useState<number>(0);
+  const [newMaintOtherDeductionsNote, setNewMaintOtherDeductionsNote] = useState<string>("");
   const [newMaintCost, setNewMaintCost] = useState<number>(0);
   const [newMaintPaymentMode, setNewMaintPaymentMode] = useState("UPI / Bank Transfer");
   const [newMaintPaymentStatus, setNewMaintPaymentStatus] = useState("PAID");
@@ -1895,6 +1898,7 @@ export default function FleetDeskHost({
   const [editMaintTdsRate, setEditMaintTdsRate] = useState<number>(0);
   const [editMaintTdsAmount, setEditMaintTdsAmount] = useState<number>(0);
   const [editMaintOtherDeductions, setEditMaintOtherDeductions] = useState<number>(0);
+  const [editMaintOtherDeductionsNote, setEditMaintOtherDeductionsNote] = useState<string>("");
   const [editMaintCost, setEditMaintCost] = useState<number>(0);
   const [editMaintPaymentMode, setEditMaintPaymentMode] = useState("UPI / Bank Transfer");
   const [editMaintPaymentStatus, setEditMaintPaymentStatus] = useState("PAID");
@@ -2375,6 +2379,7 @@ export default function FleetDeskHost({
     setNewMaintTdsRate(0);
     setNewMaintTdsAmount(0);
     setNewMaintOtherDeductions(0);
+    setNewMaintOtherDeductionsNote("");
     setNewMaintCost(0);
     setNewMaintPaymentMode("UPI / Bank Transfer");
     setNewMaintPaymentStatus("PAID");
@@ -2415,6 +2420,7 @@ export default function FleetDeskHost({
     setEditMaintTdsRate(tdsR);
     setEditMaintTdsAmount(tdsAmt);
     setEditMaintOtherDeductions(otherDed);
+    setEditMaintOtherDeductionsNote(partsData.other_deductions_note || "");
     setEditMaintCost(Number(m.cost) || 0);
     setEditMaintPaymentMode(partsData.payment_mode || "UPI / Bank Transfer");
     setEditMaintPaymentStatus(partsData.payment_status || "PAID");
@@ -6994,6 +7000,11 @@ export default function FleetDeskHost({
       triggerToast("Next Service Due Odometer must be greater than Current Service Odometer.", true);
       return;
     }
+    if ((Number(newMaintOtherDeductions) || 0) > 0 && !newMaintOtherDeductionsNote.trim()) {
+      setNewMaintActiveSection("BILLING_FORECAST");
+      triggerToast("Please specify what the other deduction is for.", true);
+      return;
+    }
 
     setModalSubmitting(true);
     try {
@@ -7017,6 +7028,7 @@ export default function FleetDeskHost({
         tds_rate: Number(newMaintTdsRate) || 0,
         tds_amount: Number(newMaintTdsAmount) || 0,
         other_deductions: Number(newMaintOtherDeductions) || 0,
+        other_deductions_note: (Number(newMaintOtherDeductions) || 0) > 0 ? newMaintOtherDeductionsNote.trim() : undefined,
         net_amount: Number(newMaintCost) || 0,
         payment_mode: newMaintPaymentMode,
         payment_status: newMaintPaymentStatus,
@@ -7105,6 +7117,11 @@ export default function FleetDeskHost({
       triggerToast("Next Service Due Odometer must be greater than Current Service Odometer.", true);
       return;
     }
+    if ((Number(editMaintOtherDeductions) || 0) > 0 && !editMaintOtherDeductionsNote.trim()) {
+      setEditMaintActiveSection("BILLING_FORECAST");
+      triggerToast("Please specify what the other deduction is for.", true);
+      return;
+    }
 
     setModalSubmitting(true);
     try {
@@ -7133,6 +7150,7 @@ export default function FleetDeskHost({
         tds_rate: Number(editMaintTdsRate) || 0,
         tds_amount: Number(editMaintTdsAmount) || 0,
         other_deductions: Number(editMaintOtherDeductions) || 0,
+        other_deductions_note: (Number(editMaintOtherDeductions) || 0) > 0 ? editMaintOtherDeductionsNote.trim() : undefined,
         net_amount: Number(editMaintCost) || 0,
         payment_mode: editMaintPaymentMode,
         payment_status: editMaintPaymentStatus,
@@ -7432,6 +7450,7 @@ export default function FleetDeskHost({
       let pTdsR = 0;
       let pTdsDed = 0;
       let pOtherDed = 0;
+      let pOtherDedNote = "";
 
       if (p.notes) {
         try {
@@ -7445,6 +7464,7 @@ export default function FleetDeskHost({
               pTdsR = Number(parsed.tax_breakdown.tds_rate) || 0;
               pTdsDed = Number(parsed.tax_breakdown.tds_deduction) || 0;
               pOtherDed = Number(parsed.tax_breakdown.other_deductions) || 0;
+              pOtherDedNote = String(parsed.tax_breakdown.other_deductions_note || "");
             }
           }
         } catch {}
@@ -7479,6 +7499,7 @@ export default function FleetDeskHost({
         tds_rate: pTdsR,
         tds_deduction: pTdsDed,
         other_deductions: pOtherDed,
+        other_deductions_note: pOtherDedNote,
         purchase_amount: Number(p.purchase_amount) || roundTo2(Math.max(0, taxable + pTaxAmt - pTdsDed - pOtherDed)),
         manufacturing_date: normalizeDateToInputFormat(p.manufacturing_date),
         expiry_date: normalizeDateToInputFormat(p.expiry_date),
@@ -7538,6 +7559,12 @@ export default function FleetDeskHost({
         setActivePartLineIndex(i);
         setPartItemActiveSection("WARRANTY_RENEWAL");
         triggerToast(`Line item #${i + 1} (${item.name}): Please specify renewal due date.`, true);
+        return;
+      }
+      if ((Number(item.other_deductions) || 0) > 0 && !item.other_deductions_note?.trim()) {
+        setActivePartLineIndex(i);
+        setPartItemActiveSection("PRICING_TAX");
+        triggerToast(`Line item #${i + 1} (${item.name}): Please specify what the other deduction is for.`, true);
         return;
       }
     }
@@ -7617,6 +7644,7 @@ export default function FleetDeskHost({
               tds_rate: tdsRate,
               tds_deduction: tdsDeduction,
               other_deductions: otherDeductions,
+              other_deductions_note: otherDeductions > 0 ? (item.other_deductions_note?.trim() || undefined) : undefined,
               net_invoiced: finalPurchaseAmount
             }
           };
@@ -7672,6 +7700,7 @@ export default function FleetDeskHost({
               tds_rate: tdsRate,
               tds_deduction: tdsDeduction,
               other_deductions: otherDeductions,
+              other_deductions_note: otherDeductions > 0 ? (item.other_deductions_note?.trim() || undefined) : undefined,
               discount: discount
             });
           }
@@ -7776,6 +7805,7 @@ export default function FleetDeskHost({
               tds_rate: tdsRate,
               tds_deduction: tdsDeduction,
               other_deductions: otherDeductions,
+              other_deductions_note: otherDeductions > 0 ? (item.other_deductions_note?.trim() || undefined) : undefined,
               purchase_amount: finalPurchaseAmount,
               manufacturing_date: item.manufacturing_date || undefined,
               expiry_date: item.expiry_date || undefined,
@@ -21524,6 +21554,22 @@ export default function FleetDeskHost({
                           />
                         </div>
 
+                        {(Number(newMaintOtherDeductions) || 0) > 0 && (
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-semibold block mb-1 text-danger-text">
+                              What is this other deduction for? *
+                            </label>
+                            <AppInput
+                              type="text"
+                              value={newMaintOtherDeductionsNote}
+                              onChange={(e) => setNewMaintOtherDeductionsNote(e.target.value)}
+                              placeholder="e.g., Advance paid, goodwill discount, warranty claim"
+                              className="h-9 text-xs"
+                              required
+                            />
+                          </div>
+                        )}
+
                         <div>
                           <label className="text-xs font-semibold block mb-1 text-muted-foreground">
                             GST rate (%)
@@ -22336,6 +22382,22 @@ export default function FleetDeskHost({
                           />
                         </div>
 
+                        {(Number(editMaintOtherDeductions) || 0) > 0 && (
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-semibold block mb-1 text-danger-text">
+                              What is this other deduction for? *
+                            </label>
+                            <AppInput
+                              type="text"
+                              value={editMaintOtherDeductionsNote}
+                              onChange={(e) => setEditMaintOtherDeductionsNote(e.target.value)}
+                              placeholder="e.g., Advance paid, goodwill discount, warranty claim"
+                              className="h-9 text-xs"
+                              required
+                            />
+                          </div>
+                        )}
+
                         <div>
                           <label className="text-xs font-semibold block mb-1 text-muted-foreground">
                             GST rate (%)
@@ -22922,9 +22984,12 @@ export default function FleetDeskHost({
                           </div>
                         )}
                         {Boolean(partsData?.other_deductions) && Number(partsData.other_deductions) > 0 && (
-                          <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span>Other deductions / advances:</span>
-                            <span className="font-mono font-medium">
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                            <span>
+                              Other deductions / advances
+                              {partsData?.other_deductions_note ? ` (${partsData.other_deductions_note})` : ""}:
+                            </span>
+                            <span className="font-mono font-medium shrink-0">
                               -₹{Number(partsData.other_deductions).toLocaleString("en-IN")}
                             </span>
                           </div>
@@ -24149,6 +24214,21 @@ export default function FleetDeskHost({
                               className="font-mono"
                             />
                           </div>
+                          {(Number(activeItem.other_deductions) || 0) > 0 && (
+                            <div className="sm:col-span-2">
+                              <label className="text-xs font-semibold block mb-1 text-danger-text">
+                                What is this other deduction for? *
+                              </label>
+                              <AppInput
+                                type="text"
+                                value={activeItem.other_deductions_note || ""}
+                                onChange={(e) => updateActivePartLineItem({ other_deductions_note: e.target.value })}
+                                placeholder="e.g., Advance paid, goodwill discount, warranty claim"
+                                className="text-xs"
+                                required
+                              />
+                            </div>
+                          )}
                           <div>
                             <label className="text-xs font-semibold block mb-1 font-bold text-foreground">Item net amount (₹)</label>
                             <AppInput
@@ -32397,9 +32477,12 @@ export default function FleetDeskHost({
                           </div>
                         )}
                         {tb && tb.other_deductions > 0 && (
-                          <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span>Other Deductions:</span>
-                            <span className="font-mono font-medium">-₹{Number(tb.other_deductions).toLocaleString("en-IN")}</span>
+                          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                            <span>
+                              Other deductions
+                              {tb.other_deductions_note ? ` (${tb.other_deductions_note})` : ""}:
+                            </span>
+                            <span className="font-mono font-medium shrink-0">-₹{Number(tb.other_deductions).toLocaleString("en-IN")}</span>
                           </div>
                         )}
                         <div className="pt-2 border-t border-border flex items-center justify-between text-sm font-bold">
