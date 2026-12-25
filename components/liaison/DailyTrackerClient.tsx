@@ -673,8 +673,8 @@ export function DailyTrackerClient({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filtered.map((r) => (
-                    <tr key={r.id} className="hover:bg-surface-hover">
-                      <td className="max-w-[300px] px-4 py-2.5">
+                    <tr key={r.id} className="align-top hover:bg-surface-hover">
+                      <td className="min-w-[200px] max-w-[280px] overflow-hidden break-words px-4 py-2.5 align-top">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {r.task_no && r.task_id ? (
                             <Link href={`/liaison/tasks/${r.task_id}`} className="font-mono text-[12px] font-semibold text-primary hover:underline">
@@ -1170,23 +1170,23 @@ function HalfDayLog({ notes, first, second }: { notes?: string | null; first: st
   const p = parseSessionNotes(notes, first, second);
   if (!p.h1Note && !p.h2Note && !p.fdNote) return null;
   return (
-    <dl className="mt-1.5 space-y-0.5 text-[12px] leading-snug">
+    <dl className="mt-1.5 space-y-1 text-[12px] leading-snug">
       {p.h1Note && (
-        <div className="flex gap-1.5">
-          <dt className="shrink-0 font-medium text-subtle">1st half{p.h1Cat ? ` (${p.h1Cat})` : ""}:</dt>
-          <dd className="whitespace-pre-line text-foreground">{p.h1Note}</dd>
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+          <dt className="font-medium text-subtle break-words">1st half{p.h1Cat ? ` (${p.h1Cat})` : ""}:</dt>
+          <dd className="min-w-0 break-words whitespace-pre-line text-foreground">{p.h1Note}</dd>
         </div>
       )}
       {p.h2Note && (
-        <div className="flex gap-1.5">
-          <dt className="shrink-0 font-medium text-subtle">2nd half{p.h2Cat ? ` (${p.h2Cat})` : ""}:</dt>
-          <dd className="whitespace-pre-line text-foreground">{p.h2Note}</dd>
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+          <dt className="font-medium text-subtle break-words">2nd half{p.h2Cat ? ` (${p.h2Cat})` : ""}:</dt>
+          <dd className="min-w-0 break-words whitespace-pre-line text-foreground">{p.h2Note}</dd>
         </div>
       )}
       {p.fdNote && (
-        <div className="flex gap-1.5">
-          <dt className="shrink-0 font-medium text-subtle">Full day{p.fdCat ? ` (${p.fdCat})` : ""}:</dt>
-          <dd className="whitespace-pre-line text-foreground">{p.fdNote}</dd>
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+          <dt className="font-medium text-subtle break-words">Full day{p.fdCat ? ` (${p.fdCat})` : ""}:</dt>
+          <dd className="min-w-0 break-words whitespace-pre-line text-foreground">{p.fdNote}</dd>
         </div>
       )}
     </dl>

@@ -272,10 +272,13 @@ export function MultiLineActivityModal({
           const ms = opts.milestones.find((m) => m.id === patch.case_id);
           next.status = ms ? ms.status : "";
           clearLineError(uid, "status");
-          if (patch.case_id && isCreate) {
-            const dup = findDuplicate(next.project_id, patch.case_id, "");
-            if (dup) {
-              setDupCtx({ lineUid: uid, target: "milestone", existing: dup });
+          if (isCreate) {
+            if (patch.case_id) {
+              const dup = findDuplicate(next.project_id, patch.case_id, "");
+              if (dup) setDupCtx({ lineUid: uid, target: "milestone", existing: dup });
+            } else if (next.project_id) {
+              const dup = findDuplicate(next.project_id, "", "");
+              if (dup) setDupCtx({ lineUid: uid, target: "project", existing: dup });
             }
           }
         }
@@ -492,6 +495,24 @@ export function MultiLineActivityModal({
         }, 30);
       }
       return;
+    }
+
+    // Check against existing activities for this date BEFORE saving — always show the proper warning popup
+    // (covers auto-selected Project on Create modal open, Milestone-level, and Stage-level identically).
+    if (isCreate || isEdit) {
+      const excludeId = isEdit ? activeRecord?.id || null : null;
+      for (const l of lines) {
+        if (!l.project_id) continue;
+        const dup = findDuplicate(l.project_id, l.case_id, l.stage_id, excludeId);
+        if (dup) {
+          setDupCtx({
+            lineUid: l.uid,
+            target: l.stage_id ? "stage" : l.case_id ? "milestone" : "project",
+            existing: dup,
+          });
+          return;
+        }
+      }
     }
 
     setSaving(true);
