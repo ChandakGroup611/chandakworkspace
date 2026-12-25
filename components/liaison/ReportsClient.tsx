@@ -288,7 +288,7 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
             compact
-            title={query || caseId ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
+            title={query || caseIds.length > 0 ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
             description={tab === "stages" && onlyLate && !query ? "Every milestone stage is currently on plan." : undefined}
             action={
               tab === "stages" && onlyLate && !query ? (
