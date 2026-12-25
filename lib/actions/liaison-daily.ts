@@ -48,6 +48,7 @@ import {
 } from "@/lib/liaison/stage-sync";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
+import { formatSessionNotes, parseSessionNotes } from "@/lib/liaison/session-notes";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -4035,6 +4036,232 @@ export async function reopenLiaisonStageForActivity(stageId: string): Promise<Re
   return ok({ id: String(stageId), status: "In progress" });
 }
 
+export interface ExistingDayActivityRef {
+  id: string;
+  log_date: string;
+  project_id: string;
+  case_id: string | null;
+  stage_id: string | null;
+  status: string;
+  activity_type: string;
+  notes: string | null;
+  first_half_log: string | null;
+  second_half_log: string | null;
+  due_date: string | null;
+  user_name: string;
+  label: string;
+  can_edit: boolean;
+}
+
+export async function getExistingActivitiesForDate(
+  activityDate: string
+): Promise<Result<ExistingDayActivityRef[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const targetDate = DATE_RE.test(activityDate || "") ? activityDate : todayIST();
+  let q = supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select(
+      "id, log_date, user_id, created_by, project_id, case_id, stage_id, status, activity_type, notes, first_half_log, second_half_log, due_date, approval_status"
+    )
+    .eq("log_date", targetDate)
+    .eq("is_deleted", false)
+    .order("created_at", { ascending: false });
+  if (ctx.projectIds) {
+    q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  const { data: logs, error } = await q;
+  if (error) return fail(error.message);
+  const rows = (logs || []).filter((r: any) => Boolean(r.case_id || r.stage_id));
+  if (!rows.length) return ok([]);
+
+  const caseIds = Array.from(new Set(rows.map((r: any) => r.case_id).filter(Boolean) as string[]));
+  const stageIds = Array.from(new Set(rows.map((r: any) => r.stage_id).filter(Boolean) as string[]));
+  const userIds = Array.from(new Set(rows.map((r: any) => r.user_id).filter(Boolean) as string[]));
+  const [cRes, sRes, uRes] = await Promise.all([
+    caseIds.length
+      ? supabaseAdmin.from("liaison_cases").select("id, case_no, title").in("id", caseIds)
+      : Promise.resolve({ data: [] as any[] }),
+    stageIds.length
+      ? supabaseAdmin.from("liaison_case_stages").select("id, seq, name").in("id", stageIds)
+      : Promise.resolve({ data: [] as any[] }),
+    userIds.length
+      ? supabaseAdmin.from("user_master").select("id, full_name").in("id", userIds)
+      : Promise.resolve({ data: [] as any[] }),
+  ]);
+  const caseMap = new Map((cRes.data || []).map((c: any) => [String(c.id), `${c.case_no} · ${c.title}`]));
+  const stageMap = new Map((sRes.data || []).map((s: any) => [String(s.id), `${s.seq}. ${s.name}`]));
+  const userMap = new Map((uRes.data || []).map((u: any) => [String(u.id), String(u.full_name || "Officer")]));
+  const canEditAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const canEdit = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
+
+  return ok(
+    rows.map((r: any) => {
+      const cLabel = r.case_id ? caseMap.get(String(r.case_id)) || "Milestone" : "";
+      const sLabel = r.stage_id ? stageMap.get(String(r.stage_id)) || "Stage" : "";
+      const isOwner = r.user_id === ctx.userId || r.created_by === ctx.userId;
+      return {
+        id: String(r.id),
+        log_date: String(r.log_date),
+        project_id: String(r.project_id),
+        case_id: r.case_id ? String(r.case_id) : null,
+        stage_id: r.stage_id ? String(r.stage_id) : null,
+        status: String(r.status || "Open"),
+        activity_type: String(r.activity_type || "Other"),
+        notes: r.notes ? String(r.notes) : null,
+        first_half_log: r.first_half_log ? String(r.first_half_log) : null,
+        second_half_log: r.second_half_log ? String(r.second_half_log) : null,
+        due_date: r.due_date ? String(r.due_date) : null,
+        user_name: userMap.get(String(r.user_id)) || "Officer",
+        label: sLabel ? `${sLabel} (${cLabel})` : cLabel,
+        can_edit: canEdit && (canEditAny || isOwner) && (!isSignOffLocked(r.approval_status) || hasPerm(ctx, "LIAISON_MANAGE")),
+      };
+    })
+  );
+}
+
+export async function updateDailyActivityStructured(
+  rowId: string,
+  input: {
+    activity_date: string;
+    project_id: string;
+    case_id?: string | null;
+    stage_id?: string | null;
+    status?: string | null;
+    first_half_category?: string;
+    first_half?: string;
+    second_half_category?: string;
+    second_half?: string;
+    full_day_category?: string;
+    full_day?: string;
+  }
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const { data: log } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("*")
+    .eq("id", rowId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
+
+  const passedDeadline = await checkParentDeadlinePassed(log.case_id, log.stage_id);
+  if (passedDeadline) {
+    return fail(`Parent deadline passed (${passedDeadline}) — this activity is view only and cannot be edited.`);
+  }
+
+  const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily work logs.");
+  if (!canAny && !isOwner) return fail("You can only edit your own daily logs.");
+  if (isSignOffLocked(log.approval_status) && !hasPerm(ctx, "LIAISON_MANAGE")) {
+    return fail(
+      log.approval_status === "Approved"
+        ? "This log is already signed off, so it can no longer be changed."
+        : "This log is waiting for sign-off. Ask the approver to send it back before you change it."
+    );
+  }
+
+  if (!input.project_id || !inScope(ctx, input.project_id)) return fail("Select a valid project.");
+  const logDate = DATE_RE.test(input.activity_date || "") ? input.activity_date : String(log.log_date);
+  const caseId = input.case_id || null;
+  const stageId = input.stage_id || null;
+
+  const formatted = formatSessionNotes({
+    h1Cat: input.first_half_category || "",
+    h1Note: input.first_half || "",
+    h2Cat: input.second_half_category || "",
+    h2Note: input.second_half || "",
+    fdCat: input.full_day_category || "",
+    fdNote: input.full_day || "",
+  });
+
+  if (!formatted.hasHalf && !formatted.hasFull) {
+    return fail("Fill at least 1st Half, 2nd Half, or Full Day note.");
+  }
+  if (formatted.hasConflict) {
+    return fail("Cannot save both Half-day (1st/2nd) and Full Day notes together. Clear one side first.");
+  }
+  if (String(input.first_half || "").trim() && !String(input.first_half_category || "").trim()) {
+    return fail("Select 1st Half Category.");
+  }
+  if (String(input.second_half || "").trim() && !String(input.second_half_category || "").trim()) {
+    return fail("Select 2nd Half Category.");
+  }
+  if (String(input.full_day || "").trim() && !String(input.full_day_category || "").trim()) {
+    return fail("Select Full Day Category.");
+  }
+
+  // Enforce 1 activity per day per Milestone / per Stage (excluding this row)
+  if (caseId) {
+    let dupQ = supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("id")
+      .eq("log_date", logDate)
+      .eq("project_id", input.project_id)
+      .eq("case_id", caseId)
+      .eq("is_deleted", false)
+      .neq("id", rowId)
+      .limit(1);
+    dupQ = stageId ? dupQ.eq("stage_id", stageId) : dupQ.is("stage_id", null);
+    const { data: dupRows } = await dupQ;
+    if (dupRows && dupRows.length > 0) {
+      return fail(
+        stageId
+          ? "An activity is already created for this stage on the selected date."
+          : "An activity is already created for this milestone on the selected date."
+      );
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const targetStatus = stageId || caseId ? String(input.status || "Open").trim() : "Open";
+
+  const { error: updErr } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .update({
+      log_date: logDate,
+      project_id: input.project_id,
+      case_id: caseId,
+      stage_id: stageId,
+      activity_title: formatted.summaryText,
+      activity_type: formatted.primaryCat,
+      status: targetStatus,
+      notes: formatted.combined,
+      first_half_log: formatted.firstHalfLog,
+      second_half_log: formatted.secondHalfLog,
+      completed_at: targetStatus === "Done" || targetStatus === "Completed" || targetStatus === "Closed" ? nowIso : null,
+      updated_by: ctx.userId,
+      updated_at: nowIso,
+    })
+    .eq("id", rowId);
+  if (updErr) return fail(updErr.message);
+
+  // Sync status strictly to Stage or Milestone
+  if (stageId && input.status) {
+    const { error: sErr } = await supabaseAdmin
+      .from("liaison_case_stages")
+      .update({ status: input.status })
+      .eq("id", stageId);
+    if (sErr) return fail(`Activity updated, but stage status sync failed: ${sErr.message}`);
+  } else if (caseId && input.status) {
+    const { error: cErr } = await supabaseAdmin
+      .from("liaison_cases")
+      .update({ status: input.status, updated_at: nowIso })
+      .eq("id", caseId);
+    if (cErr) return fail(`Activity updated, but milestone status sync failed: ${cErr.message}`);
+  }
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/timeline");
+  revalidatePath("/liaison/performance");
+  revalidatePath("/liaison/reports");
+  return ok({ id: rowId });
+}
+
 export async function saveMultiLineActivities(input: {
   activity_date: string;
   lines: MultiActivityLineInput[];
@@ -4050,6 +4277,19 @@ export async function saveMultiLineActivities(input: {
   const rowsToInsert: any[] = [];
   const milestoneStatusUpdates: { id: string; status: string }[] = [];
   const stageStatusUpdates: { id: string; status: string }[] = [];
+  const batchKeys = new Set<string>();
+
+  // Load existing milestone/stage activities for this date once
+  const { data: existingForDate } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("project_id, case_id, stage_id")
+    .eq("log_date", logDate)
+    .eq("is_deleted", false)
+    .not("case_id", "is", null);
+
+  const existingKeys = new Set(
+    (existingForDate || []).map((r: any) => `${r.project_id}|${r.case_id || ""}|${r.stage_id || ""}`)
+  );
 
   for (let i = 0; i < input.lines.length; i++) {
     const l = input.lines[i];
@@ -4066,17 +4306,40 @@ export async function saveMultiLineActivities(input: {
     if (!h1 && !h2 && !fd) {
       return fail(`Line #${i + 1}: Fill at least 1st Half, 2nd Half, or Full Day note.`);
     }
+    if ((h1 || h2) && fd) {
+      return fail(`Line #${i + 1}: Cannot enter both Half-day (1st/2nd) and Full Day notes together.`);
+    }
     if (h1 && !c1) return fail(`Line #${i + 1}: Select 1st Half Category.`);
     if (h2 && !c2) return fail(`Line #${i + 1}: Select 2nd Half Category.`);
     if (fd && !c3) return fail(`Line #${i + 1}: Select Full Day Category.`);
 
-    const primaryCat = (h1 ? c1 : h2 ? c2 : c3) || "Other";
-    const parts: string[] = [];
-    if (h1) parts.push(`[1st Half · ${c1}] ${h1}`);
-    if (h2) parts.push(`[2nd Half · ${c2}] ${h2}`);
-    if (fd) parts.push(`[Full Day · ${c3}] ${fd}`);
-    const combined = parts.join(" | ").slice(0, 2000);
-    const summaryText = (fd || h1 || h2).slice(0, 80);
+    if (l.case_id) {
+      const key = `${l.project_id}|${l.case_id}|${l.stage_id || ""}`;
+      if (existingKeys.has(key)) {
+        return fail(
+          l.stage_id
+            ? `Line #${i + 1}: An activity is already created for this stage on ${logDate}. Please edit the existing activity.`
+            : `Line #${i + 1}: An activity is already created for this milestone on ${logDate}. Please edit the existing activity.`
+        );
+      }
+      if (batchKeys.has(key)) {
+        return fail(
+          l.stage_id
+            ? `Line #${i + 1}: Duplicate stage in this batch for ${logDate}. Only one activity per stage per day is allowed.`
+            : `Line #${i + 1}: Duplicate milestone in this batch for ${logDate}. Only one activity per milestone per day is allowed.`
+        );
+      }
+      batchKeys.add(key);
+    }
+
+    const formatted = formatSessionNotes({
+      h1Cat: c1,
+      h1Note: h1,
+      h2Cat: c2,
+      h2Note: h2,
+      fdCat: c3,
+      fdNote: fd,
+    });
 
     // Status applies strictly to Milestone or Stage — never standalone Activity status
     const targetStatus = l.stage_id || l.case_id ? String(l.status || "Open").trim() : "Open";
@@ -4088,15 +4351,15 @@ export async function saveMultiLineActivities(input: {
       task_id: null,
       case_id: l.case_id || null,
       stage_id: l.stage_id || null,
-      activity_title: summaryText,
-      activity_type: primaryCat,
+      activity_title: formatted.summaryText,
+      activity_type: formatted.primaryCat,
       status: targetStatus,
       priority: "Medium",
       start_date: logDate,
       due_date: logDate,
-      notes: combined,
-      first_half_log: h1 || fd || null,
-      second_half_log: h2 || fd || null,
+      notes: formatted.combined,
+      first_half_log: formatted.firstHalfLog,
+      second_half_log: formatted.secondHalfLog,
       completed_at: targetStatus === "Done" || targetStatus === "Completed" || targetStatus === "Closed" ? nowIso : null,
       approval_status: "Draft",
       created_by: ctx.userId,
@@ -4240,6 +4503,7 @@ export async function saveQuickActivityBatchUpdates(
     const h2 = String(u.second_half || "").trim();
     const fd = String(u.full_day || "").trim();
     if (!h1 && !h2 && !fd) return fail("Fill at least 1st Half, 2nd Half, or Full Day for every selected activity.");
+    if ((h1 || h2) && fd) return fail("Cannot enter both Half-day (1st/2nd) and Full Day notes together.");
 
     const { data: orig } = await supabaseAdmin
       .from("liaison_daily_work_logs")

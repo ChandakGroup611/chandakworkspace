@@ -87,9 +87,16 @@ export function ActivityQuickUpdateModal({
     let firstBadId: string | null = null;
     const nextRows = rows.map((r) => {
       if (!r.checked) return r;
-      if (!r.first_half.trim() && !r.second_half.trim() && !r.full_day.trim()) {
+      const h1 = r.first_half.trim();
+      const h2 = r.second_half.trim();
+      const fd = r.full_day.trim();
+      if (!h1 && !h2 && !fd) {
         if (!firstBadId) firstBadId = `qu-h1-${r.id}`;
         return { ...r, error: "Fill at least 1st Half, 2nd Half, or Full Day." };
+      }
+      if ((h1 || h2) && fd) {
+        if (!firstBadId) firstBadId = `qu-fd-${r.id}`;
+        return { ...r, error: "Cannot save both Half-day and Full Day together." };
       }
       return { ...r, error: undefined };
     });
@@ -194,53 +201,71 @@ export function ActivityQuickUpdateModal({
                         )}
                       </select>
                     </div>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div>
-                        <label htmlFor={`qu-h1-${r.id}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
-                          1st Half <span className="text-danger-text">*</span>
-                        </label>
-                        <textarea
-                          id={`qu-h1-${r.id}`}
-                          rows={2}
-                          value={r.first_half}
-                          onChange={(e) => updateRow(r.id, { first_half: e.target.value })}
-                          placeholder="Morning update"
-                          className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none ${
-                            r.error ? "border-danger" : "border-border focus:border-primary"
-                          }`}
-                        />
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        {(() => {
+                          const has1 = Boolean(r.first_half.trim());
+                          const has2 = Boolean(r.second_half.trim());
+                          const has3 = Boolean(r.full_day.trim());
+                          const hasHalf = has1 || has2;
+                          const freezeFull = hasHalf && !has3;
+                          const freezeHalf = has3 && !hasHalf;
+                          return (
+                            <>
+                              <div className={freezeHalf ? "opacity-50" : ""}>
+                                <label htmlFor={`qu-h1-${r.id}`} className="mb-1 flex items-center justify-between text-[11.5px] font-semibold text-foreground">
+                                  <span>1st Half</span>
+                                  {freezeHalf && <span className="text-[10px] font-semibold text-warning-text">Frozen</span>}
+                                </label>
+                                <textarea
+                                  id={`qu-h1-${r.id}`}
+                                  rows={2}
+                                  disabled={freezeHalf}
+                                  value={r.first_half}
+                                  onChange={(e) => updateRow(r.id, { first_half: e.target.value })}
+                                  placeholder="Morning update"
+                                  className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
+                                    r.error ? "border-danger" : "border-border focus:border-primary"
+                                  }`}
+                                />
+                              </div>
+                              <div className={freezeHalf ? "opacity-50" : ""}>
+                                <label htmlFor={`qu-h2-${r.id}`} className="mb-1 flex items-center justify-between text-[11.5px] font-semibold text-foreground">
+                                  <span>2nd Half</span>
+                                  {freezeHalf && <span className="text-[10px] font-semibold text-warning-text">Frozen</span>}
+                                </label>
+                                <textarea
+                                  id={`qu-h2-${r.id}`}
+                                  rows={2}
+                                  disabled={freezeHalf}
+                                  value={r.second_half}
+                                  onChange={(e) => updateRow(r.id, { second_half: e.target.value })}
+                                  placeholder="Afternoon update"
+                                  className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
+                                    r.error ? "border-danger" : "border-border focus:border-primary"
+                                  }`}
+                                />
+                              </div>
+                              <div className={freezeFull ? "opacity-50" : ""}>
+                                <label htmlFor={`qu-fd-${r.id}`} className="mb-1 flex items-center justify-between text-[11.5px] font-semibold text-foreground">
+                                  <span>Full Day</span>
+                                  {freezeFull && <span className="text-[10px] font-semibold text-warning-text">Frozen</span>}
+                                </label>
+                                <textarea
+                                  id={`qu-fd-${r.id}`}
+                                  rows={2}
+                                  disabled={freezeFull}
+                                  value={r.full_day}
+                                  onChange={(e) => updateRow(r.id, { full_day: e.target.value })}
+                                  placeholder="Full day update"
+                                  className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
+                                    r.error ? "border-danger" : "border-border focus:border-primary"
+                                  }`}
+                                />
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
-                      <div>
-                        <label htmlFor={`qu-h2-${r.id}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
-                          2nd Half <span className="text-danger-text">*</span>
-                        </label>
-                        <textarea
-                          id={`qu-h2-${r.id}`}
-                          rows={2}
-                          value={r.second_half}
-                          onChange={(e) => updateRow(r.id, { second_half: e.target.value })}
-                          placeholder="Afternoon update"
-                          className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none ${
-                            r.error ? "border-danger" : "border-border focus:border-primary"
-                          }`}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor={`qu-fd-${r.id}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
-                          Full Day <span className="text-danger-text">*</span>
-                        </label>
-                        <textarea
-                          id={`qu-fd-${r.id}`}
-                          rows={2}
-                          value={r.full_day}
-                          onChange={(e) => updateRow(r.id, { full_day: e.target.value })}
-                          placeholder="Full day update"
-                          className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none ${
-                            r.error ? "border-danger" : "border-border focus:border-primary"
-                          }`}
-                        />
-                      </div>
-                    </div>
                     {r.error && (
                       <p className="text-[11.5px] font-semibold text-danger-text">{r.error}</p>
                     )}

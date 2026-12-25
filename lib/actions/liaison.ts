@@ -27,6 +27,7 @@ import {
   type PackStageDraft,
 } from "@/lib/liaison/project-pack";
 import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
+import { parseSessionNotes, formatSessionCell } from "@/lib/liaison/session-notes";
 import { processStageBoundaryGovernance } from "@/lib/liaison/extension-workflow";
 import {
   findOpenStageDependencies,
@@ -4508,6 +4509,7 @@ export interface LiaisonReports {
     id: string;
     case_id: string | null;
     case_no: string;
+    stage_id: string | null;
     project_name: string;
     task_id: string | null;
     log_date: string;
@@ -4517,6 +4519,12 @@ export interface LiaisonReports {
     status: string;
     user_name: string;
     note: string;
+    h1_cat: string;
+    h1_note: string;
+    h2_cat: string;
+    h2_note: string;
+    fd_cat: string;
+    fd_note: string;
   }[];
   stages: { case_id: string; case_no: string; case_title: string; project_name: string; seq: number; name: string; responsible_party: string | null; status: string; planned_start: string | null; planned_end: string | null; actual_end: string | null; delay_days: number | null; original_start_date: string | null; original_end_date: string | null; extended_start_date: string | null; extended_end_date: string | null; extended_days: number; extension_count: number; last_extended_at: string | null; last_extended_by_name: string | null }[];
   letters: { case_id: string; case_no: string; direction: string; ref_no: string | null; letter_date: string; subject: string; party: string | null; reply_due: string | null; status: string; days_overdue: number | null }[];
@@ -4556,7 +4564,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     supabaseAdmin.from("liaison_case_risks").select("case_id, risk, impact, likelihood, status, mitigation").eq("is_deleted", false).in("case_id", inIds),
     supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("id, log_date, user_id, project_id, case_id, task_id, activity_title, activity_type, status, notes, first_half_log, second_half_log")
+      .select("id, log_date, user_id, project_id, case_id, stage_id, task_id, activity_title, activity_type, status, notes, first_half_log, second_half_log")
       .in("project_id", inProjIds)
       .order("log_date", { ascending: false })
       .limit(500),
@@ -4594,24 +4602,43 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   }
   const projNameById = new Map(cases.map((c) => [c.project_id, c.project_name]));
   const daily_activities: LiaisonReports["daily_activities"] = (dailyLogs.data || []).map((l: any) => {
-    const has1 = Boolean(String(l.first_half_log || "").trim());
-    const has2 = Boolean(String(l.second_half_log || "").trim());
+    const parsed = parseSessionNotes(
+      l.notes,
+      l.first_half_log,
+      l.second_half_log,
+      l.activity_type || undefined
+    );
+    const has1 = Boolean(parsed.h1Note);
+    const has2 = Boolean(parsed.h2Note);
+    const has3 = Boolean(parsed.fdNote);
     const session: "1st half" | "2nd half" | "Full day" =
-      has1 && has2 ? "Full day" : has2 ? "2nd half" : "1st half";
-    const note = String(l.notes || l.first_half_log || l.second_half_log || l.activity_title || "").trim();
+      has3 || (has1 && has2) ? "Full day" : has2 ? "2nd half" : "1st half";
+    const summaryParts = [
+      parsed.h1Note ? formatSessionCell(parsed.h1Cat, parsed.h1Note) : "",
+      parsed.h2Note ? formatSessionCell(parsed.h2Cat, parsed.h2Note) : "",
+      parsed.fdNote ? formatSessionCell(parsed.fdCat, parsed.fdNote) : "",
+    ].filter(Boolean);
+    const note = summaryParts.join(" | ") || String(l.activity_title || "").trim();
     return {
       id: String(l.id),
       case_id: l.case_id ? String(l.case_id) : null,
       case_no: l.case_id ? cn(String(l.case_id)) : "—",
+      stage_id: l.stage_id ? String(l.stage_id) : null,
       project_name: projNameById.get(String(l.project_id)) || "—",
       task_id: l.task_id ? String(l.task_id) : null,
       log_date: String(l.log_date || today).slice(0, 10),
       session,
       mode: l.task_id ? "Task-Based" : "General",
       category: String(l.activity_type || "Other"),
-      status: String(l.status || "In progress"),
+      status: l.stage_id || l.case_id ? String(l.status || "Open") : "—",
       user_name: l.user_id ? stageExtMap.get(String(l.user_id)) || "—" : "—",
       note,
+      h1_cat: parsed.h1Cat,
+      h1_note: parsed.h1Note,
+      h2_cat: parsed.h2Cat,
+      h2_note: parsed.h2Note,
+      fd_cat: parsed.fdCat,
+      fd_note: parsed.fdNote,
     };
   });
   return ok({

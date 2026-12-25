@@ -29,41 +29,6 @@ const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`}
 function columns(today: string) {
   const daily: Col<LiaisonReports["daily_activities"][number]>[] = [
     { header: "Date", value: (r) => fmtDate(r.log_date), width: 13 },
-    {
-      header: "Session",
-      value: (r) => r.session,
-      cell: (r) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-            r.session === "1st half"
-              ? "bg-info-soft text-info-text"
-              : r.session === "2nd half"
-                ? "bg-warning-soft text-warning-text"
-                : "bg-success-soft text-success-text"
-          }`}
-        >
-          {r.session}
-        </span>
-      ),
-      width: 12,
-    },
-    {
-      header: "Type",
-      value: (r) => r.mode,
-      cell: (r) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-            r.mode === "Task-Based"
-              ? "bg-primary/10 text-primary"
-              : "bg-sunken text-subtle"
-          }`}
-        >
-          {r.mode}
-        </span>
-      ),
-      width: 12,
-    },
-    { header: "Category", value: (r) => r.category, width: 18 },
     { header: "Project", value: (r) => r.project_name, width: 18 },
     {
       header: "Milestone",
@@ -71,9 +36,79 @@ function columns(today: string) {
       cell: (r) => (r.case_id ? caseLink(r.case_id, r.case_no) : "—"),
       width: 11,
     },
-    { header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 14 },
+    {
+      header: "Status",
+      value: (r) =>
+        r.stage_id ? `Stage: ${r.status}` : r.case_id ? `Milestone: ${r.status}` : "—",
+      cell: (r) =>
+        r.stage_id ? (
+          <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text whitespace-nowrap">
+            Stage: {r.status}
+          </span>
+        ) : r.case_id ? (
+          <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary whitespace-nowrap">
+            Milestone: {r.status}
+          </span>
+        ) : (
+          <span className="text-[12px] text-muted">—</span>
+        ),
+      width: 22,
+    },
     { header: "Logged by", value: (r) => r.user_name, width: 18 },
-    { header: "What was done", value: (r) => r.note, width: 46 },
+    {
+      header: "1st Half (Category + Note)",
+      value: (r) => (r.h1_note ? (r.h1_cat ? `${r.h1_cat} · ${r.h1_note}` : r.h1_note) : "—"),
+      cell: (r) =>
+        r.h1_note ? (
+          <div className="space-y-0.5 max-w-[240px]">
+            {r.h1_cat && (
+              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+                {r.h1_cat}
+              </span>
+            )}
+            <div className="text-[12px] text-foreground whitespace-pre-wrap">{r.h1_note}</div>
+          </div>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+      width: 34,
+    },
+    {
+      header: "2nd Half (Category + Note)",
+      value: (r) => (r.h2_note ? (r.h2_cat ? `${r.h2_cat} · ${r.h2_note}` : r.h2_note) : "—"),
+      cell: (r) =>
+        r.h2_note ? (
+          <div className="space-y-0.5 max-w-[240px]">
+            {r.h2_cat && (
+              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+                {r.h2_cat}
+              </span>
+            )}
+            <div className="text-[12px] text-foreground whitespace-pre-wrap">{r.h2_note}</div>
+          </div>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+      width: 34,
+    },
+    {
+      header: "Full Day (Category + Note)",
+      value: (r) => (r.fd_note ? (r.fd_cat ? `${r.fd_cat} · ${r.fd_note}` : r.fd_note) : "—"),
+      cell: (r) =>
+        r.fd_note ? (
+          <div className="space-y-0.5 max-w-[240px]">
+            {r.fd_cat && (
+              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+                {r.fd_cat}
+              </span>
+            )}
+            <div className="text-[12px] text-foreground whitespace-pre-wrap">{r.fd_note}</div>
+          </div>
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+      width: 34,
+    },
   ];
   const stages: Col<LiaisonReports["stages"][number]>[] = [
     { header: "Milestone", value: (r) => r.case_no, cell: (r) => caseLink(r.case_id, r.case_no), width: 10 },

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { Copy, Loader2, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Copy, Loader2, Lock, Plus, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import {
   Dialog,
@@ -12,14 +12,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  getExistingActivitiesForDate,
   getMultiActivityOptions,
   reopenLiaisonMilestoneForActivity,
   reopenLiaisonStageForActivity,
   saveMultiLineActivities,
+  updateDailyActivityStructured,
+  type ExistingDayActivityRef,
   type MultiActivityOptions,
 } from "@/lib/actions/liaison-daily";
 import { CASE_STATUSES, STAGE_STATUSES } from "@/lib/liaison/constants";
-import { todayIST } from "@/lib/utils/date-utils";
+import { parseSessionNotes } from "@/lib/liaison/session-notes";
+import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 
 const CATEGORIES = [
   "Authority visit",
@@ -29,6 +33,22 @@ const CATEGORIES = [
   "Document submission",
   "Other",
 ] as const;
+
+export interface ActivityModalRecord {
+  id: string;
+  log_date: string;
+  project_id: string;
+  case_id: string | null;
+  stage_id: string | null;
+  status: string;
+  activity_type?: string | null;
+  notes?: string | null;
+  first_half_log?: string | null;
+  second_half_log?: string | null;
+  due_date?: string | null;
+  user_name?: string | null;
+  can_edit?: boolean;
+}
 
 interface ActivityLine {
   uid: string;
@@ -56,67 +76,168 @@ interface LineError {
 let uidSeq = 1;
 const makeUid = () => `al-${Date.now()}-${uidSeq++}`;
 
+function toActivityLineFromRecord(rec: ActivityModalRecord): ActivityLine {
+  const parsed = parseSessionNotes(
+    rec.notes,
+    rec.first_half_log,
+    rec.second_half_log,
+    rec.activity_type || undefined
+  );
+  return {
+    uid: makeUid(),
+    project_id: rec.project_id || "",
+    case_id: rec.case_id || "",
+    stage_id: rec.stage_id || "",
+    status: rec.stage_id || rec.case_id ? rec.status || "" : "",
+    first_half_category: parsed.h1Cat,
+    first_half: parsed.h1Note,
+    second_half_category: parsed.h2Cat,
+    second_half: parsed.h2Note,
+    full_day_category: parsed.fdCat,
+    full_day: parsed.fdNote,
+  };
+}
+
 export function MultiLineActivityModal({
   open,
   onOpenChange,
+  mode = "create",
+  initialRecord = null,
   defaultProjectId,
   defaultCaseId,
   defaultStageId,
   onSaved,
+  onSwitchToEdit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  mode?: "create" | "edit" | "view";
+  initialRecord?: ActivityModalRecord | null;
   defaultProjectId?: string | null;
   defaultCaseId?: string | null;
   defaultStageId?: string | null;
   onSaved?: () => void;
+  onSwitchToEdit?: (rec: ActivityModalRecord) => void;
 }) {
+  const [activeMode, setActiveMode] = useState<"create" | "edit" | "view">(mode);
+  const [activeRecord, setActiveRecord] = useState<ActivityModalRecord | null>(initialRecord);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [opts, setOpts] = useState<MultiActivityOptions>({ projects: [], milestones: [], stages: [] });
+  const [existingForDate, setExistingForDate] = useState<ExistingDayActivityRef[]>([]);
   const [activityDate, setActivityDate] = useState(() => todayIST());
   const [lines, setLines] = useState<ActivityLine[]>([]);
   const [errors, setErrors] = useState<Record<string, LineError>>({});
   const [reopenCtx, setReopenCtx] = useState<{ lineUid: string; kind: "milestone" | "stage" } | null>(null);
   const [reopeningId, setReopeningId] = useState<string | null>(null);
+  const [dupCtx, setDupCtx] = useState<{
+    lineUid: string;
+    target: "milestone" | "stage";
+    existing: ExistingDayActivityRef;
+  } | null>(null);
+
+  const isView = activeMode === "view";
+  const isEdit = activeMode === "edit";
+  const isCreate = activeMode === "create";
 
   useEffect(() => {
     if (!open) return;
-    setActivityDate(todayIST());
+    setActiveMode(mode);
+    setActiveRecord(initialRecord);
     setErrors({});
     setReopenCtx(null);
+    setDupCtx(null);
+
+    const initDate =
+      (mode === "edit" || mode === "view") && initialRecord?.log_date
+        ? initialRecord.log_date.slice(0, 10)
+        : todayIST();
+    setActivityDate(initDate);
+
     setLoading(true);
-    getMultiActivityOptions().then((res) => {
-      setLoading(false);
-      if (!res.success) {
-        toast.error(res.error || "Could not load projects.");
-        return;
+    Promise.all([getMultiActivityOptions(), getExistingActivitiesForDate(initDate)]).then(
+      ([res, existingRes]) => {
+        setLoading(false);
+        if (!res.success) {
+          toast.error(res.error || "Could not load projects.");
+          return;
+        }
+        setOpts(res.data);
+        setExistingForDate(existingRes.success ? existingRes.data : []);
+
+        if ((mode === "edit" || mode === "view") && initialRecord) {
+          setLines([toActivityLineFromRecord(initialRecord)]);
+          return;
+        }
+
+        const initProj = defaultProjectId || res.data.projects[0]?.id || "";
+        const initMs = defaultCaseId
+          ? res.data.milestones.find((m) => m.id === defaultCaseId && !m.is_closed)
+          : undefined;
+        const initSt = defaultStageId
+          ? res.data.stages.find((s) => s.id === defaultStageId && !s.is_closed)
+          : undefined;
+        setLines([
+          {
+            uid: makeUid(),
+            project_id: initMs?.project_id || initProj,
+            case_id: initMs?.id || "",
+            stage_id: initSt?.id || "",
+            status: initSt?.status || initMs?.status || "",
+            first_half_category: "",
+            first_half: "",
+            second_half_category: "",
+            second_half: "",
+            full_day_category: "",
+            full_day: "",
+          },
+        ]);
       }
-      setOpts(res.data);
-      const initProj = defaultProjectId || res.data.projects[0]?.id || "";
-      const initMs = defaultCaseId
-        ? res.data.milestones.find((m) => m.id === defaultCaseId && !m.is_closed)
-        : undefined;
-      const initSt = defaultStageId
-        ? res.data.stages.find((s) => s.id === defaultStageId && !s.is_closed)
-        : undefined;
-      setLines([
-        {
-          uid: makeUid(),
-          project_id: initMs?.project_id || initProj,
-          case_id: initMs?.id || "",
-          stage_id: initSt?.id || "",
-          status: initSt?.status || initMs?.status || "",
-          first_half_category: "",
-          first_half: "",
-          second_half_category: "",
-          second_half: "",
-          full_day_category: "",
-          full_day: "",
-        },
-      ]);
-    });
-  }, [open, defaultProjectId, defaultCaseId, defaultStageId]);
+    );
+  }, [open, mode, initialRecord, defaultProjectId, defaultCaseId, defaultStageId]);
+
+  const handleDateChange = async (nextDate: string) => {
+    setActivityDate(nextDate);
+    if (!nextDate) return;
+    const res = await getExistingActivitiesForDate(nextDate);
+    if (!res.success) return;
+    setExistingForDate(res.data);
+    if (isCreate) {
+      for (const l of lines) {
+        if (!l.project_id || !l.case_id) continue;
+        const dup = res.data.find(
+          (r) =>
+            r.project_id === l.project_id &&
+            r.case_id === l.case_id &&
+            (r.stage_id || "") === (l.stage_id || "")
+        );
+        if (dup) {
+          setDupCtx({
+            lineUid: l.uid,
+            target: l.stage_id ? "stage" : "milestone",
+            existing: dup,
+          });
+          break;
+        }
+      }
+    }
+  };
+
+  const findDuplicate = (
+    projectId: string,
+    caseId: string,
+    stageId: string,
+    excludeRowId?: string | null
+  ): ExistingDayActivityRef | undefined => {
+    if (!projectId || !caseId) return undefined;
+    return existingForDate.find(
+      (r) =>
+        r.id !== excludeRowId &&
+        r.project_id === projectId &&
+        r.case_id === caseId &&
+        (r.stage_id || "") === (stageId || "")
+    );
+  };
 
   const clearLineError = (uid: string, field: keyof LineError) => {
     setErrors((prev) => {
@@ -129,6 +250,7 @@ export function MultiLineActivityModal({
   };
 
   const updateLine = (uid: string, patch: Partial<ActivityLine>) => {
+    if (isView) return;
     setLines((prev) =>
       prev.map((l) => {
         if (l.uid !== uid) return l;
@@ -144,12 +266,24 @@ export function MultiLineActivityModal({
           const ms = opts.milestones.find((m) => m.id === patch.case_id);
           next.status = ms ? ms.status : "";
           clearLineError(uid, "status");
+          if (patch.case_id && isCreate) {
+            const dup = findDuplicate(next.project_id, patch.case_id, "");
+            if (dup) {
+              setDupCtx({ lineUid: uid, target: "milestone", existing: dup });
+            }
+          }
         }
         if (patch.stage_id !== undefined && patch.stage_id !== l.stage_id) {
           const st = opts.stages.find((s) => s.id === patch.stage_id);
           const ms = opts.milestones.find((m) => m.id === next.case_id);
           next.status = st ? st.status : ms ? ms.status : "";
           clearLineError(uid, "status");
+          if (patch.stage_id && isCreate) {
+            const dup = findDuplicate(next.project_id, next.case_id, patch.stage_id);
+            if (dup) {
+              setDupCtx({ lineUid: uid, target: "stage", existing: dup });
+            }
+          }
         }
         if (patch.status !== undefined) clearLineError(uid, "status");
         if (patch.first_half_category !== undefined) clearLineError(uid, "cat1");
@@ -238,9 +372,56 @@ export function MultiLineActivityModal({
     setReopenCtx(null);
   };
 
+  const handleDupChangeSelection = () => {
+    if (!dupCtx) return;
+    const { lineUid, target } = dupCtx;
+    setDupCtx(null);
+    if (target === "stage") {
+      updateLine(lineUid, { stage_id: "" });
+    } else {
+      updateLine(lineUid, { case_id: "", stage_id: "", status: "" });
+    }
+  };
+
+  const handleDupEditExisting = () => {
+    if (!dupCtx) return;
+    const ex = dupCtx.existing;
+    setDupCtx(null);
+    const rec: ActivityModalRecord = {
+      id: ex.id,
+      log_date: ex.log_date,
+      project_id: ex.project_id,
+      case_id: ex.case_id,
+      stage_id: ex.stage_id,
+      status: ex.status,
+      activity_type: ex.activity_type,
+      notes: ex.notes,
+      first_half_log: ex.first_half_log,
+      second_half_log: ex.second_half_log,
+      due_date: ex.due_date,
+      user_name: ex.user_name,
+      can_edit: ex.can_edit,
+    };
+    if (onSwitchToEdit) {
+      onSwitchToEdit(rec);
+    }
+    setActiveMode(ex.can_edit ? "edit" : "view");
+    setActiveRecord(rec);
+    setActivityDate(rec.log_date.slice(0, 10));
+    setErrors({});
+    setLines([toActivityLineFromRecord(rec)]);
+    toast.info(
+      ex.can_edit
+        ? "Opened existing activity in Edit mode."
+        : "Opened existing activity in View mode (read-only)."
+    );
+  };
+
   const handleSave = async () => {
+    if (isView) return;
     const nextErrs: Record<string, LineError> = {};
     let firstBadElId: string | null = null;
+    const batchKeys = new Set<string>();
 
     for (const l of lines) {
       const le: LineError = {};
@@ -256,8 +437,11 @@ export function MultiLineActivityModal({
       const h2 = l.second_half.trim();
       const fd = l.full_day.trim();
       if (!h1 && !h2 && !fd) {
-        le.session = "Fill at least 1st Half, 2nd Half, or Full Day.";
+        le.session = "Fill at least 1st Half Note, 2nd Half Note, or Full Day Note.";
         if (!firstBadElId) firstBadElId = `al-h1-${l.uid}`;
+      } else if ((h1 || h2) && fd) {
+        le.session = "Cannot save both Half-day (1st/2nd) and Full Day notes together. Clear one side first.";
+        if (!firstBadElId) firstBadElId = `al-fd-${l.uid}`;
       }
       if (h1 && !l.first_half_category) {
         le.cat1 = "Select 1st Half Category.";
@@ -271,6 +455,18 @@ export function MultiLineActivityModal({
         le.cat3 = "Select Full Day Category.";
         if (!firstBadElId) firstBadElId = `al-c3-${l.uid}`;
       }
+
+      if (l.case_id && isCreate) {
+        const key = `${l.project_id}|${l.case_id}|${l.stage_id || ""}`;
+        if (batchKeys.has(key)) {
+          le.status = l.stage_id
+            ? "Duplicate stage in this batch for this day."
+            : "Duplicate milestone in this batch for this day.";
+          if (!firstBadElId) firstBadElId = l.stage_id ? `al-sg-${l.uid}` : `al-ms-${l.uid}`;
+        }
+        batchKeys.add(key);
+      }
+
       if (Object.keys(le).length > 0) nextErrs[l.uid] = le;
     }
 
@@ -287,20 +483,54 @@ export function MultiLineActivityModal({
     }
 
     setSaving(true);
-    const res = await saveMultiLineActivities({
-      activity_date: activityDate,
-      lines: lines.map((l) => ({
+    if (isEdit && activeRecord) {
+      const l = lines[0];
+      const h1 = l.first_half.trim();
+      const h2 = l.second_half.trim();
+      const fd = l.full_day.trim();
+      const res = await updateDailyActivityStructured(activeRecord.id, {
+        activity_date: activityDate,
         project_id: l.project_id,
         case_id: l.case_id || null,
         stage_id: l.stage_id || null,
         status: l.stage_id || l.case_id ? l.status : null,
-        first_half_category: l.first_half_category,
-        first_half: l.first_half,
-        second_half_category: l.second_half_category,
-        second_half: l.second_half,
-        full_day_category: l.full_day_category,
-        full_day: l.full_day,
-      })),
+        first_half_category: h1 ? l.first_half_category : "",
+        first_half: h1,
+        second_half_category: h2 ? l.second_half_category : "",
+        second_half: h2,
+        full_day_category: fd ? l.full_day_category : "",
+        full_day: fd,
+      });
+      setSaving(false);
+      if (!res.success) {
+        toast.error(res.error || "Could not update activity.");
+        return;
+      }
+      toast.success("Activity updated.");
+      onOpenChange(false);
+      onSaved?.();
+      return;
+    }
+
+    const res = await saveMultiLineActivities({
+      activity_date: activityDate,
+      lines: lines.map((l) => {
+        const h1 = l.first_half.trim();
+        const h2 = l.second_half.trim();
+        const fd = l.full_day.trim();
+        return {
+          project_id: l.project_id,
+          case_id: l.case_id || null,
+          stage_id: l.stage_id || null,
+          status: l.stage_id || l.case_id ? l.status : null,
+          first_half_category: h1 ? l.first_half_category : "",
+          first_half: h1,
+          second_half_category: h2 ? l.second_half_category : "",
+          second_half: h2,
+          full_day_category: fd ? l.full_day_category : "",
+          full_day: fd,
+        };
+      }),
     });
     setSaving(false);
     if (!res.success) {
@@ -320,6 +550,20 @@ export function MultiLineActivityModal({
     ? opts.stages.filter((s) => s.case_id === reopenLine.case_id && s.is_closed)
     : [];
 
+  const titleText = isView
+    ? "View Daily Activity"
+    : isEdit
+    ? "Edit Daily Activity"
+    : "Log Daily Activities";
+
+  const parentDeadlinePassed = Boolean(
+    isView &&
+      activeRecord &&
+      (activeRecord.case_id || activeRecord.stage_id) &&
+      activeRecord.due_date &&
+      activeRecord.due_date.slice(0, 10) < todayIST()
+  );
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -327,9 +571,11 @@ export function MultiLineActivityModal({
           <DialogHeader>
             <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
               <div>
-                <DialogTitle>Log Daily Activities</DialogTitle>
+                <DialogTitle>{titleText}</DialogTitle>
                 <p className="text-[12px] text-muted">
-                  All boxes start blank. Fill at least one session (Category + Note). Status applies to Milestone / Stage only.
+                  {isView
+                    ? "Read-only view matching the exact activity form."
+                    : "Note text controls freeze: filling 1st or 2nd Half Note freezes Full Day; filling Full Day Note freezes 1st & 2nd Half."}
                 </p>
               </div>
               <label className="flex items-center gap-2 text-[12px] font-semibold text-foreground">
@@ -337,12 +583,20 @@ export function MultiLineActivityModal({
                 <input
                   type="date"
                   value={activityDate}
-                  onChange={(e) => setActivityDate(e.target.value)}
-                  className="h-9 rounded-md border border-border bg-surface px-2.5 text-[13px]"
+                  disabled={isView}
+                  onChange={(e) => handleDateChange(e.target.value)}
+                  className="h-9 rounded-md border border-border bg-surface px-2.5 text-[13px] disabled:bg-sunken disabled:opacity-80"
                 />
               </label>
             </div>
           </DialogHeader>
+
+          {parentDeadlinePassed && activeRecord?.due_date && (
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-sunken px-3 py-2 text-[12px] font-medium text-muted">
+              <Lock className="h-3.5 w-3.5" aria-hidden />
+              Parent deadline passed ({formatTenantDate(activeRecord.due_date)}) — view only.
+            </div>
+          )}
 
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-muted">
@@ -353,53 +607,68 @@ export function MultiLineActivityModal({
               {lines.map((l, idx) => {
                 const le = errors[l.uid] || {};
                 const openMilestones = opts.milestones.filter(
-                  (m) => m.project_id === l.project_id && !m.is_closed
+                  (m) => m.project_id === l.project_id && (!m.is_closed || m.id === l.case_id)
                 );
                 const closedMilestones = opts.milestones.filter(
-                  (m) => m.project_id === l.project_id && m.is_closed
+                  (m) => m.project_id === l.project_id && m.is_closed && m.id !== l.case_id
                 );
-                const openStages = opts.stages.filter((s) => s.case_id === l.case_id && !s.is_closed);
-                const closedStages = opts.stages.filter((s) => s.case_id === l.case_id && s.is_closed);
+                const openStages = opts.stages.filter(
+                  (s) => s.case_id === l.case_id && (!s.is_closed || s.id === l.stage_id)
+                );
+                const closedStages = opts.stages.filter(
+                  (s) => s.case_id === l.case_id && s.is_closed && s.id !== l.stage_id
+                );
                 const hasStatusTarget = Boolean(l.stage_id || l.case_id);
                 const fieldBase =
-                  "h-9 w-full rounded-md border bg-surface px-2.5 text-[13px] text-foreground focus:outline-none";
+                  "h-9 w-full rounded-md border bg-surface px-2.5 text-[13px] text-foreground focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed";
+
+                // Pure Note-text freeze rule (identical in Create and Edit)
+                const has1 = Boolean(l.first_half.trim());
+                const has2 = Boolean(l.second_half.trim());
+                const has3 = Boolean(l.full_day.trim());
+                const hasHalf = has1 || has2;
+                const hasConflict = hasHalf && has3;
+                const freezeFull = !isView && !hasConflict && hasHalf;
+                const freezeHalf = !isView && !hasConflict && has3;
 
                 return (
                   <div
                     key={l.uid}
                     className={`rounded-xl border p-3 space-y-2.5 ${
-                      Object.keys(le).length > 0
+                      Object.keys(le).length > 0 || hasConflict
                         ? "border-danger bg-danger-soft/20"
                         : "border-border bg-sunken/30"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-                      <span className="text-[12.5px] font-bold text-foreground">
-                        Activity #{idx + 1}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <AppButton
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => copyLine(l.uid)}
-                          leftIcon={<Copy className="h-3.5 w-3.5" />}
-                        >
-                          Copy line
-                        </AppButton>
-                        <AppButton
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={lines.length <= 1}
-                          onClick={() => removeLine(l.uid)}
-                          className="text-danger-text border-danger/30 hover:bg-danger-soft"
-                          leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-                        >
-                          Delete
-                        </AppButton>
+                    {isCreate && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                        <span className="text-[12.5px] font-bold text-foreground">
+                          Activity #{idx + 1}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <AppButton
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => copyLine(l.uid)}
+                            leftIcon={<Copy className="h-3.5 w-3.5" />}
+                          >
+                            Copy line
+                          </AppButton>
+                          <AppButton
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={lines.length <= 1}
+                            onClick={() => removeLine(l.uid)}
+                            className="text-danger-text border-danger/30 hover:bg-danger-soft"
+                            leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                          >
+                            Delete
+                          </AppButton>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 ${hasStatusTarget ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
                       <div>
@@ -409,6 +678,7 @@ export function MultiLineActivityModal({
                         <select
                           id={`al-proj-${l.uid}`}
                           value={l.project_id}
+                          disabled={isView}
                           onChange={(e) => updateLine(l.uid, { project_id: e.target.value })}
                           className={`${fieldBase} ${le.project_id ? "border-danger" : "border-border focus:border-primary"}`}
                         >
@@ -427,10 +697,11 @@ export function MultiLineActivityModal({
                         <select
                           id={`al-ms-${l.uid}`}
                           value={l.case_id}
+                          disabled={isView}
                           onChange={(e) => updateLine(l.uid, { case_id: e.target.value })}
                           className={`${fieldBase} border-border focus:border-primary`}
                         >
-                          <option value="">Select milestone</option>
+                          <option value="">Project only (no milestone)</option>
                           {openMilestones.map((m) => (
                             <option key={m.id} value={m.id}>{m.case_no} · {m.title}</option>
                           ))}
@@ -444,11 +715,11 @@ export function MultiLineActivityModal({
                         <select
                           id={`al-sg-${l.uid}`}
                           value={l.stage_id}
-                          disabled={!l.case_id || openStages.length === 0}
+                          disabled={isView || !l.case_id || openStages.length === 0}
                           onChange={(e) => updateLine(l.uid, { stage_id: e.target.value })}
-                          className={`${fieldBase} border-border focus:border-primary disabled:opacity-50`}
+                          className={`${fieldBase} border-border focus:border-primary disabled:opacity-60`}
                         >
-                          <option value="">{openStages.length ? "Select stage" : "No open stages"}</option>
+                          <option value="">{openStages.length ? "No stage (Milestone level)" : "No open stages"}</option>
                           {openStages.map((s) => (
                             <option key={s.id} value={s.id}>{s.seq}. {s.name}</option>
                           ))}
@@ -472,6 +743,7 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-st-${l.uid}`}
                             value={l.status}
+                            disabled={isView}
                             onChange={(e) => updateLine(l.uid, { status: e.target.value })}
                             className={`${fieldBase} ${
                               le.status
@@ -493,7 +765,7 @@ export function MultiLineActivityModal({
                       )}
                     </div>
 
-                    {(closedMilestones.length > 0 || closedStages.length > 0) && (
+                    {!isView && (closedMilestones.length > 0 || closedStages.length > 0) && (
                       <div className="flex flex-wrap gap-2">
                         {closedMilestones.length > 0 && (
                           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning-text">
@@ -526,10 +798,42 @@ export function MultiLineActivityModal({
                       </div>
                     )}
 
-                    {/* 3 Independent Session Blocks — separate Category per session, all start completely blank */}
+                    {hasConflict && !isView && (
+                      <div className="flex items-center gap-2 rounded-lg border border-danger/40 bg-danger-soft px-2.5 py-1.5 text-[11.5px] font-medium text-danger-text">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        Legacy conflict: both Half-day and Full Day notes are filled. Clear either side to proceed.
+                      </div>
+                    )}
+
+                    {/* 3 Independent Session Blocks — pure Note-text freeze rule */}
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      <div className={`space-y-2 rounded-lg border p-2.5 bg-surface ${le.session || le.cat1 ? "border-danger" : "border-border"}`}>
-                        <div className="text-[12px] font-bold text-primary">1st Half</div>
+                      <div
+                        className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
+                          freezeHalf
+                            ? "border-dashed border-border bg-sunken opacity-50"
+                            : le.session || le.cat1
+                            ? "border-danger bg-surface"
+                            : has1
+                            ? "border-primary bg-surface"
+                            : "border-border bg-surface"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[12px] font-bold text-primary">
+                          <span>1st Half</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              freezeHalf
+                                ? "border border-warning-border bg-warning-soft text-warning-text"
+                                : hasConflict
+                                ? "bg-danger-soft text-danger-text"
+                                : has1
+                                ? "bg-accent-soft text-primary"
+                                : "bg-sunken text-muted"
+                            }`}
+                          >
+                            {freezeHalf ? "Frozen" : hasConflict ? "Conflict" : has1 ? "Active" : "Open"}
+                          </span>
+                        </div>
                         <div>
                           <label htmlFor={`al-c1-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
                             1st Half Category
@@ -537,11 +841,15 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-c1-${l.uid}`}
                             value={l.first_half_category}
+                            disabled={isView || freezeHalf}
                             onChange={(e) => updateLine(l.uid, { first_half_category: e.target.value })}
                             className={`${fieldBase} ${le.cat1 ? "border-danger" : "border-border focus:border-primary"}`}
                           >
                             <option value="">Select category</option>
                             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                            {l.first_half_category && !(CATEGORIES as readonly string[]).includes(l.first_half_category) && (
+                              <option value={l.first_half_category}>{l.first_half_category}</option>
+                            )}
                           </select>
                           {le.cat1 && <p className="mt-1 text-[11px] font-medium text-danger-text">{le.cat1}</p>}
                         </div>
@@ -553,15 +861,41 @@ export function MultiLineActivityModal({
                             id={`al-h1-${l.uid}`}
                             rows={2}
                             value={l.first_half}
+                            disabled={isView || freezeHalf}
                             onChange={(e) => updateLine(l.uid, { first_half: e.target.value })}
-                            placeholder="Morning activity"
-                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none"
+                            placeholder={isView ? "—" : "Morning activity"}
+                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed"
                           />
                         </div>
                       </div>
 
-                      <div className={`space-y-2 rounded-lg border p-2.5 bg-surface ${le.session || le.cat2 ? "border-danger" : "border-border"}`}>
-                        <div className="text-[12px] font-bold text-primary">2nd Half</div>
+                      <div
+                        className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
+                          freezeHalf
+                            ? "border-dashed border-border bg-sunken opacity-50"
+                            : le.session || le.cat2
+                            ? "border-danger bg-surface"
+                            : has2
+                            ? "border-primary bg-surface"
+                            : "border-border bg-surface"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[12px] font-bold text-primary">
+                          <span>2nd Half</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              freezeHalf
+                                ? "border border-warning-border bg-warning-soft text-warning-text"
+                                : hasConflict
+                                ? "bg-danger-soft text-danger-text"
+                                : has2
+                                ? "bg-accent-soft text-primary"
+                                : "bg-sunken text-muted"
+                            }`}
+                          >
+                            {freezeHalf ? "Frozen" : hasConflict ? "Conflict" : has2 ? "Active" : "Open"}
+                          </span>
+                        </div>
                         <div>
                           <label htmlFor={`al-c2-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
                             2nd Half Category
@@ -569,11 +903,15 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-c2-${l.uid}`}
                             value={l.second_half_category}
+                            disabled={isView || freezeHalf}
                             onChange={(e) => updateLine(l.uid, { second_half_category: e.target.value })}
                             className={`${fieldBase} ${le.cat2 ? "border-danger" : "border-border focus:border-primary"}`}
                           >
                             <option value="">Select category</option>
                             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                            {l.second_half_category && !(CATEGORIES as readonly string[]).includes(l.second_half_category) && (
+                              <option value={l.second_half_category}>{l.second_half_category}</option>
+                            )}
                           </select>
                           {le.cat2 && <p className="mt-1 text-[11px] font-medium text-danger-text">{le.cat2}</p>}
                         </div>
@@ -585,15 +923,41 @@ export function MultiLineActivityModal({
                             id={`al-h2-${l.uid}`}
                             rows={2}
                             value={l.second_half}
+                            disabled={isView || freezeHalf}
                             onChange={(e) => updateLine(l.uid, { second_half: e.target.value })}
-                            placeholder="Afternoon activity"
-                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none"
+                            placeholder={isView ? "—" : "Afternoon activity"}
+                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed"
                           />
                         </div>
                       </div>
 
-                      <div className={`space-y-2 rounded-lg border p-2.5 bg-surface ${le.session || le.cat3 ? "border-danger" : "border-border"}`}>
-                        <div className="text-[12px] font-bold text-primary">Full Day</div>
+                      <div
+                        className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
+                          freezeFull
+                            ? "border-dashed border-border bg-sunken opacity-50"
+                            : le.session || le.cat3
+                            ? "border-danger bg-surface"
+                            : has3
+                            ? "border-primary bg-surface"
+                            : "border-border bg-surface"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[12px] font-bold text-primary">
+                          <span>Full Day</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              freezeFull
+                                ? "border border-warning-border bg-warning-soft text-warning-text"
+                                : hasConflict
+                                ? "bg-danger-soft text-danger-text"
+                                : has3
+                                ? "bg-accent-soft text-primary"
+                                : "bg-sunken text-muted"
+                            }`}
+                          >
+                            {freezeFull ? "Frozen" : hasConflict ? "Conflict" : has3 ? "Active" : "Open"}
+                          </span>
+                        </div>
                         <div>
                           <label htmlFor={`al-c3-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
                             Full Day Category
@@ -601,11 +965,15 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-c3-${l.uid}`}
                             value={l.full_day_category}
+                            disabled={isView || freezeFull}
                             onChange={(e) => updateLine(l.uid, { full_day_category: e.target.value })}
                             className={`${fieldBase} ${le.cat3 ? "border-danger" : "border-border focus:border-primary"}`}
                           >
                             <option value="">Select category</option>
                             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                            {l.full_day_category && !(CATEGORIES as readonly string[]).includes(l.full_day_category) && (
+                              <option value={l.full_day_category}>{l.full_day_category}</option>
+                            )}
                           </select>
                           {le.cat3 && <p className="mt-1 text-[11px] font-medium text-danger-text">{le.cat3}</p>}
                         </div>
@@ -617,9 +985,10 @@ export function MultiLineActivityModal({
                             id={`al-fd-${l.uid}`}
                             rows={2}
                             value={l.full_day}
+                            disabled={isView || freezeFull}
                             onChange={(e) => updateLine(l.uid, { full_day: e.target.value })}
-                            placeholder="Full day activity"
-                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none"
+                            placeholder={isView ? "—" : "Full day activity"}
+                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed"
                           />
                         </div>
                       </div>
@@ -634,23 +1003,67 @@ export function MultiLineActivityModal({
           )}
 
           <DialogFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 sm:justify-between">
-            <AppButton
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={addLine}
-              leftIcon={<Plus className="h-3.5 w-3.5" />}
-            >
-              Add activity line
-            </AppButton>
+            <div>
+              {isCreate && (
+                <AppButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addLine}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Add activity line
+                </AppButton>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <AppButton type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                Cancel
+                {isView ? "Close" : "Cancel"}
               </AppButton>
-              <AppButton type="button" variant="primary" size="sm" isLoading={saving} onClick={handleSave}>
-                Save {lines.length} {lines.length === 1 ? "activity" : "activities"}
-              </AppButton>
+              {!isView && (
+                <AppButton type="button" variant="primary" size="sm" isLoading={saving} onClick={handleSave}>
+                  {isEdit
+                    ? "Save changes"
+                    : `Save ${lines.length} ${lines.length === 1 ? "activity" : "activities"}`}
+                </AppButton>
+              )}
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Duplicate Activity Warning Popup (1 per day per Milestone or Stage) */}
+      <Dialog open={Boolean(dupCtx)} onOpenChange={(o) => !o && handleDupChangeSelection()}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-warning-text">
+              <AlertTriangle className="h-4 w-4" aria-hidden />
+              Activity already exists for this day
+            </DialogTitle>
+          </DialogHeader>
+          {dupCtx && (
+            <div className="space-y-3 text-[13px] text-foreground">
+              <p>
+                An activity is already created for this{" "}
+                <strong>{dupCtx.target === "stage" ? "stage" : "milestone"}</strong> on{" "}
+                <strong>{formatTenantDate(dupCtx.existing.log_date)}</strong>. If you want to change anything,
+                kindly edit <strong>{dupCtx.existing.label}</strong>.
+              </p>
+              <div className="rounded-lg border border-border bg-sunken/60 p-3 text-[12px]">
+                <div className="font-semibold text-primary">{dupCtx.existing.label}</div>
+                <div className="mt-0.5 text-muted">
+                  Owner: {dupCtx.existing.user_name} · Status: {dupCtx.existing.status}
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <AppButton type="button" variant="outline" size="sm" onClick={handleDupChangeSelection}>
+              Change selection
+            </AppButton>
+            <AppButton type="button" variant="primary" size="sm" onClick={handleDupEditExisting}>
+              {dupCtx?.existing.can_edit ? "Edit existing activity" : "View existing activity"}
+            </AppButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>
