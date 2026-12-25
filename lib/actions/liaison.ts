@@ -4507,9 +4507,14 @@ export async function archiveLiaisonTemplate(id: string): Promise<Result<{ id: s
 export interface LiaisonReports {
   daily_activities: {
     id: string;
+    project_id: string;
     case_id: string | null;
     case_no: string;
+    case_title: string;
+    case_status: string;
     stage_id: string | null;
+    stage_name: string;
+    stage_status: string;
     project_name: string;
     task_id: string | null;
     log_date: string;
@@ -4525,6 +4530,11 @@ export interface LiaisonReports {
     h2_note: string;
     fd_cat: string;
     fd_note: string;
+    notes: string | null;
+    first_half_log: string | null;
+    second_half_log: string | null;
+    due_date: string | null;
+    can_edit: boolean;
   }[];
   stages: { case_id: string; case_no: string; case_title: string; project_name: string; seq: number; name: string; responsible_party: string | null; status: string; planned_start: string | null; planned_end: string | null; actual_end: string | null; delay_days: number | null; original_start_date: string | null; original_end_date: string | null; extended_start_date: string | null; extended_end_date: string | null; extended_days: number; extension_count: number; last_extended_at: string | null; last_extended_by_name: string | null }[];
   letters: { case_id: string; case_no: string; direction: string; ref_no: string | null; letter_date: string; subject: string; party: string | null; reply_due: string | null; status: string; days_overdue: number | null }[];
@@ -4553,10 +4563,10 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const today = todayIST();
   const projIds = Array.from(new Set(cases.map((c) => c.project_id).filter(Boolean)));
   const inProjIds = projIds.length ? projIds : none;
-  const [stages, letters, payments, followups, risks, dailyLogs, timelines, settings] = await Promise.all([
+  const [stages, letters, payments, followups, risks, dailyLogs, timelines, settings, scopedUsers] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     allRows<any>((from, to) =>
-      supabaseAdmin.from("liaison_case_stages").select("case_id, seq, name, responsible_party, owner_id, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("case_id").order("seq").range(from, to)
+      supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, responsible_party, owner_id, status, planned_start, planned_end, actual_end, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by").in("case_id", inIds).order("case_id").order("seq").range(from, to)
     ),
     supabaseAdmin.from("liaison_letters").select("case_id, direction, ref_no, letter_date, subject, party, reply_due, status").eq("is_deleted", false).in("case_id", inIds).order("letter_date", { ascending: false }),
     supabaseAdmin.from("liaison_payments").select("case_id, amount, gst_rate, tds_rate, status").eq("is_deleted", false).in("case_id", inIds),
@@ -4564,12 +4574,14 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     supabaseAdmin.from("liaison_case_risks").select("case_id, risk, impact, likelihood, status, mitigation").eq("is_deleted", false).in("case_id", inIds),
     supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("id, log_date, user_id, project_id, case_id, stage_id, task_id, activity_title, activity_type, status, notes, first_half_log, second_half_log")
+      .select("id, log_date, user_id, created_by, project_id, case_id, stage_id, task_id, activity_title, activity_type, status, notes, first_half_log, second_half_log, due_date")
+      .eq("is_deleted", false)
       .in("project_id", inProjIds)
       .order("log_date", { ascending: false })
       .limit(500),
     loadTimelines(cases),
     readSettings(),
+    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
   ]);
   const cn = (id: string) => byId.get(id)?.case_no || "—";
   const pay = new Map<string, LiaisonReports["payments"][number]>();
@@ -4601,6 +4613,18 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
     });
   }
   const projNameById = new Map(cases.map((c) => [c.project_id, c.project_name]));
+  const scopedUserMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
+  const stageById = new Map<string, { name: string; status: string }>();
+  for (const s of stages.data || []) {
+    if (s?.id) {
+      stageById.set(String(s.id), {
+        name: String(s.name || ""),
+        status: String(s.status || "Not started"),
+      });
+    }
+  }
+  const canEditDailyAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
+  const canEditDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
   const daily_activities: LiaisonReports["daily_activities"] = (dailyLogs.data || []).map((l: any) => {
     const parsed = parseSessionNotes(
       l.notes,
@@ -4619,19 +4643,30 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       parsed.fdNote ? formatSessionCell(parsed.fdCat, parsed.fdNote) : "",
     ].filter(Boolean);
     const note = summaryParts.join(" | ") || String(l.activity_title || "").trim();
+    const cs = l.case_id ? byId.get(String(l.case_id)) : undefined;
+    const sg = l.stage_id ? stageById.get(String(l.stage_id)) : undefined;
+    const ownerId = l.user_id ? String(l.user_id) : "";
+    const resolvedOwner =
+      (ownerId && (scopedUserMap.get(ownerId) || stageExtMap.get(ownerId))) || "—";
+    const isOwner = ownerId === ctx.userId || String(l.created_by || "") === ctx.userId;
     return {
       id: String(l.id),
+      project_id: String(l.project_id),
       case_id: l.case_id ? String(l.case_id) : null,
       case_no: l.case_id ? cn(String(l.case_id)) : "—",
+      case_title: cs?.title || "",
+      case_status: cs?.status || (l.case_id ? String(l.status || "Open") : ""),
       stage_id: l.stage_id ? String(l.stage_id) : null,
+      stage_name: sg?.name || "",
+      stage_status: sg?.status || (l.stage_id ? String(l.status || "Not started") : ""),
       project_name: projNameById.get(String(l.project_id)) || "—",
       task_id: l.task_id ? String(l.task_id) : null,
       log_date: String(l.log_date || today).slice(0, 10),
       session,
       mode: l.task_id ? "Task-Based" : "General",
       category: String(l.activity_type || "Other"),
-      status: l.stage_id || l.case_id ? String(l.status || "Open") : "—",
-      user_name: l.user_id ? stageExtMap.get(String(l.user_id)) || "—" : "—",
+      status: l.stage_id ? sg?.status || String(l.status || "Not started") : l.case_id ? cs?.status || String(l.status || "Open") : "—",
+      user_name: resolvedOwner,
       note,
       h1_cat: parsed.h1Cat,
       h1_note: parsed.h1Note,
@@ -4639,6 +4674,11 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       h2_note: parsed.h2Note,
       fd_cat: parsed.fdCat,
       fd_note: parsed.fdNote,
+      notes: l.notes ? String(l.notes) : null,
+      first_half_log: l.first_half_log ? String(l.first_half_log) : null,
+      second_half_log: l.second_half_log ? String(l.second_half_log) : null,
+      due_date: l.due_date ? String(l.due_date) : null,
+      can_edit: canEditDaily && (canEditDailyAny || isOwner),
     };
   });
   return ok({

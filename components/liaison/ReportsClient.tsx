@@ -2,10 +2,11 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RowLink } from "./RowLink";
 import { toast } from "react-toastify";
 import { MultiPick, pass } from "@/components/ui/MultiPick";
-import { Download, GanttChart, Search } from "lucide-react";
+import { ArrowLeft, Download, Eye, Flag, GanttChart, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState } from "@/components/ui/feedback/States";
 import type { LiaisonReports } from "@/lib/actions/liaison";
@@ -13,6 +14,7 @@ import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
 import { downloadWorkbook, type SheetSpec } from "./excel";
+import { MultiLineActivityModal, type ActivityModalRecord } from "./MultiLineActivityModal";
 
 type Key = "daily" | "stages" | "letters" | "payments" | "risks";
 type Tab = Key | "followups";
@@ -26,41 +28,67 @@ const rowHref = (r: object): string => {
 };
 const caseLink = (id: string, no: string) => <Link href={`/liaison/cases/${id}`} className="whitespace-nowrap font-medium text-primary hover:underline">{no}</Link>;
 
-function columns(today: string) {
+function columns(
+  today: string,
+  onOpenActivity?: (r: LiaisonReports["daily_activities"][number]) => void,
+  returnHref?: string
+) {
+  const qs = (base: string) =>
+    returnHref ? `${base}${base.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(returnHref)}` : base;
+
   const daily: Col<LiaisonReports["daily_activities"][number]>[] = [
     { header: "Date", value: (r) => fmtDate(r.log_date), width: 13 },
-    { header: "Project", value: (r) => r.project_name, width: 18 },
     {
-      header: "Milestone",
-      value: (r) => r.case_no,
-      cell: (r) => (r.case_id ? caseLink(r.case_id, r.case_no) : "—"),
-      width: 11,
+      header: "Project / Milestone / Stage",
+      value: (r) =>
+        [r.project_name, r.case_title, r.stage_name].filter(Boolean).join(" / "),
+      cell: (r) => (
+        <div className="space-y-0.5 min-w-[170px]">
+          <div className="font-semibold text-heading">{r.project_name}</div>
+          {r.case_title && (
+            <div className="text-[12px] font-medium text-primary">{r.case_title}</div>
+          )}
+          {r.stage_name && (
+            <div className="text-[12px] text-info-text">{r.stage_name}</div>
+          )}
+        </div>
+      ),
+      width: 34,
     },
     {
       header: "Status",
-      value: (r) =>
-        r.stage_id ? `Stage: ${r.status}` : r.case_id ? `Milestone: ${r.status}` : "—",
+      value: (r) => {
+        const parts: string[] = [];
+        if (r.case_id && r.case_status) parts.push(`Milestone: ${r.case_status}`);
+        if (r.stage_id && r.stage_status) parts.push(`Stage: ${r.stage_status}`);
+        return parts.length ? parts.join(" | ") : "—";
+      },
       cell: (r) =>
-        r.stage_id ? (
-          <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text whitespace-nowrap">
-            Stage: {r.status}
-          </span>
-        ) : r.case_id ? (
-          <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary whitespace-nowrap">
-            Milestone: {r.status}
-          </span>
+        r.case_id || r.stage_id ? (
+          <div className="flex flex-col items-start gap-1">
+            {r.case_id && r.case_status && (
+              <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary whitespace-nowrap">
+                Milestone: {r.case_status}
+              </span>
+            )}
+            {r.stage_id && r.stage_status && (
+              <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text whitespace-nowrap">
+                Stage: {r.stage_status}
+              </span>
+            )}
+          </div>
         ) : (
           <span className="text-[12px] text-muted">—</span>
         ),
-      width: 22,
+      width: 24,
     },
-    { header: "Logged by", value: (r) => r.user_name, width: 18 },
+    { header: "Owner", value: (r) => r.user_name, width: 18 },
     {
       header: "1st Half (Category + Note)",
       value: (r) => (r.h1_note ? (r.h1_cat ? `${r.h1_cat} · ${r.h1_note}` : r.h1_note) : "—"),
       cell: (r) =>
         r.h1_note ? (
-          <div className="space-y-0.5 max-w-[240px]">
+          <div className="space-y-0.5 max-w-[220px]">
             {r.h1_cat && (
               <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                 {r.h1_cat}
@@ -71,14 +99,14 @@ function columns(today: string) {
         ) : (
           <span className="text-muted">—</span>
         ),
-      width: 34,
+      width: 30,
     },
     {
       header: "2nd Half (Category + Note)",
       value: (r) => (r.h2_note ? (r.h2_cat ? `${r.h2_cat} · ${r.h2_note}` : r.h2_note) : "—"),
       cell: (r) =>
         r.h2_note ? (
-          <div className="space-y-0.5 max-w-[240px]">
+          <div className="space-y-0.5 max-w-[220px]">
             {r.h2_cat && (
               <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                 {r.h2_cat}
@@ -89,14 +117,14 @@ function columns(today: string) {
         ) : (
           <span className="text-muted">—</span>
         ),
-      width: 34,
+      width: 30,
     },
     {
       header: "Full Day (Category + Note)",
       value: (r) => (r.fd_note ? (r.fd_cat ? `${r.fd_cat} · ${r.fd_note}` : r.fd_note) : "—"),
       cell: (r) =>
         r.fd_note ? (
-          <div className="space-y-0.5 max-w-[240px]">
+          <div className="space-y-0.5 max-w-[220px]">
             {r.fd_cat && (
               <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
                 {r.fd_cat}
@@ -107,7 +135,50 @@ function columns(today: string) {
         ) : (
           <span className="text-muted">—</span>
         ),
-      width: 34,
+      width: 30,
+    },
+    {
+      header: "Actions",
+      value: () => "",
+      cell: (r) => (
+        <div
+          className="flex flex-wrap items-center gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {onOpenActivity && (
+            <AppButton
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={() => onOpenActivity(r)}
+              leftIcon={<Eye className="h-3.5 w-3.5" />}
+            >
+              View
+            </AppButton>
+          )}
+          <Link
+            href={qs(
+              `/liaison/timeline?project=${encodeURIComponent(r.project_id)}`
+            )}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2 text-[11.5px] font-semibold text-primary hover:bg-accent-soft"
+          >
+            <GanttChart className="h-3 w-3" aria-hidden />
+            Timeline
+          </Link>
+          <Link
+            href={qs(
+              r.case_id
+                ? `/liaison/cases/${r.case_id}`
+                : `/liaison/milestones?projectId=${encodeURIComponent(r.project_id)}`
+            )}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2 text-[11.5px] font-semibold text-primary hover:bg-accent-soft"
+          >
+            <Flag className="h-3 w-3" aria-hidden />
+            Milestones
+          </Link>
+        </div>
+      ),
+      width: 24,
     },
   ];
   const stages: Col<LiaisonReports["stages"][number]>[] = [
@@ -189,7 +260,16 @@ const TITLES: Record<Tab, { tab: string; note: string; file: string }> = {
 
 const VISIBLE_TABS: Key[] = ["daily", "stages", "letters", "payments", "risks"];
 
-export function ReportsClient({ data, initialTab }: { data: LiaisonReports; initialTab?: string }) {
+export function ReportsClient({
+  data,
+  initialTab,
+  returnTo,
+}: {
+  data: LiaisonReports;
+  initialTab?: string;
+  returnTo?: string;
+}) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>(
     initialTab && initialTab in TITLES ? (initialTab as Tab) : "daily"
   );
@@ -198,7 +278,35 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
   const [q, setQ] = useState("");
   const [caseIds, setCaseIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const cols = columns(data.today);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<"view" | "edit">("view");
+  const [modalRecord, setModalRecord] = useState<ActivityModalRecord | null>(null);
+
+  const safeReturnTo =
+    returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : null;
+  const selfReturn = `/liaison/reports?tab=${tab}`;
+
+  const openActivityModal = (r: LiaisonReports["daily_activities"][number]) => {
+    setModalMode("view");
+    setModalRecord({
+      id: r.id,
+      log_date: r.log_date,
+      project_id: r.project_id,
+      case_id: r.case_id,
+      stage_id: r.stage_id,
+      status: r.stage_id ? r.stage_status : r.case_status,
+      activity_type: r.category,
+      notes: r.notes,
+      first_half_log: r.first_half_log,
+      second_half_log: r.second_half_log,
+      due_date: r.due_date,
+      user_name: r.user_name,
+      can_edit: r.can_edit,
+    });
+    setModalOpen(true);
+  };
+
+  const cols = columns(data.today, openActivityModal, selfReturn);
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -251,6 +359,18 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
 
   return (
     <div className="space-y-3">
+      {safeReturnTo && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/25 bg-accent-soft/50 px-3 py-2 text-[12.5px] text-primary">
+          <span>Viewing filtered report records opened from Timeline.</span>
+          <Link
+            href={safeReturnTo}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-2.5 text-[12px] font-semibold text-primary hover:bg-accent-soft"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            Back to Timeline
+          </Link>
+        </div>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div role="tablist" className="flex gap-1 overflow-x-auto pb-0.5">
           {VISIBLE_TABS.map((k) => (
@@ -261,11 +381,18 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/liaison/timeline"
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover sm:h-9"
+            href={`/liaison/timeline?returnTo=${encodeURIComponent(selfReturn)}`}
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13.5px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
           >
-            <GanttChart className="h-4 w-4 text-primary" aria-hidden />
+            <GanttChart className="h-4 w-4" aria-hidden />
             Open Timeline
+          </Link>
+          <Link
+            href={`/liaison/milestones?returnTo=${encodeURIComponent(selfReturn)}`}
+            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13.5px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
+          >
+            <Flag className="h-4 w-4" aria-hidden />
+            Open Milestones
           </Link>
           {data.can_export && (
             <AppButton variant="secondary" onClick={exportAll} isLoading={busy} leftIcon={<Download className="h-4 w-4" />}>Export to Excel</AppButton>
@@ -344,11 +471,29 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => (
-                  <RowLink key={i} href={rowHref(r)} className="border-b border-border align-top last:border-0">
-                    {c.map((x) => <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>{x.cell ? x.cell(r) : x.value(r) || "—"}</td>)}
-                  </RowLink>
-                ))}
+                {rows.map((r, i) =>
+                  tab === "daily" ? (
+                    <tr
+                      key={i}
+                      onClick={() => openActivityModal(r as unknown as LiaisonReports["daily_activities"][number])}
+                      className="cursor-pointer border-b border-border align-top last:border-0 hover:bg-surface-hover"
+                    >
+                      {c.map((x) => (
+                        <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>
+                          {x.cell ? x.cell(r) : x.value(r) || "—"}
+                        </td>
+                      ))}
+                    </tr>
+                  ) : (
+                    <RowLink key={i} href={rowHref(r)} className="border-b border-border align-top last:border-0">
+                      {c.map((x) => (
+                        <td key={x.header} className={`px-3 py-2 ${x.num ? "text-right tabular-nums" : ""}`}>
+                          {x.cell ? x.cell(r) : x.value(r) || "—"}
+                        </td>
+                      ))}
+                    </RowLink>
+                  )
+                )}
               </tbody>
             </table>
           </div>
@@ -385,6 +530,17 @@ export function ReportsClient({ data, initialTab }: { data: LiaisonReports; init
           </ul>
         </>
       )}
+      <MultiLineActivityModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        mode={modalMode}
+        initialRecord={modalRecord}
+        onSaved={() => router.refresh()}
+        onSwitchToEdit={(rec) => {
+          setModalMode(rec.can_edit ? "edit" : "view");
+          setModalRecord(rec);
+        }}
+      />
     </div>
   );
 }
