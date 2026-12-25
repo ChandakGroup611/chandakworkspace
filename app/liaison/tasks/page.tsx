@@ -81,12 +81,20 @@ export default async function LiaisonTasksPage({ searchParams }: { searchParams:
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {returnTo && (
-              <Link
-                href={returnTo}
-                className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover sm:h-9"
-              >
-                ← Back to Timeline
-              </Link>
+              <>
+                <Link
+                  href={returnTo}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover sm:h-9"
+                >
+                  ← Back to Timeline
+                </Link>
+                <Link
+                  href="/liaison/reports?tab=daily"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-primary hover:bg-primary/5 sm:h-9"
+                >
+                  Activity report
+                </Link>
+              </>
             )}
             {canExport && <ExportButton rows={rows} />}
             {canAdd && (

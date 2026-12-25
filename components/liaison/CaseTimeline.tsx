@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -570,13 +570,48 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
 
 /** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
 /** readOnly: a copy opened without a login (email report link): nothing links into the app. */
-export function TimelineExplorer({ timelines, calendar, readOnly = false, canExport = false, canCreateTemplate = false }: { timelines: CaseTimelineData[]; calendar?: WorkCalendar; readOnly?: boolean; canExport?: boolean; canCreateTemplate?: boolean }) {
+export function TimelineExplorer({
+  timelines,
+  calendar,
+  readOnly = false,
+  canExport = false,
+  canCreateTemplate = false,
+  initialFilters,
+}: {
+  timelines: CaseTimelineData[];
+  calendar?: WorkCalendar;
+  readOnly?: boolean;
+  canExport?: boolean;
+  canCreateTemplate?: boolean;
+  initialFilters?: {
+    project?: string;
+    owner?: string;
+    scope?: "open" | "all";
+    view?: "milestones" | "stages" | "tasks";
+  };
+}) {
   const router = useRouter();
-  const [view, setView] = useState<"milestones" | "stages" | "tasks">("milestones");
+  const [view, setView] = useState<"milestones" | "stages" | "tasks">(initialFilters?.view || "milestones");
   // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
-  const [caseScope, setCaseScope] = useState<"open" | "all">("all");
-  const [project, setProject] = useState("");
-  const [owner, setOwner] = useState("");
+  const [caseScope, setCaseScope] = useState<"open" | "all">(initialFilters?.scope === "open" ? "open" : "all");
+  const [project, setProject] = useState(initialFilters?.project || "");
+  const [owner, setOwner] = useState(initialFilters?.owner || "");
+
+  // Keep filters mirrored into the URL so Back to Timeline, browser Back, and refresh all restore exact state.
+  useEffect(() => {
+    if (readOnly || typeof window === "undefined") return;
+    if (window.location.pathname !== "/liaison/timeline") return;
+    const sp = new URLSearchParams();
+    if (project) sp.set("project", project);
+    if (owner) sp.set("owner", owner);
+    if (caseScope !== "all") sp.set("scope", caseScope);
+    if (view !== "milestones") sp.set("view", view);
+    const qs = sp.toString();
+    const nextUrl = qs ? `/liaison/timeline?${qs}` : "/liaison/timeline";
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [project, owner, caseScope, view, readOnly]);
   const cases = timelines.filter((t) => t.id !== "tasks");
   const tasks = timelines.find((t) => t.id === "tasks") || null;
   const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
@@ -895,7 +930,8 @@ export function TimelineExplorer({ timelines, calendar, readOnly = false, canExp
                 const p = new URLSearchParams();
                 if (project) p.set("project", project);
                 if (owner) p.set("owner", owner);
-                if (caseScope && caseScope !== "open") p.set("scope", caseScope);
+                if (caseScope !== "all") p.set("scope", caseScope);
+                if (view !== "milestones") p.set("view", view);
                 return p.toString() ? `/liaison/timeline?${p.toString()}` : "/liaison/timeline";
               })()}
             />

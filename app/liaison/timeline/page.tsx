@@ -7,7 +7,12 @@ import { getLiaisonContext, getLiaisonTimeline } from "@/lib/actions/liaison";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison timeline · Chandak Workspace" };
 
-export default async function LiaisonTimelinePage() {
+export default async function LiaisonTimelinePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const sp = await searchParams;
   const [ctx, res] = await Promise.all([getLiaisonContext(), getLiaisonTimeline()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
@@ -16,7 +21,18 @@ export default async function LiaisonTimelinePage() {
   return (
     <div className="w-full space-y-4 pb-6">
       <PageHeader title="Timeline" description="Every milestone and its stages on a calendar, plus your open tasks." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
-      <TimelineExplorer timelines={res.data.timelines} calendar={res.data.calendar} canExport={canExport} canCreateTemplate={canCreateTemplate} />
+      <TimelineExplorer
+        timelines={res.data.timelines}
+        calendar={res.data.calendar}
+        canExport={canExport}
+        canCreateTemplate={canCreateTemplate}
+        initialFilters={{
+          project: sp.project || "",
+          owner: sp.owner || "",
+          scope: sp.scope === "open" ? "open" : "all",
+          view: sp.view === "stages" || sp.view === "tasks" ? sp.view : "milestones",
+        }}
+      />
     </div>
   );
 }
