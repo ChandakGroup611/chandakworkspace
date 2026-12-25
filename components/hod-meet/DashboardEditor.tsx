@@ -52,7 +52,7 @@ export function DashboardEditor({ dash, projects, canShare, onDone }: { dash: Ho
         </div>
         {canShare && (
           <label className="flex items-center gap-2 text-[13.5px]">
-            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Share with everyone in HOD Meet (each person sees only their own projects' data)
+            <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Share with everyone in Leadership Action Meeting (each person sees only their own projects' data)
           </label>
         )}
         <div className="flex flex-wrap gap-2">

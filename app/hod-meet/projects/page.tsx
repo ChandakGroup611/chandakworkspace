@@ -13,7 +13,7 @@ import { PROJECT_STATUSES, type HodProjectRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "HOD Meet projects · Chandak Workspace" };
+export const metadata = { title: "Leadership Action Meeting projects · Chandak Workspace" };
 
 function Rows({ rows }: { rows: HodProjectRow[] }) {
   return (
@@ -135,7 +135,7 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
     <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Projects"
-        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Projects" }]}
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Projects" }]}
         actions={
           canCreate ? (
             <div className="flex flex-wrap items-center gap-2">

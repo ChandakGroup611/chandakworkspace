@@ -5,7 +5,7 @@ import { BinTable } from "@/components/hod-meet/BinTable";
 import { listHodDeletedTasks } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Recycle bin · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Recycle bin · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodBinPage() {
   const res = await listHodDeletedTasks();
@@ -15,10 +15,10 @@ export default async function HodBinPage() {
       <PageHeader
         title="Recycle bin"
         description={`Tasks deleted in the last ${res.data.days} days. Restoring brings back the task with its updates and history.`}
-        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Recycle bin" }]}
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Recycle bin" }]}
       />
       {!res.data.canRestore ? (
-        <EmptyState title="Only project managers and admins can restore tasks" description="Ask a HOD Meet admin if a task needs to come back." />
+        <EmptyState title="Only project managers and admins can restore tasks" description="Ask a Leadership Action Meeting admin if a task needs to come back." />
       ) : res.data.rows.length === 0 ? (
         <EmptyState title="The recycle bin is empty" description={`No task was deleted in the last ${res.data.days} days.`} />
       ) : (

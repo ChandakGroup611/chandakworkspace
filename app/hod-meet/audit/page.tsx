@@ -7,7 +7,7 @@ import { fmtDateTime } from "@/components/hod-meet/bits";
 import { getHodAuditLog, getHodLookups } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Audit log · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Audit log · Leadership Action Meeting · Chandak Workspace" };
 
 const AREAS = ["Tasks", "Project", "Files", "Import", "Settings", "Holidays", "Masters", "Groups", "Reassign", "Recycle bin"];
 
@@ -20,7 +20,7 @@ export default async function HodAuditPage({ searchParams }: { searchParams: Pro
   const rows = q ? res.data.rows.filter((r) => [r.who, r.action, r.detail, r.task_code, r.project].some((v) => String(v || "").toLowerCase().includes(q))) : res.data.rows;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Audit log" description="Who changed what in HOD Meet, newest first." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Audit log" }]} />
+      <PageHeader title="Audit log" description="Who changed what in Leadership Action Meeting, newest first." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Audit log" }]} />
       <ListFilters
         compact
         action="/hod-meet/audit"

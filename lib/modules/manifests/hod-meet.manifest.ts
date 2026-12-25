@@ -1,7 +1,7 @@
 import type { ModuleManifest } from "../types";
 
 /**
- * Chandak HOD Meet: the project tracker reviewed in the HOD meeting, rebuilt from Zoho Projects
+ * Leadership Action Meeting: the project tracker reviewed in the HOD meeting, rebuilt from Zoho Projects
  * (portal "chandakgroup", 24 Dec 2026). Project group -> project -> (milestone) -> task list -> task.
  * Scope is by project: a person sees the projects in their user_module_access scope.
  * A task's owner can always post updates and change its status, whatever their role
@@ -14,8 +14,8 @@ const ADMIN = [...MANAGER, "HOD_MEET_PROJECT_CREATE", "HOD_MEET_PROJECT_DELETE",
 
 const hodMeetManifest: ModuleManifest = {
   code: "HOD_MEET",
-  name: "Chandak HOD Meet",
-  description: "Project tracker for the HOD review: project groups, projects, task lists, tasks, due date changes and updates",
+  name: "Leadership Action Meeting",
+  description: "Project tracker for the leadership review: project groups, projects, task lists, tasks, due date changes and updates",
   icon: "ClipboardList",
   routePath: "/hod-meet",
   displayOrder: 10,
@@ -24,13 +24,13 @@ const hodMeetManifest: ModuleManifest = {
   scopeConfig: {
     supportedTypes: ["all", "projects"],
     defaultType: "projects",
-    entityLabel: "HOD Meet project",
+    entityLabel: "Leadership Action Meeting project",
   },
   roles: [
     { code: "STANDARD", name: "Viewer", description: "Sees projects and tasks in their projects. Can still update tasks they own.", isSystem: true },
     { code: "HOD_MEMBER", name: "HOD", description: "Head of department: adds tasks, updates tasks, posts updates and changes due dates with a reason.", isSystem: false },
     { code: "HOD_MANAGER", name: "Project manager", description: "Runs projects: everything an HOD does, plus task lists, milestones, deleting tasks and export.", isSystem: false },
-    { code: "HOD_ADMIN", name: "HOD Meet admin", description: "Module owner: everything, including projects, groups and access settings.", isSystem: false },
+    { code: "HOD_ADMIN", name: "Leadership Action Meeting admin", description: "Module owner: everything, including projects, groups and access settings.", isSystem: false },
   ],
   permissions: [
     { code: "HOD_MEET_VIEW", name: "View projects and tasks", category: "VIEW", description: "Projects and tasks in the person's project scope" },

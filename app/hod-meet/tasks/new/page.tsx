@@ -5,7 +5,7 @@ import { TaskForm } from "@/components/hod-meet/TaskForm";
 import { getHodLookups, getHodTask } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "New task · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "New task · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function NewHodTaskPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -15,7 +15,7 @@ export default async function NewHodTaskPage({ searchParams }: { searchParams: P
   const projectId = parent?.success ? parent.data.task.project_id : sp.project && lookups.data.projects.some((p) => p.id === sp.project) ? sp.project : "";
   return (
     <div className="w-full pb-6">
-      <PageHeader title={parent?.success ? "New sub-task" : "New task"} breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Tasks", href: "/hod-meet/tasks" }, { label: "New" }]} />
+      <PageHeader title={parent?.success ? "New sub-task" : "New task"} breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Tasks", href: "/hod-meet/tasks" }, { label: "New" }]} />
       <TaskForm
         mode="new"
         projects={lookups.data.projects}

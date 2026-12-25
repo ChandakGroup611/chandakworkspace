@@ -19,7 +19,7 @@ export function BackupCard() {
   const [pending, start] = useTransition();
   return (
     <Card title="Backup">
-      <p className="mb-2 text-[13px] text-subtle">Download everything in HOD Meet as one Excel file, with a sheet for projects, tasks, updates, due-date changes and checklists. Keep a copy weekly, or before big changes.</p>
+      <p className="mb-2 text-[13px] text-subtle">Download everything in Leadership Action Meeting as one Excel file, with a sheet for projects, tasks, updates, due-date changes and checklists. Keep a copy weekly, or before big changes.</p>
       <button
         type="button"
         disabled={pending}
@@ -28,7 +28,7 @@ export function BackupCard() {
             const r = await getHodBackup();
             if (!r.success) return showActionError(r.error);
             const d = r.data;
-            await downloadWorkbook(`HOD Meet backup ${todayIST()}.xlsx`, [sheet("Projects", d.projects), sheet("Tasks", d.tasks), sheet("Updates", d.updates), sheet("Due date changes", d.dueChanges), sheet("Checklists", d.checklist)]);
+            await downloadWorkbook(`Leadership Action Meeting backup ${todayIST()}.xlsx`, [sheet("Projects", d.projects), sheet("Tasks", d.tasks), sheet("Updates", d.updates), sheet("Due date changes", d.dueChanges), sheet("Checklists", d.checklist)]);
           })
         }
         className="inline-flex h-10 items-center gap-2 rounded-md border border-border px-3 text-[13.5px] font-medium hover:bg-surface-hover disabled:opacity-50 sm:h-9"

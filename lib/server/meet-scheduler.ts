@@ -53,9 +53,9 @@ async function tick() {
     // Liaison Tracker: scheduled email reports (each schedule once per slot, India time)
     const { runDueReportSchedules } = await import("@/lib/liaison/report-schedules");
     await runDueReportSchedules().catch((e) => console.warn("[meet-scheduler] liaison report schedules failed:", e));
-    // Chandak HOD Meet: one reminder per person per day (due soon, due today, overdue, escalation)
+    // Leadership Action Meeting: one reminder per person per day (due soon, due today, overdue, escalation)
     const { runHodMeetDailyReminders } = await import("@/lib/hod-meet/reminders");
-    await runHodMeetDailyReminders().catch((e) => console.warn("[meet-scheduler] HOD Meet reminders failed:", e));
+    await runHodMeetDailyReminders().catch((e) => console.warn("[meet-scheduler] Leadership Action Meeting reminders failed:", e));
     // Recurring Tasks & Sub-tasks: spawn any due occurrences up to end_date
     const { processDueRecurringTasks } = await import("@/lib/tasks/recurrence");
     await processDueRecurringTasks().catch((e) =>

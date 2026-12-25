@@ -5,7 +5,7 @@ import { HodListsProvider } from "@/components/hod-meet/ListsContext";
 import { getHodLists } from "@/lib/actions/hod-meet";
 import { PRIORITIES, TASK_STATUSES } from "@/lib/hod-meet/constants";
 
-export const metadata = { title: "HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodMeetLayout({ children }: { children: React.ReactNode }) {
   await requirePageModuleAccess(["HOD_MEET"], ["HOD_MEET_VIEW", "HOD_MEET_MANAGE"], "HOD_MEET");

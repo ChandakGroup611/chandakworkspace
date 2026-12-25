@@ -8,7 +8,7 @@ import { getHodSlippage } from "@/lib/actions/hod-meet";
 import { isDone } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Slippage · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Slippage · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodSlippagePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -19,7 +19,7 @@ export default async function HodSlippagePage({ searchParams }: { searchParams: 
   const max = Math.max(1, ...d.byType.map((b) => b.changes));
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Slippage" description="Tasks whose due date has moved, with the total slip against the first due date and the reasons given." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Slippage" }]} />
+      <PageHeader title="Slippage" description="Tasks whose due date has moved, with the total slip against the first due date and the reasons given." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Slippage" }]} />
       <ViewSwitch base="/hod-meet/slippage" params={sp} name="show" value={open ? "open" : "all"} options={[{ id: "open", label: "Open tasks" }, { id: "all", label: "All tasks" }]} label="Which tasks" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-sm"><p className="text-[12.5px] text-muted">Tasks moved</p><p className="text-[26px] font-semibold tabular-nums">{d.totals.tasks}</p></div>

@@ -96,7 +96,7 @@ export function MeetingMode({ rows, people }: { rows: HodTaskRow[]; people: HodP
   };
   const exportMinutes = async () => {
     try {
-      await downloadWorkbook(`HOD review minutes ${todayIST()}.xlsx`, [
+      await downloadWorkbook(`Leadership review minutes ${todayIST()}.xlsx`, [
         {
           name: "Minutes",
           columns: [

@@ -80,12 +80,12 @@ export function ProjectDashboard({ tasks, members, statuses }: { tasks: HodTaskR
   );
 }
 
-/** Members: everyone with HOD Meet access to this project, their role here and their open work. */
+/** Members: everyone with Leadership Action Meeting access to this project, their role here and their open work. */
 export function MembersPanel({ members, canManage }: { members: Member[]; canManage: boolean }) {
   return (
     <div className="space-y-3">
       <p className="text-[13px] text-subtle">
-        These people can open this project. Access and roles are given per project in Access &amp; roles{canManage ? "" : " by an HOD Meet admin"}.
+        These people can open this project. Access and roles are given per project in Access &amp; roles{canManage ? "" : " by an Leadership Action Meeting admin"}.
         {canManage && (
           <>
             {" "}
@@ -98,7 +98,7 @@ export function MembersPanel({ members, canManage }: { members: Member[]; canMan
           <thead className="bg-surface-hover text-left text-[12px] text-muted">
             <tr>
               <th className="px-3 py-2 font-medium">Person</th>
-              <th className="px-3 py-2 font-medium">Role in HOD Meet</th>
+              <th className="px-3 py-2 font-medium">Role in Leadership Action Meeting</th>
               <th className="px-3 py-2 font-medium">Department</th>
               <th className="px-3 py-2 text-right font-medium">Open</th>
               <th className="px-3 py-2 text-right font-medium">Overdue</th>

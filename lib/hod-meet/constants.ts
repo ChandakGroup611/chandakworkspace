@@ -1,5 +1,5 @@
 /**
- * Chandak HOD Meet: fixed lists and shared types (client and server).
+ * Leadership Action Meeting: fixed lists and shared types (client and server).
  * Statuses and rules follow the Zoho Projects portal they replace (review of 24 Dec 2026).
  */
 

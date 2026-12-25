@@ -6,7 +6,7 @@ import { BarBlock, Kpi, Matrix, Weekly } from "@/components/hod-meet/ReportBlock
 import { getHodReports } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Reports · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Reports · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -15,7 +15,7 @@ export default async function HodReportsPage({ searchParams }: { searchParams: P
   const d = res.data;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Reports" description="Ready-made task and milestone reports. Click a number or bar to open those tasks." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Reports" }]} />
+      <PageHeader title="Reports" description="Ready-made task and milestone reports. Click a number or bar to open those tasks." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Reports" }]} />
       <ListFilters
         action="/hod-meet/reports"
         fields={[

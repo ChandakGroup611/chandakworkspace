@@ -157,7 +157,7 @@ export function ImportTasks({ projects, initialProject }: { projects: { id: stri
       <Card title="How it works">
         <ol className="list-decimal space-y-1.5 pl-4 text-[13px] text-subtle">
           <li>Download the template and fill one row per task.</li>
-          <li>Owner is the person&apos;s email or full name. They must already have HOD Meet access to the project. Left empty, you are the owner.</li>
+          <li>Owner is the person&apos;s email or full name. They must already have Leadership Action Meeting access to the project. Left empty, you are the owner.</li>
           <li>Due date is required. Dates can be 07 Dec 2026, 07-12-2026 or 2026-12-07.</li>
           <li>A task list that doesn&apos;t exist yet is created.</li>
           <li>Priority: {PRIORITIES.join(", ")}. Status: {TASK_STATUSES.join(", ")}.</li>
@@ -166,7 +166,7 @@ export function ImportTasks({ projects, initialProject }: { projects: { id: stri
         <button
           type="button"
           onClick={() =>
-            downloadWorkbook("HOD Meet task import template.xlsx", [
+            downloadWorkbook("Leadership Action Meeting task import template.xlsx", [
               {
                 name: "Tasks",
                 columns: COLS.map((c) => ({ header: c.header, key: c.key, width: c.key === "title" || c.key === "description" ? 36 : 20 })),

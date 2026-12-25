@@ -7,7 +7,7 @@ import { DashboardEditor, EditDashboardButton } from "@/components/hod-meet/Dash
 import { getHodReports, listHodDashboards, type HodReports } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Dashboards · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Dashboards · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodDashboardsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -27,7 +27,7 @@ export default async function HodDashboardsPage({ searchParams }: { searchParams
   const pname = new Map(projects.map((p) => [p.id, p.name]));
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Dashboards" description="Your own boards of numbers and charts. Pick widgets and the project each one covers." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Dashboards" }]} />
+      <PageHeader title="Dashboards" description="Your own boards of numbers and charts. Pick widgets and the project each one covers." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Dashboards" }]} />
       {!ready ? (
         <p className="text-[13px] text-muted">Dashboards are not set up in the database yet.</p>
       ) : dashboards.length === 0 ? (

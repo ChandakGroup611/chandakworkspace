@@ -7,7 +7,7 @@ import { getHodLookups, listHodApprovals } from "@/lib/actions/hod-meet";
 import { APPROVAL_STAGES } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Approvals · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Approvals · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodApprovalsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -16,7 +16,7 @@ export default async function HodApprovalsPage({ searchParams }: { searchParams:
   const l = lookups.success ? lookups.data : { projects: [], people: [] };
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Approvals" description="RERA, CC, OC and other statutory approvals for each project, with expected dates and validity." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Approvals" }]} />
+      <PageHeader title="Approvals" description="RERA, CC, OC and other statutory approvals for each project, with expected dates and validity." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Approvals" }]} />
       {!res.data.ready ? (
         <p className="text-[13px] text-muted">The approval tracker is not set up in the database yet.</p>
       ) : (

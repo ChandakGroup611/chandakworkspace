@@ -1,5 +1,5 @@
 /**
- * Chandak HOD Meet: one working-day calculation for tasks, projects, reports and messages
+ * Leadership Action Meeting: one working-day calculation for tasks, projects, reports and messages
  * (spec of 24 Dec 2026). Pure functions, used on the server and in the browser.
  *
  * Rule: Sundays off, and chosen Saturdays of the month off (default the 2nd and 3rd); a company's

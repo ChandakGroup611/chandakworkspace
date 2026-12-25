@@ -7,7 +7,7 @@ import { Card, Progress } from "@/components/hod-meet/bits";
 import { getHodHome } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Leadership Action Meeting · Chandak Workspace" };
 
 function Tile({ label, value, note, href, tone }: { label: string; value: number; note: string; href: string; tone?: "danger" | "warning" }) {
   return (
@@ -29,7 +29,7 @@ export default async function HodMeetHome() {
     <div className="w-full space-y-4 pb-6">
       <PageHeader
         title={`Hello, ${first}`}
-        description="Projects and tasks for the HOD review."
+        description="Projects and tasks for the leadership review."
         actions={
           canAdd ? (
             <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">

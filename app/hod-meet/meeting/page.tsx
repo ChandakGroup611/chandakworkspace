@@ -5,7 +5,7 @@ import { MeetingMode } from "@/components/hod-meet/MeetingMode";
 import { getHodLookups, listHodTasks } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Review meeting · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Review meeting · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodMeetingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -17,7 +17,7 @@ export default async function HodMeetingPage({ searchParams }: { searchParams: P
       <PageHeader
         title="Review meeting"
         description="Go through the tasks one by one. Each decision is saved as an update on its task, and each action becomes a new task."
-        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Tasks", href: "/hod-meet/tasks" }, { label: "Review meeting" }]}
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Tasks", href: "/hod-meet/tasks" }, { label: "Review meeting" }]}
       />
       <MeetingMode rows={res.data} people={lookups.success ? lookups.data.people : []} />
     </div>

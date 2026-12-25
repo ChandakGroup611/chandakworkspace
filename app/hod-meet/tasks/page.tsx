@@ -15,7 +15,7 @@ import { TaskShortcuts } from "@/components/hod-meet/Shortcuts";
 import { getHodContext, getHodLists, getHodLookups, getHodReasonTypes, listHodSavedViews, listHodTasks } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "HOD Meet tasks · Chandak Workspace" };
+export const metadata = { title: "Leadership Action Meeting tasks · Chandak Workspace" };
 
 export default async function HodTasksPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -36,7 +36,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
     <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Tasks"
-        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Tasks" }]}
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Tasks" }]}
         actions={
           can("HOD_MEET_TASK_CREATE") ? (
             <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">

@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Chandak HOD Meet server actions.
+ * Leadership Action Meeting server actions.
  *
  * Every read and write runs here with the service role, after a module-wise permission check
  * (canHodMeet) and the person's project scope from user_module_access. Tables have RLS on and no
@@ -9,7 +9,7 @@
  *
  * Rules carried over from Zoho Projects, plus the fixes from the review of 24 Dec 2026:
  *  - 6 statuses; Closed and Cancelled are done. On hold and Cancelled need a reason.
- *  - One accountable owner per task, plus helpers. Owners and helpers must have HOD Meet
+ *  - One accountable owner per task, plus helpers. Owners and helpers must have Leadership Action Meeting
  *    access to the task's project (no silent enrolment).
  *  - The first due date is kept (original_due_date). Every later change needs a reason and is
  *    kept in hod_task_due_changes, so slips are counted.
@@ -67,7 +67,7 @@ const ALL_PERMISSIONS: HodMeetPermission[] = [
 ];
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const NO_ACCESS = "You do not have access to Chandak HOD Meet.";
+const NO_ACCESS = "You do not have access to Leadership Action Meeting.";
 
 /* ------------------------------------------------------------------ */
 /* Context: who is asking, what they may do, which projects they see   */
@@ -478,7 +478,7 @@ export async function getHodHome(): Promise<Result<HodHome>> {
       slipped: open.filter((t) => (t.due_change_count || 0) > 0).length,
     });
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "Couldn't load HOD Meet.");
+    return fail(e instanceof Error ? e.message : "Couldn't load Leadership Action Meeting.");
   }
 }
 
@@ -542,7 +542,7 @@ export interface HodProjectDetail {
 export async function getHodProject(id: string): Promise<Result<HodProjectDetail>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, id)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, id)) return fail("This project is not in your Leadership Action Meeting projects.");
   const { data: p } = await supabaseAdmin
     .from("hod_projects")
     .select("*")
@@ -641,7 +641,7 @@ async function nextProjectCode(): Promise<string> {
 export async function saveHodProject(id: string | null, input: HodProjectInput): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (id ? !has(ctx, "HOD_MEET_PROJECT_EDIT") || !inScope(ctx, id) : !has(ctx, "HOD_MEET_PROJECT_CREATE")) return fail("You can't change projects in HOD Meet.");
+  if (id ? !has(ctx, "HOD_MEET_PROJECT_EDIT") || !inScope(ctx, id) : !has(ctx, "HOD_MEET_PROJECT_CREATE")) return fail("You can't change projects in Leadership Action Meeting.");
   const name = (input.name || "").trim();
   if (!name) return fail("Project name is required.");
   const status = input.status || "Active";
@@ -1005,7 +1005,7 @@ export async function cloneHodTask(id: string): Promise<Result<{ id: string; cod
 export async function createHodTask(input: HodTaskInput, opts: { quiet?: boolean } = {}): Promise<Result<{ id: string; code: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, input.project_id)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, input.project_id)) return fail("This project is not in your Leadership Action Meeting projects.");
   let parentOwner: string | null = null;
   if (input.parent_task_id) {
     const { data: parent } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, parent_task_id").eq("id", input.parent_task_id).eq("is_deleted", false).maybeSingle();
@@ -1013,7 +1013,7 @@ export async function createHodTask(input: HodTaskInput, opts: { quiet?: boolean
     if (parent.parent_task_id) return fail("A sub-task can't have its own sub-tasks.");
     parentOwner = parent.owner_id as string | null;
   }
-  if (!has(ctx, "HOD_MEET_TASK_CREATE") && !(parentOwner && parentOwner === ctx.userId)) return fail("You can't add tasks in HOD Meet.");
+  if (!has(ctx, "HOD_MEET_TASK_CREATE") && !(parentOwner && parentOwner === ctx.userId)) return fail("You can't add tasks in Leadership Action Meeting.");
   const cfg = await readHodConfig();
   const err = validateTaskFields(input, cfg) || (await outsideProject(cfg, input.project_id, input.start_date, input.due_date));
   if (err) return fail(err);
@@ -1325,7 +1325,7 @@ export async function getHodSettings(): Promise<Result<HodSettings & { can_edit:
 export async function saveHodSettings(patch: Partial<HodSettings>): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change settings.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an Leadership Action Meeting admin can change settings.");
   const row: Record<string, unknown> = { id: 1, updated_by: ctx.userId, updated_at: new Date().toISOString() };
   if (patch.reminders_on !== undefined) row.reminders_on = Boolean(patch.reminders_on);
   if (patch.email_alerts !== undefined) row.email_alerts = Boolean(patch.email_alerts);
@@ -1351,7 +1351,7 @@ export async function saveHodSettings(patch: Partial<HodSettings>): Promise<Resu
 /* archive, reassigning former staff's tasks, portfolio                */
 /* ------------------------------------------------------------------ */
 
-const ROLE_LABEL: Record<string, string> = { HOD_ADMIN: "HOD Meet admin", HOD_MANAGER: "Project manager", HOD_MEMBER: "HOD", STANDARD: "Viewer" };
+const ROLE_LABEL: Record<string, string> = { HOD_ADMIN: "Leadership Action Meeting admin", HOD_MANAGER: "Project manager", HOD_MEMBER: "HOD", STANDARD: "Viewer" };
 
 /** Followers table arrives with the phase 2 migration; until then every follower read is empty. */
 async function followerIds(taskId: string): Promise<string[]> {
@@ -1362,7 +1362,7 @@ async function followerIds(taskId: string): Promise<string[]> {
 
 /**
  * In-app alert (and email when "Email alerts" is on in settings) to the owner, helpers and followers
- * of a task, never to the person who made the change. Recipients are re-checked against HOD Meet
+ * of a task, never to the person who made the change. Recipients are re-checked against Leadership Action Meeting
  * access to the task's project, so nobody outside the project is told.
  */
 async function alertTaskPeople(taskId: string, ctx: HodContext, title: string, message: string, event: string, extra: string[] = []) {
@@ -1387,7 +1387,7 @@ async function alertTaskPeople(taskId: string, ctx: HodContext, title: string, m
   }
 }
 
-/** People named with @ in an update: matched by full name or first name among the project's HOD Meet users. */
+/** People named with @ in an update: matched by full name or first name among the project's Leadership Action Meeting users. */
 async function mentionedIds(projectId: string, text: string): Promise<string[]> {
   if (!text.includes("@")) return [];
   const people = await getModuleScopedUsers("HOD_MEET", { entityScope: { projectId } });
@@ -1581,7 +1581,7 @@ export interface HodProjectExtras {
 export async function getHodProjectExtras(projectId: string): Promise<Result<HodProjectExtras>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, projectId)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
   const today = todayIST();
   const [feedRes, users, tasks, proj] = await Promise.all([
     supabaseAdmin.from("hod_project_updates").select("id, author_id, author_name, body, created_at").eq("project_id", projectId).eq("is_deleted", false).order("created_at", { ascending: false }).limit(100),
@@ -1630,7 +1630,7 @@ export async function getHodProjectExtras(projectId: string): Promise<Result<Hod
 export async function addHodProjectUpdate(projectId: string, body: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, projectId)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
   const text = (body || "").trim();
   if (!text) return fail("Write an update first.");
   if (text.length > 5000) return fail("Keep the update under 5,000 characters.");
@@ -1652,7 +1652,7 @@ export async function addHodProjectUpdate(projectId: string, body: string): Prom
 export async function deleteHodProjectUpdate(projectId: string, id: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, projectId)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
   const { data: u } = await supabaseAdmin.from("hod_project_updates").select("author_id").eq("id", id).eq("project_id", projectId).maybeSingle();
   if (!u) return fail("Update not found.");
   if (u.author_id !== ctx.userId && !has(ctx, "HOD_MEET_MANAGE")) return fail("You can only delete your own updates.");
@@ -1706,7 +1706,7 @@ export async function listHodOrphanTasks(): Promise<Result<{ rows: HodTaskRow[];
   }
 }
 
-/** Gives several tasks one new owner. The owner must have HOD Meet access to every task's project. */
+/** Gives several tasks one new owner. The owner must have Leadership Action Meeting access to every task's project. */
 export async function reassignHodTasks(taskIds: string[], ownerId: string): Promise<Result<{ moved: number; skipped: string[] }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
@@ -2046,7 +2046,7 @@ export async function getHodCalendarSettings(): Promise<Result<HodCalendarSettin
 export async function saveHodWorkingDays(input: { on?: boolean; pattern?: WeeklyOff }): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change the working days.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an Leadership Action Meeting admin can change the working days.");
   const { data: st, error } = await supabaseAdmin.from("hod_settings").select("weekly_off").eq("id", 1).maybeSingle();
   if (error) return fail("The working-day calendar isn't set up in the database yet.");
   const row: Record<string, unknown> = { id: 1, updated_by: ctx.userId, updated_at: new Date().toISOString() };
@@ -2071,7 +2071,7 @@ export async function saveHodWorkingDays(input: { on?: boolean; pattern?: Weekly
 export async function addHodHolidays(companyId: string, items: { date: string; name: string }[]): Promise<Result<{ added: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change holidays.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an Leadership Action Meeting admin can change holidays.");
   if (!(await readCompanies()).some((c) => c.id === companyId)) return fail("Pick a company.");
   const clean = items.map((i) => ({ date: String(i.date || ""), name: String(i.name || "").trim() })).filter((i) => DAY_RE.test(i.date) && i.name).slice(0, 100);
   if (!clean.length) return fail("Give each holiday a date and a name.");
@@ -2090,7 +2090,7 @@ export async function addHodHolidays(companyId: string, items: { date: string; n
 export async function removeHodHoliday(id: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an HOD Meet admin can change holidays.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only an Leadership Action Meeting admin can change holidays.");
   const { error } = await supabaseAdmin.from("hod_holidays").update({ is_deleted: true }).eq("id", id);
   if (error) return fail(error.message);
   revalidatePath("/hod-meet/settings");
@@ -2114,7 +2114,7 @@ export async function setHodProjectCompany(projectId: string, companyId: string 
 export async function getHodProjectCompany(projectId: string): Promise<Result<{ ready: boolean; companyId: string | null; companies: { id: string; name: string }[] }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, projectId)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
   const { data, error } = await supabaseAdmin.from("hod_projects").select("company_id").eq("id", projectId).maybeSingle();
   if (error) return ok({ ready: false, companyId: null, companies: [] });
   return ok({ ready: true, companyId: (data?.company_id as string | null) || null, companies: await readCompanies() });
@@ -2164,7 +2164,7 @@ export async function getHodReasonTypes(): Promise<Result<{ types: string[]; rea
 export async function saveHodReasonTypes(types: string[]): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can change the reason list.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change the reason list.");
   const clean = Array.from(new Set(types.map((t) => String(t || "").replace(/:/g, "").trim()).filter(Boolean)));
   if (clean.some((t) => t.length > 40)) return fail("Keep each reason type under 40 characters.");
   if (clean.length > 30) return fail("Keep the list to 30 reason types or fewer.");
@@ -2208,7 +2208,7 @@ export async function listHodFiles(target: { projectId?: string | null; taskId?:
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   const fp = await fileProject(target.taskId || null, target.projectId || null);
-  if (!fp || !inScope(ctx, fp.projectId)) return fail("This project is not in your HOD Meet projects.");
+  if (!fp || !inScope(ctx, fp.projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
   let q = supabaseAdmin.from("hod_files").select("id, file_name, size_bytes, uploaded_by, created_at, task_id").eq("is_deleted", false).order("created_at", { ascending: false }).limit(500);
   q = target.taskId ? q.eq("task_id", target.taskId) : q.eq("project_id", fp.projectId);
   const { data, error } = await q;
@@ -2252,7 +2252,7 @@ export async function uploadHodFile(form: FormData): Promise<Result<{ id: string
     return fail(e instanceof Error ? e.message : "This file type isn't allowed.");
   }
   const fp = await fileProject(taskId, projectId);
-  if (!fp || !inScope(ctx, fp.projectId)) return fail("This project is not in your HOD Meet projects.");
+  if (!fp || !inScope(ctx, fp.projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
   const allowed = fp.task ? has(ctx, "HOD_MEET_TASK_CREATE") || mayEditTask(ctx, fp.task) || fp.task.owner_id === ctx.userId : has(ctx, "HOD_MEET_PROJECT_EDIT");
   if (!allowed) return fail("You can't add files here.");
   const { data: bucket } = await supabaseAdmin.storage.getBucket(FILE_BUCKET);
@@ -2451,15 +2451,15 @@ export interface HodImportRow {
 }
 
 /**
- * Adds tasks to one project from spreadsheet rows. Owners must already have HOD Meet access to the project
+ * Adds tasks to one project from spreadsheet rows. Owners must already have Leadership Action Meeting access to the project
  * (matched by email, then by full name). Missing task lists are created. With check=true nothing is saved;
  * each row comes back with what would happen.
  */
 export async function importHodTasks(projectId: string, input: HodImportRow[], check: boolean): Promise<Result<{ rows: { line: number; ok: boolean; message: string }[]; added: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!inScope(ctx, projectId)) return fail("This project is not in your HOD Meet projects.");
-  if (!has(ctx, "HOD_MEET_TASK_CREATE")) return fail("You can't add tasks in HOD Meet.");
+  if (!inScope(ctx, projectId)) return fail("This project is not in your Leadership Action Meeting projects.");
+  if (!has(ctx, "HOD_MEET_TASK_CREATE")) return fail("You can't add tasks in Leadership Action Meeting.");
   if (!Array.isArray(input) || !input.length) return fail("The file has no task rows.");
   if (input.length > 500) return fail("Import up to 500 tasks at a time.");
   const [people, listsRes] = await Promise.all([
@@ -2491,7 +2491,7 @@ export async function importHodTasks(projectId: string, input: HodImportRow[], c
     const ownerKey = norm(r.owner).toLowerCase();
     const ownerId = ownerKey ? byEmail.get(ownerKey) ?? byName.get(ownerKey) : ctx.userId;
     if (!ownerId) {
-      out.push({ line, ok: false, message: byName.get(ownerKey) === null ? `Two people are called "${norm(r.owner)}"; use the email.` : `"${norm(r.owner)}" has no HOD Meet access to this project.` });
+      out.push({ line, ok: false, message: byName.get(ownerKey) === null ? `Two people are called "${norm(r.owner)}"; use the email.` : `"${norm(r.owner)}" has no Leadership Action Meeting access to this project.` });
       continue;
     }
     const due = norm(r.due_date);
@@ -2547,7 +2547,7 @@ export async function importHodTasks(projectId: string, input: HodImportRow[], c
       for (const [uid, n] of im.send ? perOwner : new Map<string, number>()) {
         await dispatchNotification(
           uid,
-          `${n} HOD Meet task${n === 1 ? "" : "s"} assigned to you`,
+          `${n} Leadership Action Meeting task${n === 1 ? "" : "s"} assigned to you`,
           `${ctx.name} imported ${n} task${n === 1 ? "" : "s"} for you in ${(proj?.name as string) || "a project"}.`,
           `/hod-meet/tasks?owner=me&project=${projectId}`,
           "HOD_MEET",
@@ -2746,11 +2746,11 @@ async function allRows<T>(table: string, cols: string, filter: (q: any) => any =
   return out;
 }
 
-/** Everything in HOD Meet for admins: projects, tasks, updates, due-date changes and checklists. */
+/** Everything in Leadership Action Meeting for admins: projects, tasks, updates, due-date changes and checklists. */
 export async function getHodBackup(): Promise<Result<HodBackup>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can download the full backup.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can download the full backup.");
   try {
     type P = { id: string; code: string; name: string; status: string; group_id: string | null; owner_id: string | null; start_date: string | null; end_date: string | null; is_deleted: boolean };
     type T = { id: string; code: string; project_id: string; tasklist_id: string | null; parent_task_id: string | null; title: string; description: string | null; status: string; priority: string; owner_id: string | null; start_date: string | null; due_date: string | null; original_due_date: string | null; due_change_count: number | null; completed_on: string | null; created_by_name: string | null; created_at: string; is_deleted: boolean };
@@ -2918,7 +2918,7 @@ export async function getHodSetup(): Promise<Result<{ stages: string[]; customFi
 export async function saveHodSetup(input: { stages?: string[]; customFields?: HodCustomField[] }): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can change these settings.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change these settings.");
   const patch: Record<string, unknown> = { updated_by: ctx.userId, updated_at: new Date().toISOString() };
   const notes: string[] = [];
   if (input.stages) {
@@ -3014,7 +3014,7 @@ export async function getHodMasters(): Promise<Result<HodMasters>> {
 export async function saveHodMasters(input: { statuses?: string[]; priorities?: string[]; strict?: boolean; alerts?: Record<string, string> }): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can change these settings.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change these settings.");
   const before = await readHodConfig();
   if (!before.ready) return fail("These settings aren't set up in the database yet.");
   const clean = (l: string[]) => Array.from(new Set(l.map((x) => String(x || "").trim()).filter(Boolean)));
@@ -3495,7 +3495,7 @@ export async function applyHodTemplate(
       const mode = await alertMode("HOD_MEET_TASK_ASSIGNED");
       if (mode.send) {
         const { dispatchNotification } = await import("@/lib/actions/notifications");
-        await dispatchNotification(input.owner_id, `${count} HOD Meet tasks assigned to you`, `${ctx.name} set up tasks from the template "${tpl.name}".`, `/hod-meet/projects/${projectId}`, "HOD_MEET", "HOD_MEET_TASK_ASSIGNED", { _disableEmail: !mode.email });
+        await dispatchNotification(input.owner_id, `${count} Leadership Action Meeting tasks assigned to you`, `${ctx.name} set up tasks from the template "${tpl.name}".`, `/hod-meet/projects/${projectId}`, "HOD_MEET", "HOD_MEET_TASK_ASSIGNED", { _disableEmail: !mode.email });
       }
     } catch {
       // alerts never undo the work
@@ -3572,7 +3572,7 @@ export async function saveHodApproval(id: string | null, input: HodApprovalInput
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   if (!has(ctx, "HOD_MEET_PROJECT_EDIT")) return fail("Only project managers and admins can change approvals.");
-  if (!inScope(ctx, input.project_id)) return fail("This project is not in your HOD Meet projects.");
+  if (!inScope(ctx, input.project_id)) return fail("This project is not in your Leadership Action Meeting projects.");
   const type = String(input.approval_type || "").trim();
   if (!type || type.length > 80) return fail("Name the approval, e.g. Commencement certificate (CC).");
   const stage = input.stage || "Not applied";
@@ -3752,7 +3752,7 @@ export async function listHodTeams(): Promise<Result<{ ready: boolean; teams: Ho
 export async function saveHodTeam(id: string | null, input: { name: string; lead_id: string | null; member_ids: string[]; project_ids: string[] }): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can change teams.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change teams.");
   const name = String(input.name || "").trim();
   if (!name || name.length > 80) return fail("Give the team a name of up to 80 characters.");
   const members = Array.from(new Set((input.member_ids || []).filter(Boolean)));
@@ -3773,7 +3773,7 @@ export async function saveHodTeam(id: string | null, input: { name: string; lead
 export async function deleteHodTeam(id: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can change teams.");
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change teams.");
   const { data: t } = await supabaseAdmin.from("hod_teams").select("name").eq("id", id).maybeSingle();
   const { error } = await supabaseAdmin.from("hod_teams").update({ is_deleted: true }).eq("id", id);
   if (error) return fail(error.message);
@@ -3824,7 +3824,7 @@ export async function saveHodMyDigest(input: { digest: string; digest_day: numbe
 export async function addHodScheduledExport(name: string, query: string, frequency: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_EXPORT")) return fail("You can't export from HOD Meet.");
+  if (!has(ctx, "HOD_MEET_EXPORT")) return fail("You can't export from Leadership Action Meeting.");
   const n = String(name || "").trim();
   if (!n || n.length > 120) return fail("Give the export a name of up to 120 characters.");
   if (!["daily", "weekly", "monthly"].includes(frequency)) return fail("Pick how often.");

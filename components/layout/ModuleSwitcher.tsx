@@ -49,7 +49,7 @@ const FALLBACK_NAMES: Record<string, string> = {
   AMC: "AMC & Subscriptions",
   CHANDAK_MESSENGER: "Chandak Messenger",
   LIAISON: "Liaison Tracker",
-  HOD_MEET: "Chandak HOD Meet",
+  HOD_MEET: "Leadership Action Meeting",
 };
 const FALLBACK_ROUTES: Record<string, string> = {
   TASK_WORKFLOW: "/",
@@ -127,7 +127,7 @@ const SHORT_NAMES: Record<string, string> = {
   AMC: "AMC",
   CHANDAK_MESSENGER: "Messenger",
   LIAISON: "Liaison",
-  HOD_MEET: "HOD Meet",
+  HOD_MEET: "Action Meeting",
 };
 
 export default function ModuleSwitcher({ isCompact = false, onCloseMobile, className = "", variant = "menu" }: { isCompact?: boolean; onCloseMobile?: () => void; className?: string; /** "tiles": app-style grid on the phone More page (1 Dec 2026) */ variant?: "menu" | "tiles" }) {

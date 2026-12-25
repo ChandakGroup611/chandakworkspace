@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await getHodProject(id);
-  return { title: `${r.success ? r.data.project.name : "Project"} · HOD Meet · Chandak Workspace` };
+  return { title: `${r.success ? r.data.project.name : "Project"} · Leadership Action Meeting · Chandak Workspace` };
 }
 
 const TABS = [

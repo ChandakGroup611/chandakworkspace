@@ -5,7 +5,7 @@ import { TemplateList } from "@/components/hod-meet/Templates";
 import { getHodLookups, listHodTemplates } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Templates · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Templates · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodTemplatesPage() {
   const [res, lookups] = await Promise.all([listHodTemplates(), getHodLookups()]);
@@ -13,7 +13,7 @@ export default async function HodTemplatesPage() {
   const l = lookups.success ? lookups.data : { projects: [], groups: [], people: [] };
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Project templates" description="Start a new project, or add to one, from a saved set of task lists, tasks, checklists and milestones. Save any project as a template from its page." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Templates" }]} />
+      <PageHeader title="Project templates" description="Start a new project, or add to one, from a saved set of task lists, tasks, checklists and milestones. Save any project as a template from its page." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Templates" }]} />
       {!res.data.ready ? (
         <p className="text-[13px] text-muted">Templates are not set up in the database yet.</p>
       ) : res.data.templates.length === 0 ? (

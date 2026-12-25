@@ -332,7 +332,7 @@ export default function SelectModulePage() {
       case "AMC":
         return { icon: CalendarClock, features: ["Maintenance contracts and warranties", "Renewal reminders", "Vendor service levels"] };
       case "HOD_MEET":
-        return { icon: ClipboardList, features: ["Projects by group, from Zoho Projects", "Tasks with owners, due dates and reasons for every change", "Overdue reminders and the HOD review"] };
+        return { icon: ClipboardList, features: ["Projects by group, from Zoho Projects", "Tasks with owners, due dates and reasons for every change", "Overdue reminders and the leadership review"] };
       case "LIAISON":
         return { icon: Landmark, features: ["Approvals with MTNL, MHADA, MCGM and others", "Cases, stages, tasks and follow-ups", "Per-task audit log and role dashboards"] };
       case "DESIGN_TRACKING":

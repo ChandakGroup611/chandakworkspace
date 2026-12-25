@@ -74,7 +74,7 @@ export function SavedViews({ views, canShare, canRemoveAny }: { views: HodSavedV
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Name, e.g. My overdue approvals" aria-label="View name" className={`${fieldClass} h-9 w-[240px]`} />
           {canShare && (
             <label className="inline-flex items-center gap-1.5 text-[13px]">
-              <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Share with everyone in HOD Meet
+              <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Share with everyone in Leadership Action Meeting
             </label>
           )}
           <button type="submit" disabled={pending || !name.trim()} className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-[13.5px] font-semibold text-primary-foreground disabled:opacity-50">Save</button>

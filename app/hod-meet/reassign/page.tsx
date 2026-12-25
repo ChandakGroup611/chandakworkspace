@@ -5,7 +5,7 @@ import { ReassignTable } from "@/components/hod-meet/ReassignTable";
 import { getHodLookups, listHodOrphanTasks } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Reassign tasks · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Reassign tasks · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodReassignPage() {
   const [res, lookups] = await Promise.all([listHodOrphanTasks(), getHodLookups()]);
@@ -15,7 +15,7 @@ export default async function HodReassignPage() {
       <PageHeader
         title="Reassign tasks of former staff"
         description="These open tasks came from Zoho and belong only to people who no longer have an account. Pick tasks and give them a new owner. The new owner must have access to the task's project."
-        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Reassign" }]}
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Reassign" }]}
       />
       {res.data.rows.length === 0 ? (
         <EmptyState title="Nothing to reassign" description="Every open task has an owner with an account." />

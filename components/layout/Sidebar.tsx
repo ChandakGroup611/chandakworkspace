@@ -344,7 +344,7 @@ const meetNavGroups: NavGroup[] = [
 
 const hodMeetNavGroups: NavGroup[] = [
   {
-    label: "HOD review",
+    label: "Leadership review",
     items: [
       { label: "Home", href: "/hod-meet", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
       { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },

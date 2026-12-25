@@ -25,7 +25,7 @@ export interface TaskFormValues {
   weight?: number;
 }
 
-/** Full-page form for a new task or editing one (owner picker reads only people with HOD Meet access to the project). */
+/** Full-page form for a new task or editing one (owner picker reads only people with Leadership Action Meeting access to the project). */
 export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }: { mode: "new" | "edit"; taskId?: string; initial: TaskFormValues; projects: HodLookups["projects"]; parentLabel?: string | null; place?: { near: string; where: "above" | "below" } | null }) {
   const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();

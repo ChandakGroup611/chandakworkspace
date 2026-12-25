@@ -3,15 +3,15 @@ import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-ut
 import { DEFAULT_HOD_SETTINGS, DONE_STATUSES } from "@/lib/hod-meet/constants";
 
 /**
- * Chandak HOD Meet daily reminders, run from the app's own job loop (lib/server/meet-scheduler.ts).
+ * Leadership Action Meeting daily reminders, run from the app's own job loop (lib/server/meet-scheduler.ts).
  * Once a day after 09:00 India time (Zoho sent its reminders at 09:00 and 10:00):
  *  - each task owner gets one notice listing tasks due in N days (setting, default 3),
  *    due today, and overdue;
  *  - each owner's reporting manager (user_master.manager_id) gets the tasks overdue by at least
- *    MANAGER_AFTER_DAYS (3), when the manager has HOD Meet access to that project;
+ *    MANAGER_AFTER_DAYS (3), when the manager has Leadership Action Meeting access to that project;
  *  - each project owner gets one notice listing tasks in their projects overdue by at least
  *    M days (setting, default 7): the escalation Zoho never had.
- * In-app always; by email too when HOD Meet settings turn email alerts on.
+ * In-app always; by email too when Leadership Action Meeting settings turn email alerts on.
  * A lock row in meet_activity_log makes sure it runs once a day across server processes.
  */
 const LOCK_ID = "00000000-0000-0000-0000-0000000011b1";
@@ -178,7 +178,7 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     const more = all.length - lines.length;
     const link = appr.length && all.length === appr.length ? "/hod-meet/approvals?stage=open" : nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/hod-meet/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
     try {
-      await dispatchNotification(userId, `HOD Meet today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts || reminderMode === "app" });
+      await dispatchNotification(userId, `Leadership Action Meeting today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts || reminderMode === "app" });
       recipients++;
     } catch (e) {
       console.warn("[hod-meet-reminders] notice not sent:", e);
@@ -188,7 +188,7 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
 }
 
 /**
- * Personal email digests (each person picks off, daily or weekly in HOD Meet "My alerts") and
+ * Personal email digests (each person picks off, daily or weekly in Leadership Action Meeting "My alerts") and
  * scheduled exports (a saved task filter sent as a download link daily, weekly on Monday or monthly on the 1st).
  */
 async function runHodDigestsAndExports(today: string, emailOn: boolean) {
@@ -228,7 +228,7 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
       }
       await supabaseAdmin.from("hod_user_prefs").update({ last_digest_on: today }).eq("user_id", p.user_id);
       if (!parts.length) continue;
-      await dispatchNotification(p.user_id, `Your HOD Meet ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/hod-meet/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn });
+      await dispatchNotification(p.user_id, `Your Leadership Action Meeting ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/hod-meet/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn });
     }
   }
   const { data: exps, error: e2 } = await supabaseAdmin.from("hod_scheduled_exports").select("id, user_id, name, query, frequency, last_sent_on").eq("is_deleted", false);
@@ -241,6 +241,6 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
     await supabaseAdmin.from("hod_scheduled_exports").update({ last_sent_on: today }).eq("id", x.id);
     const qs = new URLSearchParams(x.query || "");
     qs.set("export", "1");
-    await dispatchNotification(x.user_id, `HOD Meet export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/hod-meet/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn });
+    await dispatchNotification(x.user_id, `Leadership Action Meeting export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/hod-meet/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn });
   }
 }

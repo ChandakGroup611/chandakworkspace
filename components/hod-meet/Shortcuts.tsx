@@ -17,7 +17,7 @@ function taskLinks(): HTMLAnchorElement[] {
   });
 }
 
-/** Keyboard shortcuts on HOD Meet task lists: / search, C or N new task, J and K next and previous task, Enter open, M review meeting, ? this help. */
+/** Keyboard shortcuts on Leadership Action Meeting task lists: / search, C or N new task, J and K next and previous task, Enter open, M review meeting, ? this help. */
 export function TaskShortcuts({ canCreate, meetingHref }: { canCreate: boolean; meetingHref: string }) {
   const router = useRouter();
   const [help, setHelp] = useState(false);

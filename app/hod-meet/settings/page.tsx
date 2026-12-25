@@ -12,7 +12,7 @@ import { MyAlerts } from "@/components/hod-meet/MyAlerts";
 import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodMyPrefs, getHodSettings, getHodSetup } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "HOD Meet settings · Chandak Workspace" };
+export const metadata = { title: "Leadership Action Meeting settings · Chandak Workspace" };
 
 export default async function HodSettingsPage() {
   const [res, cal, reasons, masters, setup, mine] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters(), getHodSetup(), getHodMyPrefs()]);
@@ -22,7 +22,7 @@ export default async function HodSettingsPage() {
     <div className="w-full pb-6">
       <PageHeader
         title="Settings"
-        breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Settings" }]}
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Settings" }]}
         actions={can_edit ? <Link href="/hod-meet/settings/rbac" className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Access and roles</Link> : undefined}
       />
       {mine.success && <MyAlerts prefs={mine.data} />}

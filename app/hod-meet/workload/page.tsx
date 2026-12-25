@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { getHodWorkload } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Workload · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Workload · Leadership Action Meeting · Chandak Workspace" };
 
 /** Shade a cell by how many tasks fall due in it. */
 function Cell({ n, max, href, danger }: { n: number; max: number; href: string; danger?: boolean }) {
@@ -29,7 +29,7 @@ export default async function HodWorkloadPage({ searchParams }: { searchParams: 
   const qs = (owner: string, extra = "") => `/hod-meet/tasks?owner=${owner}${sp.project ? `&project=${sp.project}` : ""}${sp.group ? `&group=${sp.group}` : ""}${extra}`;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Workload" description="Open tasks per person by due week, so you can see who is overloaded before you assign more." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Workload" }]} />
+      <PageHeader title="Workload" description="Open tasks per person by due week, so you can see who is overloaded before you assign more." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Workload" }]} />
       <ListFilters
         action="/hod-meet/workload"
         resultLabel={`${rows.length} people`}

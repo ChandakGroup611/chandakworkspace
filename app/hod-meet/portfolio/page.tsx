@@ -7,7 +7,7 @@ import { getHodPortfolio } from "@/lib/actions/hod-meet";
 import { hodStatusStyle } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Portfolio · HOD Meet · Chandak Workspace" };
+export const metadata = { title: "Portfolio · Leadership Action Meeting · Chandak Workspace" };
 
 function Tile({ label, value, note, tone }: { label: string; value: number; note?: string; tone?: "danger" }) {
   return (
@@ -72,7 +72,7 @@ export default async function HodPortfolioPage() {
   const d = res.data;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Portfolio" description="All your HOD Meet projects at a glance." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Portfolio" }]} />
+      <PageHeader title="Portfolio" description="All your Leadership Action Meeting projects at a glance." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Portfolio" }]} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Projects" value={d.totals.projects} note={`${d.totals.active} active${d.totals.archived ? `, ${d.totals.archived} archived` : ""}`} />
         <Tile label="Open tasks" value={d.totals.open} note={`of ${d.totals.tasks} tasks`} />
