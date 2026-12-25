@@ -3368,6 +3368,11 @@ export async function updateDailyWorkHalfLogs(
     .maybeSingle();
   if (!log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
 
+  const passedDeadline = await checkParentDeadlinePassed(log.case_id, log.stage_id);
+  if (passedDeadline) {
+    return fail(`Parent deadline passed (${passedDeadline}) — this activity is view only and cannot be edited.`);
+  }
+
   const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) return fail("Your role cannot edit daily work logs.");
@@ -3435,6 +3440,11 @@ export async function updateDailyActivity(
     .eq("is_deleted", false)
     .maybeSingle();
   if (!log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
+
+  const passedDeadline = await checkParentDeadlinePassed(log.case_id, log.stage_id);
+  if (passedDeadline) {
+    return fail(`Parent deadline passed (${passedDeadline}) — this activity is view only and cannot be edited.`);
+  }
 
   const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
@@ -3526,11 +3536,16 @@ export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: s
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("id, project_id, user_id, created_by, approval_status")
+    .select("id, project_id, case_id, stage_id, user_id, created_by, approval_status")
     .eq("id", rowId)
     .eq("is_deleted", false)
     .maybeSingle();
   if (!log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
+
+  const passedDeadline = await checkParentDeadlinePassed(log.case_id, log.stage_id);
+  if (passedDeadline) {
+    return fail(`Parent deadline passed (${passedDeadline}) — this activity is view only and cannot be deleted.`);
+  }
 
   const canDeleteAny = hasPerm(ctx, "LIAISON_CASE_DELETE") || hasPerm(ctx, "LIAISON_MANAGE");
   const isOwner = log.user_id === ctx.userId || log.created_by === ctx.userId;
@@ -4098,7 +4113,7 @@ export async function getOpenActivitiesForQuickUpdate(): Promise<Result<OpenActi
   if (ctx.projectIds) {
     q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
   }
-  if (!ctx.canViewAll) {
+  if (!hasPerm(ctx, "LIAISON_MANAGE") && !hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW")) {
     q = q.eq("user_id", ctx.userId);
   }
 
@@ -4134,6 +4149,32 @@ export async function getOpenActivitiesForQuickUpdate(): Promise<Result<OpenActi
       log_date: String(r.log_date || ""),
     }))
   );
+}
+
+async function checkParentDeadlinePassed(
+  caseId?: string | null,
+  stageId?: string | null
+): Promise<string | null> {
+  const today = todayIST();
+  if (stageId) {
+    const { data: st } = await supabaseAdmin
+      .from("liaison_case_stages")
+      .select("planned_end")
+      .eq("id", stageId)
+      .maybeSingle();
+    const end = st?.planned_end ? String(st.planned_end).slice(0, 10) : null;
+    if (end && end < today) return end;
+  }
+  if (caseId) {
+    const { data: cs } = await supabaseAdmin
+      .from("liaison_cases")
+      .select("target_date")
+      .eq("id", caseId)
+      .maybeSingle();
+    const end = cs?.target_date ? String(cs.target_date).slice(0, 10) : null;
+    if (end && end < today) return end;
+  }
+  return null;
 }
 
 export async function saveQuickActivityBatchUpdates(

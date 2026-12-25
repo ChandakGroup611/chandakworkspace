@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { CalendarClock, CheckCircle2, ExternalLink, MoreHorizontal, SlidersHorizontal, CopyCheck, Download, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, Eye, Lock, MoreHorizontal, SlidersHorizontal, CopyCheck, Download, Info, ListChecks, Pencil, Plus, RotateCcw, Search, Send, Trash2, Zap } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -113,6 +113,7 @@ export function DailyTrackerClient({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
   const [activityQuickOpen, setActivityQuickOpen] = useState(false);
+  const [viewActivityRow, setViewActivityRow] = useState<LiaisonDailyWorkRow | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -772,38 +773,57 @@ export function DailyTrackerClient({
                         <SlaBadge label={r.sla_label} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          {r.can_edit && (isToday || !isNotLogged(r)) && (
-                            <AppButton
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => openEditModal(r)}
-                              leftIcon={<Pencil className="h-3.5 w-3.5" />}
-                            >
-                              {isNotLogged(r) ? "Log today" : "Edit"}
-                            </AppButton>
-                          )}
-                          {r.can_delete && !r.id.startsWith("task:") && (
-                            <AppButton
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Delete ${r.activity_title}`}
-                              disabled={pending}
-                              onClick={() => handleDeleteRow(r)}
-                              className="text-danger-text hover:bg-danger/10"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </AppButton>
-                          )}
-                          {r.task_id && r.status_category !== "Done" && r.can_edit && (
-                            <Link href={`/liaison/daily-tracker/${r.task_id}/extend`}>
-                              <AppButton size="sm" variant="outline" leftIcon={<CalendarClock className="h-3.5 w-3.5" />}>
-                                Extend
+                        {(() => {
+                          const parentDeadlinePassed = Boolean(
+                            (r.case_id || r.stage_id) && r.due_date && r.due_date.slice(0, 10) < data.today
+                          );
+                          return (
+                            <div className="inline-flex items-center gap-1">
+                              <AppButton
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setViewActivityRow(r)}
+                                leftIcon={<Eye className="h-3.5 w-3.5" />}
+                              >
+                                View
                               </AppButton>
-                            </Link>
-                          )}
-                          {r.task_id && <TaskMenu r={r} canEdit={data.canEditTask} canDelete={data.canDeleteTask} />}
-                        </div>
+                              {parentDeadlinePassed ? (
+                                <span
+                                  title={`Parent deadline passed (${fmtDate(r.due_date)}) — view only`}
+                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-sunken px-2 py-1 text-[11px] font-semibold text-muted"
+                                >
+                                  <Lock className="h-3 w-3" aria-hidden />
+                                  Locked
+                                </span>
+                              ) : (
+                                <>
+                                  {r.can_edit && (isToday || !isNotLogged(r)) && (
+                                    <AppButton
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => openEditModal(r)}
+                                      leftIcon={<Pencil className="h-3.5 w-3.5" />}
+                                    >
+                                      {isNotLogged(r) ? "Log today" : "Edit"}
+                                    </AppButton>
+                                  )}
+                                  {r.can_delete && !r.id.startsWith("task:") && (
+                                    <AppButton
+                                      size="icon"
+                                      variant="ghost"
+                                      aria-label={`Delete ${r.activity_title}`}
+                                      disabled={pending}
+                                      onClick={() => handleDeleteRow(r)}
+                                      className="text-danger-text hover:bg-danger/10"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </AppButton>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -1251,6 +1271,75 @@ export function DailyTrackerClient({
         onOpenChange={setActivityQuickOpen}
         onSaved={() => router.refresh()}
       />
+
+      <Dialog open={Boolean(viewActivityRow)} onOpenChange={(o) => !o && setViewActivityRow(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Activity details</DialogTitle>
+          </DialogHeader>
+          {viewActivityRow && (
+            <div className="space-y-3 text-[13px]">
+              <div className="grid grid-cols-2 gap-2.5 rounded-lg border border-border bg-sunken/40 p-3">
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Project</div>
+                  <div className="font-medium text-foreground">{viewActivityRow.project_name}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Milestone</div>
+                  <div className="font-medium text-foreground">{viewActivityRow.case_no || "—"}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Category</div>
+                  <div className="font-medium text-foreground">{viewActivityRow.activity_type || "—"}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Status</div>
+                  <div className="font-medium text-foreground">{viewActivityRow.status_name}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Date</div>
+                  <div className="font-medium text-foreground">{fmtDate(viewActivityRow.log_date)}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Owner</div>
+                  <div className="font-medium text-foreground">{viewActivityRow.user_name}</div>
+                </div>
+              </div>
+              {viewActivityRow.first_half_log && (
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">1st Half</div>
+                  <p className="mt-0.5 rounded-md border border-border bg-surface p-2">{viewActivityRow.first_half_log}</p>
+                </div>
+              )}
+              {viewActivityRow.second_half_log && (
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">2nd Half</div>
+                  <p className="mt-0.5 rounded-md border border-border bg-surface p-2">{viewActivityRow.second_half_log}</p>
+                </div>
+              )}
+              {viewActivityRow.notes && (
+                <div>
+                  <div className="text-[11px] font-semibold text-muted">Notes</div>
+                  <p className="mt-0.5 rounded-md border border-border bg-surface p-2">{viewActivityRow.notes}</p>
+                </div>
+              )}
+              {(viewActivityRow.case_id || viewActivityRow.stage_id) &&
+                viewActivityRow.due_date &&
+                viewActivityRow.due_date.slice(0, 10) < data.today && (
+                  <p className="inline-flex items-center gap-1.5 rounded-md border border-border bg-sunken px-2.5 py-1.5 text-[12px] font-medium text-muted">
+                    <Lock className="h-3.5 w-3.5" aria-hidden />
+                    Parent deadline passed ({fmtDate(viewActivityRow.due_date)}) — view only.
+                  </p>
+                )}
+            </div>
+          )}
+          <DialogFooter>
+            <AppButton type="button" variant="outline" size="sm" onClick={() => setViewActivityRow(null)}>
+              Close
+            </AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
