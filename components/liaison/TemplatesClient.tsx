@@ -126,7 +126,7 @@ export function TemplatesClient({
     start(async () => {
       const res = await archiveLiaisonTemplate(t.id);
       if (!res.success) return void toast.error(res.error);
-      toast.success("Saved route archived");
+      toast.success(isPacks ? "Pre Defined Template archived" : "Saved route archived");
       router.refresh();
     });
   }

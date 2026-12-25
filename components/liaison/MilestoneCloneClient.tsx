@@ -426,7 +426,7 @@ export function MilestoneCloneClient({
                         </div>
                       )}
                     </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-col items-start gap-1.5 overflow-hidden">
                       <MiniTrack track={c.track} />
                       <StageCountPill
                         count={c.stages_total}

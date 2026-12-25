@@ -755,7 +755,7 @@ export function MilestoneEditorPage({
 
   return (
     <div className="pb-24 lg:pb-0">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className={`grid gap-4 ${selectedPack ? "lg:grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_300px]"}`}>
         <div className="min-w-0 space-y-4">
           {shownError && <InlineAlert tone="danger">{shownError}</InlineAlert>}
 
@@ -1545,6 +1545,7 @@ export function MilestoneEditorPage({
           )}
         </div>
 
+        {!selectedPack && (
         <aside className="space-y-3">
           <div className="space-y-3 rounded-xl border border-border bg-surface p-4 shadow-sm lg:sticky lg:top-4">
             <h2 className="text-[15px] font-semibold text-heading">On save</h2>
@@ -1604,8 +1605,10 @@ export function MilestoneEditorPage({
             </div>
           </div>
         </aside>
+        )}
       </div>
 
+      {!selectedPack && (
       <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface px-4 py-3 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
         <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
           Cancel
@@ -1614,6 +1617,7 @@ export function MilestoneEditorPage({
           {milestone ? "Save" : "Create milestone"}
         </AppButton>
       </div>
+      )}
     </div>
   );
 }

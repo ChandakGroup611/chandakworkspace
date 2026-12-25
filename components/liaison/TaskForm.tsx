@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "react-toastify";
@@ -78,6 +78,30 @@ export function TaskForm({
   const [newItem, setNewItem] = useState("");
   const [newTag, setNewTag] = useState("");
   const [newDoc, setNewDoc] = useState("");
+
+  useEffect(() => {
+    if (task || !defaults.case_id) return;
+    const ms = lookups.cases.find((c) => c.id === defaults.case_id) || null;
+    if (!ms) return;
+    const st = defaults.stage_id ? lookups.stages.find((s) => s.id === defaults.stage_id) || null : null;
+    const start = st?.planned_start?.slice(0, 10) || ms.start_date?.slice(0, 10) || null;
+    const end = st?.planned_end?.slice(0, 10) || ms.end_date?.slice(0, 10) || ms.target_date?.slice(0, 10) || null;
+    const rangeTxt = start && end ? ` (${fmtDate(start)} → ${fmtDate(end)})` : "";
+    setF((p) => ({
+      ...p,
+      ...(start ? { start_date: start } : {}),
+      ...(end ? { due_date: end } : {}),
+      ...(!p.title.trim() ? { title: st ? `${ms.title} — ${st.name}` : ms.title } : {}),
+      ...(!(p.description || "").trim()
+        ? {
+            description: st
+              ? `Work required under Milestone "${ms.title}", Stage "${st.name}"${rangeTxt}.`
+              : `Work required under Milestone "${ms.title}"${rangeTxt}.`,
+          }
+        : {}),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((p) => ({ ...p, [k]: v }));
 
