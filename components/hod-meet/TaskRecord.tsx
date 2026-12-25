@@ -230,7 +230,12 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
       </section>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
+          {t.description && (
+            <Card title="Description">
+              <p className="whitespace-pre-line text-[13.5px] text-subtle">{t.description}</p>
+            </Card>
+          )}
           <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h2 className="text-[14.5px] font-semibold text-heading">Post an update</h2>
@@ -255,6 +260,16 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
               </button>
             </div>
           </section>
+
+          {(checklist || deps || photos || files || more) && (
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+              {checklist}
+              {deps}
+              {files}
+              {photos}
+              {more}
+            </div>
+          )}
 
           <section className="rounded-xl border border-border bg-surface shadow-sm">
             <div className="flex overflow-x-auto border-b border-border px-2">
@@ -331,11 +346,6 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
             </dl>
           </Card>
           {data.checkInReady && <CheckInCard taskId={t.id} health={t.health} note={t.health_note} at={t.health_at} canCheckIn={can.status && !done} />}
-          {more}
-          {photos}
-          {deps}
-          {checklist}
-          {files}
           {repeat}
           {followers}
           <Card title="Record">
@@ -346,11 +356,6 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
               <div><dt className="text-[12px] text-muted">Times the due date moved</dt><dd className="tabular-nums">{t.due_change_count}</dd></div>
             </dl>
           </Card>
-          {t.description && (
-            <Card title="Description">
-              <p className="whitespace-pre-line text-[13.5px] text-subtle">{t.description}</p>
-            </Card>
-          )}
         </div>
       </div>
     </div>
