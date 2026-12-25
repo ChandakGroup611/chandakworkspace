@@ -826,7 +826,18 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
     const { data: row, error } = await supabaseAdmin.from("dms_documents").select(`${DOC_SELECT}, workspace_id`).eq("id", documentId).single();
     if (error) throw error;
 
-    const [{ data: versions }, { data: qc }, { data: values }, { data: activity }, { data: folder }, hidden] = await Promise.all([
+    const [
+      { data: versions },
+      { data: qc },
+      { data: values },
+      { data: activity },
+      { data: folder },
+      hidden,
+      userDeptId,
+      { data: fgRows },
+      { data: fgDeptMaps },
+      { data: allFieldDefs },
+    ] = await Promise.all([
       supabaseAdmin
         .from("dms_document_versions")
         .select("id, version_no, file_name, file_size_bytes, page_count, mime_type, change_note, uploaded_by, created_at")
@@ -846,6 +857,22 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
         .limit(50),
       supabaseAdmin.from("dms_folders").select("name").eq("id", row.folder_id).maybeSingle(),
       hiddenFieldIds(actor, row.workspace_id),
+      resolveUserDesignDepartmentId(actor.id),
+      supabaseAdmin
+        .from("dms_field_groups")
+        .select("id, name, is_common, is_active")
+        .is("deleted_at", null)
+        .eq("is_active", true)
+        .order("name"),
+      supabaseAdmin.from("dms_field_group_departments").select("field_group_id, department_id"),
+      supabaseAdmin
+        .from("dms_field_definitions")
+        .select("id, field_group_id, field_label, data_type, is_required, default_value, placeholder, dropdown_options, sort_order, show_in_detail, show_on_upload, is_active")
+        .is("deleted_at", null)
+        .eq("is_active", true)
+        .eq("show_on_upload", true)
+        .order("sort_order", { ascending: true })
+        .order("field_label", { ascending: true }),
     ]);
 
     const qcByVersion = new Map((qc || []).map((q: any) => [q.version_no, q]));
@@ -856,6 +883,108 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
       ...(versions || []).map((v: any) => v.uploaded_by),
       ...(qc || []).map((q: any) => q.decided_by),
     ]);
+
+    // Build visible field-group map (same rules as fetchDocTypesAndFieldsAction)
+    const fgDeptIds = new Map<string, string[]>();
+    for (const m of fgDeptMaps || []) {
+      const gid = String(m.field_group_id);
+      const list = fgDeptIds.get(gid) || [];
+      list.push(String(m.department_id));
+      fgDeptIds.set(gid, list);
+    }
+    const allowedGroupNameById = new Map<string, string>();
+    for (const g of fgRows || []) {
+      const gid = String(g.id);
+      const mapped = fgDeptIds.get(gid) || [];
+      const visibleToActor =
+        actor.base.admin ||
+        Boolean(g.is_common) ||
+        (userDeptId ? mapped.includes(userDeptId) : false);
+      if (visibleToActor) allowedGroupNameById.set(gid, String(g.name || ""));
+    }
+
+    // Merge saved values with ALL allowed upload field definitions so blank/unfilled fields remain visible
+    const savedById = new Map<string, any>();
+    for (const v of values || []) {
+      savedById.set(String(v.field_definition_id), v);
+    }
+
+    const mergedFields: {
+      id: string;
+      label: string;
+      value: string;
+      groupName?: string;
+      dataType?: string;
+      isRequired?: boolean;
+      placeholder?: string;
+      defaultValue?: string;
+      dropdownOptions?: string[];
+      rawBoolean?: boolean;
+      sortOrder: number;
+    }[] = [];
+    const seenFieldIds = new Set<string>();
+
+    // 1. Saved field values first (respecting hidden / show_in_detail)
+    for (const v of values || []) {
+      const fid = String(v.field_definition_id);
+      if (hidden.has(fid)) continue;
+      const def = Array.isArray(v.dms_field_definitions) ? v.dms_field_definitions[0] : v.dms_field_definitions;
+      if (def?.show_in_detail === false) continue;
+      const grp = Array.isArray(def?.dms_field_groups) ? def.dms_field_groups[0] : def?.dms_field_groups;
+      const dataType = def?.data_type ? String(def.data_type).toUpperCase() : "TEXT";
+      const rawOpts = def?.dropdown_options;
+      const dropdownOptions = Array.isArray(rawOpts)
+        ? rawOpts.map((o: unknown) => String(o))
+        : undefined;
+      const value =
+        v.text_value ??
+        (v.number_value !== null ? String(v.number_value) : null) ??
+        v.date_value ??
+        (v.json_value !== null ? (v.json_value ? "Yes" : "No") : "");
+      seenFieldIds.add(fid);
+      mergedFields.push({
+        id: fid,
+        label: def?.field_label || "Field",
+        value: String(value ?? ""),
+        groupName: grp?.name ? String(grp.name) : undefined,
+        dataType,
+        isRequired: Boolean(def?.is_required),
+        placeholder: def?.placeholder ? String(def.placeholder) : undefined,
+        defaultValue: def?.default_value ? String(def.default_value) : undefined,
+        dropdownOptions,
+        rawBoolean: dataType === "BOOLEAN" ? Boolean(v.json_value) : undefined,
+        sortOrder: Number(def?.sort_order ?? 0),
+      });
+    }
+
+    // 2. Append any allowed upload field definitions that have no saved value yet (render blank)
+    for (const def of allFieldDefs || []) {
+      const fid = String(def.id);
+      if (seenFieldIds.has(fid) || hidden.has(fid) || savedById.has(fid)) continue;
+      if (def.show_in_detail === false) continue;
+      const gid = String(def.field_group_id);
+      if (!allowedGroupNameById.has(gid)) continue;
+      const dataType = def.data_type ? String(def.data_type).toUpperCase() : "TEXT";
+      const dropdownOptions = Array.isArray(def.dropdown_options)
+        ? def.dropdown_options.map((o: unknown) => String(o))
+        : undefined;
+      seenFieldIds.add(fid);
+      mergedFields.push({
+        id: fid,
+        label: String(def.field_label || "Field"),
+        value: "",
+        groupName: allowedGroupNameById.get(gid) || undefined,
+        dataType,
+        isRequired: Boolean(def.is_required),
+        placeholder: def.placeholder ? String(def.placeholder) : undefined,
+        defaultValue: def.default_value ? String(def.default_value) : undefined,
+        dropdownOptions,
+        rawBoolean: dataType === "BOOLEAN" ? false : undefined,
+        sortOrder: Number(def.sort_order ?? 0),
+      });
+    }
+
+    mergedFields.sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label));
 
     return {
       success: true,
@@ -879,43 +1008,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
           qcByName: q?.decided_by ? names.get(q.decided_by) || null : null,
         };
       }),
-      fields: (values || [])
-        .filter((v: any) => {
-          if (hidden.has(v.field_definition_id)) return false;
-          const def = Array.isArray(v.dms_field_definitions) ? v.dms_field_definitions[0] : v.dms_field_definitions;
-          return def?.show_in_detail !== false;
-        })
-        .sort((a: any, b: any) => {
-          const da = Array.isArray(a.dms_field_definitions) ? a.dms_field_definitions[0] : a.dms_field_definitions;
-          const db = Array.isArray(b.dms_field_definitions) ? b.dms_field_definitions[0] : b.dms_field_definitions;
-          return Number(da?.sort_order ?? 0) - Number(db?.sort_order ?? 0);
-        })
-        .map((v: any) => {
-          const def = Array.isArray(v.dms_field_definitions) ? v.dms_field_definitions[0] : v.dms_field_definitions;
-          const grp = Array.isArray(def?.dms_field_groups) ? def.dms_field_groups[0] : def?.dms_field_groups;
-          const dataType = def?.data_type ? String(def.data_type).toUpperCase() : "TEXT";
-          const rawOpts = def?.dropdown_options;
-          const dropdownOptions = Array.isArray(rawOpts)
-            ? rawOpts.map((o: unknown) => String(o))
-            : undefined;
-          const value =
-            v.text_value ??
-            (v.number_value !== null ? String(v.number_value) : null) ??
-            v.date_value ??
-            (v.json_value !== null ? (v.json_value ? "Yes" : "No") : "");
-          return {
-            id: v.field_definition_id,
-            label: def?.field_label || "Field",
-            value: String(value ?? ""),
-            groupName: grp?.name ? String(grp.name) : undefined,
-            dataType,
-            isRequired: Boolean(def?.is_required),
-            placeholder: def?.placeholder ? String(def.placeholder) : undefined,
-            defaultValue: def?.default_value ? String(def.default_value) : undefined,
-            dropdownOptions,
-            rawBoolean: dataType === "BOOLEAN" ? Boolean(v.json_value) : undefined,
-          };
-        }),
+      fields: mergedFields.map(({ sortOrder: _sortOrder, ...rest }) => rest),
       activity: (activity || []).map((a: any) => ({ action: a.action, actorEmail: a.actor_email, details: a.details || {}, createdAt: a.created_at })),
     };
   } catch (err: any) {
