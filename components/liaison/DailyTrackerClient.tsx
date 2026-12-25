@@ -1294,7 +1294,7 @@ export function DailyTrackerClient({
                 </div>
                 <div>
                   <div className="text-[11px] font-semibold text-muted">Status</div>
-                  <div className="font-medium text-foreground">{viewActivityRow.status_name}</div>
+                  <div className="font-medium text-foreground">{viewActivityRow.status}</div>
                 </div>
                 <div>
                   <div className="text-[11px] font-semibold text-muted">Date</div>
