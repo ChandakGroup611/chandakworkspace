@@ -1,4 +1,5 @@
 import React from "react";
+import { FilesPanel } from "@/components/hod-meet/FilesPanel";
 import Link from "next/link";
 import { ChevronLeft, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
@@ -11,7 +12,7 @@ import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { AddTaskListButton } from "@/components/hod-meet/ProjectActions";
 import { FeedPanel, MilestonesPanel, ProjectMoreActions, TaskListControls } from "@/components/hod-meet/ProjectPanels";
 import { MembersPanel, ProjectDashboard } from "@/components/hod-meet/ProjectOverview";
-import { getHodLookups, getHodProject, getHodProjectCompany, getHodProjectExtras } from "@/lib/actions/hod-meet";
+import { getHodLookups, getHodProject, getHodProjectCompany, getHodProjectExtras, listHodFiles } from "@/lib/actions/hod-meet";
 import { isDone } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +29,13 @@ const TABS = [
   { id: "milestones", label: "Milestones" },
   { id: "members", label: "Members" },
   { id: "feed", label: "Feed" },
+  { id: "files", label: "Files" },
 ];
 
 export default async function HodProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const [res, extrasRes, lookups, companyRes] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id)]);
+  const [res, extrasRes, lookups, companyRes, filesRes] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null)]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { project: p, tasklists, milestones, tasks, can, groups } = res.data;
   const extras = extrasRes.success ? extrasRes.data : null;
@@ -113,6 +115,16 @@ export default async function HodProjectPage({ params, searchParams }: { params:
 
       {tab === "feed" && (extras ? <FeedPanel projectId={p.id} feed={extras.feed} ready={extras.feedReady} canDeleteAny={extras.canManageAccess} /> : <ErrorState message="Couldn't load the feed." />)}
 
+      {tab === "files" &&
+        (filesRes && filesRes.success ? (
+          <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+            <p className="mb-3 text-[13px] text-subtle">Drawings, approvals and documents for the whole project. Files added on tasks are listed here too.</p>
+            <FilesPanel asCard={false} files={filesRes.data.files} ready={filesRes.data.ready} canUpload={filesRes.data.canUpload} projectId={p.id} canRemoveAny={can.editProject} />
+          </section>
+        ) : (
+          <ErrorState message={filesRes && !filesRes.success ? filesRes.error : "Couldn't load the files."} />
+        ))}
+
       {tab === "tasks" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -122,7 +134,10 @@ export default async function HodProjectPage({ params, searchParams }: { params:
                 <ViewSwitch base={base} params={{ view: sp.view }} name="show" value={show} options={[{ id: "open", label: `Open (${tasks.filter((t) => !isDone(t.status)).length})` }, { id: "all", label: `All (${tasks.length})` }]} label="Which tasks" />
               )}
             </div>
-            {can.export && <ExportTasksButton rows={visible} fileLabel={p.code} />}
+            <div className="flex flex-wrap items-center gap-2">
+              {can.addTask && <Link href={`/hod-meet/import?project=${p.id}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
+              {can.export && <ExportTasksButton rows={visible} fileLabel={p.code} />}
+            </div>
           </div>
 
           {view === "board" ? (

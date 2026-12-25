@@ -21,7 +21,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   LayoutDashboard, Ticket, FileCheck2, ShieldAlert, Settings, Database, FolderKanban,
-  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart,
+  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart, Upload, History,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag,
@@ -359,6 +359,8 @@ const hodMeetNavGroups: NavGroup[] = [
     items: [
       { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_TASK_EDIT" },
       { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_TASK_DELETE" },
+      { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_TASK_CREATE" },
+      { label: "Audit log", href: "/hod-meet/audit", icon: History, permission: "HOD_MEET_PROJECT_EDIT" },
       { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_MANAGE" },
       { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_MANAGE" },
     ],

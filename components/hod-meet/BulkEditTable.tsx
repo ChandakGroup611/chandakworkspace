@@ -7,10 +7,10 @@ import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
 import { DueBadge, HodStatus, fieldClass, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { bulkUpdateHodTasks, type HodBulkChange } from "@/lib/actions/hod-meet";
-import { DUE_REASON_TYPES, PRIORITIES, REASON_STATUSES, TASK_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { PRIORITIES, REASON_STATUSES, TASK_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
 
 /** Pick tasks, then change owner, status, priority or due date for all of them. Each task is checked on its own. */
-export function BulkEditTable({ rows, people }: { rows: HodTaskRow[]; people: HodPerson[] }) {
+export function BulkEditTable({ rows, people, reasonTypes }: { rows: HodTaskRow[]; people: HodPerson[]; reasonTypes: string[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState<string[]>([]);
@@ -80,7 +80,7 @@ export function BulkEditTable({ rows, people }: { rows: HodTaskRow[]; people: Ho
                   Due date reason type
                   <select value={c.due_reason_type || ""} onChange={(e) => set("due_reason_type", e.target.value)} className={fieldClass}>
                     <option value="">Pick one</option>
-                    {DUE_REASON_TYPES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    {reasonTypes.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-[12px] text-muted">

@@ -2,7 +2,8 @@ import React from "react";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TaskRecord } from "@/components/hod-meet/TaskRecord";
 import { FollowersCard } from "@/components/hod-meet/FollowersCard";
-import { getHodFollowers, getHodLookups, getHodTask } from "@/lib/actions/hod-meet";
+import { FilesPanel } from "@/components/hod-meet/FilesPanel";
+import { getHodFollowers, getHodLookups, getHodTask, listHodFiles } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const res = await getHodTask(id);
   if (!res.success) return <ErrorState message={res.error} />;
-  const [fol, lookups] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null)]);
+  const [fol, lookups, filesRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id })]);
   const followers = fol.success ? (
     <FollowersCard
       taskId={id}
@@ -27,5 +28,8 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
       canPick={res.data.can.edit}
     />
   ) : null;
-  return <TaskRecord data={res.data} followers={followers} />;
+  const files = filesRes.success ? (
+    <FilesPanel files={filesRes.data.files} ready={filesRes.data.ready} canUpload={filesRes.data.canUpload} projectId={res.data.task.project_id} taskId={id} canRemoveAny={res.data.can.delete} />
+  ) : null;
+  return <TaskRecord data={res.data} followers={followers} files={files} />;
 }

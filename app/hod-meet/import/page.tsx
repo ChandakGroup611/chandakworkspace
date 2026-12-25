@@ -1,0 +1,22 @@
+import React from "react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { ErrorState } from "@/components/ui/feedback/States";
+import { ImportTasks } from "@/components/hod-meet/ImportTasks";
+import { getHodContext, getHodLookups } from "@/lib/actions/hod-meet";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Import tasks · HOD Meet · Chandak Workspace" };
+
+export default async function HodImportPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const [ctx, lookups] = await Promise.all([getHodContext(), getHodLookups()]);
+  if (!ctx.success) return <ErrorState message={ctx.error} />;
+  if (!ctx.data.permissions.includes("HOD_MEET_TASK_CREATE") && !ctx.data.permissions.includes("HOD_MEET_MANAGE")) return <ErrorState message="You can't add tasks in HOD Meet." />;
+  const projects = lookups.success ? lookups.data.projects : [];
+  return (
+    <div className="w-full space-y-4 pb-6">
+      <PageHeader title="Import tasks" description="Add many tasks to one project from an Excel or CSV file." breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Tasks", href: "/hod-meet/tasks" }, { label: "Import" }]} />
+      <ImportTasks projects={projects} initialProject={projects.some((p) => p.id === sp.project) ? (sp.project as string) : ""} />
+    </div>
+  );
+}

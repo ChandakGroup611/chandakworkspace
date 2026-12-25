@@ -10,11 +10,11 @@ import { showActionError } from "@/components/liaison/actionError";
 import { CheckInCard } from "@/components/hod-meet/CheckIn";
 import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
 import { addHodComment, changeHodTaskDue, deleteHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { DUE_REASON_TYPES, REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants";
+import { REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants";
 
 type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
-export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers?: React.ReactNode }) {
+export function TaskRecord({ data, followers, files }: { data: HodTaskDetail; followers?: React.ReactNode; files?: React.ReactNode }) {
   const router = useRouter();
   const { task: t, can } = data;
   const [pending, start] = useTransition();
@@ -162,7 +162,7 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
               <span className="text-[12px] font-medium text-subtle">Reason type</span>
               <select value={dueType} onChange={(e) => setDueType(e.target.value)} className={fieldClass}>
                 <option value="">Pick one</option>
-                {DUE_REASON_TYPES.map((r) => <option key={r} value={r}>{r}</option>)}
+                {data.reasonTypes.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
             <label className="flex flex-col gap-1">
@@ -290,6 +290,7 @@ export function TaskRecord({ data, followers }: { data: HodTaskDetail; followers
             </dl>
           </Card>
           {data.checkInReady && <CheckInCard taskId={t.id} health={t.health} note={t.health_note} at={t.health_at} canCheckIn={can.status && !done} />}
+          {files}
           {followers}
           <Card title="Record">
             <dl className="space-y-2 text-[13.5px]">

@@ -20,9 +20,9 @@ export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 /** Reason types for a due-date change (spec of 24 Dec 2026). Stored as "Type: note" in the reason text. */
 export const DUE_REASON_TYPES = ["Design change", "Authority delay", "Vendor delay", "Site condition", "Funds", "Other"] as const;
 /** Split a stored reason into its type and note; reasons without a known type count as "Other". */
-export function splitDueReason(reason: string | null | undefined): { type: string; note: string } {
+export function splitDueReason(reason: string | null | undefined, types: readonly string[] = DUE_REASON_TYPES): { type: string; note: string } {
   const r = String(reason || "").trim();
-  for (const t of DUE_REASON_TYPES) if (r.startsWith(`${t}:`)) return { type: t, note: r.slice(t.length + 1).trim() };
+  for (const t of types) if (r.startsWith(`${t}:`)) return { type: t, note: r.slice(t.length + 1).trim() };
   return { type: "Other", note: r };
 }
 
