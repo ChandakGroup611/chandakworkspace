@@ -2239,27 +2239,38 @@ export default function FleetDeskHost({
     [key: string]: any;
   }) => {
     try {
-      let fileUrl = att.file_url;
-      const sId = att.service_id || att.serviceRecordId || selectedMaintenanceForEdit?.id || selectedMaintenanceForView?.id;
+      const isDirectUrl = (u?: string | null): u is string =>
+        !!u &&
+        (u.startsWith("http://") ||
+          u.startsWith("https://") ||
+          u.startsWith("data:") ||
+          u.startsWith("blob:") ||
+          u.startsWith("/"));
 
-      // If file_url is not in memory, retrieve on-demand
-      if (!fileUrl && (att.id || att.file_name) && !att.id?.startsWith("temp-") && !att.id?.startsWith("vdoc-temp-")) {
+      const rawOriginalUrl = att.file_url;
+      let fileUrl = isDirectUrl(rawOriginalUrl) ? rawOriginalUrl : "";
+      const sId = att.service_id || att.serviceRecordId || selectedMaintenanceForEdit?.id || selectedMaintenanceForView?.id;
+      const hasPersistedId =
+        !!att.id && !att.id.startsWith("temp-") && !att.id.startsWith("vdoc-temp-");
+
+      // If file_url is not a directly downloadable URL in memory (empty or "storage:..."), retrieve on-demand
+      if (!fileUrl && (att.id || att.file_name) && (!att.id || hasPersistedId)) {
         triggerToast("Fetching file for download…");
 
         // Try service record attachments first if sId or att prefix matches
         if (sId || att.id?.startsWith("att-")) {
           try {
             const res = await fetchServiceAttachmentContentAction(sId || att.id || "", att.id || att.file_name || "");
-            if (res.success && res.file_url) fileUrl = res.file_url;
+            if (res.success && isDirectUrl(res.file_url)) fileUrl = res.file_url;
           } catch (sErr) {
             console.warn("fetchServiceAttachmentContentAction download failed:", sErr);
           }
         }
 
-        if (!fileUrl && (att.id?.startsWith("vdoc-") || att.vehicle_id || att.doc_type || att.isDirectVaultDoc)) {
+        if (!fileUrl && hasPersistedId && (att.id?.startsWith("vdoc-") || att.vehicle_id || att.doc_type || att.isDirectVaultDoc)) {
           try {
             const res = await fetchVehicleDocumentContentAction(att.id!);
-            if (res.success && res.file_url) fileUrl = res.file_url;
+            if (res.success && isDirectUrl(res.file_url)) fileUrl = res.file_url;
           } catch (e) {
             console.warn("fetchVehicleDocumentContentAction failed for download, trying API:", e);
           }
@@ -2270,7 +2281,7 @@ export default function FleetDeskHost({
             const docIdentifier = att.id || att.file_name;
             if (docIdentifier) {
               const apiRes = await fetch(`/api/vehicle/document-content?id=${encodeURIComponent(docIdentifier)}`).then((r) => r.json());
-              if (apiRes.success && apiRes.file_url) fileUrl = apiRes.file_url;
+              if (apiRes.success && isDirectUrl(apiRes.file_url)) fileUrl = apiRes.file_url;
             }
           } catch (apiE) {
             console.error("API download fetch error:", apiE);
@@ -2278,11 +2289,30 @@ export default function FleetDeskHost({
         }
       }
 
-      if (fileUrl && (fileUrl.startsWith("http") || fileUrl.startsWith("data:") || fileUrl.startsWith("blob:"))) {
+      // First-party authenticated streaming endpoint avoids cross-origin `a.download` restrictions
+      // and handles `storage:...`, `data:...`, and `https://...` rows consistently with View.
+      if (
+        !fileUrl &&
+        hasPersistedId &&
+        rawOriginalUrl?.startsWith("storage:")
+      ) {
+        fileUrl = `/api/vehicle/document-content?id=${encodeURIComponent(att.id!)}&stream=1&download=1`;
+      }
+
+      if (isDirectUrl(fileUrl)) {
         let downloadHref = fileUrl;
         let isBlobCreated = false;
 
-        if (fileUrl.startsWith("data:")) {
+        if (
+          hasPersistedId &&
+          (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) &&
+          (rawOriginalUrl?.startsWith("storage:") ||
+            att.isDirectVaultDoc ||
+            att.id?.startsWith("vdoc-") ||
+            att.doc_type)
+        ) {
+          downloadHref = `/api/vehicle/document-content?id=${encodeURIComponent(att.id!)}&stream=1&download=1`;
+        } else if (fileUrl.startsWith("data:")) {
           try {
             const parts = fileUrl.split(",");
             const mime = parts[0].match(/:(.*?);/)?.[1] || "application/octet-stream";
