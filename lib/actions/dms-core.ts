@@ -801,7 +801,18 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
   Result<{
     document: DmsDocumentSummary;
     versions: DmsVersionItem[];
-    fields: { id: string; label: string; value: string; groupName?: string }[];
+    fields: {
+      id: string;
+      label: string;
+      value: string;
+      groupName?: string;
+      dataType?: string;
+      isRequired?: boolean;
+      placeholder?: string;
+      defaultValue?: string;
+      dropdownOptions?: string[];
+      rawBoolean?: boolean;
+    }[];
     activity: DmsActivityItem[];
     folderName: string;
   }>
@@ -824,7 +835,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
       supabaseAdmin.from("dms_qc_approvals").select("version_no, status, decision_comment, decided_by").eq("document_id", documentId),
       supabaseAdmin
         .from("dms_field_values")
-        .select("field_definition_id, text_value, number_value, date_value, json_value, dms_field_definitions ( field_label, show_in_detail, sort_order, dms_field_groups ( name ) )")
+        .select("field_definition_id, text_value, number_value, date_value, json_value, dms_field_definitions ( field_label, data_type, is_required, default_value, placeholder, dropdown_options, show_in_detail, sort_order, dms_field_groups ( name ) )")
         .eq("document_id", documentId),
       supabaseAdmin
         .from("dms_audit_logs")
@@ -882,13 +893,27 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
         .map((v: any) => {
           const def = Array.isArray(v.dms_field_definitions) ? v.dms_field_definitions[0] : v.dms_field_definitions;
           const grp = Array.isArray(def?.dms_field_groups) ? def.dms_field_groups[0] : def?.dms_field_groups;
+          const dataType = def?.data_type ? String(def.data_type).toUpperCase() : "TEXT";
+          const rawOpts = def?.dropdown_options;
+          const dropdownOptions = Array.isArray(rawOpts)
+            ? rawOpts.map((o: unknown) => String(o))
+            : undefined;
           const value =
-            v.text_value ?? (v.number_value !== null ? String(v.number_value) : null) ?? v.date_value ?? (v.json_value !== null ? (v.json_value ? "Yes" : "No") : "");
+            v.text_value ??
+            (v.number_value !== null ? String(v.number_value) : null) ??
+            v.date_value ??
+            (v.json_value !== null ? (v.json_value ? "Yes" : "No") : "");
           return {
             id: v.field_definition_id,
             label: def?.field_label || "Field",
             value: String(value ?? ""),
             groupName: grp?.name ? String(grp.name) : undefined,
+            dataType,
+            isRequired: Boolean(def?.is_required),
+            placeholder: def?.placeholder ? String(def.placeholder) : undefined,
+            defaultValue: def?.default_value ? String(def.default_value) : undefined,
+            dropdownOptions,
+            rawBoolean: dataType === "BOOLEAN" ? Boolean(v.json_value) : undefined,
           };
         }),
       activity: (activity || []).map((a: any) => ({ action: a.action, actorEmail: a.actor_email, details: a.details || {}, createdAt: a.created_at })),

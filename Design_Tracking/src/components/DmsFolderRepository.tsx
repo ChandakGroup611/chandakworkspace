@@ -50,6 +50,7 @@ import {
   GripVertical,
 } from "lucide-react";
 import { DmsColumnsPopover, type DmsColumnMeta } from "./DmsColumnsPopover";
+import { DmsDocumentEditModal } from "./DmsDocumentEditModal";
 import {
   getDmsColumnPrefsAction,
   resetDmsColumnPrefsAction,
@@ -133,6 +134,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [favouritesOnly, setFavouritesOnly] = useState<boolean>(false);
   const [bulkSharing, setBulkSharing] = useState<boolean>(false);
   const [shareSingleDoc, setShareSingleDoc] = useState<DmsDocumentSummary | null>(null);
+  const [editModalDocs, setEditModalDocs] = useState<DmsDocumentSummary[] | null>(null);
   const [showFieldsMenu, setShowFieldsMenu] = useState<boolean>(false);
   const [showFolderSettingsMenu, setShowFolderSettingsMenu] = useState<boolean>(false);
   const [globalColPrefs, setGlobalColPrefs] = useState<DmsColumnPrefItem[] | null>(null);
@@ -1480,6 +1482,22 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      const rows = documents.filter(
+                        (d) => selectedDocIds.has(d.id) && d.rights?.edit && (!d.isLocked || d.lockedByMe)
+                      );
+                      if (rows.length === 0) {
+                        toast.info("None of the selected documents can be edited.");
+                        return;
+                      }
+                      setEditModalDocs(rows);
+                    }}
+                    className="px-2 py-0.5 rounded bg-theme-btn-primary text-theme-btn-primary-text font-semibold hover:opacity-90 cursor-pointer"
+                  >
+                    Edit selected ({selectedDocIds.size})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       const rows = documents.filter((d) => selectedDocIds.has(d.id));
                       const csv = [
                         ["Title", "File Name", "Doc Type", "Version", "QC Status", "Size (Bytes)"].join(","),
@@ -2389,10 +2407,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                                       onClick={() => {
                                         setOpenActionMenuId(null);
                                         setActionMenuPos(null);
-                                        setDocModalMode("DETAILS");
-                                        setPanelInitialTab("details");
-                                        setPanelInitialEditing(true);
-                                        setSelectedDoc(doc);
+                                        setEditModalDocs([doc]);
                                       }}
                                       className="w-full px-3 py-1.5 hover:bg-surface flex items-center gap-2 text-foreground"
                                     >
@@ -2933,6 +2948,18 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
           </div>
         </div>
       )}
+
+      <DmsDocumentEditModal
+        open={Boolean(editModalDocs && editModalDocs.length > 0)}
+        documents={editModalDocs || []}
+        folderName={selectedFolder?.name}
+        onClose={() => setEditModalDocs(null)}
+        onSaved={() => {
+          setEditModalDocs(null);
+          setSelectedDocIds(new Set());
+          loadFolderDocuments();
+        }}
+      />
 
       {versionUploadDoc && (
         <div className="fixed inset-0 z-60 bg-[var(--overlay)] flex items-center justify-center p-4">
