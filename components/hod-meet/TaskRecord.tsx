@@ -1,5 +1,6 @@
 "use client";
 
+import { useHodLists, withCurrent } from "@/components/hod-meet/ListsContext";
 import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,11 +11,12 @@ import { showActionError } from "@/components/liaison/actionError";
 import { CheckInCard } from "@/components/hod-meet/CheckIn";
 import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
 import { addHodComment, changeHodTaskDue, deleteHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants";
+import { REASON_STATUSES, isDone } from "@/lib/hod-meet/constants";
 
 type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
 export function TaskRecord({ data, followers, files, checklist, repeat }: { data: HodTaskDetail; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode }) {
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const { task: t, can } = data;
   const [pending, start] = useTransition();
@@ -195,7 +197,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat }: { data
               <h2 className="text-[14.5px] font-semibold text-heading">Post an update</h2>
               {can.status && (
                 <select aria-label="Status" value={nextStatus} onChange={(e) => setNextStatus(e.target.value)} className={`${fieldClass} w-auto`}>
-                  {TASK_STATUSES.map((s) => (
+                  {withCurrent(TASK_STATUSES, t.status).map((s) => (
                     <option key={s} value={s}>{s === t.status ? `${s} (now)` : s}</option>
                   ))}
                 </select>

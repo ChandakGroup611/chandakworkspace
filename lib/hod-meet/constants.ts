@@ -26,6 +26,18 @@ export function splitDueReason(reason: string | null | undefined, types: readonl
   return { type: "Other", note: r };
 }
 
+/** Alert types an admin can switch between app and email, app only, or off. */
+export const HOD_ALERT_EVENTS: { id: string; label: string }[] = [
+  { id: "HOD_MEET_TASK_ASSIGNED", label: "A task is assigned to someone" },
+  { id: "HOD_MEET_TASK_STATUS", label: "A task's status changes" },
+  { id: "HOD_MEET_TASK_DUE", label: "A due date moves" },
+  { id: "HOD_MEET_TASK_COMMENT", label: "Someone posts an update on a task" },
+  { id: "HOD_MEET_MENTION", label: "Someone is @mentioned" },
+  { id: "HOD_MEET_TASK_UPDATED", label: "A task is edited" },
+  { id: "HOD_MEET_TASK_HEALTH", label: "A check-in says at risk or blocked" },
+  { id: "HOD_MEET_DAILY_REMINDER", label: "Daily reminder of due and overdue tasks" },
+];
+
 /** Weekly check-in values. */
 export const HOD_HEALTH = ["On track", "At risk", "Blocked"] as const;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useHodLists } from "@/components/hod-meet/ListsContext";
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -7,10 +8,11 @@ import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
 import { DueBadge, HodStatus, fieldClass, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { bulkUpdateHodTasks, type HodBulkChange } from "@/lib/actions/hod-meet";
-import { PRIORITIES, REASON_STATUSES, TASK_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { REASON_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
 
 /** Pick tasks, then change owner, status, priority or due date for all of them. Each task is checked on its own. */
 export function BulkEditTable({ rows, people, reasonTypes }: { rows: HodTaskRow[]; people: HodPerson[]; reasonTypes: string[] }) {
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [picked, setPicked] = useState<string[]>([]);

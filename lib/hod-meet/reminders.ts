@@ -119,6 +119,9 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     else if (t.due_date === soonDay) add(t.owner_id, "soon", line);
   }
 
+  const { data: prefs } = await supabaseAdmin.from("hod_settings").select("alert_prefs").eq("id", 1).maybeSingle();
+  const reminderMode = String((prefs?.alert_prefs as Record<string, string> | null)?.HOD_MEET_DAILY_REMINDER || "both");
+  if (reminderMode === "off") return { skipped: "Daily reminder alerts are off" };
   const { dispatchNotification } = await import("@/lib/actions/notifications");
   let recipients = 0;
   for (const u of checkinDue.keys()) if (!per.has(u)) per.set(u, { overdue: [], today: [], soon: [], team: [], escalated: [] });
@@ -144,7 +147,7 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     const more = all.length - lines.length;
     const link = nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/hod-meet/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
     try {
-      await dispatchNotification(userId, `HOD Meet today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts });
+      await dispatchNotification(userId, `HOD Meet today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts || reminderMode === "app" });
       recipients++;
     } catch (e) {
       console.warn("[hod-meet-reminders] notice not sent:", e);

@@ -1,12 +1,13 @@
 "use client";
 
+import { useHodLists, withCurrent } from "@/components/hod-meet/ListsContext";
 import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
 import { Field, fieldClass } from "@/components/hod-meet/bits";
 import { createHodTask, getHodLookups, updateHodTask, type HodLookups } from "@/lib/actions/hod-meet";
-import { PRIORITIES, TASK_STATUSES, REASON_STATUSES } from "@/lib/hod-meet/constants";
+import { REASON_STATUSES } from "@/lib/hod-meet/constants";
 
 export interface TaskFormValues {
   project_id: string;
@@ -24,6 +25,7 @@ export interface TaskFormValues {
 
 /** Full-page form for a new task or editing one (owner picker reads only people with HOD Meet access to the project). */
 export function TaskForm({ mode, taskId, initial, projects, parentLabel }: { mode: "new" | "edit"; taskId?: string; initial: TaskFormValues; projects: HodLookups["projects"]; parentLabel?: string | null }) {
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const [v, setV] = useState<TaskFormValues>(initial);
   const [lookups, setLookups] = useState<Pick<HodLookups, "people" | "tasklists">>({ people: [], tasklists: [] });
@@ -160,14 +162,14 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel }: { mod
           </Field>
           <Field label="Priority">
             <select value={v.priority} onChange={(e) => set("priority", e.target.value)} className={fieldClass}>
-              {PRIORITIES.map((p) => (
+              {withCurrent(PRIORITIES, initial.priority).map((p) => (
                 <option key={p} value={p}>{p === "None" ? "No priority" : p}</option>
               ))}
             </select>
           </Field>
           <Field label="Status" hint={mode === "edit" ? "On hold and Cancelled are set from the task, with a reason." : undefined}>
             <select value={v.status} onChange={(e) => set("status", e.target.value)} className={fieldClass}>
-              {TASK_STATUSES.filter((s) => !REASON_STATUSES.includes(s) || s === initial.status).map((s) => (
+              {withCurrent(TASK_STATUSES, initial.status).filter((s) => !REASON_STATUSES.includes(s) || s === initial.status).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>

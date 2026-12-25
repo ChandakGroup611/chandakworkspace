@@ -1,14 +1,16 @@
 import React from "react";
 import Link from "next/link";
 import { Card, DueBadge, HodStatus, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
-import { TASK_STATUSES, hodStatusStyle, isDone, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { TASK_STATUSES as DEFAULT_STATUSES, hodStatusStyle, isDone, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
 type Member = { id: string; name: string; role: string; department: string | null; open: number; overdue: number; dueToday: number };
 
 /** Project dashboard, as in Zoho: tasks by status, overdue work with days late, and team status per person. */
-export function ProjectDashboard({ tasks, members }: { tasks: HodTaskRow[]; members: Member[] }) {
+export function ProjectDashboard({ tasks, members, statuses }: { tasks: HodTaskRow[]; members: Member[]; statuses?: string[] }) {
   const today = todayIST();
+  const base = statuses?.length ? statuses : [...DEFAULT_STATUSES];
+  const TASK_STATUSES = [...base, ...Array.from(new Set(tasks.map((t) => t.status))).filter((s) => !base.includes(s))];
   const max = Math.max(1, ...TASK_STATUSES.map((s) => tasks.filter((t) => t.status === s).length));
   const overdue = tasks.filter((t) => !isDone(t.status) && t.due_date && t.due_date < today).sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
   const team = members.filter((m) => m.open > 0);

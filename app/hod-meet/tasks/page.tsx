@@ -12,8 +12,7 @@ import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { BulkEditTable } from "@/components/hod-meet/BulkEditTable";
 import { SavedViews } from "@/components/hod-meet/SavedViews";
 import { TaskShortcuts } from "@/components/hod-meet/Shortcuts";
-import { getHodContext, getHodLookups, getHodReasonTypes, listHodSavedViews, listHodTasks } from "@/lib/actions/hod-meet";
-import { TASK_STATUSES } from "@/lib/hod-meet/constants";
+import { getHodContext, getHodLists, getHodLookups, getHodReasonTypes, listHodSavedViews, listHodTasks } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "HOD Meet tasks · Chandak Workspace" };
@@ -25,7 +24,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   const ctx = ctxRes.data;
   const can = (p: string) => ctx.permissions.includes(p as never) || ctx.permissions.includes("HOD_MEET_MANAGE");
   const filters = { owner: sp.owner || "all", status: sp.status || "open", project: sp.project, group: sp.group, due: sp.due, q: sp.q, health: sp.health };
-  const [res, lookups, reasonTypes, views] = await Promise.all([listHodTasks(filters), getHodLookups(), getHodReasonTypes(), listHodSavedViews()]);
+  const [res, lookups, reasonTypes, views, statusList] = await Promise.all([listHodTasks(filters), getHodLookups(), getHodReasonTypes(), listHodSavedViews(), getHodLists()]);
   const rows = res.success ? res.data : [];
   const view = sp.view === "board" || sp.view === "timeline" || (sp.view === "bulk" && can("HOD_MEET_TASK_EDIT")) ? sp.view : "list";
   const meetingQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "view") as [string, string][]).toString();
@@ -55,7 +54,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
         resultLabel={`${rows.length} task${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "owner", label: "Whose", type: "select", value: filters.owner, defaultValue: "all", options: ownerOptions },
-          { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: "open", options: [{ id: "open", label: "All open" }, ...TASK_STATUSES.map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }] },
+          { name: "status", label: "Status", type: "select", value: filters.status, defaultValue: "open", options: [{ id: "open", label: "All open" }, ...(statusList.success ? statusList.data.statuses : []).map((s) => ({ id: s, label: s })), { id: "all", label: "Any status" }] },
           { name: "due", label: "Due", type: "select", value: sp.due, anyLabel: "Any time", options: [{ id: "overdue", label: "Overdue" }, { id: "today", label: "Due today" }, { id: "week", label: "Next 7 days" }, { id: "none", label: "No due date" }, { id: "slipped", label: "Due date moved" }] },
           { name: "health", label: "Check-in", type: "select", value: sp.health, anyLabel: "Any", options: [{ id: "risk", label: "At risk or blocked" }, { id: "blocked", label: "Blocked" }, { id: "stale", label: "No check-in this week" }] },
           { name: "group", label: "Group", type: "select", value: sp.group, anyLabel: "Any group", options: lookups.success ? lookups.data.groups.map((g) => ({ id: g.id, label: g.name })) : [] },

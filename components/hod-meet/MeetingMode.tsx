@@ -1,5 +1,6 @@
 "use client";
 
+import { useHodLists } from "@/components/hod-meet/ListsContext";
 import React, { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
@@ -10,7 +11,7 @@ import { downloadWorkbook } from "@/components/liaison/excel";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import { DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
 import { addHodComment, createHodTask, getHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, TASK_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { REASON_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
 type Minute = { code: string; title: string; project: string; kind: "Decision" | "Action" | "Status"; text: string; owner: string; due: string };
@@ -21,6 +22,7 @@ type Minute = { code: string; title: string; project: string; kind: "Decision" |
  * J / K or the arrow buttons move between tasks.
  */
 export function MeetingMode({ rows, people }: { rows: HodTaskRow[]; people: HodPerson[] }) {
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const [i, setI] = useState(0);
   const [detail, setDetail] = useState<HodTaskDetail | null>(null);
   const [pending, start] = useTransition();

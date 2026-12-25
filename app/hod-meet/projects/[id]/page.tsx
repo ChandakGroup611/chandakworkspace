@@ -12,7 +12,7 @@ import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { AddTaskListButton } from "@/components/hod-meet/ProjectActions";
 import { FeedPanel, MilestonesPanel, ProjectMoreActions, TaskListControls } from "@/components/hod-meet/ProjectPanels";
 import { MembersPanel, ProjectDashboard } from "@/components/hod-meet/ProjectOverview";
-import { getHodLookups, getHodProject, getHodProjectCompany, getHodProjectExtras, listHodFiles } from "@/lib/actions/hod-meet";
+import { getHodLookups, getHodProject, getHodLists, getHodProjectCompany, getHodProjectExtras, listHodFiles } from "@/lib/actions/hod-meet";
 import { isDone } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ const TABS = [
 export default async function HodProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const [res, extrasRes, lookups, companyRes, filesRes] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null)]);
+  const [res, extrasRes, lookups, companyRes, filesRes, statusList] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null), getHodLists()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { project: p, tasklists, milestones, tasks, can, groups } = res.data;
   const extras = extrasRes.success ? extrasRes.data : null;
@@ -105,7 +105,7 @@ export default async function HodProjectPage({ params, searchParams }: { params:
         <ViewSwitch base={base} params={{}} name="tab" value={tab} options={TABS.map((t) => ({ id: t.id, label: tabLabel(t) }))} label="Project sections" />
       </div>
 
-      {tab === "dashboard" && <ProjectDashboard tasks={tasks} members={extras?.members || []} />}
+      {tab === "dashboard" && <ProjectDashboard tasks={tasks} members={extras?.members || []} statuses={statusList.success ? statusList.data.statuses : undefined} />}
 
       {tab === "milestones" && (
         <MilestonesPanel projectId={p.id} milestones={msRows} people={lookups.success ? lookups.data.people : []} canEdit={can.editProject} />

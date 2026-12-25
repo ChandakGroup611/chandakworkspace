@@ -1,20 +1,22 @@
 "use client";
 
+import { useHodLists, withCurrent } from "@/components/hod-meet/ListsContext";
 import React, { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
 import { promptAction } from "@/components/ui/feedback/confirm";
 import { setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
-import { PRIORITIES, REASON_STATUSES, TASK_STATUSES } from "@/lib/hod-meet/constants";
+import { REASON_STATUSES } from "@/lib/hod-meet/constants";
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 /** Change status or priority straight from a list row. The server still checks who may do it. */
 export function InlineSelect({ taskId, kind, value }: { taskId: string; kind: "status" | "priority"; value: string }) {
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const [pending, start] = useTransition();
-  const options = kind === "status" ? TASK_STATUSES : PRIORITIES;
+  const options = withCurrent(kind === "status" ? TASK_STATUSES : PRIORITIES, value);
   return (
     <select
       value={value}

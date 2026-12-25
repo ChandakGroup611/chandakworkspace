@@ -4,15 +4,16 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { SettingsForm } from "@/components/hod-meet/SettingsForm";
 import { WorkingDaysSettings } from "@/components/hod-meet/WorkingDaysSettings";
+import { MastersSettings } from "@/components/hod-meet/MastersSettings";
 import { BackupCard } from "@/components/hod-meet/BackupButton";
 import { ReasonTypesSettings } from "@/components/hod-meet/ReasonTypesSettings";
-import { getHodCalendarSettings, getHodReasonTypes, getHodSettings } from "@/lib/actions/hod-meet";
+import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodSettings } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "HOD Meet settings · Chandak Workspace" };
 
 export default async function HodSettingsPage() {
-  const [res, cal, reasons] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes()]);
+  const [res, cal, reasons, masters] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...s } = res.data;
   return (
@@ -25,6 +26,7 @@ export default async function HodSettingsPage() {
       <SettingsForm initial={s} canEdit={can_edit} />
       {cal.success && <WorkingDaysSettings data={cal.data} />}
       {reasons.success && <ReasonTypesSettings key={reasons.data.types.join("|")} types={reasons.data.types} ready={reasons.data.ready} canEdit={reasons.data.canEdit} />}
+      {masters.success && <MastersSettings data={masters.data} />}
       {reasons.success && reasons.data.canEdit && <BackupCard />}
     </div>
   );

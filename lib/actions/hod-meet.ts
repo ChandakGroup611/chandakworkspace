@@ -39,6 +39,7 @@ import {
   isDone,
   splitDueReason,
   HOD_HEALTH,
+  HOD_ALERT_EVENTS,
   type HodGroup,
   type HodPerson,
   type HodProjectRow,
@@ -844,10 +845,11 @@ async function nextTaskCode(projectId: string): Promise<string> {
   throw new Error("Couldn't number the task. Try again.");
 }
 
-function validateTaskFields(input: Partial<HodTaskInput>): string | null {
+function validateTaskFields(input: Partial<HodTaskInput>, lists: HodLists, current?: { status?: unknown; priority?: unknown }): string | null {
   if (input.title !== undefined && !input.title.trim()) return "Task title is required.";
-  if (input.status && !(TASK_STATUSES as readonly string[]).includes(input.status)) return "Pick a valid status.";
-  if (input.priority && !(PRIORITIES as readonly string[]).includes(input.priority)) return "Pick a valid priority.";
+  // A status or priority taken off the list stays valid on tasks that already have it.
+  if (input.status && input.status !== current?.status && !lists.statuses.includes(input.status)) return "Pick a valid status.";
+  if (input.priority && input.priority !== current?.priority && !lists.priorities.includes(input.priority)) return "Pick a valid priority.";
   for (const d of [input.start_date, input.due_date]) if (d && !DAY_RE.test(d)) return "Dates must be valid.";
   if (input.start_date && input.due_date && input.due_date < input.start_date) return "Due date is before the start date.";
   return null;
@@ -865,7 +867,8 @@ export async function createHodTask(input: HodTaskInput, opts: { quiet?: boolean
     parentOwner = parent.owner_id as string | null;
   }
   if (!has(ctx, "HOD_MEET_TASK_CREATE") && !(parentOwner && parentOwner === ctx.userId)) return fail("You can't add tasks in HOD Meet.");
-  const err = validateTaskFields(input);
+  const cfg = await readHodConfig();
+  const err = validateTaskFields(input, cfg) || (await outsideProject(cfg, input.project_id, input.start_date, input.due_date));
   if (err) return fail(err);
   if (!input.due_date) return fail("Due date is required.");
   const helperIds = Array.from(new Set((input.helper_ids || []).filter((h) => h && h !== input.owner_id)));
@@ -930,7 +933,12 @@ export async function updateHodTask(id: string, patch: Partial<HodTaskInput>): P
   if (!t) return fail("Task not found.");
   if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
   if (!mayEditTask(ctx, t)) return fail(has(ctx, "HOD_MEET_TASK_EDIT") ? "You can edit only tasks you added or own." : "You can't edit this task.");
-  const err = validateTaskFields(patch);
+  const cfg = await readHodConfig();
+  const err =
+    validateTaskFields(patch, cfg, t) ||
+    (patch.start_date !== undefined || patch.due_date !== undefined
+      ? await outsideProject(cfg, t.project_id as string, patch.start_date !== undefined ? patch.start_date : (t.start_date as string | null), patch.due_date !== undefined ? patch.due_date : (t.due_date as string | null))
+      : null);
   if (err) return fail(err);
   const { data: helperRows } = await supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", id);
   const currentHelpers = (helperRows || []).map((h: { user_id: string }) => h.user_id);
@@ -1007,7 +1015,8 @@ export async function updateHodTask(id: string, patch: Partial<HodTaskInput>): P
 export async function setHodTaskStatus(id: string, status: string, reason?: string): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!(TASK_STATUSES as readonly string[]).includes(status)) return fail("Pick a valid status.");
+  const cfg = await readHodConfig();
+  if (!cfg.statuses.includes(status)) return fail("Pick a valid status.");
   const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, status").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!t) return fail("Task not found.");
   if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
@@ -1044,6 +1053,8 @@ export async function changeHodTaskDue(id: string, newDate: string, reason: stri
   if (!mayEditTask(ctx, t) && t.owner_id !== ctx.userId) return fail("Only the owner, the person who added it or a project manager can move the due date.");
   if (t.start_date && newDate < t.start_date) return fail("Due date is before the start date.");
   if (newDate === t.due_date) return ok(undefined);
+  const outside = await outsideProject(await readHodConfig(), t.project_id as string, null, newDate);
+  if (outside) return fail(outside);
   const { error } = await supabaseAdmin
     .from("hod_tasks")
     .update({
@@ -1137,11 +1148,6 @@ export async function saveHodSettings(patch: Partial<HodSettings>): Promise<Resu
 
 const ROLE_LABEL: Record<string, string> = { HOD_ADMIN: "HOD Meet admin", HOD_MANAGER: "Project manager", HOD_MEMBER: "HOD", STANDARD: "Viewer" };
 
-async function emailAlertsOn(): Promise<boolean> {
-  const { data } = await supabaseAdmin.from("hod_settings").select("email_alerts").eq("id", 1).maybeSingle();
-  return Boolean(data?.email_alerts);
-}
-
 /** Followers table arrives with the phase 2 migration; until then every follower read is empty. */
 async function followerIds(taskId: string): Promise<string[]> {
   const { data, error } = await supabaseAdmin.from("hod_task_followers").select("user_id").eq("task_id", taskId);
@@ -1163,8 +1169,10 @@ async function alertTaskPeople(taskId: string, ctx: HodContext, title: string, m
     ids.delete(ctx.userId);
     if (!ids.size) return;
     const allowed = new Set((await getModuleScopedUsers("HOD_MEET", { entityScope: { projectId: t.project_id as string } })).map((u) => u.id));
+    const mode = await alertMode(event);
+    if (!mode.send) return;
     const { dispatchNotification } = await import("@/lib/actions/notifications");
-    const noEmail = !(await emailAlertsOn());
+    const noEmail = !mode.email;
     for (const id of ids) {
       if (!allowed.has(id)) continue;
       await dispatchNotification(id, `${t.code} ${title}`, message, `/hod-meet/tasks/${taskId}`, "HOD_MEET", event, { _disableEmail: noEmail });
@@ -1410,8 +1418,9 @@ export async function addHodProjectUpdate(projectId: string, body: string): Prom
   if (mentions.length) {
     const { dispatchNotification } = await import("@/lib/actions/notifications");
     const { data: p } = await supabaseAdmin.from("hod_projects").select("name").eq("id", projectId).maybeSingle();
-    const noEmail = !(await emailAlertsOn());
-    for (const id of mentions.filter((m) => m !== ctx.userId))
+    const mm = await alertMode("HOD_MEET_MENTION");
+    const noEmail = !mm.email;
+    for (const id of mm.send ? mentions.filter((m) => m !== ctx.userId) : [])
       await dispatchNotification(id, `${p?.name || "Project"}: you were mentioned`, `${ctx.name}: ${text.slice(0, 300)}`, `/hod-meet/projects/${projectId}?tab=feed`, "HOD_MEET", "HOD_MEET_MENTION", { _disableEmail: noEmail });
   }
   revalidatePath(`/hod-meet/projects/${projectId}`);
@@ -1558,7 +1567,7 @@ export async function getHodPortfolio(): Promise<Result<HodPortfolio>> {
       byStatus: count(projects, (p) => p.status),
       byGroup: agg((p) => gName(p.group_id)),
       byOwner: agg((p) => (p.owner_id ? names.get(p.owner_id) || "—" : "No owner")),
-      taskStatus: TASK_STATUSES.map((s) => ({ label: s, count: tasks.filter((t) => t.status === s).length })),
+      taskStatus: (await readHodConfig()).statuses.map((s) => ({ label: s, count: tasks.filter((t) => t.status === s).length })),
       totals: {
         projects: projects.length,
         active: projects.filter((p) => p.status === "Active").length,
@@ -2242,6 +2251,7 @@ export async function importHodTasks(projectId: string, input: HodImportRow[], c
     byName.set(k, byName.has(k) ? null : u.id); // null marks two people with the same name
   });
   const lists = new Map((listsRes.data || []).map((l: { id: string; name: string }) => [l.name.trim().toLowerCase(), l.id]));
+  const cfg = await readHodConfig();
   const norm = (v: unknown) => String(v ?? "").trim();
   const pick = (v: string, options: readonly string[]) => options.find((o) => o.toLowerCase() === v.toLowerCase());
   const out: { line: number; ok: boolean; message: string }[] = [];
@@ -2272,10 +2282,10 @@ export async function importHodTasks(projectId: string, input: HodImportRow[], c
       out.push({ line, ok: false, message: "Start date is not a date." });
       continue;
     }
-    const priority = norm(r.priority) ? pick(norm(r.priority), PRIORITIES) : "None";
-    const status = norm(r.status) ? pick(norm(r.status), TASK_STATUSES) : "Open";
+    const priority = norm(r.priority) ? pick(norm(r.priority), cfg.priorities) : "None";
+    const status = norm(r.status) ? pick(norm(r.status), cfg.statuses) : "Open";
     if (!priority || !status) {
-      out.push({ line, ok: false, message: !priority ? `Priority "${norm(r.priority)}" isn't one of ${PRIORITIES.join(", ")}.` : `Status "${norm(r.status)}" isn't one of ${TASK_STATUSES.join(", ")}.` });
+      out.push({ line, ok: false, message: !priority ? `Priority "${norm(r.priority)}" isn't one of ${cfg.priorities.join(", ")}.` : `Status "${norm(r.status)}" isn't one of ${cfg.statuses.join(", ")}.` });
       continue;
     }
     const listName = norm(r.task_list);
@@ -2310,8 +2320,9 @@ export async function importHodTasks(projectId: string, input: HodImportRow[], c
     await audit(ctx, "Import", "Imported tasks", `${added} of ${input.length} rows`, projectId);
     try {
       const { dispatchNotification } = await import("@/lib/actions/notifications");
-      const noEmail = !(await emailAlertsOn());
-      for (const [uid, n] of perOwner) {
+      const im = await alertMode("HOD_MEET_TASK_ASSIGNED");
+      const noEmail = !im.email;
+      for (const [uid, n] of im.send ? perOwner : new Map<string, number>()) {
         await dispatchNotification(
           uid,
           `${n} HOD Meet task${n === 1 ? "" : "s"} assigned to you`,
@@ -2565,4 +2576,149 @@ export async function getHodBackup(): Promise<Result<HodBackup>> {
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't build the backup.");
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Masters: status and priority lists; alert settings; project dates   */
+/* ------------------------------------------------------------------ */
+
+/** Statuses that must always exist: Open, and the closing ones that reports and reminders rely on. */
+const FIXED_STATUSES = ["Open", ...DONE_STATUSES];
+
+export interface HodLists {
+  statuses: string[];
+  priorities: string[];
+}
+
+
+interface HodConfig extends HodLists {
+  ready: boolean;
+  strict: boolean;
+  alerts: Record<string, string>;
+  emailOn: boolean;
+}
+
+async function readHodConfig(): Promise<HodConfig> {
+  const { data, error } = await supabaseAdmin.from("hod_settings").select("task_statuses, task_priorities, alert_prefs, strict_project_dates, email_alerts").eq("id", 1).maybeSingle();
+  const list = (v: unknown, fallback: readonly string[]) => (Array.isArray(v) && v.length ? v.map(String) : [...fallback]);
+  if (error || !data) {
+    const { data: e } = await supabaseAdmin.from("hod_settings").select("email_alerts").eq("id", 1).maybeSingle();
+    return { ready: false, statuses: [...TASK_STATUSES], priorities: [...PRIORITIES], strict: false, alerts: {}, emailOn: Boolean(e?.email_alerts) };
+  }
+  return {
+    ready: true,
+    statuses: list(data.task_statuses, TASK_STATUSES),
+    priorities: list(data.task_priorities, PRIORITIES),
+    strict: Boolean(data.strict_project_dates),
+    alerts: (data.alert_prefs as Record<string, string>) || {},
+    emailOn: Boolean(data.email_alerts),
+  };
+}
+
+async function alertMode(event: string): Promise<{ send: boolean; email: boolean }> {
+  const c = await readHodConfig();
+  const m = c.alerts[event] || "both";
+  return { send: m !== "off", email: m === "both" && c.emailOn };
+}
+
+/** With strict project dates on, a task's start and due date must sit inside the project's dates. */
+async function outsideProject(cfg: HodConfig, projectId: string, start: string | null | undefined, due: string | null | undefined): Promise<string | null> {
+  if (!cfg.strict) return null;
+  const { data: p } = await supabaseAdmin.from("hod_projects").select("start_date, end_date").eq("id", projectId).maybeSingle();
+  if (!p) return null;
+  const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  for (const d of [start, due]) {
+    if (!d) continue;
+    if (p.start_date && d < (p.start_date as string)) return `Dates must be on or after the project's start, ${fmt(p.start_date as string)}.`;
+    if (p.end_date && d > (p.end_date as string)) return `Dates must be on or before the project's end, ${fmt(p.end_date as string)}. Ask a project manager to move the project end first.`;
+  }
+  return null;
+}
+
+export interface HodMasters extends HodLists {
+  ready: boolean;
+  canEdit: boolean;
+  strict: boolean;
+  alerts: { id: string; label: string; mode: string }[];
+  emailOn: boolean;
+  fixedStatuses: string[];
+  inUse: { statuses: Record<string, number>; priorities: Record<string, number> };
+}
+
+/** Lists for pickers on every screen. */
+export async function getHodLists(): Promise<Result<HodLists>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const c = await readHodConfig();
+  return ok({ statuses: c.statuses, priorities: c.priorities });
+}
+
+export async function getHodMasters(): Promise<Result<HodMasters>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const c = await readHodConfig();
+  const counts = { statuses: {} as Record<string, number>, priorities: {} as Record<string, number> };
+  const rows = await allRows<{ status: string; priority: string }>("hod_tasks", "status, priority", (q) => q.eq("is_deleted", false));
+  rows.forEach((r) => {
+    counts.statuses[r.status] = (counts.statuses[r.status] || 0) + 1;
+    counts.priorities[r.priority] = (counts.priorities[r.priority] || 0) + 1;
+  });
+  return ok({
+    ready: c.ready,
+    canEdit: has(ctx, "HOD_MEET_MANAGE"),
+    statuses: c.statuses,
+    priorities: c.priorities,
+    strict: c.strict,
+    emailOn: c.emailOn,
+    fixedStatuses: FIXED_STATUSES,
+    alerts: HOD_ALERT_EVENTS.map((e) => ({ ...e, mode: c.alerts[e.id] || "both" })),
+    inUse: counts,
+  });
+}
+
+export async function saveHodMasters(input: { statuses?: string[]; priorities?: string[]; strict?: boolean; alerts?: Record<string, string> }): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can change these settings.");
+  const before = await readHodConfig();
+  if (!before.ready) return fail("These settings aren't set up in the database yet.");
+  const clean = (l: string[]) => Array.from(new Set(l.map((x) => String(x || "").trim()).filter(Boolean)));
+  const patch: Record<string, unknown> = { updated_by: ctx.userId, updated_at: new Date().toISOString() };
+  const notes: string[] = [];
+  if (input.statuses) {
+    const l = clean(input.statuses);
+    if (l.some((x) => x.length > 30)) return fail("Keep each status under 30 characters.");
+    const missing = FIXED_STATUSES.filter((f) => !l.includes(f));
+    if (missing.length) return fail(`${missing.join(", ")} must stay on the list; reports and reminders rely on them.`);
+    if (l.length > 15) return fail("Keep the list to 15 statuses or fewer.");
+    patch.task_statuses = l;
+    notes.push(`Statuses: ${l.join(", ")}`);
+  }
+  if (input.priorities) {
+    const l = clean(input.priorities);
+    if (l.some((x) => x.length > 20)) return fail("Keep each priority under 20 characters.");
+    if (!l.includes("None")) return fail("None must stay on the priority list.");
+    if (l.length > 10) return fail("Keep the list to 10 priorities or fewer.");
+    patch.task_priorities = l;
+    notes.push(`Priorities: ${l.join(", ")}`);
+  }
+  if (input.strict !== undefined) {
+    patch.strict_project_dates = !!input.strict;
+    notes.push(`Keep task dates inside project dates: ${input.strict ? "on" : "off"}`);
+  }
+  if (input.alerts) {
+    const a: Record<string, string> = {};
+    for (const e of HOD_ALERT_EVENTS) {
+      const m = input.alerts[e.id];
+      if (m && !["both", "app", "off"].includes(m)) return fail("Pick a valid alert setting.");
+      if (m) a[e.id] = m;
+    }
+    patch.alert_prefs = { ...before.alerts, ...a };
+    notes.push(`Alerts: ${Object.entries(a).map(([k, v]) => `${HOD_ALERT_EVENTS.find((e) => e.id === k)?.label}: ${v}`).join("; ")}`);
+  }
+  const { error } = await supabaseAdmin.from("hod_settings").update(patch).eq("id", 1);
+  if (error) return fail(error.message);
+  await audit(ctx, "Masters", "Changed lists and alert settings", notes.join(" · "));
+  revalidatePath("/hod-meet", "layout");
+  return ok(undefined);
 }

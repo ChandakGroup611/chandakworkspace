@@ -9,7 +9,7 @@ import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Card, fieldClass } from "@/components/hod-meet/bits";
 import { downloadWorkbook } from "@/components/liaison/excel";
 import { importHodTasks, type HodImportRow } from "@/lib/actions/hod-meet";
-import { PRIORITIES, TASK_STATUSES } from "@/lib/hod-meet/constants";
+import { useHodLists } from "@/components/hod-meet/ListsContext";
 
 const COLS: { key: keyof HodImportRow; header: string; aliases: string[] }[] = [
   { key: "title", header: "Title", aliases: ["title", "task", "task name", "name"] },
@@ -41,6 +41,7 @@ function toDay(v: unknown): string {
 }
 
 export function ImportTasks({ projects, initialProject }: { projects: { id: string; code: string; name: string }[]; initialProject: string }) {
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const [pending, start] = useTransition();
   const [project, setProject] = useState(initialProject);
   const [fileName, setFileName] = useState("");
