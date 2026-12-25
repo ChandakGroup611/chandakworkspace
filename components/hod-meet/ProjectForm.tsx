@@ -6,9 +6,9 @@ import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
 import { Field, fieldClass } from "@/components/hod-meet/bits";
 import { saveHodProject, type HodProjectInput } from "@/lib/actions/hod-meet";
-import { PROJECT_STATUSES, type HodGroup, type HodPerson } from "@/lib/hod-meet/constants";
+import { MILESTONE_CLOSE_RULES, PROGRESS_METHODS, PROJECT_STATUSES, type HodGroup, type HodPerson } from "@/lib/hod-meet/constants";
 
-export function ProjectForm({ id, initial, groups, people }: { id: string | null; initial: HodProjectInput; groups: HodGroup[]; people: HodPerson[] }) {
+export function ProjectForm({ id, initial, groups, people, stages = [] }: { id: string | null; initial: HodProjectInput; groups: HodGroup[]; people: HodPerson[]; stages?: string[] }) {
   const router = useRouter();
   const [v, setV] = useState<HodProjectInput>(initial);
   const [pending, start] = useTransition();
@@ -66,6 +66,24 @@ export function ProjectForm({ id, initial, groups, people }: { id: string | null
           </Field>
           <Field label="End date">
             <input type="date" value={v.end_date || ""} min={v.start_date || undefined} onChange={(e) => set("end_date", e.target.value || null)} className={fieldClass} />
+          </Field>
+          <Field label="Stage" hint="Where the project is, kept apart from its group.">
+            <select value={v.stage || ""} onChange={(e) => set("stage", e.target.value || null)} className={fieldClass}>
+              <option value="">No stage</option>
+              {[...stages, ...(v.stage && !stages.includes(v.stage) ? [v.stage] : [])].map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Progress counts">
+            <select value={v.progress_method || "count"} onChange={(e) => set("progress_method", e.target.value)} className={fieldClass}>
+              {PROGRESS_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Closing a milestone with open tasks">
+            <select value={v.milestone_close_rule || "warn"} onChange={(e) => set("milestone_close_rule", e.target.value)} className={fieldClass}>
+              {MILESTONE_CLOSE_RULES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
           </Field>
           <Field label="Description" className="md:col-span-2">
             <textarea value={v.description || ""} onChange={(e) => set("description", e.target.value)} rows={3} className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30" />

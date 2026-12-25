@@ -4,6 +4,7 @@ import Link from "next/link";
 import { RowLink } from "@/components/liaison/RowLink";
 import { DueBadge, HodStatus, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { InlineSelect } from "@/components/hod-meet/InlineTaskCells";
+import { TaskRowMenu } from "@/components/hod-meet/TaskRowMenu";
 import { isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
 
 /** Tasks as a table on laptops and one card per task on phones. */
@@ -20,7 +21,7 @@ function RollUp({ t }: { t: HodTaskRow }) {
   );
 }
 
-export function TaskTable({ rows, showProject = true, inlineEdit = false }: { rows: HodTaskRow[]; showProject?: boolean; inlineEdit?: boolean }) {
+export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd = false }: { rows: HodTaskRow[]; showProject?: boolean; inlineEdit?: boolean; canAdd?: boolean }) {
   return (
     <>
       <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
@@ -32,6 +33,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false }: { ro
               <th className="px-3 py-2 font-medium">Owner</th>
               <th className="px-3 py-2 font-medium">Status</th>
               <th className="px-3 py-2 font-medium">Due</th>
+              <th className="w-10 px-1 py-2"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -63,6 +65,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false }: { ro
                     <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
                     {t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">Moved {t.due_change_count === 1 ? "once" : `${t.due_change_count} times`}</span>}
                   </td>
+                  <td className="px-1 py-2 align-top"><TaskRowMenu id={t.id} code={t.code} projectId={t.project_id} tasklistId={t.tasklist_id} isSub={!!t.parent_task_id} canAdd={canAdd} /></td>
                 </RowLink>
               );
             })}

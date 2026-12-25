@@ -54,16 +54,27 @@ export function MilestonesPanel({ projectId, milestones, people, canEdit }: { pr
   };
   const save = () =>
     start(async () => {
-      const r = await saveHodMilestone(projectId, editing === "new" || !editing ? null : editing.id, form);
+      let r = await saveHodMilestone(projectId, editing === "new" || !editing ? null : editing.id, form);
       if (!r.success) return showActionError(r.error);
+      if (r.data.openTasks) {
+        if (!(await confirmAction({ title: "Close with open tasks?", description: `${r.data.openTasks} task${r.data.openTasks === 1 ? " is" : "s are"} still open under this milestone.`, confirmLabel: "Close anyway" }))) return;
+        r = await saveHodMilestone(projectId, editing === "new" || !editing ? null : editing.id, { ...form, confirm_open: true });
+        if (!r.success) return showActionError(r.error);
+      }
       toast.success(editing === "new" ? "Milestone added" : "Milestone saved");
       setEditing(null);
       router.refresh();
     });
   const toggle = (m: MilestoneRow) =>
     start(async () => {
-      const r = await saveHodMilestone(projectId, m.id, { name: m.name, owner_id: m.owner_id, start_date: m.start_date, end_date: m.end_date, status: m.status === "Completed" ? "Active" : "Completed" });
+      const input = { name: m.name, owner_id: m.owner_id, start_date: m.start_date, end_date: m.end_date, status: (m.status === "Completed" ? "Active" : "Completed") as "Active" | "Completed" };
+      let r = await saveHodMilestone(projectId, m.id, input);
       if (!r.success) return showActionError(r.error);
+      if (r.data.openTasks) {
+        if (!(await confirmAction({ title: "Close with open tasks?", description: `${r.data.openTasks} task${r.data.openTasks === 1 ? " is" : "s are"} still open under "${m.name}".`, confirmLabel: "Close anyway" }))) return;
+        r = await saveHodMilestone(projectId, m.id, { ...input, confirm_open: true });
+        if (!r.success) return showActionError(r.error);
+      }
       toast.success(m.status === "Completed" ? "Milestone reopened" : "Milestone completed");
       router.refresh();
     });

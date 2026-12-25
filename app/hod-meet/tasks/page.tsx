@@ -8,7 +8,7 @@ import { TaskTable } from "@/components/hod-meet/TaskTable";
 import { TaskBoard } from "@/components/hod-meet/TaskBoard";
 import { TaskTimeline } from "@/components/hod-meet/TaskTimeline";
 import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
-import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
+import { ExportTasksButton, ScheduleExportButton } from "@/components/hod-meet/ExportTasksButton";
 import { BulkEditTable } from "@/components/hod-meet/BulkEditTable";
 import { SavedViews } from "@/components/hod-meet/SavedViews";
 import { TaskShortcuts } from "@/components/hod-meet/Shortcuts";
@@ -23,7 +23,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   if (!ctxRes.success) return <ErrorState message={ctxRes.error} />;
   const ctx = ctxRes.data;
   const can = (p: string) => ctx.permissions.includes(p as never) || ctx.permissions.includes("HOD_MEET_MANAGE");
-  const filters = { owner: sp.owner || "all", status: sp.status || "open", project: sp.project, group: sp.group, due: sp.due, q: sp.q, health: sp.health };
+  const filters = { owner: sp.owner || "all", status: sp.status || "open", project: sp.project, group: sp.group, due: sp.due, q: sp.q, health: sp.health, team: sp.team };
   const [res, lookups, reasonTypes, views, statusList] = await Promise.all([listHodTasks(filters), getHodLookups(), getHodReasonTypes(), listHodSavedViews(), getHodLists()]);
   const rows = res.success ? res.data : [];
   const view = sp.view === "board" || sp.view === "timeline" || (sp.view === "bulk" && can("HOD_MEET_TASK_EDIT")) ? sp.view : "list";
@@ -68,7 +68,8 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
           <TaskShortcuts canCreate={can("HOD_MEET_TASK_CREATE")} meetingHref={`/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`} />
           <Link href={`/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Start review meeting</Link>
           {can("HOD_MEET_TASK_CREATE") && <Link href={`/hod-meet/import${sp.project ? `?project=${sp.project}` : ""}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
-          {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" />}
+          {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" autoStart={sp.export === "1"} />}
+          {can("HOD_MEET_EXPORT") && <ScheduleExportButton />}
         </div>
       </div>
       {!res.success ? (
@@ -78,11 +79,14 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
       ) : view === "bulk" ? (
         <BulkEditTable rows={rows} people={lookups.success ? lookups.data.people : []} reasonTypes={reasonTypes.success ? reasonTypes.data.types : []} />
       ) : view === "board" ? (
-        <TaskBoard rows={rows} />
+        <div className="space-y-2">
+          <ViewSwitch base="/hod-meet/tasks" params={sp} name="by" value={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} options={[{ id: "status", label: "By status" }, { id: "priority", label: "By priority" }, { id: "progress", label: "By % done" }]} label="Group board by" />
+          <TaskBoard rows={rows} groupBy={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} />
+        </div>
       ) : view === "timeline" ? (
         <TaskTimeline rows={rows} />
       ) : (
-        <TaskTable rows={rows} inlineEdit={can("HOD_MEET_TASK_EDIT")} />
+        <TaskTable rows={rows} inlineEdit={can("HOD_MEET_TASK_EDIT")} canAdd={can("HOD_MEET_TASK_CREATE")} />
       )}
     </div>
   );

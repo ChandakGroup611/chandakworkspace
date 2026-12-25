@@ -9,6 +9,7 @@ export function ViewSwitch({
   value,
   options,
   label,
+  defaultId,
 }: {
   base: string;
   params: Record<string, string | undefined>;
@@ -16,11 +17,13 @@ export function ViewSwitch({
   value: string;
   options: { id: string; label: string }[];
   label: string;
+  /** The option used when the parameter is missing (default: the first). */
+  defaultId?: string;
 }) {
   const href = (id: string) => {
     const q = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => v && k !== name && q.set(k, v));
-    if (id !== options[0].id) q.set(name, id);
+    if (id !== (defaultId ?? options[0].id)) q.set(name, id);
     const s = q.toString();
     return s ? `${base}?${s}` : base;
   };

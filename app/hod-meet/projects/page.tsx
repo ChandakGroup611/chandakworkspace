@@ -8,7 +8,7 @@ import { RowLink } from "@/components/liaison/RowLink";
 import { HodStatus, Progress, fmtDate } from "@/components/hod-meet/bits";
 import { GroupButton } from "@/components/hod-meet/ProjectActions";
 import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
-import { getHodContext, listHodProjects } from "@/lib/actions/hod-meet";
+import { getHodContext, listHodProjects, getHodSetup } from "@/lib/actions/hod-meet";
 import { PROJECT_STATUSES, type HodProjectRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
@@ -37,6 +37,7 @@ function Rows({ rows }: { rows: HodProjectRow[] }) {
                   <Link href={`/hod-meet/projects/${p.id}`} className="font-medium hover:underline">{p.name}</Link>
                   <span className="ml-2 text-[12px] text-muted">{p.code}</span>
                   {p.status !== "Active" && <span className="ml-2"><HodStatus status={p.status} /></span>}
+                  {p.stage && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11.5px] text-subtle">{p.stage}</span>}
                 </td>
                 <td className="px-3 py-2 text-subtle">{p.owner_name || "—"}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-[12.5px] tabular-nums text-subtle">{p.start_date || p.end_date ? `${fmtDate(p.start_date)} to ${fmtDate(p.end_date)}` : "No dates"}</td>
@@ -120,7 +121,8 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
   if (!ctxRes.success) return <ErrorState message={ctxRes.error} />;
   const ctx = ctxRes.data;
   const canCreate = ctx.permissions.includes("HOD_MEET_PROJECT_CREATE") || ctx.permissions.includes("HOD_MEET_MANAGE");
-  const res = await listHodProjects({ group: sp.group, status: sp.status || "all", q: sp.q });
+  const [res, setup] = await Promise.all([listHodProjects({ group: sp.group, status: sp.status || "all", q: sp.q, stage: sp.stage }), getHodSetup()]);
+  const stages = setup.success ? setup.data.stages : [];
   if (!res.success) return <ErrorState message={res.error} />;
   const { groups, rows } = res.data;
   const view = sp.view === "list" || sp.view === "timeline" ? sp.view : "group";
@@ -154,10 +156,11 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
         resultLabel={`${rows.length} project${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "group", label: "Group", type: "select", value: sp.group, anyLabel: "Any group", options: [...groups.map((g) => ({ id: g.id, label: g.name })), { id: "none", label: "Not in a group" }] },
+          ...(stages.length ? [{ name: "stage", label: "Stage", type: "select" as const, value: sp.stage, anyLabel: "Any stage", options: [...stages.map((x) => ({ id: x, label: x })), { id: "none", label: "No stage" }] }] : []),
           { name: "status", label: "Status", type: "select", value: sp.status || "all", defaultValue: "all", options: [{ id: "all", label: "Any status" }, ...PROJECT_STATUSES.map((s) => ({ id: s, label: s })), { id: "archived", label: "Archived" }] },
         ]}
       />
-      <ViewSwitch base="/hod-meet/projects" params={{ group: sp.group, status: sp.status, q: sp.q }} name="view" value={view} options={[{ id: "group", label: "By group" }, { id: "list", label: "List" }, { id: "timeline", label: "Timeline" }]} label="Project view" />
+      <ViewSwitch base="/hod-meet/projects" params={{ group: sp.group, status: sp.status, q: sp.q, stage: sp.stage }} name="view" value={view} options={[{ id: "group", label: "By group" }, { id: "list", label: "List" }, { id: "timeline", label: "Timeline" }]} label="Project view" />
       {view === "timeline" ? (
         <ProjectTimeline rows={rows} />
       ) : view === "list" ? (

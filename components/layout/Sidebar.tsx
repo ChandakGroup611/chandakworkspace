@@ -21,7 +21,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   LayoutDashboard, Ticket, FileCheck2, ShieldAlert, Settings, Database, FolderKanban,
-  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart, Upload, History, Gauge, LayoutTemplate, Stamp,
+  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart, Upload, History, Gauge, LayoutTemplate, Stamp, UsersRound,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag,
@@ -352,6 +352,8 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Portfolio", href: "/hod-meet/portfolio", icon: BarChart3, permission: "HOD_MEET_VIEW" },
       { label: "Slippage", href: "/hod-meet/slippage", icon: LineChart, permission: "HOD_MEET_VIEW" },
       { label: "Workload", href: "/hod-meet/workload", icon: Gauge, permission: "HOD_MEET_VIEW" },
+      { label: "Reports", href: "/hod-meet/reports", icon: BarChart3, permission: "HOD_MEET_VIEW" },
+      { label: "Dashboards", href: "/hod-meet/dashboards", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
       { label: "Approvals", href: "/hod-meet/approvals", icon: Stamp, permission: "HOD_MEET_VIEW" },
       { label: "Review meeting", href: "/hod-meet/meeting", icon: Users, permission: "HOD_MEET_VIEW" },
     ],
@@ -361,6 +363,7 @@ const hodMeetNavGroups: NavGroup[] = [
     items: [
       { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_TASK_EDIT" },
       { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_TASK_DELETE" },
+      { label: "Teams", href: "/hod-meet/teams", icon: UsersRound, permission: "HOD_MEET_VIEW" },
       { label: "Templates", href: "/hod-meet/templates", icon: LayoutTemplate, permission: "HOD_MEET_VIEW" },
       { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_TASK_CREATE" },
       { label: "Audit log", href: "/hod-meet/audit", icon: History, permission: "HOD_MEET_PROJECT_EDIT" },

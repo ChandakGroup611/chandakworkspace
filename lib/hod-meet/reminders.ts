@@ -42,6 +42,11 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     .maybeSingle();
   if (done) return { skipped: "Already ran today" };
   await supabaseAdmin.from("meet_activity_log").insert({ entity_type: "system", entity_id: LOCK_ID, action: "hod_meet_reminders", channel: "system" });
+  try {
+    await runHodDigestsAndExports(today, settings.email_alerts !== false);
+  } catch {
+    // digests never stop the reminders
+  }
 
   const soonDay = addDaysYYYYMMDD(today, settings.remind_days_before) || today;
   const escalateBefore = addDaysYYYYMMDD(today, -settings.escalate_after_days) || today;
@@ -180,4 +185,62 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     }
   }
   return { recipients };
+}
+
+/**
+ * Personal email digests (each person picks off, daily or weekly in HOD Meet "My alerts") and
+ * scheduled exports (a saved task filter sent as a download link daily, weekly on Monday or monthly on the 1st).
+ */
+async function runHodDigestsAndExports(today: string, emailOn: boolean) {
+  const { dispatchNotification } = await import("@/lib/actions/notifications");
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const { data: prefs, error } = await supabaseAdmin.from("hod_user_prefs").select("user_id, digest, digest_day, digest_items, last_digest_on").neq("digest", "off");
+  if (!error && prefs?.length) {
+    const week = addDaysYYYYMMDD(today, 7) || today;
+    for (const p of prefs as { user_id: string; digest: string; digest_day: number; digest_items: string[]; last_digest_on: string | null }[]) {
+      if (p.last_digest_on === today) continue;
+      if (p.digest === "weekly" && p.digest_day !== dow) continue;
+      const { data: mine } = await supabaseAdmin
+        .from("hod_tasks")
+        .select("code, title, due_date, status")
+        .eq("is_deleted", false)
+        .eq("owner_id", p.user_id)
+        .not("status", "in", `(${DONE_STATUSES.map((s) => `"${s}"`).join(",")})`)
+        .limit(2000);
+      const rows = (mine || []) as { code: string; title: string; due_date: string | null }[];
+      const items = p.digest_items?.length ? p.digest_items : ["overdue", "due_soon", "no_date"];
+      const overdue = rows.filter((t) => t.due_date && t.due_date < today);
+      const soon = rows.filter((t) => t.due_date && t.due_date >= today && t.due_date <= week);
+      const none = rows.filter((t) => !t.due_date);
+      const parts: string[] = [];
+      const lines: string[] = [];
+      if (items.includes("overdue") && overdue.length) {
+        parts.push(`${overdue.length} overdue`);
+        lines.push("Overdue:", ...overdue.slice(0, 10).map((t) => `${t.code} ${t.title} (due ${formatTenantDate(t.due_date!)})`));
+      }
+      if (items.includes("due_soon") && soon.length) {
+        parts.push(`${soon.length} due in 7 days`);
+        lines.push("Due in the next 7 days:", ...soon.slice(0, 10).map((t) => `${t.code} ${t.title} (due ${formatTenantDate(t.due_date!)})`));
+      }
+      if (items.includes("no_date") && none.length) {
+        parts.push(`${none.length} with no due date`);
+        lines.push("No due date:", ...none.slice(0, 5).map((t) => `${t.code} ${t.title}`));
+      }
+      await supabaseAdmin.from("hod_user_prefs").update({ last_digest_on: today }).eq("user_id", p.user_id);
+      if (!parts.length) continue;
+      await dispatchNotification(p.user_id, `Your HOD Meet ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/hod-meet/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn });
+    }
+  }
+  const { data: exps, error: e2 } = await supabaseAdmin.from("hod_scheduled_exports").select("id, user_id, name, query, frequency, last_sent_on").eq("is_deleted", false);
+  if (e2 || !exps?.length) return;
+  const dom = Number(today.slice(8, 10));
+  for (const x of exps as { id: string; user_id: string; name: string; query: string; frequency: string; last_sent_on: string | null }[]) {
+    if (x.last_sent_on === today) continue;
+    if (x.frequency === "weekly" && dow !== 1) continue;
+    if (x.frequency === "monthly" && dom !== 1) continue;
+    await supabaseAdmin.from("hod_scheduled_exports").update({ last_sent_on: today }).eq("id", x.id);
+    const qs = new URLSearchParams(x.query || "");
+    qs.set("export", "1");
+    await dispatchNotification(x.user_id, `HOD Meet export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/hod-meet/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn });
+  }
 }

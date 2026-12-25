@@ -9,6 +9,8 @@ import { HodStatus, Progress, fmtDate } from "@/components/hod-meet/bits";
 import { TaskTable } from "@/components/hod-meet/TaskTable";
 import { TaskBoard } from "@/components/hod-meet/TaskBoard";
 import { GANTT_SCALES, GanttChart } from "@/components/hod-meet/GanttChart";
+import { GanttTools } from "@/components/hod-meet/GanttTools";
+import { TaskShortcuts } from "@/components/hod-meet/Shortcuts";
 import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
 import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { AddTaskListButton } from "@/components/hod-meet/ProjectActions";
@@ -148,15 +150,26 @@ export default async function HodProjectPage({ params, searchParams }: { params:
               {can.editProject && <SaveAsTemplateButton projectId={p.id} projectName={p.name} />}
               {can.addTask && <Link href={`/hod-meet/import?project=${p.id}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
               {can.export && <ExportTasksButton rows={visible} fileLabel={p.code} />}
+              <TaskShortcuts canCreate={can.addTask} meetingHref={`/hod-meet/meeting?project=${p.id}`} />
             </div>
           </div>
 
           {view === "board" ? (
-            tasks.length ? <TaskBoard rows={tasks} showProject={false} /> : <EmptyState title="No tasks yet" description="Add the first task to this project." />
+            tasks.length ? (
+              <div className="space-y-2">
+                <ViewSwitch base={base} params={{ view: "board", show: sp.show }} name="by" value={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} options={[{ id: "status", label: "By status" }, { id: "priority", label: "By priority" }, { id: "progress", label: "By % done" }]} label="Group board by" />
+                <TaskBoard rows={tasks} showProject={false} groupBy={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} />
+              </div>
+            ) : <EmptyState title="No tasks yet" description="Add the first task to this project." />
           ) : view === "timeline" ? (
             <div className="space-y-2">
-              <ViewSwitch base={base} params={{ view: "timeline", show: sp.show }} name="scale" value={GANTT_SCALES.some((s) => s.id === sp.scale) ? (sp.scale as string) : "month"} options={GANTT_SCALES.map((s) => ({ id: s.id, label: s.label }))} label="Gantt scale" />
-              <GanttChart tasks={visible} lists={tasklists} milestones={milestones} dependencies={res.data.dependencies} scale={sp.scale} />
+              <div className="flex flex-wrap items-center gap-3">
+                <ViewSwitch base={base} params={{ view: "timeline", show: sp.show, labels: sp.labels }} name="scale" defaultId="month" value={GANTT_SCALES.some((s) => s.id === sp.scale) ? (sp.scale as string) : "month"} options={GANTT_SCALES.map((s) => ({ id: s.id, label: s.label }))} label="Gantt scale" />
+                <ViewSwitch base={base} params={{ view: "timeline", show: sp.show, scale: sp.scale }} name="labels" value={sp.labels === "on" ? "on" : "off"} options={[{ id: "off", label: "No bar labels" }, { id: "on", label: "Bar labels" }]} label="Bar labels" />
+              </div>
+              <GanttTools projectId={p.id} projectName={p.name} baselineAt={p.baseline_at} baselineBy={p.baseline_by_name} canBaseline={can.editProject}>
+                <GanttChart tasks={visible} lists={tasklists} milestones={milestones} dependencies={res.data.dependencies} scale={sp.scale} calendar={res.data.calendar} showBaseline={!!p.baseline_at} labels={sp.labels === "on"} />
+              </GanttTools>
             </div>
           ) : sections.length === 0 ? (
             <EmptyState title={show === "open" ? "No open tasks" : "No tasks yet"} description={show === "open" ? "Every task in this project is closed." : "Add the first task to this project."} />
@@ -179,7 +192,7 @@ export default async function HodProjectPage({ params, searchParams }: { params:
                     />
                   )}
                 </div>
-                {s.rows.length ? <TaskTable rows={s.rows} showProject={false} inlineEdit={can.editAnyTask} /> : <p className="text-[13px] text-muted">No {show === "open" ? "open " : ""}tasks in this list.</p>}
+                {s.rows.length ? <TaskTable rows={s.rows} showProject={false} inlineEdit={can.editAnyTask} canAdd={can.addTask} /> : <p className="text-[13px] text-muted">No {show === "open" ? "open " : ""}tasks in this list.</p>}
               </section>
             ))
           )}

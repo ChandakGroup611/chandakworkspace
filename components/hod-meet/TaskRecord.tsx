@@ -1,7 +1,7 @@
 "use client";
 
 import { useHodLists, withCurrent } from "@/components/hod-meet/ListsContext";
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Pencil, Plus, Trash2 } from "lucide-react";
@@ -10,12 +10,13 @@ import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { showActionError } from "@/components/liaison/actionError";
 import { CheckInCard } from "@/components/hod-meet/CheckIn";
 import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
-import { addHodComment, changeHodTaskDue, deleteHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
+import { addHodComment, changeHodTaskDue, deleteHodTask, previewHodShift, restoreHodTask, setHodTaskStatus, type HodShiftRow, type HodTaskDetail } from "@/lib/actions/hod-meet";
 import { REASON_STATUSES, isDone } from "@/lib/hod-meet/constants";
+import { undoToast } from "@/components/hod-meet/undo";
 
 type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
-export function TaskRecord({ data, followers, files, checklist, repeat, deps, photos }: { data: HodTaskDetail; photos?: React.ReactNode; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode; deps?: React.ReactNode }) {
+export function TaskRecord({ data, followers, files, checklist, repeat, deps, photos, more }: { data: HodTaskDetail; photos?: React.ReactNode; more?: React.ReactNode; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode; deps?: React.ReactNode }) {
   const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const { task: t, can } = data;
@@ -78,7 +79,10 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
         const r = await addHodComment(t.id, text);
         if (!r.success) return showActionError(r.error);
       }
-      toast.success(statusChanged ? `Status changed to ${nextStatus}` : "Update posted");
+      if (statusChanged) {
+        const prev = t.status;
+        undoToast(`Status changed to ${nextStatus}`, () => setHodTaskStatus(t.id, prev, REASON_STATUSES.includes(prev) ? "Undo of a status change" : undefined), () => router.refresh());
+      } else toast.success("Update posted");
       setBody("");
       router.refresh();
     });
@@ -88,14 +92,32 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
   const [newDue, setNewDue] = useState(t.due_date || "");
   const [dueReason, setDueReason] = useState("");
   const [dueType, setDueType] = useState("");
+  const [shift, setShift] = useState<{ rows: HodShiftRow[]; days: number } | null>(null);
+  const [moveWaiting, setMoveWaiting] = useState(true);
+  useEffect(() => {
+    if (!dueOpen || !newDue || newDue === t.due_date) {
+      setShift(null);
+      return;
+    }
+    let live = true;
+    previewHodShift(t.id, newDue).then((r) => live && setShift(r.success ? r.data : null));
+    return () => {
+      live = false;
+    };
+  }, [dueOpen, newDue, t.id, t.due_date]);
   const saveDue = () => {
     if (!newDue) return toast.error("Pick the new due date.");
     if (!dueType) return toast.error("Pick the reason type.");
     if (!dueReason.trim()) return toast.error("Write the reason for the new date.");
-    run(() => changeHodTaskDue(t.id, newDue, dueReason, dueType), "Due date changed", () => {
+    start(async () => {
+      const r = await changeHodTaskDue(t.id, newDue, dueReason, dueType, moveWaiting && !!shift?.rows.length);
+      if (!r.success) return showActionError(r.error);
+      toast.success(r.data.moved ? `Due date changed, and ${r.data.moved} waiting task${r.data.moved === 1 ? "" : "s"} moved` : "Due date changed");
+      if (r.data.skipped.length) toast.info(`Not moved (you can't edit them): ${r.data.skipped.join(", ")}`);
       setDueOpen(false);
       setDueReason("");
       setDueType("");
+      router.refresh();
     });
   };
 
@@ -105,7 +127,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
     start(async () => {
       const r = await deleteHodTask(t.id, reason);
       if (!r.success) return showActionError(r.error);
-      toast.success("Task deleted");
+      undoToast(`${t.code} deleted`, () => restoreHodTask(t.id), () => router.push(`/hod-meet/tasks/${t.id}`));
       router.push(`/hod-meet/projects/${r.data.project_id}`);
     });
   };
@@ -175,6 +197,23 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
               <button type="button" onClick={() => setDueOpen(false)} className="inline-flex h-10 items-center rounded-md border border-border px-3 text-[13.5px] sm:h-9">Cancel</button>
               <button type="button" onClick={saveDue} disabled={pending} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">Save</button>
             </div>
+            {shift && shift.rows.length > 0 && (
+              <div className="basis-full rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-[13px]">
+                <label className="flex items-center gap-2 font-medium text-warning-text">
+                  <input type="checkbox" checked={moveWaiting} onChange={(e) => setMoveWaiting(e.target.checked)} />
+                  Also move {shift.rows.length} waiting task{shift.rows.length === 1 ? "" : "s"} by {Math.abs(shift.days)} day{Math.abs(shift.days) === 1 ? "" : "s"} {shift.days > 0 ? "later" : "earlier"}
+                </label>
+                <ul className="mt-1 space-y-0.5 text-[12.5px] text-subtle">
+                  {shift.rows.slice(0, 12).map((r) => (
+                    <li key={r.id}>
+                      {r.code} {r.title.slice(0, 60)}: {fmtDate(r.due_date)} → {fmtDate(r.new_due)}
+                      {!r.canEdit && <span className="text-danger-text"> (you can&apos;t edit it, so it stays)</span>}
+                    </li>
+                  ))}
+                  {shift.rows.length > 12 && <li>and {shift.rows.length - 12} more</li>}
+                </ul>
+              </div>
+            )}
           </div>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -292,6 +331,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
             </dl>
           </Card>
           {data.checkInReady && <CheckInCard taskId={t.id} health={t.health} note={t.health_note} at={t.health_at} canCheckIn={can.status && !done} />}
+          {more}
           {photos}
           {deps}
           {checklist}

@@ -5,6 +5,7 @@ import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
+import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Field, fieldClass } from "@/components/hod-meet/bits";
 import { createHodTask, getHodLookups, updateHodTask, type HodLookups } from "@/lib/actions/hod-meet";
 import { REASON_STATUSES } from "@/lib/hod-meet/constants";
@@ -21,10 +22,11 @@ export interface TaskFormValues {
   helper_ids: string[];
   start_date: string;
   due_date: string;
+  weight?: number;
 }
 
 /** Full-page form for a new task or editing one (owner picker reads only people with HOD Meet access to the project). */
-export function TaskForm({ mode, taskId, initial, projects, parentLabel }: { mode: "new" | "edit"; taskId?: string; initial: TaskFormValues; projects: HodLookups["projects"]; parentLabel?: string | null }) {
+export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }: { mode: "new" | "edit"; taskId?: string; initial: TaskFormValues; projects: HodLookups["projects"]; parentLabel?: string | null; place?: { near: string; where: "above" | "below" } | null }) {
   const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const [v, setV] = useState<TaskFormValues>(initial);
@@ -64,15 +66,29 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel }: { mod
         helper_ids: v.helper_ids,
         start_date: v.start_date || null,
         due_date: v.due_date || null,
+        weight: v.weight ?? 1,
       };
       if (mode === "new") {
-        const r = await createHodTask({ ...input, status: v.status });
+        const r = await createHodTask({ ...input, status: v.status, place: place || null });
         if (!r.success) return showActionError(r.error);
         toast.success(`Task ${r.data.code} added`);
         router.push(`/hod-meet/tasks/${r.data.id}`);
       } else {
-        const r = await updateHodTask(taskId!, { ...input, status: REASON_STATUSES.includes(v.status) ? undefined : v.status, due_reason: dueChanged ? dueReason : null });
+        const patch = { ...input, status: REASON_STATUSES.includes(v.status) ? undefined : v.status, due_reason: dueChanged ? dueReason : null };
+        const base = { ...initial, tasklist_id: initial.tasklist_id || null, start_date: initial.start_date || null, due_date: initial.due_date || null };
+        let r = await updateHodTask(taskId!, { ...patch, base });
         if (!r.success) return showActionError(r.error);
+        if (r.data.conflicts.length) {
+          const list = r.data.conflicts.map((c) => `${c.label}: they saved "${c.theirs}", you have "${c.yours}"`).join("\n");
+          const keepMine = await confirmAction({ title: "Someone else changed this task", description: `While you were editing:\n${list}\n\nKeep your values, or reload to see theirs?`, confirmLabel: "Keep mine", cancelLabel: "Reload theirs" });
+          if (!keepMine) {
+            router.refresh();
+            router.push(`/hod-meet/tasks/${taskId}`);
+            return;
+          }
+          r = await updateHodTask(taskId!, { ...patch, base, force: true });
+          if (!r.success) return showActionError(r.error);
+        }
         toast.success("Task saved");
         router.push(`/hod-meet/tasks/${taskId}`);
         router.refresh();
@@ -159,6 +175,9 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel }: { mod
           </Field>
           <Field label="Due date" required>
             <input type="date" value={v.due_date} min={v.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} className={fieldClass} />
+          </Field>
+          <Field label="Weight" hint="Counts when the project measures progress by weight. 1 is normal.">
+            <input type="number" min={0} max={100} value={v.weight ?? 1} onChange={(e) => set("weight", Number(e.target.value))} className={fieldClass} />
           </Field>
           <Field label="Priority">
             <select value={v.priority} onChange={(e) => set("priority", e.target.value)} className={fieldClass}>

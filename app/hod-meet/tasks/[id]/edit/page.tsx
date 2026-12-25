@@ -34,6 +34,7 @@ export default async function EditHodTaskPage({ params }: { params: Promise<{ id
           helper_ids: t.helper_ids,
           start_date: t.start_date || "",
           due_date: t.due_date || "",
+          weight: t.weight ?? 1,
         }}
       />
     </div>

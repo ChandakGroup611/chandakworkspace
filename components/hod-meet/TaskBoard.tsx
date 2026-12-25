@@ -8,20 +8,59 @@ import { toast } from "react-toastify";
 import { promptAction } from "@/components/ui/feedback/confirm";
 import { showActionError } from "@/components/liaison/actionError";
 import { DueBadge, HodStatus, ownerLabel } from "@/components/hod-meet/bits";
-import { setHodTaskStatus } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, isDone, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
+import { REASON_STATUSES, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { undoToast } from "@/components/hod-meet/undo";
+
+const BUCKETS = ["Not started", "Under half", "Half or more", "Done"];
+function bucket(r: HodTaskRow, status: string) {
+  if (isDone(status)) return "Done";
+  const p = rollUp(r) ?? 0;
+  return p === 0 ? "Not started" : p < 50 ? "Under half" : "Half or more";
+}
 
 /**
  * Kanban board: one column per status. Drag a card to another column (laptop) or use its
  * status menu (phone) to move it. The server checks who may change it; On hold and Cancelled ask why.
  */
-export function TaskBoard({ rows, showProject = true }: { rows: HodTaskRow[]; showProject?: boolean }) {
+export function TaskBoard({ rows, showProject = true, groupBy = "status" }: { rows: HodTaskRow[]; showProject?: boolean; groupBy?: "status" | "priority" | "progress" }) {
   const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [local, setLocal] = useState<Record<string, string>>({});
   const [over, setOver] = useState<string | null>(null);
+  const [localP, setLocalP] = useState<Record<string, string>>({});
   const statusOf = (r: HodTaskRow) => local[r.id] || r.status;
+  const priorityOf = (r: HodTaskRow) => localP[r.id] || r.priority;
+  const columns = groupBy === "priority" ? PRIORITIES : groupBy === "progress" ? BUCKETS : TASK_STATUSES;
+  const colOf = (r: HodTaskRow) => (groupBy === "priority" ? priorityOf(r) : groupBy === "progress" ? bucket(r, statusOf(r)) : statusOf(r));
+
+  const setPriority = (r: HodTaskRow, priority: string) => {
+    if (priorityOf(r) === priority) return;
+    setLocalP((m) => ({ ...m, [r.id]: priority }));
+    start(async () => {
+      const res = await updateHodTask(r.id, { priority, base: { priority: r.priority } });
+      const undo = () =>
+        setLocalP((m) => {
+          const n = { ...m };
+          delete n[r.id];
+          return n;
+        });
+      if (!res.success) {
+        undo();
+        return showActionError(res.error);
+      }
+      if (res.data.conflicts.length) {
+        undo();
+        toast.info(`Someone else just set ${r.code} to ${res.data.conflicts[0].theirs}.`);
+        return router.refresh();
+      }
+      undoToast(`${r.code}: ${priority} priority`, () => updateHodTask(r.id, { priority: r.priority, base: { priority } }), () => router.refresh());
+      router.refresh();
+    });
+  };
+
+  const drop = (r: HodTaskRow, col: string) => (groupBy === "priority" ? setPriority(r, col) : groupBy === "status" ? void move(r, col) : undefined);
 
   const move = async (r: HodTaskRow, status: string) => {
     if (statusOf(r) === status) return;
@@ -42,7 +81,8 @@ export function TaskBoard({ rows, showProject = true }: { rows: HodTaskRow[]; sh
         });
         return showActionError(res.error);
       }
-      toast.success(`${r.code} is now ${status}`);
+      const prev = r.status;
+      undoToast(`${r.code} is now ${status}`, () => setHodTaskStatus(r.id, prev, REASON_STATUSES.includes(prev) ? "Undo of a status change" : undefined), () => router.refresh());
       router.refresh();
     });
   };
@@ -50,8 +90,8 @@ export function TaskBoard({ rows, showProject = true }: { rows: HodTaskRow[]; sh
   return (
     <div className="-mx-1 overflow-x-auto pb-2">
       <div className="flex min-w-max gap-3 px-1">
-        {TASK_STATUSES.map((s) => {
-          const cards = rows.filter((r) => statusOf(r) === s);
+        {columns.map((s) => {
+          const cards = rows.filter((r) => colOf(r) === s);
           return (
             <section
               key={s}
@@ -66,12 +106,12 @@ export function TaskBoard({ rows, showProject = true }: { rows: HodTaskRow[]; sh
                 setOver(null);
                 const id = e.dataTransfer.getData("text/plain");
                 const r = rows.find((x) => x.id === id);
-                if (r) void move(r, s);
+                if (r) drop(r, s);
               }}
               className={`flex w-[272px] shrink-0 flex-col rounded-xl border bg-surface-hover/40 ${over === s ? "border-primary" : "border-border"}`}
             >
               <header className="flex items-center justify-between px-3 py-2">
-                <HodStatus status={s} />
+                {groupBy === "status" ? <HodStatus status={s} /> : <span className="text-[13px] font-semibold">{groupBy === "priority" ? `${s} priority` : s}</span>}
                 <span className="text-[12.5px] tabular-nums text-muted">{cards.length}</span>
               </header>
               <ul className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto px-2 pb-2">
@@ -79,7 +119,7 @@ export function TaskBoard({ rows, showProject = true }: { rows: HodTaskRow[]; sh
                 {cards.map((r) => (
                   <li
                     key={r.id}
-                    draggable={!pending}
+                    draggable={!pending && groupBy !== "progress"}
                     onDragStart={(e) => e.dataTransfer.setData("text/plain", r.id)}
                     className="cursor-grab rounded-lg border border-border bg-surface px-3 py-2 shadow-sm active:cursor-grabbing"
                   >

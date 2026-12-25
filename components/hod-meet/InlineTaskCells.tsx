@@ -8,6 +8,7 @@ import { showActionError } from "@/components/liaison/actionError";
 import { promptAction } from "@/components/ui/feedback/confirm";
 import { setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
 import { REASON_STATUSES } from "@/lib/hod-meet/constants";
+import { undoToast } from "@/components/hod-meet/undo";
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
@@ -33,9 +34,19 @@ export function InlineSelect({ taskId, kind, value }: { taskId: string; kind: "s
           reason = r;
         }
         start(async () => {
-          const r = kind === "status" ? await setHodTaskStatus(taskId, next, reason) : await updateHodTask(taskId, { priority: next });
-          if (!r.success) return showActionError(r.error);
-          toast.success(kind === "status" ? `Status: ${next}` : `Priority: ${next}`);
+          if (kind === "priority") {
+            const p = await updateHodTask(taskId, { priority: next, base: { priority: value } });
+            if (!p.success) return showActionError(p.error);
+            if (p.data.conflicts.length) {
+              toast.info(`Someone else just set the priority to ${p.data.conflicts[0].theirs}. Showing their value; change it again if needed.`);
+              return router.refresh();
+            }
+          } else {
+            const r = await setHodTaskStatus(taskId, next, reason);
+            if (!r.success) return showActionError(r.error);
+          }
+          const prev = value;
+          undoToast(kind === "status" ? `Status: ${next}` : `Priority: ${next}`, () => (kind === "status" ? setHodTaskStatus(taskId, prev, REASON_STATUSES.includes(prev) ? "Undo of a status change" : undefined) : updateHodTask(taskId, { priority: prev, base: { priority: next } })), () => router.refresh());
           router.refresh();
         });
       }}

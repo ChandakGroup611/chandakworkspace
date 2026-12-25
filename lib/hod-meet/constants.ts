@@ -38,6 +38,36 @@ export const HOD_ALERT_EVENTS: { id: string; label: string }[] = [
   { id: "HOD_MEET_DAILY_REMINDER", label: "Daily reminder of due and overdue tasks" },
 ];
 
+/** Widgets a custom dashboard can hold. */
+export const HOD_WIDGETS = [
+  { kind: "kpi:open", label: "Number: open tasks" },
+  { kind: "kpi:overdue", label: "Number: overdue" },
+  { kind: "kpi:week", label: "Number: due in 7 days" },
+  { kind: "kpi:nodate", label: "Number: no due date" },
+  { kind: "kpi:closed_month", label: "Number: closed this month" },
+  { kind: "kpi:slipped", label: "Number: due date moved" },
+  { kind: "block:status", label: "Chart: tasks by status" },
+  { kind: "block:owner", label: "Chart: open tasks by owner" },
+  { kind: "block:priority", label: "Chart: open tasks by priority" },
+  { kind: "block:milestone", label: "Chart: open tasks by milestone" },
+  { kind: "block:milestone_status", label: "Chart: milestones by status" },
+  { kind: "block:completion", label: "Chart: completion by owner" },
+  { kind: "matrix", label: "Heatmap: status by owner" },
+  { kind: "weekly", label: "Chart: created and closed per week" },
+] as const;
+
+/** Dependency link types (finish-to-start is the usual one). */
+export const DEP_TYPES = [
+  { id: "FS", label: "Finish to start", hint: "starts after it finishes" },
+  { id: "SS", label: "Start to start", hint: "starts after it starts" },
+  { id: "FF", label: "Finish to finish", hint: "finishes after it finishes" },
+  { id: "SF", label: "Start to finish", hint: "finishes after it starts" },
+] as const;
+export function depLabel(type: string | undefined, lag: number | undefined): string {
+  const t = DEP_TYPES.find((d) => d.id === (type || "FS"))?.label || "Finish to start";
+  return lag ? `${t}, ${lag > 0 ? "+" : ""}${lag} day${Math.abs(lag) === 1 ? "" : "s"}` : t;
+}
+
 /** Approval tracker: stages and the usual approvals for a Maharashtra real-estate project (others can be typed). */
 export const APPROVAL_STAGES = ["Not applied", "Applied", "Query raised", "Approved", "Rejected", "Not needed"] as const;
 export const APPROVAL_TYPES = [
@@ -119,6 +149,10 @@ export interface HodTaskRow {
   check_total: number;
   check_done: number;
   repeat_every: string | null;
+  weight?: number;
+  baseline_start?: string | null;
+  baseline_due?: string | null;
+  custom?: Record<string, string>;
 }
 
 /** How often a repeating task comes back. */
@@ -141,12 +175,24 @@ export interface HodProjectRow {
   owner_name: string | null;
   start_date: string | null;
   end_date: string | null;
+  stage?: string | null;
   total: number;
   done: number;
   open: number;
   overdue: number;
   progress: number;
 }
+
+export const PROGRESS_METHODS = [
+  { id: "count", label: "Share of tasks closed" },
+  { id: "average", label: "Average progress of main tasks (counts sub-tasks)" },
+  { id: "weight", label: "By task weight" },
+] as const;
+export const MILESTONE_CLOSE_RULES = [
+  { id: "allow", label: "Allow closing with open tasks" },
+  { id: "warn", label: "Warn, then allow" },
+  { id: "block", label: "Don't allow until its tasks are closed" },
+] as const;
 
 export interface HodGroup {
   id: string;

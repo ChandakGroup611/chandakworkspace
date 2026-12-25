@@ -1,18 +1,35 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
+import { toast } from "react-toastify";
+import { CalendarClock } from "lucide-react";
+import { promptAction } from "@/components/ui/feedback/confirm";
+import { addHodScheduledExport } from "@/lib/actions/hod-meet";
 import { Download } from "lucide-react";
 import { downloadWorkbook } from "@/components/liaison/excel";
 import { showActionError } from "@/components/liaison/actionError";
 import { fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import type { HodTaskRow } from "@/lib/hod-meet/constants";
+import { useHodLists } from "@/components/hod-meet/ListsContext";
 import { todayIST } from "@/lib/utils/date-utils";
 
 /** Downloads the tasks on screen (with the current filters) as an Excel file. */
-export function ExportTasksButton({ rows, fileLabel }: { rows: HodTaskRow[]; fileLabel: string }) {
+export function ExportTasksButton({ rows, fileLabel, autoStart = false }: { rows: HodTaskRow[]; fileLabel: string; autoStart?: boolean }) {
   const [busy, setBusy] = useState(false);
+  const { fields = [] } = useHodLists();
+  const btn = useRef<HTMLButtonElement>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    // a scheduled export's link opens this page with export=1: download once
+    if (autoStart && !started.current && rows.length) {
+      started.current = true;
+      btn.current?.click();
+    }
+  }, [autoStart, rows.length]);
   return (
     <button
+      ref={btn}
       type="button"
       disabled={busy || rows.length === 0}
       onClick={async () => {
@@ -37,6 +54,8 @@ export function ExportTasksButton({ rows, fileLabel }: { rows: HodTaskRow[]; fil
                 { header: "Last reason", key: "reason", width: 36 },
                 { header: "Done on", key: "done", width: 13 },
                 { header: "Updates", key: "updates", width: 9 },
+                { header: "Weight", key: "weight", width: 8 },
+                ...fields.map((f) => ({ header: f.label, key: `cf_${f.id}`, width: 18 })),
               ],
               rows: rows.map((r) => ({
                 code: r.code,
@@ -54,6 +73,8 @@ export function ExportTasksButton({ rows, fileLabel }: { rows: HodTaskRow[]; fil
                 reason: r.last_due_change_reason || "",
                 done: r.completed_on ? fmtDate(r.completed_on) : "",
                 updates: r.comment_count,
+                weight: r.weight ?? 1,
+                ...Object.fromEntries(fields.map((f) => [`cf_${f.id}`, r.custom?.[f.id] || ""])),
               })),
             },
           ]);
@@ -66,6 +87,34 @@ export function ExportTasksButton({ rows, fileLabel }: { rows: HodTaskRow[]; fil
       className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover disabled:opacity-50 sm:h-9"
     >
       <Download className="h-4 w-4" /> {busy ? "Preparing…" : "Export to Excel"}
+    </button>
+  );
+}
+
+/** Saves the current filters as an export sent to you daily, weekly (Monday) or monthly (1st). */
+export function ScheduleExportButton() {
+  const sp = useSearchParams();
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={async () => {
+        const name = await promptAction({ title: "Schedule this export", description: "You get a link to the Excel file with these filters. Manage scheduled exports in Settings, under My alerts.", label: "Name", defaultValue: "My tasks export", confirmLabel: "Next" });
+        if (!name) return;
+        const freq = await promptAction({ title: "How often?", label: "Frequency", options: ["Daily", "Weekly (Monday)", "Monthly (1st)"], defaultValue: "Weekly (Monday)", confirmLabel: "Schedule" });
+        if (!freq) return;
+        const q = new URLSearchParams(sp.toString());
+        q.delete("export");
+        start(async () => {
+          const r = await addHodScheduledExport(name, q.toString(), freq.startsWith("Daily") ? "daily" : freq.startsWith("Monthly") ? "monthly" : "weekly");
+          if (!r.success) return showActionError(r.error);
+          toast.success("Export scheduled");
+        });
+      }}
+      className="inline-flex h-10 items-center gap-2 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover disabled:opacity-50 sm:h-9"
+    >
+      <CalendarClock className="h-4 w-4" /> Schedule
     </button>
   );
 }

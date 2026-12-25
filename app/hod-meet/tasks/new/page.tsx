@@ -20,9 +20,10 @@ export default async function NewHodTaskPage({ searchParams }: { searchParams: P
         mode="new"
         projects={lookups.data.projects}
         parentLabel={parent?.success ? `${parent.data.task.code} ${parent.data.task.title}` : null}
+        place={sp.near && (sp.place === "above" || sp.place === "below") ? { near: sp.near, where: sp.place } : null}
         initial={{
           project_id: projectId || "",
-          tasklist_id: parent?.success ? parent.data.task.tasklist_id || "" : "",
+          tasklist_id: parent?.success ? parent.data.task.tasklist_id || "" : sp.list || "",
           parent_task_id: parent?.success ? parent.data.task.id : "",
           title: "",
           description: "",

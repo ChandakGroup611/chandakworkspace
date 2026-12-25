@@ -7,13 +7,15 @@ import { WorkingDaysSettings } from "@/components/hod-meet/WorkingDaysSettings";
 import { MastersSettings } from "@/components/hod-meet/MastersSettings";
 import { BackupCard } from "@/components/hod-meet/BackupButton";
 import { ReasonTypesSettings } from "@/components/hod-meet/ReasonTypesSettings";
-import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodSettings } from "@/lib/actions/hod-meet";
+import { SetupSettings } from "@/components/hod-meet/SetupSettings";
+import { MyAlerts } from "@/components/hod-meet/MyAlerts";
+import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodMyPrefs, getHodSettings, getHodSetup } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "HOD Meet settings · Chandak Workspace" };
 
 export default async function HodSettingsPage() {
-  const [res, cal, reasons, masters] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters()]);
+  const [res, cal, reasons, masters, setup, mine] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters(), getHodSetup(), getHodMyPrefs()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...s } = res.data;
   return (
@@ -23,10 +25,12 @@ export default async function HodSettingsPage() {
         breadcrumbs={[{ label: "HOD Meet", href: "/hod-meet" }, { label: "Settings" }]}
         actions={can_edit ? <Link href="/hod-meet/settings/rbac" className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Access and roles</Link> : undefined}
       />
+      {mine.success && <MyAlerts prefs={mine.data} />}
       <SettingsForm initial={s} canEdit={can_edit} />
       {cal.success && <WorkingDaysSettings data={cal.data} />}
       {reasons.success && <ReasonTypesSettings key={reasons.data.types.join("|")} types={reasons.data.types} ready={reasons.data.ready} canEdit={reasons.data.canEdit} />}
       {masters.success && <MastersSettings data={masters.data} />}
+      {setup.success && <SetupSettings stages={setup.data.stages} customFields={setup.data.customFields} canEdit={setup.data.canEdit} />}
       {reasons.success && reasons.data.canEdit && <BackupCard />}
     </div>
   );
