@@ -419,12 +419,10 @@ export function MilestoneCloneClient({
                       <p className="truncate text-[15px] font-semibold text-heading">
                         {c.title}
                       </p>
-                      {(closed || c.priority === "High") && (
-                        <div className="mt-1 flex flex-wrap gap-1.5">
-                          {closed && <StatusBadge status={c.status} />}
-                          {c.priority === "High" && <PriorityBadge priority={c.priority} />}
-                        </div>
-                      )}
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        <StatusBadge status={c.status} />
+                        {c.priority === "High" && <PriorityBadge priority={c.priority} />}
+                      </div>
                     </div>
                     <div className="flex min-w-0 flex-col items-start gap-1.5 overflow-hidden">
                       <MiniTrack track={c.track} />

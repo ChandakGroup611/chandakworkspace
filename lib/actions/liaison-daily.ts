@@ -4110,8 +4110,8 @@ export async function saveMultiLineActivities(input: {
   const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert(rowsToInsert);
   if (insErr) return fail(insErr.message);
 
-  // Sync status updates back to selected Milestone / Stage
-  await Promise.all([
+  // Sync status updates back to selected Milestone / Stage and surface any constraint error
+  const syncResults = await Promise.all([
     ...stageStatusUpdates.map((u) =>
       supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", u.id)
     ),
@@ -4119,6 +4119,10 @@ export async function saveMultiLineActivities(input: {
       supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: nowIso }).eq("id", u.id)
     ),
   ]);
+  const firstSyncErr = syncResults.find((r) => r.error)?.error;
+  if (firstSyncErr) {
+    return fail(`Activity saved, but status sync failed: ${firstSyncErr.message}`);
+  }
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");

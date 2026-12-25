@@ -18,6 +18,7 @@ import {
   saveMultiLineActivities,
   type MultiActivityOptions,
 } from "@/lib/actions/liaison-daily";
+import { CASE_STATUSES, STAGE_STATUSES } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
 const CATEGORIES = [
@@ -27,15 +28,6 @@ const CATEGORIES = [
   "Internal meeting",
   "Document submission",
   "Other",
-] as const;
-
-const STATUS_OPTS = [
-  "Not started",
-  "Open",
-  "In progress",
-  "Waiting on authority",
-  "On hold",
-  "Done",
 ] as const;
 
 interface ActivityLine {
@@ -489,10 +481,10 @@ export function MultiLineActivityModal({
                                 : "border-primary/50 bg-accent-soft/40"
                             }`}
                           >
-                            {STATUS_OPTS.map((s) => (
+                            {(l.stage_id ? STAGE_STATUSES : CASE_STATUSES).map((s) => (
                               <option key={s} value={s}>{s}</option>
                             ))}
-                            {!STATUS_OPTS.includes(l.status as (typeof STATUS_OPTS)[number]) && l.status && (
+                            {!(l.stage_id ? (STAGE_STATUSES as readonly string[]) : (CASE_STATUSES as readonly string[])).includes(l.status) && l.status && (
                               <option value={l.status}>{l.status}</option>
                             )}
                           </select>
