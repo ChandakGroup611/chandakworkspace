@@ -504,7 +504,7 @@ export interface LiaisonLookups {
   types: { id: string; name: string; category: string }[];
   templates: { id: string; name: string; liaison_type_id: string | null }[];
   cases: { id: string; case_no: string; title: string; project_id: string; start_date?: string | null; end_date?: string | null; target_date?: string | null; parent_case_id?: string | null }[];
-  stages: { id: string; case_id: string; seq: number; name: string }[];
+  stages: { id: string; case_id: string; seq: number; name: string; planned_start?: string | null; planned_end?: string | null }[];
   people: LiaisonPerson[];
 }
 
@@ -557,7 +557,7 @@ export async function getLiaisonLookups(): Promise<Result<LiaisonLookups>> {
     ? (await supabaseAdmin.from("liaison_cases").select("id, case_no, title, project_id, start_date, target_date").eq("is_deleted", false).in("project_id", projectIds.length ? projectIds : none).order("case_no")).data || []
     : cases.data || [];
   const caseIds = safeCases.map((c) => c.id);
-  const stages = await supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name").in("case_id", caseIds.length ? caseIds : none).order("seq");
+  const stages = await supabaseAdmin.from("liaison_case_stages").select("id, case_id, seq, name, planned_start, planned_end").in("case_id", caseIds.length ? caseIds : none).order("seq");
 
   return ok({
     projects: projects.data || [],

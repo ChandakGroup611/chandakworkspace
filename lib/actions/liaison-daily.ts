@@ -3664,3 +3664,186 @@ export async function getLiaisonPerformanceTimeline(filters?: {
 
   return ok({ month, fromDate, toDate, days, logs });
 }
+
+/* ------------------------------------------------------------------ */
+/* Quick 2-Mode Daily Activity (Task-Based vs General Activity)        */
+/* ------------------------------------------------------------------ */
+
+export interface QuickActivityOptions {
+  projects: { id: string; name: string }[];
+  milestones: { id: string; case_no: string; title: string; project_id: string }[];
+  tasks: { id: string; task_no: number; title: string; status: string; project_id: string; case_id: string | null; stage_id: string | null }[];
+}
+
+export async function getQuickActivityOptions(
+  projectId?: string | null
+): Promise<Result<QuickActivityOptions>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  const none = ["00000000-0000-0000-0000-000000000000"];
+  let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
+  if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : none);
+
+  const { data: projs, error: pErr } = await projQ;
+  if (pErr) return fail(pErr.message);
+
+  const allowedProjIds = (projs || []).map((p) => String(p.id));
+  const filterProjIds = projectId && allowedProjIds.includes(projectId) ? [projectId] : allowedProjIds;
+
+  const [msRes, taskRes] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_cases")
+      .select("id, case_no, title, project_id")
+      .eq("is_deleted", false)
+      .in("project_id", filterProjIds.length ? filterProjIds : none)
+      .order("case_no"),
+    supabaseAdmin
+      .from("liaison_tasks")
+      .select("id, task_no, title, status, project_id, case_id, stage_id")
+      .eq("is_deleted", false)
+      .in("project_id", filterProjIds.length ? filterProjIds : none)
+      .order("task_no", { ascending: false })
+      .limit(200),
+  ]);
+
+  return ok({
+    projects: (projs || []).map((p) => ({ id: String(p.id), name: String(p.name) })),
+    milestones: (msRes.data || []).map((m) => ({
+      id: String(m.id),
+      case_no: String(m.case_no),
+      title: String(m.title),
+      project_id: String(m.project_id),
+    })),
+    tasks: (taskRes.data || []).map((t) => ({
+      id: String(t.id),
+      task_no: Number(t.task_no) || 0,
+      title: String(t.title),
+      status: String(t.status || "Open"),
+      project_id: String(t.project_id),
+      case_id: t.case_id ? String(t.case_id) : null,
+      stage_id: t.stage_id ? String(t.stage_id) : null,
+    })),
+  });
+}
+
+export async function saveQuickTwoModeActivity(input: {
+  mode: "task" | "general";
+  activity_date: string;
+  session: "1st half" | "2nd half" | "Full day";
+  category: string;
+  status: string;
+  note: string;
+  mark_done?: boolean;
+  project_id?: string | null;
+  case_id?: string | null;
+  stage_id?: string | null;
+  task_id?: string | null;
+}): Promise<Result<{ log_id: string; updated_task_status?: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) {
+    return fail("Your role cannot log daily activities.");
+  }
+  const cleanNote = String(input.note || "").trim().slice(0, 2000);
+  if (!cleanNote) return fail("Enter what was done before saving.");
+
+  const logDate = /^\d{4}-\d{2}-\d{2}$/.test(input.activity_date || "") ? input.activity_date : todayIST();
+  const firstHalf = input.session === "1st half" || input.session === "Full day" ? cleanNote : null;
+  const secondHalf = input.session === "2nd half" || input.session === "Full day" ? cleanNote : null;
+  const finalStatus = input.mark_done ? "Done" : String(input.status || "In progress");
+  const nowIso = new Date().toISOString();
+
+  if (input.mode === "task") {
+    if (!input.task_id) return fail("Select a linked task.");
+    const { data: task } = await supabaseAdmin
+      .from("liaison_tasks")
+      .select("id, title, task_type, priority, priority_id, project_id, sub_project_id, case_id, stage_id, start_date, due_date, is_deleted")
+      .eq("id", input.task_id)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!task) return fail("Linked task not found.");
+    if (!inScope(ctx, String(task.project_id))) return fail("You do not have access to this project.");
+
+    const { data: inserted, error: insErr } = await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .insert({
+        log_date: logDate,
+        user_id: ctx.userId,
+        project_id: task.project_id,
+        sub_project_id: task.sub_project_id || null,
+        task_id: task.id,
+        case_id: task.case_id || null,
+        stage_id: task.stage_id || null,
+        activity_title: String(task.title),
+        activity_type: input.category || String(task.task_type || "Other"),
+        status: finalStatus,
+        priority: String(task.priority || "Medium"),
+        priority_id: task.priority_id || null,
+        start_date: task.start_date || logDate,
+        due_date: task.due_date || logDate,
+        notes: cleanNote,
+        first_half_log: firstHalf,
+        second_half_log: secondHalf,
+        completed_at: finalStatus === "Done" ? nowIso : null,
+        approval_status: "Draft",
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+      })
+      .select("id")
+      .single();
+
+    if (insErr || !inserted?.id) return fail(insErr?.message || "Could not save activity.");
+
+    await supabaseAdmin
+      .from("liaison_tasks")
+      .update({
+        status: finalStatus,
+        completed_at: finalStatus === "Done" ? nowIso : null,
+        updated_at: nowIso,
+      })
+      .eq("id", task.id);
+
+    revalidatePath("/liaison/daily-tracker");
+    revalidatePath("/liaison/tasks");
+    revalidatePath("/liaison/milestones");
+    return ok({ log_id: String(inserted.id), updated_task_status: finalStatus });
+  }
+
+  // General Activity mode
+  const targetProjectId = input.project_id || null;
+  if (!targetProjectId) return fail("Choose a project for this general activity.");
+  if (!inScope(ctx, targetProjectId)) return fail("You do not have access to this project.");
+
+  const { data: inserted, error: insErr } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .insert({
+      log_date: logDate,
+      user_id: ctx.userId,
+      project_id: targetProjectId,
+      task_id: input.task_id || null,
+      case_id: input.case_id || null,
+      stage_id: input.stage_id || null,
+      activity_title: `${input.category || "General activity"}: ${cleanNote.slice(0, 80)}`,
+      activity_type: input.category || "Other",
+      status: finalStatus,
+      priority: "Medium",
+      start_date: logDate,
+      due_date: logDate,
+      notes: cleanNote,
+      first_half_log: firstHalf,
+      second_half_log: secondHalf,
+      completed_at: finalStatus === "Done" ? nowIso : null,
+      approval_status: "Draft",
+      created_by: ctx.userId,
+      updated_by: ctx.userId,
+    })
+    .select("id")
+    .single();
+
+  if (insErr || !inserted?.id) return fail(insErr?.message || "Could not save general activity.");
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/milestones");
+  return ok({ log_id: String(inserted.id) });
+}

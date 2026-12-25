@@ -100,6 +100,66 @@ export function TaskForm({
   const toggleIn = (k: "co_owner_ids" | "watcher_ids", id: string) =>
     set(k, f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id]);
 
+  const selectedCase = useMemo(
+    () => lookups.cases.find((c) => c.id === f.case_id) || null,
+    [lookups.cases, f.case_id]
+  );
+  const selectedStage = useMemo(
+    () => lookups.stages.find((s) => s.id === f.stage_id) || null,
+    [lookups.stages, f.stage_id]
+  );
+  const parentBounds = useMemo(() => {
+    if (selectedStage && (selectedStage.planned_start || selectedStage.planned_end)) {
+      return {
+        kind: "Stage" as const,
+        label: `${selectedStage.seq}. ${selectedStage.name}`,
+        start: selectedStage.planned_start ? selectedStage.planned_start.slice(0, 10) : null,
+        end: selectedStage.planned_end ? selectedStage.planned_end.slice(0, 10) : null,
+      };
+    }
+    if (selectedCase && (selectedCase.start_date || selectedCase.end_date || selectedCase.target_date)) {
+      const end = selectedCase.end_date || selectedCase.target_date || null;
+      return {
+        kind: "Milestone" as const,
+        label: `${selectedCase.case_no} · ${selectedCase.title}`,
+        start: selectedCase.start_date ? selectedCase.start_date.slice(0, 10) : null,
+        end: end ? end.slice(0, 10) : null,
+      };
+    }
+    return null;
+  }, [selectedCase, selectedStage]);
+
+  const dateOutOfBounds = useMemo(() => {
+    if (!parentBounds) return false;
+    if (parentBounds.start && f.start_date && f.start_date < parentBounds.start) return true;
+    if (parentBounds.end && f.start_date && f.start_date > parentBounds.end) return true;
+    if (parentBounds.start && f.due_date && f.due_date < parentBounds.start) return true;
+    if (parentBounds.end && f.due_date && f.due_date > parentBounds.end) return true;
+    return false;
+  }, [parentBounds, f.start_date, f.due_date]);
+
+  function applyParentDefaults(caseId: string, stageId: string) {
+    const ms = lookups.cases.find((c) => c.id === caseId) || null;
+    const st = lookups.stages.find((s) => s.id === stageId) || null;
+    const start = st?.planned_start?.slice(0, 10) || ms?.start_date?.slice(0, 10) || null;
+    const end = st?.planned_end?.slice(0, 10) || ms?.end_date?.slice(0, 10) || ms?.target_date?.slice(0, 10) || null;
+    setF((p) => {
+      const next = { ...p, case_id: caseId, stage_id: stageId };
+      if (!task && start) next.start_date = start;
+      if (!task && end) next.due_date = end;
+      if (!task && ms && !p.title.trim()) {
+        next.title = st ? `${ms.title} — ${st.name}` : ms.title;
+      }
+      if (!task && ms && !(p.description || "").trim()) {
+        const rangeTxt = start && end ? ` (${fmtDate(start)} → ${fmtDate(end)})` : "";
+        next.description = st
+          ? `Work required under Milestone "${ms.title}", Stage "${st.name}"${rangeTxt}.`
+          : `Work required under Milestone "${ms.title}"${rangeTxt}.`;
+      }
+      return next;
+    });
+  }
+
   function firstProblem(): string | null {
     if (!f.title.trim()) return "Add a title.";
     if (!f.project_id) return "Choose a project.";
@@ -107,6 +167,9 @@ export function TaskForm({
     if (approvalOn && !f.reviewer_id) return "Choose a reviewer. This task needs approval before it is done.";
     if (!f.due_date) return "Choose a due date.";
     if (f.start_date && f.due_date && f.due_date < f.start_date) return "The due date cannot be before the start date.";
+    if (parentBounds && dateOutOfBounds) {
+      return `Task dates must stay within parent ${parentBounds.kind} (${parentBounds.start ? fmtDate(parentBounds.start) : "—"} → ${parentBounds.end ? fmtDate(parentBounds.end) : "—"}).`;
+    }
     if ((dueMoved || reopening) && !reason.trim()) {
       return dueMoved ? "Give a reason for changing the due date." : "Give a reason for reopening this task.";
     }
@@ -229,7 +292,7 @@ export function TaskForm({
           <Field label="Linked milestone">
             {select(
               f.case_id || "",
-              (v) => setF((p) => ({ ...p, case_id: v, stage_id: "" })),
+              (v) => applyParentDefaults(v, ""),
               cases.map((c) => ({ id: c.id, label: `${c.case_no} · ${c.title}` })),
               cases.length ? "Not linked" : "No milestones in this project",
               !cases.length
@@ -238,7 +301,7 @@ export function TaskForm({
           <Field label="Linked stage">
             {select(
               f.stage_id || "",
-              (v) => set("stage_id", v),
+              (v) => applyParentDefaults(f.case_id || "", v),
               stages.map((s) => ({ id: s.id, label: `${s.seq}. ${s.name}` })),
               f.case_id ? "Not linked" : "Choose a milestone first",
               !stages.length
@@ -293,6 +356,13 @@ export function TaskForm({
       {/* Schedule, dependencies & cost */}
       <section className="space-y-3 border-t border-border pt-4">
         <h2 className="text-[15px] font-semibold text-heading">Schedule, dependencies &amp; cost</h2>
+        {parentBounds && (parentBounds.start || parentBounds.end) && (
+          <InlineAlert tone={dateOutOfBounds ? "danger" : "info"}>
+            {dateOutOfBounds
+              ? `Dates must stay inside parent ${parentBounds.kind} "${parentBounds.label}" (${parentBounds.start ? fmtDate(parentBounds.start) : "—"} → ${parentBounds.end ? fmtDate(parentBounds.end) : "—"}).`
+              : `Auto-bounded by parent ${parentBounds.kind} "${parentBounds.label}" (${parentBounds.start ? fmtDate(parentBounds.start) : "—"} → ${parentBounds.end ? fmtDate(parentBounds.end) : "—"}).`}
+          </InlineAlert>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
             <input

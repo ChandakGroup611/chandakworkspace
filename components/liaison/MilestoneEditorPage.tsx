@@ -910,34 +910,35 @@ export function MilestoneEditorPage({
                   ))}
                 </select>
               </Field>
-              <Field label="Parent milestone (Sub-milestone of)" hint="Optional. If selected, start date must be on or after parent's end date." className="sm:col-span-2">
-                <select
-                  className={fieldClass}
-                  value={d.parent_case_id}
-                  disabled={!projectParents.length && !d.parent_case_id}
-                  onChange={(e) => {
-                    const pid = e.target.value;
-                    const pm = projectParents.find((item) => item.id === pid);
-                    let nextStart = d.start_date;
-                    if (pm?.end_date && (!nextStart || nextStart < pm.end_date)) {
-                      nextStart = pm.end_date;
-                    }
-                    let nextEnd = d.end_date;
-                    if (nextEnd && nextStart && nextEnd < nextStart) {
-                      nextEnd = addDaysYYYYMMDD(nextStart, 14) || nextEnd;
-                    }
-                    setBaselineBounds({ start: nextStart || todayIST(), end: nextEnd || "" });
-                    setD((p) => ({ ...p, parent_case_id: pid, start_date: nextStart, end_date: nextEnd }));
-                  }}
-                >
-                  <option value="">{projectParents.length ? "None (top-level milestone)" : "No parent milestones in this project"}</option>
-                  {projectParents.map((pm) => (
-                    <option key={pm.id} value={pm.id}>
-                      {pm.case_no} · {pm.title}{pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              {d.parent_case_id && (
+                <Field label="Parent milestone (legacy)" hint="Sub-milestones are retired for new records; use Stages instead." className="sm:col-span-2">
+                  <select
+                    className={fieldClass}
+                    value={d.parent_case_id}
+                    onChange={(e) => {
+                      const pid = e.target.value;
+                      const pm = projectParents.find((item) => item.id === pid);
+                      let nextStart = d.start_date;
+                      if (pm?.end_date && (!nextStart || nextStart < pm.end_date)) {
+                        nextStart = pm.end_date;
+                      }
+                      let nextEnd = d.end_date;
+                      if (nextEnd && nextStart && nextEnd < nextStart) {
+                        nextEnd = addDaysYYYYMMDD(nextStart, 14) || nextEnd;
+                      }
+                      setBaselineBounds({ start: nextStart || todayIST(), end: nextEnd || "" });
+                      setD((p) => ({ ...p, parent_case_id: pid, start_date: nextStart, end_date: nextEnd }));
+                    }}
+                  >
+                    <option value="">None (top-level milestone)</option>
+                    {projectParents.map((pm) => (
+                      <option key={pm.id} value={pm.id}>
+                        {pm.case_no} · {pm.title}{pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               <Field label="Milestone owner" hint="Answers for the whole milestone.">
                 <select className={fieldClass} value={d.owner_id} onChange={(e) => setD((p) => ({ ...p, owner_id: e.target.value }))}>
                   {people.map((p) => (

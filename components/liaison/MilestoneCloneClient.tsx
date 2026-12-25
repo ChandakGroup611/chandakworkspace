@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { DeleteMilestoneButton } from "./CaseClient";
 import { LiveStagesDrawer, StageCountPill } from "./MilestoneStagesDrawer";
+import { QuickActivityModal } from "./QuickActivityModal";
 import { PriorityBadge, StatusBadge, fmtDate } from "./bits";
 
 interface ProjectOption {
@@ -103,6 +104,10 @@ export function MilestoneCloneClient({
   const [packProjectId, setPackProjectId] = useState<string>(projects[0]?.id || "");
   const [packName, setPackName] = useState("");
   const [savingPack, setSavingPack] = useState(false);
+
+  // Quick 2-mode Daily Activity modal
+  const [actOpen, setActOpen] = useState(false);
+  const [actTarget, setActTarget] = useState<{ projectId: string; caseId: string; caseNo: string } | null>(null);
 
   const openStagesDrawer = async (c: CaseRow) => {
     setDrawerTarget({ id: c.id, project_id: c.project_id, case_no: c.case_no, title: c.title });
@@ -500,15 +505,19 @@ export function MilestoneCloneClient({
                     <CheckSquare className="h-3.5 w-3.5" aria-hidden />
                     <span>Task</span>
                   </Link>
-                  <Link
-                    href={`/liaison/daily-tracker?projectId=${encodeURIComponent(c.project_id)}&q=${encodeURIComponent(c.case_no)}`}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActTarget({ projectId: c.project_id, caseId: c.id, caseNo: c.case_no });
+                      setActOpen(true);
+                    }}
                     aria-label={`Log daily activity for ${c.case_no}`}
                     title="Log daily activity"
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text whitespace-nowrap"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text whitespace-nowrap cursor-pointer"
                   >
                     <Activity className="h-3.5 w-3.5" aria-hidden />
                     <span>Activity</span>
-                  </Link>
+                  </button>
                   {false && canCreate && (
                     <button
                       type="button"
@@ -773,6 +782,16 @@ export function MilestoneCloneClient({
         caseNo={drawerTarget?.case_no || ""}
         title={drawerTarget?.title || "Milestone stages"}
         stages={drawerStages}
+      />
+
+      <QuickActivityModal
+        open={actOpen}
+        onOpenChange={setActOpen}
+        defaultMode="task"
+        projectId={actTarget?.projectId || null}
+        caseId={actTarget?.caseId || null}
+        caseNo={actTarget?.caseNo || null}
+        onSaved={() => router.refresh()}
       />
     </div>
   );
