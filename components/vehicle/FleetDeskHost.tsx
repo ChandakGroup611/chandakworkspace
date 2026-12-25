@@ -33161,32 +33161,32 @@ export default function FleetDeskHost({
       {/* EDIT DOCUMENT MODAL DIALOG */}
       {/* ---------------------------------------------------------------------- */}
       {editModalDoc && (
-        <div className="fixed inset-0 z-50 bg-[var(--overlay)]  flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay)] flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
           <div
             className="fixed inset-0"
              role="presentation" onClick={handleCloseEditDocument}
           />
-          <div className="relative w-full max-w-lg bg-surface border border-border shadow-lg rounded-2xl overflow-hidden flex flex-col z-10 animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-2xl max-h-[calc(100dvh-2rem)] bg-surface border border-border shadow-lg rounded-2xl overflow-hidden flex flex-col z-10 animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-border bg-sunken bg-surface flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-accent-soft text-theme-btn-primary flex items-center justify-center border border-theme-btn-primary/20 shrink-0">
-                  <FileText className="h-5 w-5" />
+            <div className="p-4 border-b border-border bg-surface flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-9 w-9 rounded-xl bg-accent-soft text-theme-btn-primary flex items-center justify-center border border-theme-btn-primary/20 shrink-0">
+                  <UploadCloud className="h-4.5 w-4.5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                    <span>Edit vehicle document</span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-foreground truncate">
+                    Edit document in vehicle vault
                   </h3>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground truncate">
                     {editModalDoc.vehicleReg || (viewingVehicle ? viewingVehicle.registration_number : "Document Details")}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={handleCloseEditDocument} aria-label="Close edit document" className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-sunken hover:bg-surface transition-colors cursor-pointer"
+                onClick={handleCloseEditDocument} aria-label="Close edit document" className="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-sunken transition-colors cursor-pointer shrink-0"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4.5 w-4.5" />
               </button>
             </div>
 
@@ -33196,12 +33196,12 @@ export default function FleetDeskHost({
                 e.preventDefault();
                 handleSaveEditDocument();
               }}
-              className="p-5 space-y-4 max-h-[75vh] overflow-y-auto"
+              className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1.5">
-                    Document type *
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Document category *
                   </label>
                   <select
                     value={editModalDocType}
@@ -33213,28 +33213,37 @@ export default function FleetDeskHost({
                         setEditModalDocVendorName("");
                       }
                     }}
-                    className="w-full text-xs p-2.5 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none cursor-pointer"
+                    className="w-full text-xs py-2 px-2.5 rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary cursor-pointer"
                     required
                   >
-                    <option value="RC">RC (Registration Certificate)</option>
-                    <option value="INSURANCE">Insurance policy & cover note</option>
-                    <option value="PUC">PUC (Pollution Certificate)</option>
-                    <option value="FITNESS">Fitness certificate</option>
-                    <option value="TAX_RECEIPT">Tax receipt / road tax</option>
-                    <option value="PERMIT">Commercial permit</option>
-                    <option value="SPEED_GOV">Speed governor certificate</option>
-                    <option value="INVOICE">Purchase invoice</option>
-                    <option value="WARRANTY">Extended warranty</option>
-                    <option value="SERVICE_BILL">Service bill / job card</option>
-                    <option value="OTHER">Other document</option>
+                    {VEHICLE_DOC_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
+                    {!VEHICLE_DOC_TYPES.some((t) => t.value === editModalDocType) && (
+                      <option value={editModalDocType}>{editModalDocType}</option>
+                    )}
                   </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Document title *
+                  </label>
+                  <input
+                    type="text"
+                    value={editModalDocTitle}
+                    onChange={(e) => setEditModalDocTitle(e.target.value)}
+                    placeholder="e.g. Comprehensive insurance 2026-27"
+                    className="w-full text-xs py-2 px-2.5 rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary"
+                    required
+                  />
                 </div>
 
                 {editModalDocType === "INSURANCE" && (
                   <div className="sm:col-span-2">
-                    <label className="text-xs font-semibold text-foreground block mb-1.5 flex items-center gap-1">
+                    <label className="text-xs font-semibold text-foreground block mb-1 flex items-center gap-1">
                       <Shield className="h-3.5 w-3.5 text-theme-btn-primary" />
-                      <span>Insurance vendor / underwriter *</span>
+                      <span>Insurance vendor *</span>
                     </label>
                     <select
                       value={editModalDocVendorId}
@@ -33248,7 +33257,7 @@ export default function FleetDeskHost({
                           setEditModalDocTitle(`${vName} — Insurance Policy & Cover Note`);
                         }
                       }}
-                      className="w-full text-xs p-2.5 rounded-lg border border-theme-btn-primary/50 bg-accent-soft text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none cursor-pointer"
+                      className="w-full text-xs py-2 px-2.5 rounded-lg border border-theme-btn-primary/50 bg-accent-soft text-foreground focus:outline-none focus:border-theme-btn-primary cursor-pointer"
                     >
                       <option value="">— Select insurance vendor —</option>
                       {insuranceVendors.map((vendor) => (
@@ -33261,126 +33270,219 @@ export default function FleetDeskHost({
                 )}
 
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1.5">
-                    Document title *
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Document / certificate #
                   </label>
-                  <AppInput
-                    type="text"
-                    value={editModalDocTitle}
-                    onChange={(e) => setEditModalDocTitle(e.target.value)}
-                    placeholder="e.g. Comprehensive insurance 2026-27"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1.5">
-                    Document / policy number
-                  </label>
-                  <AppInput
+                  <input
                     type="text"
                     value={editModalDocNumber}
                     onChange={(e) => setEditModalDocNumber(e.target.value)}
                     placeholder="e.g. POL-99281203"
+                    className="w-full text-xs py-2 px-2.5 rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-foreground block mb-1.5">
-                    Expiry date
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Expiry date (optional)
                   </label>
-                  <AppInput
+                  <input
                     type="date"
                     value={editModalDocExpiry}
                     onChange={(e) => setEditModalDocExpiry(e.target.value)}
+                    className="w-full text-xs py-2 px-2.5 rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary font-mono"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1.5">
-                  Compliance status
-                </label>
-                <select
-                  value={editModalDocStatus}
-                  onChange={(e) => setEditModalDocStatus(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none cursor-pointer"
-                >
-                  <option value="VALID">Valid / compliant</option>
-                  <option value="EXPIRING_SOON">Expiring soon (in renewal)</option>
-                  <option value="EXPIRED">Expired / requires renewal</option>
-                  <option value="ARCHIVED">Archived / historical record</option>
-                </select>
-              </div>
-
-              {/* File Attachment & Replacement Zone */}
-              <div className="space-y-2 pt-2 border-t border-border/80">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                    <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>Attached document scan</span>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-foreground block mb-1">
+                    Compliance status
                   </label>
-                  {editModalDoc.file_name && !editModalDocFile && (
-                    <span className="text-[11px] font-mono text-muted-foreground truncate max-w-[200px]">
-                      Current: {editModalDoc.file_name}
-                    </span>
-                  )}
+                  <select
+                    value={editModalDocStatus}
+                    onChange={(e) => setEditModalDocStatus(e.target.value)}
+                    className="w-full text-xs py-2 px-2.5 rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:border-theme-btn-primary cursor-pointer"
+                  >
+                    <option value="VALID">Valid / compliant</option>
+                    <option value="EXPIRING_SOON">Expiring soon (in renewal)</option>
+                    <option value="EXPIRED">Expired / requires renewal</option>
+                    <option value="ARCHIVED">Archived / historical record</option>
+                  </select>
                 </div>
+              </div>
 
-                <div
-                  onClick={() => {
-                    const el = document.getElementById("edit-modal-doc-file-input");
-                    if (el) el.click();
-                  }} role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
-                  className="border-2 border-border hover:border-theme-btn-primary/60 rounded-xl p-4 text-center cursor-pointer transition-colors bg-surface/50 hover:bg-surface flex flex-col items-center justify-center gap-1.5"
-                >
-                  <input
-                    id="edit-modal-doc-file-input"
-                    type="file"
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onload = (loadEvt) => {
-                          setEditModalDocFile(file);
-                          setEditModalDocFileBase64((loadEvt.target?.result as string) || "");
-                        };
-                        reader.readAsDataURL(file);
-                      }
-                      e.target.value = "";
-                    }}
-                    className="hidden"
-                  />
-                  <div className="h-9 w-9 rounded-full bg-accent-soft text-theme-btn-primary flex items-center justify-center">
-                    <UploadCloud className="h-4 w-4" />
-                  </div>
-                  {editModalDocFile ? (
-                    <div className="text-xs">
-                      <span className="font-bold text-success-text">
-                        New file selected: {editModalDocFile.name}
-                      </span>
-                      <span className="text-muted-foreground ml-1 font-mono">
-                        ({formatFileSize(editModalDocFile.size)})
-                      </span>
+              {/* Current Attached File Row with View / Download */}
+              {editModalDoc.file_name && !editModalDocFile && (
+                <div className="p-3 rounded-xl border border-border bg-sunken/60 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-surface border border-border text-theme-btn-primary flex items-center justify-center shrink-0">
+                      <FileText className="h-4 w-4" />
                     </div>
-                  ) : (
-                    <>
-                      <div className="text-xs font-bold text-foreground">
-                        {editModalDoc.file_name ? "Click to replace scanned document" : "Click to select and attach document copy"}
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-foreground truncate" title={editModalDoc.file_name}>
+                        {editModalDoc.file_name}
                       </div>
                       <div className="text-[11px] text-muted-foreground">
-                        Supports PDF, PNG, JPG, JPEG up to 25MB
+                        Current file{editModalDoc.file_size ? ` · ${editModalDoc.file_size}` : ""}
                       </div>
-                    </>
-                  )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleViewAttachment({ ...editModalDoc, vehicleReg: viewingVehicle?.registration_number })}
+                      className="h-7 text-xs px-2 text-info-text border-info/30 hover:bg-info-soft gap-1 font-semibold"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>View</span>
+                    </AppButton>
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => downloadAttachment(editModalDoc)}
+                      className="h-7 text-xs px-2 text-success-text border-success/30 hover:bg-success-soft gap-1 font-semibold"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download</span>
+                    </AppButton>
+                  </div>
+                </div>
+              )}
+
+              {/* Staged Replacement File Row with View / Download / Clear */}
+              {editModalDocFile && (
+                <div className="p-3 rounded-xl border border-success/40 bg-success-soft/40 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-lg bg-surface border border-success/30 text-success-text flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-foreground truncate" title={editModalDocFile.name}>
+                        {editModalDocFile.name}
+                      </div>
+                      <div className="text-[11px] text-success-text font-medium">
+                        New file ready to replace ({formatFileSize(editModalDocFile.size)})
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const url = URL.createObjectURL(editModalDocFile);
+                        window.open(url, "_blank", "noopener,noreferrer");
+                      }}
+                      className="h-7 text-xs px-2 text-info-text border-info/30 hover:bg-info-soft gap-1 font-semibold"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>View</span>
+                    </AppButton>
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const url = URL.createObjectURL(editModalDocFile);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = editModalDocFile.name;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        setTimeout(() => URL.revokeObjectURL(url), 5000);
+                      }}
+                      className="h-7 text-xs px-2 text-success-text border-success/30 hover:bg-success-soft gap-1 font-semibold"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download</span>
+                    </AppButton>
+                    <AppButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditModalDocFile(null);
+                        setEditModalDocFileBase64("");
+                      }}
+                      className="h-7 text-xs px-2 text-danger-text border-danger/30 hover:bg-danger-soft gap-1 font-semibold"
+                      title="Remove selected replacement file"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Remove</span>
+                    </AppButton>
+                  </div>
+                </div>
+              )}
+
+              {/* Drag and Drop Upload / Replace Zone (matching Upload Document UI/UX) */}
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files?.[0];
+                  if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (loadEvt) => {
+                      setEditModalDocFile(file);
+                      setEditModalDocFileBase64((loadEvt.target?.result as string) || "");
+                    };
+                    reader.readAsDataURL(file);
+                  }
+                }}
+                onClick={() => {
+                  const el = document.getElementById("edit-modal-doc-file-input");
+                  if (el) el.click();
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).click();
+                  }
+                }}
+                className="p-6 border-2 border-border rounded-xl bg-surface text-center hover:border-theme-btn-primary transition-colors cursor-pointer flex flex-col items-center justify-center gap-1.5"
+              >
+                <input
+                  id="edit-modal-doc-file-input"
+                  type="file"
+                  accept="image/*,.pdf,.webp,.doc,.docx,.xls,.xlsx"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      const reader = new FileReader();
+                      reader.onload = (loadEvt) => {
+                        setEditModalDocFile(file);
+                        setEditModalDocFileBase64((loadEvt.target?.result as string) || "");
+                      };
+                      reader.readAsDataURL(file);
+                    }
+                    e.target.value = "";
+                  }}
+                  className="hidden"
+                />
+                <div className="h-10 w-10 rounded-full bg-accent-soft text-theme-btn-primary flex items-center justify-center">
+                  <UploadCloud className="h-5 w-5" />
+                </div>
+                <div className="text-xs font-bold text-foreground">
+                  {editModalDocFile
+                    ? "Click or drag another file to replace"
+                    : editModalDoc.file_name
+                    ? "Click or drag document to replace"
+                    : "Click or drag document to archive"}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  Supports PDF, PNG, JPG, WEBP (Max 25MB). Auto-updates vehicle vault.
                 </div>
               </div>
 
               {/* Modal Actions */}
-              <div className="pt-4 border-t border-border flex items-center justify-between">
+              <div className="pt-4 border-t border-border flex flex-wrap items-center justify-between gap-2">
                 <div>
                   {(canDeleteVehicle || canEditVehicle) && (
                     <AppButton
