@@ -46,7 +46,16 @@ import {
   List,
   Palette,
   Pencil,
+  Columns3,
+  GripVertical,
 } from "lucide-react";
+import { DmsColumnsPopover, type DmsColumnMeta } from "./DmsColumnsPopover";
+import {
+  getDmsColumnPrefsAction,
+  resetDmsColumnPrefsAction,
+  saveDmsColumnPrefsAction,
+  type DmsColumnPrefItem,
+} from "@/lib/actions/dms-column-prefs";
 import { DmsGroupsView } from "./DmsGroupsView";
 import { DmsShareSettingsView } from "./DmsShareSettingsView";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
@@ -126,17 +135,13 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [shareSingleDoc, setShareSingleDoc] = useState<DmsDocumentSummary | null>(null);
   const [showFieldsMenu, setShowFieldsMenu] = useState<boolean>(false);
   const [showFolderSettingsMenu, setShowFolderSettingsMenu] = useState<boolean>(false);
-  const [visibleCols, setVisibleCols] = useState({
-    docId: true,
-    refNo: true,
-    uploadedDate: true,
-    uploadedBy: true,
-    docType: true,
-    version: true,
-    qc: true,
-    lock: true,
-    size: true,
-  });
+  const [globalColPrefs, setGlobalColPrefs] = useState<DmsColumnPrefItem[] | null>(null);
+  const [folderColOverride, setFolderColOverride] = useState<DmsColumnPrefItem[] | null>(null);
+  const [colScope, setColScope] = useState<"default" | "folder">("default");
+  const [colLayout, setColLayout] = useState<DmsColumnPrefItem[]>([]);
+  const [savingColPrefs, setSavingColPrefs] = useState<boolean>(false);
+  const [headerDragKey, setHeaderDragKey] = useState<string | null>(null);
+  const [headerDragOverKey, setHeaderDragOverKey] = useState<string | null>(null);
 
   // Subfolder creation modal state
   const [showCreateFolderModal, setShowCreateFolderModal] = useState<boolean>(false);
@@ -406,6 +411,174 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   useEffect(() => {
     loadFolderDocuments();
   }, [loadFolderDocuments]);
+
+  // ---------------------------------------------------------------------------
+  // Per-user customizable columns & sequence shuffle (persisted in
+  // user_dashboard_preferences.report_layouts — zero DB migration required)
+  // ---------------------------------------------------------------------------
+  const allDmsColumns = useMemo<DmsColumnMeta[]>(() => {
+    const sysCols: DmsColumnMeta[] = [
+      { key: "docId", label: "ID", type: "system" },
+      { key: "refNo", label: "Doc ref. no.", type: "system" },
+      { key: "uploadedDate", label: "Uploaded date", type: "system" },
+      { key: "uploadedBy", label: "Uploaded by", type: "system" },
+      { key: "size", label: "Size & Pages", type: "system" },
+      { key: "docType", label: "Doc-set type", type: "system" },
+      { key: "version", label: "Version", type: "system" },
+      { key: "qc", label: "Status", type: "system" },
+      { key: "lock", label: "Lock", type: "system" },
+    ];
+    const idxCols: DmsColumnMeta[] = listIndexFields.map((lf) => ({
+      key: `idx:${lf.id}`,
+      label: lf.label,
+      type: "index",
+      groupName: lf.groupName,
+    }));
+    return [...sysCols, ...idxCols];
+  }, [listIndexFields]);
+
+  const mergeLayoutWithColumns = useCallback(
+    (saved: DmsColumnPrefItem[] | null, cols: DmsColumnMeta[]): DmsColumnPrefItem[] => {
+      const validKeys = new Set(cols.map((c) => c.key));
+      const merged: DmsColumnPrefItem[] = [];
+      const seen = new Set<string>();
+      if (saved && saved.length > 0) {
+        const sorted = [...saved].sort((a, b) => a.order - b.order);
+        for (const item of sorted) {
+          if (!validKeys.has(item.key) || seen.has(item.key)) continue;
+          seen.add(item.key);
+          merged.push({ key: item.key, visible: item.visible !== false, order: merged.length });
+        }
+      }
+      // Append any newly added system/index columns as visible so nothing is silently hidden
+      for (const col of cols) {
+        if (!seen.has(col.key)) {
+          merged.push({ key: col.key, visible: true, order: merged.length });
+        }
+      }
+      return merged;
+    },
+    []
+  );
+
+  // Load saved per-user column prefs whenever the selected folder changes
+  useEffect(() => {
+    let active = true;
+    const fId = selectedFolder?.id || null;
+    getDmsColumnPrefsAction(fId).then(({ globalDefault, folderOverride }) => {
+      if (!active) return;
+      setGlobalColPrefs(globalDefault);
+      setFolderColOverride(folderOverride);
+      setColScope(folderOverride ? "folder" : "default");
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedFolder?.id]);
+
+  // Keep working layout aligned with available folder columns & active saved scope
+  useEffect(() => {
+    const activeSaved = colScope === "folder" ? folderColOverride || globalColPrefs : globalColPrefs;
+    setColLayout(mergeLayoutWithColumns(activeSaved, allDmsColumns));
+  }, [allDmsColumns, colScope, folderColOverride, globalColPrefs, mergeLayoutWithColumns]);
+
+  const visibleOrderedCols = useMemo<DmsColumnMeta[]>(() => {
+    const byKey = new Map(allDmsColumns.map((c) => [c.key, c]));
+    return colLayout
+      .filter((item) => item.visible)
+      .map((item) => byKey.get(item.key))
+      .filter((c): c is DmsColumnMeta => Boolean(c));
+  }, [allDmsColumns, colLayout]);
+
+  const handleColScopeChange = (nextScope: "default" | "folder") => {
+    setColScope(nextScope);
+    const base = nextScope === "folder" ? folderColOverride || globalColPrefs : globalColPrefs;
+    setColLayout(mergeLayoutWithColumns(base, allDmsColumns));
+  };
+
+  const handleToggleCol = (key: string, visible: boolean) => {
+    setColLayout((prev) => prev.map((x) => (x.key === key ? { ...x, visible } : x)));
+  };
+
+  const handleMoveCol = (key: string, delta: -1 | 1) => {
+    setColLayout((prev) => {
+      const idx = prev.findIndex((x) => x.key === key);
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, moved);
+      return copy.map((x, i) => ({ ...x, order: i }));
+    });
+  };
+
+  const handleReorderCols = (sourceKey: string, targetKey: string, autoSave: boolean) => {
+    setColLayout((prev) => {
+      const from = prev.findIndex((x) => x.key === sourceKey);
+      const to = prev.findIndex((x) => x.key === targetKey);
+      if (from < 0 || to < 0 || from === to) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(from, 1);
+      copy.splice(to, 0, moved);
+      const nextLayout = copy.map((x, i) => ({ ...x, order: i }));
+      if (autoSave) {
+        const fId = selectedFolder?.id || null;
+        saveDmsColumnPrefsAction(colScope, fId, nextLayout).then((res) => {
+          if (res.success) {
+            if (colScope === "folder") setFolderColOverride(nextLayout);
+            else setGlobalColPrefs(nextLayout);
+            toast.success("Column order saved");
+          } else {
+            toast.error(res.error || "Could not save column order");
+          }
+        });
+      }
+      return nextLayout;
+    });
+  };
+
+  const handleSaveColPrefs = async () => {
+    setSavingColPrefs(true);
+    try {
+      const fId = selectedFolder?.id || null;
+      const res = await saveDmsColumnPrefsAction(colScope, fId, colLayout);
+      if (!res.success) {
+        toast.error(res.error || "Could not save column view");
+        return;
+      }
+      if (colScope === "folder") setFolderColOverride(colLayout);
+      else setGlobalColPrefs(colLayout);
+      toast.success(
+        colScope === "folder" ? "Saved column view for this folder" : "Saved default column view for all folders"
+      );
+      setShowFieldsMenu(false);
+    } finally {
+      setSavingColPrefs(false);
+    }
+  };
+
+  const handleResetColPrefs = async () => {
+    setSavingColPrefs(true);
+    try {
+      const fId = selectedFolder?.id || null;
+      const res = await resetDmsColumnPrefsAction(colScope, fId);
+      if (!res.success) {
+        toast.error(res.error || "Could not reset column view");
+        return;
+      }
+      if (colScope === "folder") {
+        setFolderColOverride(null);
+        setColLayout(mergeLayoutWithColumns(globalColPrefs, allDmsColumns));
+        toast.success("Cleared folder override — reverted to your default");
+      } else {
+        setGlobalColPrefs(null);
+        setColLayout(mergeLayoutWithColumns(null, allDmsColumns));
+        toast.success("Reset default columns");
+      }
+    } finally {
+      setSavingColPrefs(false);
+    }
+  };
 
   const toggleFolderExpand = (folderId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -1488,42 +1661,33 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   onClick={() => setShowFieldsMenu((v) => !v)}
                   className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
                 >
-                  <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>Show fields</span>
+                  <Columns3 className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span>Columns</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-sunken text-[10px] font-semibold text-muted-foreground tabular-nums">
+                    {visibleOrderedCols.length}/{allDmsColumns.length}
+                  </span>
                 </button>
-                {showFieldsMenu && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="Close visible fields menu"
-                      tabIndex={-1}
-                      className="fixed inset-0 z-20"
-                      onClick={() => setShowFieldsMenu(false)}
-                    />
-                    <div className="absolute right-0 top-full mt-1 z-30 w-44 rounded-lg border border-border bg-elevated p-2 shadow-lg space-y-1 text-xs">
-                    {([
-                      ["docId", "ID"],
-                      ["refNo", "Doc Ref. No."],
-                      ["uploadedDate", "Uploaded Date"],
-                      ["uploadedBy", "Uploaded By"],
-                      ["size", "File size"],
-                      ["docType", "Doc-Set Type"],
-                      ["version", "Version"],
-                      ["qc", "Status"],
-                      ["lock", "Lock"],
-                    ] as const).map(([key, label]) => (
-                      <label key={key} className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-surface cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={visibleCols[key]}
-                          onChange={(e) => setVisibleCols((prev) => ({ ...prev, [key]: e.target.checked }))}
-                        />
-                        <span>{label}</span>
-                      </label>
-                    ))}
-                    </div>
-                  </>
-                )}
+                <DmsColumnsPopover
+                  open={showFieldsMenu}
+                  onClose={() => setShowFieldsMenu(false)}
+                  columns={allDmsColumns}
+                  layout={colLayout}
+                  scope={colScope}
+                  hasFolder={Boolean(selectedFolder?.id)}
+                  hasFolderOverride={Boolean(folderColOverride)}
+                  saving={savingColPrefs}
+                  onScopeChange={handleColScopeChange}
+                  onToggle={handleToggleCol}
+                  onMove={handleMoveCol}
+                  onReorder={(src, target) => handleReorderCols(src, target, false)}
+                  onShowAll={() => setColLayout((prev) => prev.map((x) => ({ ...x, visible: true })))}
+                  onMinimal={() => {
+                    const keep = new Set(["qc", "version", "uploadedDate"]);
+                    setColLayout((prev) => prev.map((x) => ({ ...x, visible: keep.has(x.key) })));
+                  }}
+                  onReset={handleResetColPrefs}
+                  onSave={handleSaveColPrefs}
+                />
               </div>
 
               {selectedFolder && (
@@ -1919,19 +2083,40 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                     />
                   </th>
                   <th className="py-2.5 px-2 w-12 text-center">#</th>
-                  {visibleCols.docId && <th className="py-2.5 px-3">ID</th>}
-                  <th className="py-2.5 px-3">Doc name</th>
-                  {visibleCols.refNo && <th className="py-2.5 px-3">Doc ref. no.</th>}
-                  {visibleCols.uploadedDate && <th className="py-2.5 px-3">Uploaded date</th>}
-                  {visibleCols.uploadedBy && <th className="py-2.5 px-3">Uploaded by</th>}
-                  {visibleCols.size && <th className="py-2.5 px-3">Size &amp; Pages</th>}
-                  {visibleCols.docType && <th className="py-2.5 px-3">Doc-set type</th>}
-                  {visibleCols.version && <th className="py-2.5 px-3">Version</th>}
-                  {visibleCols.qc && <th className="py-2.5 px-3">Status</th>}
-                  {visibleCols.lock && <th className="py-2.5 px-3">Lock</th>}
-                  {listIndexFields.map((lf) => (
-                    <th key={lf.id} className="py-2.5 px-3 whitespace-nowrap" title={lf.groupName ? `${lf.groupName}: ${lf.label}` : lf.label}>
-                      {lf.label}
+                  <th className="py-2.5 px-3 whitespace-nowrap">Doc name</th>
+                  {visibleOrderedCols.map((col) => (
+                    <th
+                      key={col.key}
+                      draggable
+                      onDragStart={() => setHeaderDragKey(col.key)}
+                      onDragEnd={() => {
+                        setHeaderDragKey(null);
+                        setHeaderDragOverKey(null);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (headerDragKey && headerDragKey !== col.key) setHeaderDragOverKey(col.key);
+                      }}
+                      onDragLeave={() => {
+                        if (headerDragOverKey === col.key) setHeaderDragOverKey(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (headerDragKey && headerDragKey !== col.key) {
+                          handleReorderCols(headerDragKey, col.key, true);
+                        }
+                        setHeaderDragKey(null);
+                        setHeaderDragOverKey(null);
+                      }}
+                      className={`py-2.5 px-3 whitespace-nowrap cursor-grab active:cursor-grabbing select-none transition-colors ${
+                        headerDragOverKey === col.key ? "bg-accent-soft text-primary border-l-2 border-primary" : "hover:bg-sunken"
+                      }`}
+                      title={col.groupName ? `${col.groupName}: ${col.label} — drag to reorder` : `${col.label} — drag to reorder`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <GripVertical className="h-3 w-3 opacity-40 shrink-0" />
+                        <span>{col.label}</span>
+                      </span>
                     </th>
                   ))}
                   <th className="py-2.5 px-3 text-right">Action</th>
@@ -1940,17 +2125,17 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               <tbody className="divide-y divide-border">
                 {docsError ? (
                   <tr>
-                    <td colSpan={13 + listIndexFields.length} className="py-12 text-center text-muted-foreground">{docsError}</td>
+                    <td colSpan={4 + visibleOrderedCols.length} className="py-12 text-center text-muted-foreground">{docsError}</td>
                   </tr>
                 ) : isLoadingDocuments ? (
                   <tr>
-                    <td colSpan={13 + listIndexFields.length} className="py-12 text-center text-muted-foreground">
+                    <td colSpan={4 + visibleOrderedCols.length} className="py-12 text-center text-muted-foreground">
                       Loading folder documents…
                     </td>
                   </tr>
                   ) : displayedDocuments.length === 0 ? (
                   <tr>
-                    <td colSpan={13 + listIndexFields.length} className="py-12 text-center text-muted-foreground space-y-2">
+                    <td colSpan={4 + visibleOrderedCols.length} className="py-12 text-center text-muted-foreground space-y-2">
                       <FileText className="h-8 w-8 mx-auto opacity-40" />
                       <p className="font-medium text-xs">{favouritesOnly ? "No favourite documents in this folder." : "No documents in this folder."}</p>
                       {!favouritesOnly && folderRights?.upload && (
@@ -1993,11 +2178,6 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       <td className="py-2.5 px-2 text-center font-mono text-xs text-muted-foreground tabular-nums">
                         {rowIdx + 1}
                       </td>
-                      {visibleCols.docId && (
-                        <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground" title={doc.id}>
-                          {doc.id.slice(0, 8)}
-                        </td>
-                      )}
                       <td className="py-2.5 px-3 font-medium text-foreground">
                         <div className="flex items-center gap-2">
                           <Dms3dFileIcon fileName={doc.originalFileName} className="h-6 w-6 shrink-0" />
@@ -2017,80 +2197,101 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         </div>
                       </td>
 
-                      {visibleCols.refNo && (
-                        <td className="py-2.5 px-3 font-mono text-xs text-foreground whitespace-nowrap">
-                          {doc.referenceNumber || "–"}
-                        </td>
-                      )}
-
-                      {visibleCols.uploadedDate && (
-                        <td className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap">
-                          {new Date(doc.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
-                        </td>
-                      )}
-
-                      {visibleCols.uploadedBy && (
-                        <td className="py-2.5 px-3 text-xs text-foreground truncate max-w-[140px]">
-                          {doc.createdByName || "–"}
-                        </td>
-                      )}
-
-                      {visibleCols.size && (
-                        <td className="py-2.5 px-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
-                          {formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}
-                        </td>
-                      )}
-
-                      {visibleCols.docType && (
-                        <td className="py-2.5 px-3">
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary whitespace-nowrap">
-                            {doc.docTypeCode}
-                          </span>
-                        </td>
-                      )}
-
-                      {visibleCols.version && (
-                        <td className="py-2.5 px-3 font-mono text-xs">
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-soft text-primary font-semibold">
-                            v{doc.currentVersionNo}
-                            <span className="text-xs">Live</span>
-                          </span>
-                        </td>
-                      )}
-
-                      {visibleCols.qc && (
-                        <td className="py-2.5 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${
-                              doc.approvalStatus === "APPROVED"
-                                ? "bg-success-soft text-success-text"
-                                : doc.approvalStatus === "REJECTED"
-                                ? "bg-danger-soft text-danger-text"
-                                : "bg-info-soft text-info-text"
-                            }`}
-                          >
-                            {doc.approvalStatus === "PENDING" ? "Waiting for QC" : doc.approvalStatus === "APPROVED" ? "Approved" : "Rejected"}
-                          </span>
-                        </td>
-                      )}
-
-                      {visibleCols.lock && (
-                        <td className="py-2.5 px-3">
-                          <span
-                            className={`inline-flex items-center gap-1 text-xs ${doc.isLocked ? "text-warning-text" : "text-muted-foreground"}`}
-                            title={doc.isLocked ? `Checked out by ${doc.lockedByMe ? "you" : doc.lockedByName}` : "Available"}
-                          >
-                            {doc.isLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                            {doc.isLocked ? (doc.lockedByMe ? "You" : doc.lockedByName) : ""}
-                          </span>
-                        </td>
-                      )}
-
-                      {listIndexFields.map((lf) => (
-                        <td key={lf.id} className="py-2.5 px-3 text-xs text-foreground max-w-[160px] truncate" title={doc.fieldValues?.[lf.id] || ""}>
-                          {doc.fieldValues?.[lf.id] || "—"}
-                        </td>
-                      ))}
+                      {visibleOrderedCols.map((col) => {
+                        if (col.key === "docId") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 font-mono text-xs text-muted-foreground" title={doc.id}>
+                              {doc.id.slice(0, 8)}
+                            </td>
+                          );
+                        }
+                        if (col.key === "refNo") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 font-mono text-xs text-foreground whitespace-nowrap">
+                              {doc.referenceNumber || "–"}
+                            </td>
+                          );
+                        }
+                        if (col.key === "uploadedDate") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 text-xs text-muted-foreground whitespace-nowrap">
+                              {new Date(doc.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
+                            </td>
+                          );
+                        }
+                        if (col.key === "uploadedBy") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 text-xs text-foreground truncate max-w-[140px]">
+                              {doc.createdByName || "–"}
+                            </td>
+                          );
+                        }
+                        if (col.key === "size") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 font-mono text-xs text-muted-foreground whitespace-nowrap">
+                              {formatSizeWithPages(doc.fileSizeBytes, doc.pageCount)}
+                            </td>
+                          );
+                        }
+                        if (col.key === "docType") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary whitespace-nowrap">
+                                {doc.docTypeCode}
+                              </span>
+                            </td>
+                          );
+                        }
+                        if (col.key === "version") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 font-mono text-xs">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-soft text-primary font-semibold">
+                                v{doc.currentVersionNo}
+                                <span className="text-xs">Live</span>
+                              </span>
+                            </td>
+                          );
+                        }
+                        if (col.key === "qc") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${
+                                  doc.approvalStatus === "APPROVED"
+                                    ? "bg-success-soft text-success-text"
+                                    : doc.approvalStatus === "REJECTED"
+                                    ? "bg-danger-soft text-danger-text"
+                                    : "bg-info-soft text-info-text"
+                                }`}
+                              >
+                                {doc.approvalStatus === "PENDING" ? "Waiting for QC" : doc.approvalStatus === "APPROVED" ? "Approved" : "Rejected"}
+                              </span>
+                            </td>
+                          );
+                        }
+                        if (col.key === "lock") {
+                          return (
+                            <td key={col.key} className="py-2.5 px-3">
+                              <span
+                                className={`inline-flex items-center gap-1 text-xs ${doc.isLocked ? "text-warning-text" : "text-muted-foreground"}`}
+                                title={doc.isLocked ? `Checked out by ${doc.lockedByMe ? "you" : doc.lockedByName}` : "Available"}
+                              >
+                                {doc.isLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                                {doc.isLocked ? (doc.lockedByMe ? "You" : doc.lockedByName) : ""}
+                              </span>
+                            </td>
+                          );
+                        }
+                        if (col.key.startsWith("idx:")) {
+                          const fieldId = col.key.slice(4);
+                          return (
+                            <td key={col.key} className="py-2.5 px-3 text-xs text-foreground max-w-[160px] truncate" title={doc.fieldValues?.[fieldId] || ""}>
+                              {doc.fieldValues?.[fieldId] || "—"}
+                            </td>
+                          );
+                        }
+                        return <td key={col.key} className="py-2.5 px-3 text-xs text-muted-foreground">—</td>;
+                      })}
 
                       <td className="py-2.5 px-3 text-right">
                         <div className="relative flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
