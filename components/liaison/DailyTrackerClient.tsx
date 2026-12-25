@@ -728,22 +728,16 @@ export function DailyTrackerClient({
                         </AppBadge>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
-                        {r.can_edit && data.statuses.length > 0 ? (
-                          <select
-                            aria-label={`Status for ${r.activity_title}`}
-                            disabled={pending}
-                            value={r.status_id || ""}
-                            onChange={(e) => handleStatusChange(r, e.target.value)}
-                            className="h-8 rounded-md border border-border bg-surface px-2 text-[12.5px] font-medium text-foreground focus:border-primary focus:outline-none"
-                          >
-                            {data.statuses.map((s) => (
-                              <option key={s.id} value={s.id}>{s.name}</option>
-                            ))}
-                          </select>
+                        {r.stage_id ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-0.5 text-[11.5px] font-semibold text-info-text">
+                            Stage: {r.status}
+                          </span>
+                        ) : r.case_id ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-semibold text-primary">
+                            Milestone: {r.status}
+                          </span>
                         ) : (
-                          <AppBadge variant={masterColorBadgeVariant(r.status_color)} withDot>
-                            {r.status}
-                          </AppBadge>
+                          <span className="text-[12px] text-muted">—</span>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
@@ -1293,8 +1287,12 @@ export function DailyTrackerClient({
                   <div className="font-medium text-foreground">{viewActivityRow.activity_type || "—"}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] font-semibold text-muted">Status</div>
-                  <div className="font-medium text-foreground">{viewActivityRow.status}</div>
+                  <div className="text-[11px] font-semibold text-muted">
+                    {viewActivityRow.stage_id ? "Stage Status" : viewActivityRow.case_id ? "Milestone Status" : "Status"}
+                  </div>
+                  <div className="font-medium text-foreground">
+                    {viewActivityRow.stage_id || viewActivityRow.case_id ? viewActivityRow.status : "—"}
+                  </div>
                 </div>
                 <div>
                   <div className="text-[11px] font-semibold text-muted">Date</div>

@@ -3913,17 +3913,19 @@ export async function saveQuickTwoModeActivity(input: {
 export interface MultiActivityOptions {
   projects: { id: string; name: string }[];
   milestones: { id: string; project_id: string; case_no: string; title: string; status: string; is_closed: boolean }[];
-  stages: { id: string; case_id: string; seq: number; name: string; status: string }[];
+  stages: { id: string; case_id: string; seq: number; name: string; status: string; is_closed: boolean }[];
 }
 
 export interface MultiActivityLineInput {
   project_id: string;
   case_id?: string | null;
   stage_id?: string | null;
-  category: string;
-  status: string;
+  status?: string | null;
+  first_half_category?: string;
   first_half?: string;
+  second_half_category?: string;
   second_half?: string;
+  full_day_category?: string;
   full_day?: string;
 }
 
@@ -3967,13 +3969,17 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
         is_closed: st === "Closed" || st === "Dropped" || st === "Done" || st === "Completed",
       };
     }),
-    stages: (sRes.data || []).map((s: any) => ({
-      id: String(s.id),
-      case_id: String(s.case_id),
-      seq: Number(s.seq || 0),
-      name: String(s.name || ""),
-      status: String(s.status || "Not started"),
-    })),
+    stages: (sRes.data || []).map((s: any) => {
+      const st = String(s.status || "Not started");
+      return {
+        id: String(s.id),
+        case_id: String(s.case_id),
+        seq: Number(s.seq || 0),
+        name: String(s.name || ""),
+        status: st,
+        is_closed: st === "Done" || st === "Completed" || st === "Closed" || st === "Approved" || st === "Dropped",
+      };
+    }),
   });
 }
 
@@ -4001,6 +4007,34 @@ export async function reopenLiaisonMilestoneForActivity(caseId: string): Promise
   return ok({ id: String(caseId), status: "Open" });
 }
 
+export async function reopenLiaisonStageForActivity(stageId: string): Promise<Result<{ id: string; status: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: stage } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id, case_id")
+    .eq("id", stageId)
+    .maybeSingle();
+  if (!stage) return fail("Stage not found.");
+  const { data: cs } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, project_id")
+    .eq("id", stage.case_id)
+    .maybeSingle();
+  if (!cs || !inScope(ctx, String(cs.project_id))) return fail("You do not have access to this project.");
+
+  const { error } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .update({ status: "In progress" })
+    .eq("id", stageId);
+  if (error) return fail(error.message);
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/timeline");
+  return ok({ id: String(stageId), status: "In progress" });
+}
+
 export async function saveMultiLineActivities(input: {
   activity_date: string;
   lines: MultiActivityLineInput[];
@@ -4021,22 +4055,31 @@ export async function saveMultiLineActivities(input: {
     const l = input.lines[i];
     if (!l.project_id) return fail(`Line #${i + 1}: Select a project.`);
     if (!inScope(ctx, l.project_id)) return fail(`Line #${i + 1}: You do not have access to this project.`);
-    const cat = String(l.category || "").trim();
-    if (!cat) return fail(`Line #${i + 1}: Select a category.`);
-    const st = String(l.status || "Open").trim();
+
     const h1 = String(l.first_half || "").trim();
     const h2 = String(l.second_half || "").trim();
     const fd = String(l.full_day || "").trim();
-    if (!h1 && !h2 && !fd) {
-      return fail(`Line #${i + 1}: Fill at least 1st Half, 2nd Half, or Full Day.`);
-    }
+    const c1 = String(l.first_half_category || "").trim();
+    const c2 = String(l.second_half_category || "").trim();
+    const c3 = String(l.full_day_category || "").trim();
 
+    if (!h1 && !h2 && !fd) {
+      return fail(`Line #${i + 1}: Fill at least 1st Half, 2nd Half, or Full Day note.`);
+    }
+    if (h1 && !c1) return fail(`Line #${i + 1}: Select 1st Half Category.`);
+    if (h2 && !c2) return fail(`Line #${i + 1}: Select 2nd Half Category.`);
+    if (fd && !c3) return fail(`Line #${i + 1}: Select Full Day Category.`);
+
+    const primaryCat = (h1 ? c1 : h2 ? c2 : c3) || "Other";
     const parts: string[] = [];
-    if (h1) parts.push(`1st Half: ${h1}`);
-    if (h2) parts.push(`2nd Half: ${h2}`);
-    if (fd) parts.push(`Full Day: ${fd}`);
+    if (h1) parts.push(`[1st Half · ${c1}] ${h1}`);
+    if (h2) parts.push(`[2nd Half · ${c2}] ${h2}`);
+    if (fd) parts.push(`[Full Day · ${c3}] ${fd}`);
     const combined = parts.join(" | ").slice(0, 2000);
     const summaryText = (fd || h1 || h2).slice(0, 80);
+
+    // Status applies strictly to Milestone or Stage — never standalone Activity status
+    const targetStatus = l.stage_id || l.case_id ? String(l.status || "Open").trim() : "Open";
 
     rowsToInsert.push({
       log_date: logDate,
@@ -4045,23 +4088,23 @@ export async function saveMultiLineActivities(input: {
       task_id: null,
       case_id: l.case_id || null,
       stage_id: l.stage_id || null,
-      activity_title: `${cat}: ${summaryText}`,
-      activity_type: cat,
-      status: st,
+      activity_title: summaryText,
+      activity_type: primaryCat,
+      status: targetStatus,
       priority: "Medium",
       start_date: logDate,
       due_date: logDate,
       notes: combined,
       first_half_log: h1 || fd || null,
       second_half_log: h2 || fd || null,
-      completed_at: st === "Done" || st === "Completed" || st === "Closed" ? nowIso : null,
+      completed_at: targetStatus === "Done" || targetStatus === "Completed" || targetStatus === "Closed" ? nowIso : null,
       approval_status: "Draft",
       created_by: ctx.userId,
       updated_by: ctx.userId,
     });
 
-    if (l.stage_id) stageStatusUpdates.push({ id: l.stage_id, status: st });
-    else if (l.case_id) milestoneStatusUpdates.push({ id: l.case_id, status: st });
+    if (l.stage_id && l.status) stageStatusUpdates.push({ id: l.stage_id, status: l.status });
+    else if (l.case_id && l.status) milestoneStatusUpdates.push({ id: l.case_id, status: l.status });
   }
 
   const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert(rowsToInsert);
