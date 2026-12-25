@@ -127,6 +127,7 @@ export function MultiLineActivityModal({
   const [existingForDate, setExistingForDate] = useState<ExistingDayActivityRef[]>([]);
   const [activityDate, setActivityDate] = useState(() => todayIST());
   const [lines, setLines] = useState<ActivityLine[]>([]);
+  const [activeLineUid, setActiveLineUid] = useState<string>("");
   const [errors, setErrors] = useState<Record<string, LineError>>({});
   const [reopenCtx, setReopenCtx] = useState<{ lineUid: string; kind: "milestone" | "stage" } | null>(null);
   const [reopeningId, setReopeningId] = useState<string | null>(null);
@@ -166,7 +167,9 @@ export function MultiLineActivityModal({
         setExistingForDate(existingRes.success ? existingRes.data : []);
 
         if ((mode === "edit" || mode === "view") && initialRecord) {
-          setLines([toActivityLineFromRecord(initialRecord)]);
+          const recLine = toActivityLineFromRecord(initialRecord);
+          setLines([recLine]);
+          setActiveLineUid(recLine.uid);
           return;
         }
 
@@ -177,9 +180,10 @@ export function MultiLineActivityModal({
         const initSt = defaultStageId
           ? res.data.stages.find((s) => s.id === defaultStageId && !s.is_closed)
           : undefined;
+        const firstUid = makeUid();
         setLines([
           {
-            uid: makeUid(),
+            uid: firstUid,
             project_id: initMs?.project_id || initProj,
             case_id: initMs?.id || "",
             stage_id: initSt?.id || "",
@@ -192,6 +196,7 @@ export function MultiLineActivityModal({
             full_day: "",
           },
         ]);
+        setActiveLineUid(firstUid);
       }
     );
   }, [open, mode, initialRecord, defaultProjectId, defaultCaseId, defaultStageId]);
@@ -312,10 +317,11 @@ export function MultiLineActivityModal({
 
   const addLine = () => {
     const last = lines[lines.length - 1];
+    const newUid = makeUid();
     setLines((prev) => [
       ...prev,
       {
-        uid: makeUid(),
+        uid: newUid,
         project_id: last?.project_id || opts.projects[0]?.id || "",
         case_id: "",
         stage_id: "",
@@ -328,21 +334,28 @@ export function MultiLineActivityModal({
         full_day: "",
       },
     ]);
+    setActiveLineUid(newUid);
   };
 
   const copyLine = (uid: string) => {
+    const newUid = makeUid();
     setLines((prev) => {
       const idx = prev.findIndex((l) => l.uid === uid);
       if (idx < 0) return prev;
       const next = [...prev];
-      next.splice(idx + 1, 0, { ...prev[idx], uid: makeUid() });
+      next.splice(idx + 1, 0, { ...prev[idx], uid: newUid });
       return next;
     });
+    setActiveLineUid(newUid);
   };
 
   const removeLine = (uid: string) => {
     if (lines.length <= 1) return;
-    setLines((prev) => prev.filter((l) => l.uid !== uid));
+    setLines((prev) => {
+      const next = prev.filter((l) => l.uid !== uid);
+      if (activeLineUid === uid) setActiveLineUid(next[next.length - 1]?.uid || "");
+      return next;
+    });
     setErrors((prev) => {
       const next = { ...prev };
       delete next[uid];
@@ -487,6 +500,8 @@ export function MultiLineActivityModal({
 
     if (Object.keys(nextErrs).length > 0) {
       setErrors(nextErrs);
+      const firstErrUid = Object.keys(nextErrs)[0];
+      if (firstErrUid) setActiveLineUid(firstErrUid);
       if (firstBadElId) {
         setTimeout(() => {
           const el = document.getElementById(firstBadElId!);
@@ -637,7 +652,62 @@ export function MultiLineActivityModal({
             </div>
           ) : (
             <div className="space-y-3">
-              {lines.map((l, idx) => {
+              {/* Fixed-height horizontal scrollable line pill strip — form below NEVER shrinks! */}
+              {isCreate && (
+                <div className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-border bg-sunken/40 p-1.5">
+                  {lines.map((line, i) => {
+                    const isActive = line.uid === (activeLineUid || lines[0]?.uid);
+                    const hasData = Boolean(
+                      line.first_half.trim() || line.second_half.trim() || line.full_day.trim()
+                    );
+                    const hasErr = Boolean(errors[line.uid] && Object.keys(errors[line.uid]).length > 0);
+                    const pName =
+                      opts.projects.find((p) => p.id === line.project_id)?.name || "Project";
+                    return (
+                      <button
+                        key={line.uid}
+                        type="button"
+                        onClick={() => setActiveLineUid(line.uid)}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                          isActive
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : hasErr
+                            ? "border-danger bg-danger-soft text-danger-text"
+                            : "border-border bg-surface text-foreground hover:bg-surface-hover"
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            hasErr
+                              ? "bg-danger"
+                              : hasData
+                              ? isActive
+                                ? "bg-primary-foreground"
+                                : "bg-success"
+                              : isActive
+                              ? "bg-primary-foreground/50"
+                              : "bg-muted/40"
+                          }`}
+                        />
+                        <span>#{i + 1} {pName}</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={addLine}
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary/40 bg-surface px-3 py-1.5 text-[12px] font-semibold text-primary hover:bg-accent-soft"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    New line
+                  </button>
+                </div>
+              )}
+
+              {lines
+                .filter((line) => !isCreate || line.uid === (activeLineUid || lines[0]?.uid))
+                .map((l) => {
+                const idx = lines.findIndex((x) => x.uid === l.uid);
                 const le = errors[l.uid] || {};
                 const openMilestones = opts.milestones.filter(
                   (m) => m.project_id === l.project_id && (!m.is_closed || m.id === l.case_id)

@@ -657,162 +657,171 @@ export function DailyTrackerClient({
         ) : (
           <>
             <div className="hidden overflow-x-auto rounded-xl md:block">
-              <table className="w-full text-[13.5px]">
-                <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
+              <table className="w-full text-[12.5px]">
+                <thead className="border-b border-border bg-sunken text-left text-[11.5px] font-semibold text-subtle">
                   <tr>
-                    <th className="px-4 py-2.5">Activity</th>
-                    <th className="px-4 py-2.5" title="Where the work came from, and what it is for">Kind and linked to</th>
-                    <th className="px-4 py-2.5">Project</th>
-                    <th className="px-4 py-2.5">Owner</th>
-                    <th className="px-4 py-2.5">Priority</th>
-                    <th className="px-4 py-2.5">Status</th>
-                    <th className="px-4 py-2.5">Start → Due</th>
-                    <th className="px-4 py-2.5" title="Days taken so far / days planned">Days taken / SLA</th>
-                    <th className="px-4 py-2.5 text-right">Actions</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Project</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Milestone</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Stage</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Owner</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Status</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">1st Half</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">2nd Half</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Full Day</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Date / SLA</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filtered.map((r) => (
-                    <tr key={r.id} className="align-top hover:bg-surface-hover">
-                      <td className="min-w-[200px] max-w-[280px] overflow-hidden break-words px-4 py-2.5 align-top">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {r.task_no && r.task_id ? (
-                            <Link href={`/liaison/tasks/${r.task_id}`} className="font-mono text-[12px] font-semibold text-primary hover:underline">
-                              T-{r.task_no}
-                            </Link>
-                          ) : null}
-                          {r.task_id ? (
-                            <Link href={`/liaison/tasks/${r.task_id}`} className="font-medium text-heading hover:text-primary hover:underline">
-                              {r.activity_title}
+                  {filtered.map((r) => {
+                    const p = parseSessionNotes(r.notes, r.first_half_log, r.second_half_log);
+                    const parentDeadlinePassed = Boolean(
+                      (r.case_id || r.stage_id) && r.due_date && r.due_date.slice(0, 10) < data.today
+                    );
+                    return (
+                      <tr key={r.id} className="align-top hover:bg-surface-hover">
+                        <td className="px-3 py-2.5 font-semibold text-heading whitespace-nowrap">
+                          {r.project_name}
+                        </td>
+                        <td className="max-w-[170px] break-words px-3 py-2.5 font-medium text-primary">
+                          {r.case_no ? (
+                            <Link href={`/liaison/cases/${r.case_id}`} className="hover:underline">
+                              {r.case_no}
                             </Link>
                           ) : (
-                            <span className="font-medium text-heading">{r.activity_title}</span>
+                            <span className="text-muted">—</span>
                           )}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                          <span>{r.activity_type}</span>
-                          <EntryBadge row={r} />
-                          {r.task_id && (
-                            <button
-                              type="button"
-                              onClick={() => openSubtasks(r)}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-sunken px-1.5 py-0.5 text-[11.5px] font-medium text-foreground hover:border-primary"
-                            >
-                              <ListChecks className="h-3 w-3 text-muted" />
-                              {r.subtask_done_count}/{r.subtask_count} sub-tasks
-                            </button>
+                        </td>
+                        <td className="max-w-[170px] break-words px-3 py-2.5 text-info-text">
+                          {r.stage_name ? (
+                            r.stage_name
+                          ) : r.stage_seq ? (
+                            `Step ${r.stage_seq}`
+                          ) : (
+                            <span className="text-muted">—</span>
                           )}
-                        </div>
-                        <HalfDayLog notes={r.notes} first={r.first_half_log} second={r.second_half_log} />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <WorkKindBadge origin={r.origin} />
-                        <div className="mt-1 text-[12px]"><WorkLinkText row={r} /></div>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="font-medium text-foreground">{r.project_name}</div>
-                        {r.sub_project_name && <div className="text-[12px] text-muted">{r.sub_project_name}</div>}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-foreground">{r.user_name}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <AppBadge variant={masterColorBadgeVariant(r.priority_color)} withDot>
-                          {r.priority}
-                        </AppBadge>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        {r.stage_id ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-info-soft px-2 py-0.5 text-[11.5px] font-semibold text-info-text">
-                            Stage: {r.status}
-                          </span>
-                        ) : r.case_id ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-semibold text-primary">
-                            Milestone: {r.status}
-                          </span>
-                        ) : (
-                          <span className="text-[12px] text-muted">—</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <div className="tabular-nums text-foreground">
-                          {fmtDate(r.start_date)} → {fmtDate(r.due_date)}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                          {r.extended_days > 0 && (
-                            <span
-                              title={
-                                r.original_end_date
-                                  ? `Original due: ${fmtDate(r.original_end_date)} · Extended ${r.extension_count || 1}x (+${r.extended_days}d)`
-                                  : `Extended +${r.extended_days}d`
-                              }
-                              className="rounded bg-warning/15 px-1.5 py-0.5 font-medium text-warning-text"
-                            >
-                              +{r.extended_days}d ext
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-foreground">
+                          {r.user_name}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          {r.stage_id ? (
+                            <span className="inline-flex items-center rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text">
+                              Stage: {r.status}
                             </span>
+                          ) : r.case_id ? (
+                            <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+                              Milestone: {r.status}
+                            </span>
+                          ) : (
+                            <span className="text-muted">—</span>
                           )}
-                          {r.has_pending_extension && <AppBadge variant="warning">Ext pending</AppBadge>}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <div className="tabular-nums text-[12.5px] text-foreground">
-                          {r.tat_days} of {r.plan_days} days
-                        </div>
-                        <SlaBadge label={r.sla_label} />
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                        {(() => {
-                          const parentDeadlinePassed = Boolean(
-                            (r.case_id || r.stage_id) && r.due_date && r.due_date.slice(0, 10) < data.today
-                          );
-                          return (
-                            <div className="inline-flex items-center gap-1">
-                              <AppButton
-                                size="sm"
-                                variant="outline"
-                                onClick={() => openUnifiedView(r)}
-                                leftIcon={<Eye className="h-3.5 w-3.5" />}
-                              >
-                                View
-                              </AppButton>
-                              {parentDeadlinePassed ? (
-                                <span
-                                  title={`Parent deadline passed (${fmtDate(r.due_date)}) — view only`}
-                                  className="inline-flex items-center gap-1 rounded-md border border-border bg-sunken px-2 py-1 text-[11px] font-semibold text-muted"
-                                >
-                                  <Lock className="h-3 w-3" aria-hidden />
-                                  Locked
+                        </td>
+                        <td className="max-w-[180px] break-words px-3 py-2.5">
+                          {p.h1Note ? (
+                            <div className="space-y-0.5">
+                              {p.h1Cat && (
+                                <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                                  {p.h1Cat}
                                 </span>
-                              ) : (
-                                <>
-                                  {r.can_edit && (isToday || !isNotLogged(r)) && (
-                                    <AppButton
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() => openEditModal(r)}
-                                      leftIcon={<Pencil className="h-3.5 w-3.5" />}
-                                    >
-                                      {isNotLogged(r) ? "Log today" : "Edit"}
-                                    </AppButton>
-                                  )}
-                                  {r.can_delete && !r.id.startsWith("task:") && (
-                                    <AppButton
-                                      size="icon"
-                                      variant="ghost"
-                                      aria-label={`Delete ${r.activity_title}`}
-                                      disabled={pending}
-                                      onClick={() => handleDeleteRow(r)}
-                                      className="text-danger-text hover:bg-danger/10"
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </AppButton>
-                                  )}
-                                </>
                               )}
+                              <div className="whitespace-pre-line text-[12px] leading-snug text-foreground">
+                                {p.h1Note}
+                              </div>
                             </div>
-                          );
-                        })()}
-                      </td>
-                    </tr>
-                  ))}
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-[180px] break-words px-3 py-2.5">
+                          {p.h2Note ? (
+                            <div className="space-y-0.5">
+                              {p.h2Cat && (
+                                <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                                  {p.h2Cat}
+                                </span>
+                              )}
+                              <div className="whitespace-pre-line text-[12px] leading-snug text-foreground">
+                                {p.h2Note}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-[180px] break-words px-3 py-2.5">
+                          {p.fdNote ? (
+                            <div className="space-y-0.5">
+                              {p.fdCat && (
+                                <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                                  {p.fdCat}
+                                </span>
+                              )}
+                              <div className="whitespace-pre-line text-[12px] leading-snug text-foreground">
+                                {p.fdNote}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <div className="text-[12px] tabular-nums text-foreground">
+                            {fmtDate(r.log_date)}
+                          </div>
+                          <div className="mt-0.5">
+                            <SlaBadge label={r.sla_label} />
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <AppButton
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openUnifiedView(r)}
+                              leftIcon={<Eye className="h-3.5 w-3.5" />}
+                            >
+                              View
+                            </AppButton>
+                            {parentDeadlinePassed ? (
+                              <span
+                                title={`Parent deadline passed (${fmtDate(r.due_date)}) — view only`}
+                                className="inline-flex items-center gap-1 rounded-md border border-border bg-sunken px-2 py-1 text-[11px] font-semibold text-muted"
+                              >
+                                <Lock className="h-3 w-3" aria-hidden />
+                                Locked
+                              </span>
+                            ) : (
+                              <>
+                                {r.can_edit && (isToday || !isNotLogged(r)) && (
+                                  <AppButton
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => openEditModal(r)}
+                                    leftIcon={<Pencil className="h-3.5 w-3.5" />}
+                                  >
+                                    {isNotLogged(r) ? "Log" : "Edit"}
+                                  </AppButton>
+                                )}
+                                {r.can_delete && !r.id.startsWith("task:") && (
+                                  <AppButton
+                                    size="icon"
+                                    variant="ghost"
+                                    aria-label={`Delete ${r.activity_title}`}
+                                    disabled={pending}
+                                    onClick={() => handleDeleteRow(r)}
+                                    className="text-danger-text hover:bg-danger/10"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </AppButton>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
