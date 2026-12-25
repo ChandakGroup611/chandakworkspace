@@ -111,6 +111,17 @@ export function DailyTrackerClient({
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("new") === "1") {
+      setLogModalOpen(true);
+      sp.delete("new");
+      const qs = sp.toString();
+      window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
+    }
+  }, []);
   const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter, entryFilter, kind.length, link, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
