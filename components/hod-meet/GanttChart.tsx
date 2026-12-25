@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { fmtDate, ownerLabel } from "@/components/hod-meet/bits";
+import { ScrollStart } from "@/components/hod-meet/ScrollStart";
 import { hodStatusStyle, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
@@ -109,7 +110,7 @@ export function GanttChart({ tasks, lists, milestones, dependencies, scale = "mo
             ),
           )}
         </div>
-        <div className="min-w-0 flex-1 overflow-x-auto">
+        <ScrollStart left={x(day(today))} className="min-w-0 flex-1 overflow-x-auto">
           <div style={{ width }} className="relative">
             <div className="relative h-8 border-b border-border text-[11px] text-muted">
               {ticks.map((t) => (
@@ -175,7 +176,7 @@ export function GanttChart({ tasks, lists, milestones, dependencies, scale = "mo
               <line x1={x(day(today))} x2={x(day(today))} y1={0} y2={height} className="stroke-danger-text" strokeOpacity={0.7} strokeWidth={1.5} />
             </svg>
           </div>
-        </div>
+        </ScrollStart>
       </div>
       <p className="border-t border-border px-3 py-2 text-[12px] text-muted">
         The red line is today. Red bars are overdue, the darker part of a bar is the share done, and arrows run from a task to the tasks waiting for it. A bar outlined in amber starts before a task it waits for is due.
