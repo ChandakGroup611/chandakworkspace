@@ -379,7 +379,6 @@ const liaisonNavGroups: NavGroup[] = [
     items: [
       { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, permission: "LIAISON_VIEW" },
       { label: "Daily tracker", href: "/liaison/daily-tracker", icon: CalendarCheck2, permission: ["LIAISON_VIEW", "LIAISON_DAILY_TRACKER_VIEW"] },
-      { label: "Tasks", href: "/liaison/tasks", icon: CheckCircle2, permission: "LIAISON_VIEW" },
       { label: "Milestones", href: "/liaison/milestones", icon: Flag, permission: "LIAISON_VIEW" },
       { label: "Approvals", href: "/liaison/approvals", icon: ShieldCheck, permission: "LIAISON_VIEW" },
       { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, permission: "LIAISON_VIEW" },

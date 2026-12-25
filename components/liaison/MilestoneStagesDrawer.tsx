@@ -161,15 +161,8 @@ export function LiveStagesDrawer({
                     {caseId && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Link
-                          href={`/liaison/tasks/new?${projectId ? `project=${encodeURIComponent(projectId)}&` : ""}case=${encodeURIComponent(caseId)}&stage=${encodeURIComponent(s.id)}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
-                        >
-                          <CheckSquare className="h-3.5 w-3.5" aria-hidden />
-                          Task{s.open_tasks > 0 ? ` (${s.open_tasks})` : ""}
-                        </Link>
-                        <Link
                           href={`/liaison/daily-tracker?${projectId ? `projectId=${encodeURIComponent(projectId)}&` : ""}q=${encodeURIComponent(caseNo)}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-[11.5px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2 text-[11.5px] font-semibold text-accent-soft-text hover:bg-accent-soft/65"
                         >
                           <Activity className="h-3.5 w-3.5" aria-hidden />
                           Activity
@@ -187,15 +180,8 @@ export function LiveStagesDrawer({
           {caseId ? (
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href={`/liaison/tasks/new?${projectId ? `project=${encodeURIComponent(projectId)}&` : ""}case=${encodeURIComponent(caseId)}`}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-primary/5 hover:text-primary"
-              >
-                <CheckSquare className="h-3.5 w-3.5" aria-hidden />
-                Milestone task
-              </Link>
-              <Link
                 href={`/liaison/daily-tracker?${projectId ? `projectId=${encodeURIComponent(projectId)}&` : ""}q=${encodeURIComponent(caseNo)}`}
-                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-[12px] font-semibold text-foreground hover:bg-success-soft hover:text-success-text"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2.5 text-[12px] font-semibold text-accent-soft-text hover:bg-accent-soft/65"
               >
                 <Activity className="h-3.5 w-3.5" aria-hidden />
                 Milestone activity

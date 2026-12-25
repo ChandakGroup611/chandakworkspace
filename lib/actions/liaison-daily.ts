@@ -3894,3 +3894,312 @@ export async function saveQuickTwoModeActivity(input: {
   revalidatePath("/liaison/milestones");
   return ok({ log_id: String(inserted.id) });
 }
+
+export interface MultiActivityOptions {
+  projects: { id: string; name: string }[];
+  milestones: { id: string; project_id: string; case_no: string; title: string; status: string; is_closed: boolean }[];
+  stages: { id: string; case_id: string; seq: number; name: string; status: string }[];
+}
+
+export interface MultiActivityLineInput {
+  project_id: string;
+  case_id?: string | null;
+  stage_id?: string | null;
+  category: string;
+  status: string;
+  first_half?: string;
+  second_half?: string;
+  full_day?: string;
+}
+
+export async function getMultiActivityOptions(): Promise<Result<MultiActivityOptions>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
+  let caseQ = supabaseAdmin
+    .from("liaison_cases")
+    .select("id, project_id, case_no, title, status")
+    .eq("is_deleted", false)
+    .order("case_no");
+  if (ctx.projectIds) {
+    const ids = ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"];
+    projQ = projQ.in("id", ids);
+    caseQ = caseQ.in("project_id", ids);
+  }
+
+  const [pRes, cRes] = await Promise.all([projQ, caseQ]);
+  const caseRows = cRes.data || [];
+  const caseIds = caseRows.map((c: any) => String(c.id));
+  const sRes = caseIds.length
+    ? await supabaseAdmin
+        .from("liaison_case_stages")
+        .select("id, case_id, seq, name, status")
+        .in("case_id", caseIds)
+        .order("seq", { ascending: true })
+    : { data: [] as any[] };
+
+  return ok({
+    projects: (pRes.data || []).map((p: any) => ({ id: String(p.id), name: String(p.name) })),
+    milestones: caseRows.map((c: any) => {
+      const st = String(c.status || "Open");
+      return {
+        id: String(c.id),
+        project_id: String(c.project_id),
+        case_no: String(c.case_no || ""),
+        title: String(c.title || ""),
+        status: st,
+        is_closed: st === "Closed" || st === "Dropped" || st === "Done" || st === "Completed",
+      };
+    }),
+    stages: (sRes.data || []).map((s: any) => ({
+      id: String(s.id),
+      case_id: String(s.case_id),
+      seq: Number(s.seq || 0),
+      name: String(s.name || ""),
+      status: String(s.status || "Not started"),
+    })),
+  });
+}
+
+export async function reopenLiaisonMilestoneForActivity(caseId: string): Promise<Result<{ id: string; status: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: row } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, project_id, status")
+    .eq("id", caseId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!row) return fail("Milestone not found.");
+  if (!inScope(ctx, String(row.project_id))) return fail("You do not have access to this project.");
+
+  const { error } = await supabaseAdmin
+    .from("liaison_cases")
+    .update({ status: "Open", updated_at: new Date().toISOString() })
+    .eq("id", caseId);
+  if (error) return fail(error.message);
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/timeline");
+  return ok({ id: String(caseId), status: "Open" });
+}
+
+export async function saveMultiLineActivities(input: {
+  activity_date: string;
+  lines: MultiActivityLineInput[];
+}): Promise<Result<{ saved: number }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!Array.isArray(input.lines) || input.lines.length === 0) {
+    return fail("Add at least one activity line.");
+  }
+
+  const logDate = /^\d{4}-\d{2}-\d{2}$/.test(input.activity_date || "") ? input.activity_date : todayIST();
+  const nowIso = new Date().toISOString();
+  const rowsToInsert: any[] = [];
+  const milestoneStatusUpdates: { id: string; status: string }[] = [];
+  const stageStatusUpdates: { id: string; status: string }[] = [];
+
+  for (let i = 0; i < input.lines.length; i++) {
+    const l = input.lines[i];
+    if (!l.project_id) return fail(`Line #${i + 1}: Select a project.`);
+    if (!inScope(ctx, l.project_id)) return fail(`Line #${i + 1}: You do not have access to this project.`);
+    const cat = String(l.category || "").trim();
+    if (!cat) return fail(`Line #${i + 1}: Select a category.`);
+    const st = String(l.status || "Open").trim();
+    const h1 = String(l.first_half || "").trim();
+    const h2 = String(l.second_half || "").trim();
+    const fd = String(l.full_day || "").trim();
+    if (!h1 && !h2 && !fd) {
+      return fail(`Line #${i + 1}: Fill at least 1st Half, 2nd Half, or Full Day.`);
+    }
+
+    const parts: string[] = [];
+    if (h1) parts.push(`1st Half: ${h1}`);
+    if (h2) parts.push(`2nd Half: ${h2}`);
+    if (fd) parts.push(`Full Day: ${fd}`);
+    const combined = parts.join(" | ").slice(0, 2000);
+    const summaryText = (fd || h1 || h2).slice(0, 80);
+
+    rowsToInsert.push({
+      log_date: logDate,
+      user_id: ctx.userId,
+      project_id: l.project_id,
+      task_id: null,
+      case_id: l.case_id || null,
+      stage_id: l.stage_id || null,
+      activity_title: `${cat}: ${summaryText}`,
+      activity_type: cat,
+      status: st,
+      priority: "Medium",
+      start_date: logDate,
+      due_date: logDate,
+      notes: combined,
+      first_half_log: h1 || fd || null,
+      second_half_log: h2 || fd || null,
+      completed_at: st === "Done" || st === "Completed" || st === "Closed" ? nowIso : null,
+      approval_status: "Draft",
+      created_by: ctx.userId,
+      updated_by: ctx.userId,
+    });
+
+    if (l.stage_id) stageStatusUpdates.push({ id: l.stage_id, status: st });
+    else if (l.case_id) milestoneStatusUpdates.push({ id: l.case_id, status: st });
+  }
+
+  const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert(rowsToInsert);
+  if (insErr) return fail(insErr.message);
+
+  // Sync status updates back to selected Milestone / Stage
+  await Promise.all([
+    ...stageStatusUpdates.map((u) =>
+      supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", u.id)
+    ),
+    ...milestoneStatusUpdates.map((u) =>
+      supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: nowIso }).eq("id", u.id)
+    ),
+  ]);
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/timeline");
+  revalidatePath("/liaison/performance");
+  revalidatePath("/liaison/reports");
+  return ok({ saved: rowsToInsert.length });
+}
+
+export interface OpenActivityForQuickUpdate {
+  id: string;
+  project_id: string;
+  project_name: string;
+  case_id: string | null;
+  case_no: string | null;
+  stage_id: string | null;
+  stage_label: string | null;
+  activity_type: string;
+  status: string;
+  log_date: string;
+}
+
+export async function getOpenActivitiesForQuickUpdate(): Promise<Result<OpenActivityForQuickUpdate[]>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+
+  let q = supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("id, project_id, case_id, stage_id, activity_type, status, log_date")
+    .eq("is_deleted", false)
+    .not("status", "in", "(Done,Completed,Closed,Dropped)")
+    .order("log_date", { ascending: false })
+    .limit(100);
+
+  if (ctx.projectIds) {
+    q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+  }
+  if (!ctx.canViewAll) {
+    q = q.eq("user_id", ctx.userId);
+  }
+
+  const { data: logs, error } = await q;
+  if (error) return fail(error.message);
+  const rows = logs || [];
+
+  const projIds = Array.from(new Set(rows.map((r: any) => String(r.project_id)).filter(Boolean)));
+  const caseIds = Array.from(new Set(rows.map((r: any) => r.case_id).filter(Boolean) as string[]));
+  const stageIds = Array.from(new Set(rows.map((r: any) => r.stage_id).filter(Boolean) as string[]));
+
+  const [pRes, cRes, sRes] = await Promise.all([
+    projIds.length ? supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds) : Promise.resolve({ data: [] as any[] }),
+    caseIds.length ? supabaseAdmin.from("liaison_cases").select("id, case_no").in("id", caseIds) : Promise.resolve({ data: [] as any[] }),
+    stageIds.length ? supabaseAdmin.from("liaison_case_stages").select("id, seq, name").in("id", stageIds) : Promise.resolve({ data: [] as any[] }),
+  ]);
+
+  const pName = new Map((pRes.data || []).map((p: any) => [String(p.id), String(p.name)]));
+  const cNo = new Map((cRes.data || []).map((c: any) => [String(c.id), String(c.case_no)]));
+  const sLab = new Map((sRes.data || []).map((s: any) => [String(s.id), `${s.seq}. ${s.name}`]));
+
+  return ok(
+    rows.map((r: any) => ({
+      id: String(r.id),
+      project_id: String(r.project_id),
+      project_name: pName.get(String(r.project_id)) || "Project",
+      case_id: r.case_id ? String(r.case_id) : null,
+      case_no: r.case_id ? cNo.get(String(r.case_id)) || null : null,
+      stage_id: r.stage_id ? String(r.stage_id) : null,
+      stage_label: r.stage_id ? sLab.get(String(r.stage_id)) || null : null,
+      activity_type: String(r.activity_type || "Other"),
+      status: String(r.status || "Open"),
+      log_date: String(r.log_date || ""),
+    }))
+  );
+}
+
+export async function saveQuickActivityBatchUpdates(
+  updates: { id: string; status: string; first_half?: string; second_half?: string; full_day?: string }[]
+): Promise<Result<{ saved: number }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!Array.isArray(updates) || updates.length === 0) return fail("Select at least one open activity.");
+
+  const today = todayIST();
+  const nowIso = new Date().toISOString();
+
+  for (let i = 0; i < updates.length; i++) {
+    const u = updates[i];
+    const h1 = String(u.first_half || "").trim();
+    const h2 = String(u.second_half || "").trim();
+    const fd = String(u.full_day || "").trim();
+    if (!h1 && !h2 && !fd) return fail("Fill at least 1st Half, 2nd Half, or Full Day for every selected activity.");
+
+    const { data: orig } = await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("id, project_id, case_id, stage_id, activity_type")
+      .eq("id", u.id)
+      .eq("is_deleted", false)
+      .maybeSingle();
+    if (!orig || !inScope(ctx, String(orig.project_id))) continue;
+
+    const parts: string[] = [];
+    if (h1) parts.push(`1st Half: ${h1}`);
+    if (h2) parts.push(`2nd Half: ${h2}`);
+    if (fd) parts.push(`Full Day: ${fd}`);
+
+    await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .insert({
+        log_date: today,
+        user_id: ctx.userId,
+        project_id: orig.project_id,
+        task_id: null,
+        case_id: orig.case_id || null,
+        stage_id: orig.stage_id || null,
+        activity_title: `${orig.activity_type || "Activity"}: ${(fd || h1 || h2).slice(0, 80)}`,
+        activity_type: orig.activity_type || "Other",
+        status: u.status,
+        priority: "Medium",
+        start_date: today,
+        due_date: today,
+        notes: parts.join(" | ").slice(0, 2000),
+        first_half_log: h1 || fd || null,
+        second_half_log: h2 || fd || null,
+        completed_at: u.status === "Done" || u.status === "Completed" || u.status === "Closed" ? nowIso : null,
+        approval_status: "Draft",
+        created_by: ctx.userId,
+        updated_by: ctx.userId,
+      });
+
+    if (orig.stage_id) {
+      await supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", orig.stage_id);
+    } else if (orig.case_id) {
+      await supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: nowIso }).eq("id", orig.case_id);
+    }
+  }
+
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/performance");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/reports");
+  return ok({ saved: updates.length });
+}

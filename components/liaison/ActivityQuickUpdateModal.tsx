@@ -1,0 +1,275 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import { Loader2 } from "lucide-react";
+import { AppButton } from "@/components/ui/AppButton";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  getOpenActivitiesForQuickUpdate,
+  saveQuickActivityBatchUpdates,
+  type OpenActivityForQuickUpdate,
+} from "@/lib/actions/liaison-daily";
+
+const STATUS_OPTS = [
+  "Not started",
+  "Open",
+  "In progress",
+  "Waiting on authority",
+  "On hold",
+  "Done",
+] as const;
+
+interface QuickRowState extends OpenActivityForQuickUpdate {
+  checked: boolean;
+  nextStatus: string;
+  first_half: string;
+  second_half: string;
+  full_day: string;
+  error?: string;
+}
+
+export function ActivityQuickUpdateModal({
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved?: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [rows, setRows] = useState<QuickRowState[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    getOpenActivitiesForQuickUpdate().then((res) => {
+      setLoading(false);
+      if (!res.success) {
+        toast.error(res.error || "Could not load open activities.");
+        return;
+      }
+      setRows(
+        res.data.map((r) => ({
+          ...r,
+          checked: false,
+          nextStatus: r.status || "Open",
+          first_half: "",
+          second_half: "",
+          full_day: "",
+        }))
+      );
+    });
+  }, [open]);
+
+  const updateRow = (id: string, patch: Partial<QuickRowState>) => {
+    setRows((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, ...patch, error: undefined } : r))
+    );
+  };
+
+  const selected = rows.filter((r) => r.checked);
+
+  const handleSave = async () => {
+    if (selected.length === 0) {
+      toast.error("Select at least one open activity to update.");
+      return;
+    }
+
+    let firstBadId: string | null = null;
+    const nextRows = rows.map((r) => {
+      if (!r.checked) return r;
+      if (!r.first_half.trim() && !r.second_half.trim() && !r.full_day.trim()) {
+        if (!firstBadId) firstBadId = `qu-h1-${r.id}`;
+        return { ...r, error: "Fill at least 1st Half, 2nd Half, or Full Day." };
+      }
+      return { ...r, error: undefined };
+    });
+
+    if (firstBadId) {
+      setRows(nextRows);
+      setTimeout(() => {
+        const el = document.getElementById(firstBadId!);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus();
+      }, 30);
+      return;
+    }
+
+    setSaving(true);
+    const res = await saveQuickActivityBatchUpdates(
+      selected.map((r) => ({
+        id: r.id,
+        status: r.nextStatus,
+        first_half: r.first_half,
+        second_half: r.second_half,
+        full_day: r.full_day,
+      }))
+    );
+    setSaving(false);
+    if (!res.success) {
+      toast.error(res.error || "Could not save quick updates.");
+      return;
+    }
+    toast.success(`Updated ${res.data.saved} open ${res.data.saved === 1 ? "activity" : "activities"}.`);
+    onOpenChange(false);
+    onSaved?.();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Quick Update — Open Activities</DialogTitle>
+          <p className="text-[12px] text-muted">
+            Select open activities below and fill at least one of <strong>1st Half</strong>, <strong>2nd Half</strong>, or <strong>Full Day</strong>.
+          </p>
+        </DialogHeader>
+
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-muted">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading open activities…
+          </div>
+        ) : rows.length === 0 ? (
+          <p className="py-10 text-center text-[13px] text-muted">
+            No open activities found.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {rows.map((r) => (
+              <div
+                key={r.id}
+                className={`rounded-xl border p-3 transition-colors ${
+                  r.error
+                    ? "border-danger bg-danger-soft/20"
+                    : r.checked
+                    ? "border-primary bg-accent-soft/25"
+                    : "border-border bg-surface"
+                }`}
+              >
+                <label className="flex cursor-pointer flex-wrap items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={r.checked}
+                    onChange={(e) => updateRow(r.id, { checked: e.target.checked })}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  <span className="text-[13px] font-semibold text-foreground">
+                    {r.project_name}
+                    {r.case_no ? ` · ${r.case_no}` : ""}
+                    {r.stage_label ? ` · ${r.stage_label}` : ""}
+                  </span>
+                  <span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-medium text-muted">
+                    {r.activity_type}
+                  </span>
+                  <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
+                    {r.status}
+                  </span>
+                </label>
+
+                {r.checked && (
+                  <div className="mt-3 space-y-2.5 border-t border-border pt-2.5">
+                    <div className="max-w-xs">
+                      <label className="mb-1 block text-[11.5px] font-semibold text-foreground">
+                        Status <span className="text-danger-text">*</span>
+                      </label>
+                      <select
+                        value={r.nextStatus}
+                        onChange={(e) => updateRow(r.id, { nextStatus: e.target.value })}
+                        className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] focus:border-primary focus:outline-none"
+                      >
+                        {STATUS_OPTS.map((s) => (
+                          <option key={s} value={s}>{s}</option>
+                        ))}
+                        {!STATUS_OPTS.includes(r.nextStatus as (typeof STATUS_OPTS)[number]) && (
+                          <option value={r.nextStatus}>{r.nextStatus}</option>
+                        )}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                      <div>
+                        <label htmlFor={`qu-h1-${r.id}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
+                          1st Half <span className="text-danger-text">*</span>
+                        </label>
+                        <textarea
+                          id={`qu-h1-${r.id}`}
+                          rows={2}
+                          value={r.first_half}
+                          onChange={(e) => updateRow(r.id, { first_half: e.target.value })}
+                          placeholder="Morning update"
+                          className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none ${
+                            r.error ? "border-danger" : "border-border focus:border-primary"
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`qu-h2-${r.id}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
+                          2nd Half <span className="text-danger-text">*</span>
+                        </label>
+                        <textarea
+                          id={`qu-h2-${r.id}`}
+                          rows={2}
+                          value={r.second_half}
+                          onChange={(e) => updateRow(r.id, { second_half: e.target.value })}
+                          placeholder="Afternoon update"
+                          className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none ${
+                            r.error ? "border-danger" : "border-border focus:border-primary"
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`qu-fd-${r.id}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
+                          Full Day <span className="text-danger-text">*</span>
+                        </label>
+                        <textarea
+                          id={`qu-fd-${r.id}`}
+                          rows={2}
+                          value={r.full_day}
+                          onChange={(e) => updateRow(r.id, { full_day: e.target.value })}
+                          placeholder="Full day update"
+                          className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none ${
+                            r.error ? "border-danger" : "border-border focus:border-primary"
+                          }`}
+                        />
+                      </div>
+                    </div>
+                    {r.error && (
+                      <p className="text-[11.5px] font-semibold text-danger-text">{r.error}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <DialogFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 sm:justify-between">
+          <span className="text-[12px] text-muted">{selected.length} open selected</span>
+          <div className="flex items-center gap-2">
+            <AppButton type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              Cancel
+            </AppButton>
+            <AppButton
+              type="button"
+              variant="primary"
+              size="sm"
+              isLoading={saving}
+              disabled={selected.length === 0}
+              onClick={handleSave}
+            >
+              Save updates ({selected.length})
+            </AppButton>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

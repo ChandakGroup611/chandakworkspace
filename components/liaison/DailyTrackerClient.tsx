@@ -36,7 +36,8 @@ import { fieldClass, fmtDate } from "./bits";
 import { WORK_ORIGIN_OPTIONS, WorkKindBadge, WorkLinkText } from "./WorkKind";
 import * as Popover from "@radix-ui/react-popover";
 import { DeleteTaskDialog } from "./DeleteTaskButton";
-import { QuickActivityModal } from "./QuickActivityModal";
+import { MultiLineActivityModal } from "./MultiLineActivityModal";
+import { ActivityQuickUpdateModal } from "./ActivityQuickUpdateModal";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { WORK_ORIGIN_LABEL, workLinkLabel, workLinkOf, type WorkLink, type WorkOrigin } from "@/lib/liaison/work-kind";
 
@@ -111,6 +112,7 @@ export function DailyTrackerClient({
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
+  const [activityQuickOpen, setActivityQuickOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -553,36 +555,28 @@ export function DailyTrackerClient({
                 Export to Excel
               </AppButton>
             )}
-            {data.canCreate && (<>
-              {isToday && (
-                <>
-                  <AppButton size="sm" variant="outline" disabled={pending} onClick={() => openQuickUpdate()} leftIcon={<Zap className="h-3.5 w-3.5" />} title="Log today's work on several of your open tasks at once">
-                    Quick update
-                  </AppButton>
-                  <AppButton size="sm" variant="outline" disabled={pending} onClick={openCarryForward} leftIcon={<CopyCheck className="h-3.5 w-3.5" />} title="Copy unfinished activities from your last work day to today">
-                    Carry forward
-                  </AppButton>
-                </>
-              )}
-              <AppButton
-                size="sm"
-                variant="secondary"
-                disabled={pending || myDrafts === 0}
-                onClick={handleSubmitDay}
-                leftIcon={<Send className="h-3.5 w-3.5" />}
-                title={myDrafts ? "Send your logged entries for this day to your manager for sign-off" : "You have no logged entries waiting to be sent for this day. Log your work first."}
-              >
-                {myDrafts ? `Submit day (${myDrafts})` : "Submit day"}
-              </AppButton>
-              <AppButton
-                size="sm"
-                variant="primary"
-                onClick={() => setLogModalOpen(true)}
-                leftIcon={<Plus className="h-4 w-4" />}
-              >
-                Log activity
-              </AppButton>
-              </>)}
+            {data.canCreate && (
+              <>
+                <AppButton
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => setActivityQuickOpen(true)}
+                  leftIcon={<Zap className="h-3.5 w-3.5" />}
+                  title="Update multiple open activities at once"
+                >
+                  Quick update
+                </AppButton>
+                <AppButton
+                  size="sm"
+                  variant="primary"
+                  onClick={() => setLogModalOpen(true)}
+                  leftIcon={<Plus className="h-4 w-4" />}
+                >
+                  Log activity
+                </AppButton>
+              </>
+            )}
           </div>
         </div>
 
@@ -1246,9 +1240,15 @@ export function DailyTrackerClient({
         </DialogContent>
       </Dialog>
 
-      <QuickActivityModal
+      <MultiLineActivityModal
         open={logModalOpen}
         onOpenChange={setLogModalOpen}
+        onSaved={() => router.refresh()}
+      />
+
+      <ActivityQuickUpdateModal
+        open={activityQuickOpen}
+        onOpenChange={setActivityQuickOpen}
         onSaved={() => router.refresh()}
       />
     </div>
