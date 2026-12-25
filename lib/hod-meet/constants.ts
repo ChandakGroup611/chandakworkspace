@@ -38,6 +38,25 @@ export const HOD_ALERT_EVENTS: { id: string; label: string }[] = [
   { id: "HOD_MEET_DAILY_REMINDER", label: "Daily reminder of due and overdue tasks" },
 ];
 
+/** Approval tracker: stages and the usual approvals for a Maharashtra real-estate project (others can be typed). */
+export const APPROVAL_STAGES = ["Not applied", "Applied", "Query raised", "Approved", "Rejected", "Not needed"] as const;
+export const APPROVAL_TYPES = [
+  "RERA registration",
+  "IOD / layout approval",
+  "Commencement certificate (CC)",
+  "Plinth CC",
+  "Further CC",
+  "Fire NOC",
+  "Environment clearance",
+  "Tree NOC",
+  "Water and sewerage NOC",
+  "Height clearance (AAI)",
+  "Occupation certificate (OC)",
+  "Building completion certificate",
+  "Society registration",
+  "Conveyance",
+] as const;
+
 /** Weekly check-in values. */
 export const HOD_HEALTH = ["On track", "At risk", "Blocked"] as const;
 

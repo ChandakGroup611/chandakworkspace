@@ -1,18 +1,20 @@
 import React from "react";
 import { FilesPanel } from "@/components/hod-meet/FilesPanel";
+import { SaveAsTemplateButton } from "@/components/hod-meet/Templates";
+import { ApprovalsTable } from "@/components/hod-meet/Approvals";
 import Link from "next/link";
 import { ChevronLeft, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { HodStatus, Progress, fmtDate } from "@/components/hod-meet/bits";
 import { TaskTable } from "@/components/hod-meet/TaskTable";
 import { TaskBoard } from "@/components/hod-meet/TaskBoard";
-import { TaskTimeline } from "@/components/hod-meet/TaskTimeline";
+import { GANTT_SCALES, GanttChart } from "@/components/hod-meet/GanttChart";
 import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
 import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { AddTaskListButton } from "@/components/hod-meet/ProjectActions";
 import { FeedPanel, MilestonesPanel, ProjectMoreActions, TaskListControls } from "@/components/hod-meet/ProjectPanels";
 import { MembersPanel, ProjectDashboard } from "@/components/hod-meet/ProjectOverview";
-import { getHodLookups, getHodProject, getHodLists, getHodProjectCompany, getHodProjectExtras, listHodFiles } from "@/lib/actions/hod-meet";
+import { getHodLookups, getHodProject, getHodLists, getHodProjectCompany, getHodProjectExtras, listHodApprovals, listHodFiles } from "@/lib/actions/hod-meet";
 import { isDone } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
@@ -30,12 +32,13 @@ const TABS = [
   { id: "members", label: "Members" },
   { id: "feed", label: "Feed" },
   { id: "files", label: "Files" },
+  { id: "approvals", label: "Approvals" },
 ];
 
 export default async function HodProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const [res, extrasRes, lookups, companyRes, filesRes, statusList] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null), getHodLists()]);
+  const [res, extrasRes, lookups, companyRes, filesRes, statusList, apprRes] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null), getHodLists(), sp.tab === "approvals" ? listHodApprovals({ project: id }) : Promise.resolve(null)]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { project: p, tasklists, milestones, tasks, can, groups } = res.data;
   const extras = extrasRes.success ? extrasRes.data : null;
@@ -125,16 +128,24 @@ export default async function HodProjectPage({ params, searchParams }: { params:
           <ErrorState message={filesRes && !filesRes.success ? filesRes.error : "Couldn't load the files."} />
         ))}
 
+      {tab === "approvals" &&
+        (apprRes && apprRes.success && apprRes.data.ready ? (
+          <ApprovalsTable rows={apprRes.data.rows} canEdit={apprRes.data.canEdit} projects={[{ id: p.id, name: p.name }]} people={lookups.success ? lookups.data.people : []} defaultProject={p.id} />
+        ) : (
+          <ErrorState message={apprRes && !apprRes.success ? apprRes.error : "The approval tracker is not set up in the database yet."} />
+        ))}
+
       {tab === "tasks" && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <ViewSwitch base={base} params={{ show: sp.show }} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Timeline" }]} label="Task view" />
+              <ViewSwitch base={base} params={{ show: sp.show }} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Gantt" }]} label="Task view" />
               {view !== "board" && (
                 <ViewSwitch base={base} params={{ view: sp.view }} name="show" value={show} options={[{ id: "open", label: `Open (${tasks.filter((t) => !isDone(t.status)).length})` }, { id: "all", label: `All (${tasks.length})` }]} label="Which tasks" />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {can.editProject && <SaveAsTemplateButton projectId={p.id} projectName={p.name} />}
               {can.addTask && <Link href={`/hod-meet/import?project=${p.id}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
               {can.export && <ExportTasksButton rows={visible} fileLabel={p.code} />}
             </div>
@@ -143,7 +154,10 @@ export default async function HodProjectPage({ params, searchParams }: { params:
           {view === "board" ? (
             tasks.length ? <TaskBoard rows={tasks} showProject={false} /> : <EmptyState title="No tasks yet" description="Add the first task to this project." />
           ) : view === "timeline" ? (
-            <TaskTimeline rows={visible} />
+            <div className="space-y-2">
+              <ViewSwitch base={base} params={{ view: "timeline", show: sp.show }} name="scale" value={GANTT_SCALES.some((s) => s.id === sp.scale) ? (sp.scale as string) : "month"} options={GANTT_SCALES.map((s) => ({ id: s.id, label: s.label }))} label="Gantt scale" />
+              <GanttChart tasks={visible} lists={tasklists} milestones={milestones} dependencies={res.data.dependencies} scale={sp.scale} />
+            </div>
           ) : sections.length === 0 ? (
             <EmptyState title={show === "open" ? "No open tasks" : "No tasks yet"} description={show === "open" ? "Every task in this project is closed." : "Add the first task to this project."} />
           ) : (

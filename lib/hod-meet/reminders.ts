@@ -98,6 +98,28 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
       });
   }
 
+  // Approvals: owners hear about ones past their expected date, and ones expiring within 30 days (needs the approvals table).
+  const approvalLines = new Map<string, string[]>();
+  {
+    const in30 = new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+    const { data: appr, error: apprErr } = await supabaseAdmin
+      .from("hod_approvals")
+      .select("approval_type, stage, expected_on, valid_till, owner_id, project_id")
+      .eq("is_deleted", false)
+      .not("owner_id", "is", null)
+      .limit(3000);
+    if (!apprErr)
+      (appr || []).forEach((a: { approval_type: string; stage: string; expected_on: string | null; valid_till: string | null; owner_id: string; project_id: string }) => {
+        const p = pmap.get(a.project_id);
+        if (!p || p.status !== "Active") return;
+        const pending = !["Approved", "Not needed", "Rejected"].includes(a.stage);
+        let line: string | null = null;
+        if (a.valid_till && a.valid_till <= in30) line = `${a.approval_type} (${p.name}) ${a.valid_till < today ? "expired" : "expires"} ${a.valid_till}`;
+        else if (pending && a.expected_on && a.expected_on < today) line = `${a.approval_type} (${p.name}) was expected by ${a.expected_on}, still ${a.stage.toLowerCase()}`;
+        if (line) approvalLines.set(a.owner_id, [...(approvalLines.get(a.owner_id) || []), line]);
+      });
+  }
+
   type Bucket = { overdue: string[]; today: string[]; soon: string[]; team: string[]; escalated: string[] };
   const per = new Map<string, Bucket>();
   const add = (u: string | null | undefined, k: keyof Bucket, line: string) => {
@@ -125,6 +147,7 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
   const { dispatchNotification } = await import("@/lib/actions/notifications");
   let recipients = 0;
   for (const u of checkinDue.keys()) if (!per.has(u)) per.set(u, { overdue: [], today: [], soon: [], team: [], escalated: [] });
+  for (const u of approvalLines.keys()) if (!per.has(u)) per.set(u, { overdue: [], today: [], soon: [], team: [], escalated: [] });
   for (const [userId, b] of per) {
     const parts: string[] = [];
     if (b.overdue.length) parts.push(`${b.overdue.length} overdue`);
@@ -134,6 +157,8 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     if (b.escalated.length) parts.push(`${b.escalated.length} overdue in your projects`);
     const nCheck = checkinDue.get(userId) || 0;
     if (nCheck) parts.push(`${nCheck} need${nCheck === 1 ? "s" : ""} a weekly check-in`);
+    const appr = approvalLines.get(userId) || [];
+    if (appr.length) parts.push(`${appr.length} approval${appr.length === 1 ? "" : "s"} to follow up`);
     if (!parts.length) continue;
     const all = [
       ...b.today.map((l) => `Due today: ${l}`),
@@ -141,11 +166,12 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
       ...b.overdue.map((l) => `Overdue: ${l}`),
       ...b.team.map((l) => `Overdue ${MANAGER_AFTER_DAYS}+ days, your team: ${l}`),
       ...b.escalated.map((l) => `Overdue ${settings.escalate_after_days}+ days, owned by someone else: ${l}`),
+      ...appr.map((l) => `Approval: ${l}`),
     ];
     if (nCheck && all.length === 0) all.push(`Say on track, at risk or blocked on ${nCheck} open task${nCheck === 1 ? "" : "s"}.`);
     const lines = all.slice(0, 15);
     const more = all.length - lines.length;
-    const link = nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/hod-meet/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
+    const link = appr.length && all.length === appr.length ? "/hod-meet/approvals?stage=open" : nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/hod-meet/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
     try {
       await dispatchNotification(userId, `HOD Meet today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts || reminderMode === "app" });
       recipients++;

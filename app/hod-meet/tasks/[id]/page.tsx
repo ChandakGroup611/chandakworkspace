@@ -4,7 +4,9 @@ import { TaskRecord } from "@/components/hod-meet/TaskRecord";
 import { FollowersCard } from "@/components/hod-meet/FollowersCard";
 import { FilesPanel } from "@/components/hod-meet/FilesPanel";
 import { ChecklistCard, RepeatCard } from "@/components/hod-meet/Checklist";
-import { getHodFollowers, getHodLookups, getHodTask, listHodChecklist, listHodFiles } from "@/lib/actions/hod-meet";
+import { DependenciesCard } from "@/components/hod-meet/Dependencies";
+import { PhotosCard } from "@/components/hod-meet/Photos";
+import { getHodDependencies, getHodFollowers, getHodLookups, getHodTask, listHodChecklist, listHodFiles, listHodPhotos } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +20,7 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const res = await getHodTask(id);
   if (!res.success) return <ErrorState message={res.error} />;
-  const [fol, lookups, filesRes, checkRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id }), listHodChecklist(id)]);
+  const [fol, lookups, filesRes, checkRes, depRes, photoRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id }), listHodChecklist(id), getHodDependencies(id), listHodPhotos(id)]);
   const followers = fol.success ? (
     <FollowersCard
       taskId={id}
@@ -34,5 +36,10 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
   ) : null;
   const checklist = checkRes.success && checkRes.data.ready ? <ChecklistCard taskId={id} items={checkRes.data.items} canTick={checkRes.data.canTick} canEdit={checkRes.data.canEdit} /> : null;
   const repeat = res.data.repeat.ready && !res.data.parent ? <RepeatCard taskId={id} every={res.data.repeat.every} until={res.data.repeat.until} canEdit={res.data.can.edit} /> : null;
-  return <TaskRecord data={res.data} followers={followers} files={files} checklist={checklist} repeat={repeat} />;
+  const deps =
+    depRes.success && depRes.data.ready && (depRes.data.canEdit || depRes.data.waitsFor.length || depRes.data.blocks.length) ? (
+      <DependenciesCard taskId={id} waitsFor={depRes.data.waitsFor} blocks={depRes.data.blocks} options={depRes.data.options} canEdit={depRes.data.canEdit} />
+    ) : null;
+  const photos = photoRes.success && photoRes.data.ready ? <PhotosCard taskId={id} photos={photoRes.data.photos} canAdd={photoRes.data.canAdd} /> : null;
+  return <TaskRecord data={res.data} followers={followers} files={files} checklist={checklist} repeat={repeat} deps={deps} photos={photos} />;
 }
