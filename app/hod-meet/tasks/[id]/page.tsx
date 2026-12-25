@@ -3,7 +3,8 @@ import { ErrorState } from "@/components/ui/feedback/States";
 import { TaskRecord } from "@/components/hod-meet/TaskRecord";
 import { FollowersCard } from "@/components/hod-meet/FollowersCard";
 import { FilesPanel } from "@/components/hod-meet/FilesPanel";
-import { getHodFollowers, getHodLookups, getHodTask, listHodFiles } from "@/lib/actions/hod-meet";
+import { ChecklistCard, RepeatCard } from "@/components/hod-meet/Checklist";
+import { getHodFollowers, getHodLookups, getHodTask, listHodChecklist, listHodFiles } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const res = await getHodTask(id);
   if (!res.success) return <ErrorState message={res.error} />;
-  const [fol, lookups, filesRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id })]);
+  const [fol, lookups, filesRes, checkRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id }), listHodChecklist(id)]);
   const followers = fol.success ? (
     <FollowersCard
       taskId={id}
@@ -31,5 +32,7 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
   const files = filesRes.success ? (
     <FilesPanel files={filesRes.data.files} ready={filesRes.data.ready} canUpload={filesRes.data.canUpload} projectId={res.data.task.project_id} taskId={id} canRemoveAny={res.data.can.delete} />
   ) : null;
-  return <TaskRecord data={res.data} followers={followers} files={files} />;
+  const checklist = checkRes.success && checkRes.data.ready ? <ChecklistCard taskId={id} items={checkRes.data.items} canTick={checkRes.data.canTick} canEdit={checkRes.data.canEdit} /> : null;
+  const repeat = res.data.repeat.ready && !res.data.parent ? <RepeatCard taskId={id} every={res.data.repeat.every} until={res.data.repeat.until} canEdit={res.data.can.edit} /> : null;
+  return <TaskRecord data={res.data} followers={followers} files={files} checklist={checklist} repeat={repeat} />;
 }

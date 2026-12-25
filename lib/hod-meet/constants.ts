@@ -82,6 +82,21 @@ export interface HodTaskRow {
   health: string | null;
   health_note: string | null;
   health_at: string | null;
+  /** Sub-tasks and checklist items, for roll-up progress. */
+  sub_total: number;
+  sub_done: number;
+  check_total: number;
+  check_done: number;
+  repeat_every: string | null;
+}
+
+/** How often a repeating task comes back. */
+export const REPEAT_OPTIONS = ["Weekly", "Fortnightly", "Monthly", "Quarterly", "Yearly"] as const;
+
+/** Done share of a task from its sub-tasks and checklist; null when it has neither. */
+export function rollUp(t: { sub_total: number; sub_done: number; check_total: number; check_done: number }): number | null {
+  const total = t.sub_total + t.check_total;
+  return total ? Math.round(((t.sub_done + t.check_done) / total) * 100) : null;
 }
 
 export interface HodProjectRow {

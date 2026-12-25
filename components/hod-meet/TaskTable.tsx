@@ -3,10 +3,24 @@ import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
 import { RowLink } from "@/components/liaison/RowLink";
 import { DueBadge, HodStatus, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
-import { isDone, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { InlineSelect } from "@/components/hod-meet/InlineTaskCells";
+import { isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
 
 /** Tasks as a table on laptops and one card per task on phones. */
-export function TaskTable({ rows, showProject = true }: { rows: HodTaskRow[]; showProject?: boolean }) {
+/** Sub-task and checklist progress, e.g. "2 of 5 done · 40%". */
+function RollUp({ t }: { t: HodTaskRow }) {
+  const pct = rollUp(t);
+  if (pct === null) return null;
+  const parts = [t.sub_total ? `${t.sub_done}/${t.sub_total} sub-tasks` : "", t.check_total ? `${t.check_done}/${t.check_total} checklist` : ""].filter(Boolean);
+  return (
+    <span className="mt-1 flex items-center gap-2 text-[12px] text-muted" title={parts.join(", ")}>
+      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} /></span>
+      {pct}% · {parts.join(" · ")}
+    </span>
+  );
+}
+
+export function TaskTable({ rows, showProject = true, inlineEdit = false }: { rows: HodTaskRow[]; showProject?: boolean; inlineEdit?: boolean }) {
   return (
     <>
       <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
@@ -34,14 +48,16 @@ export function TaskTable({ rows, showProject = true }: { rows: HodTaskRow[]; sh
                       {t.code}
                       {t.tasklist_name ? ` · ${t.tasklist_name}` : ""}
                       {t.comment_count ? ` · ${t.comment_count} update${t.comment_count === 1 ? "" : "s"}` : ""}
+                      {t.repeat_every ? ` · repeats ${t.repeat_every.toLowerCase()}` : ""}
                     </span>
+                    <RollUp t={t} />
                   </td>
                   {showProject && <td className="px-3 py-2 text-subtle">{t.project_name}</td>}
                   <td className="px-3 py-2">
                     {ownerLabel(t)}
                     {t.helper_names.length > 0 && <span className="block text-[12px] text-muted">+ {t.helper_names.join(", ")}</span>}
                   </td>
-                  <td className="px-3 py-2"><HodStatus status={t.status} />{t.health && <span className="mt-1 block" title={t.health_note || undefined}><HealthBadge health={t.health} /></span>}</td>
+                  <td className="px-3 py-2">{inlineEdit ? <span className="flex flex-col gap-1"><InlineSelect taskId={t.id} kind="status" value={t.status} /><InlineSelect taskId={t.id} kind="priority" value={t.priority} /></span> : <HodStatus status={t.status} />}{t.health && <span className="mt-1 block" title={t.health_note || undefined}><HealthBadge health={t.health} /></span>}</td>
                   <td className="whitespace-nowrap px-3 py-2">
                     <span className="block tabular-nums">{fmtDate(t.due_date)}</span>
                     <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
@@ -59,6 +75,7 @@ export function TaskTable({ rows, showProject = true }: { rows: HodTaskRow[]; sh
             <Link href={`/hod-meet/tasks/${t.id}`} className="block rounded-xl border border-border bg-surface p-3 shadow-sm">
               <span className="block text-[12px] text-muted">{t.code}{showProject ? ` · ${t.project_name}` : ""}</span>
               <span className="mt-0.5 block text-[14px] font-medium text-foreground">{t.title}</span>
+              <RollUp t={t} />
               <span className="mt-2 flex flex-wrap items-center gap-2">
                 <HodStatus status={t.status} />
                 <DueBadge due={t.due_date} workDays={t.work_days} done={isDone(t.status)} />

@@ -1,0 +1,45 @@
+"use client";
+
+import React, { useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "react-toastify";
+import { showActionError } from "@/components/liaison/actionError";
+import { promptAction } from "@/components/ui/feedback/confirm";
+import { setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
+import { PRIORITIES, REASON_STATUSES, TASK_STATUSES } from "@/lib/hod-meet/constants";
+
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
+/** Change status or priority straight from a list row. The server still checks who may do it. */
+export function InlineSelect({ taskId, kind, value }: { taskId: string; kind: "status" | "priority"; value: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const options = kind === "status" ? TASK_STATUSES : PRIORITIES;
+  return (
+    <select
+      value={value}
+      disabled={pending}
+      aria-label={kind === "status" ? "Status" : "Priority"}
+      onClick={stop}
+      onKeyDown={stop}
+      onChange={async (e) => {
+        const next = e.target.value;
+        let reason: string | undefined;
+        if (kind === "status" && REASON_STATUSES.includes(next)) {
+          const r = await promptAction({ title: `Why is it ${next.toLowerCase()}?`, label: "Reason", confirmLabel: "Save" });
+          if (!r || !r.trim()) return;
+          reason = r;
+        }
+        start(async () => {
+          const r = kind === "status" ? await setHodTaskStatus(taskId, next, reason) : await updateHodTask(taskId, { priority: next });
+          if (!r.success) return showActionError(r.error);
+          toast.success(kind === "status" ? `Status: ${next}` : `Priority: ${next}`);
+          router.refresh();
+        });
+      }}
+      className="h-8 max-w-[130px] rounded-md border border-border bg-surface px-1.5 text-[12.5px] disabled:opacity-50"
+    >
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+}

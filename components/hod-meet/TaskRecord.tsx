@@ -14,7 +14,7 @@ import { REASON_STATUSES, TASK_STATUSES, isDone } from "@/lib/hod-meet/constants
 
 type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
-export function TaskRecord({ data, followers, files }: { data: HodTaskDetail; followers?: React.ReactNode; files?: React.ReactNode }) {
+export function TaskRecord({ data, followers, files, checklist, repeat }: { data: HodTaskDetail; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode }) {
   const router = useRouter();
   const { task: t, can } = data;
   const [pending, start] = useTransition();
@@ -290,7 +290,9 @@ export function TaskRecord({ data, followers, files }: { data: HodTaskDetail; fo
             </dl>
           </Card>
           {data.checkInReady && <CheckInCard taskId={t.id} health={t.health} note={t.health_note} at={t.health_at} canCheckIn={can.status && !done} />}
+          {checklist}
           {files}
+          {repeat}
           {followers}
           <Card title="Record">
             <dl className="space-y-2 text-[13.5px]">

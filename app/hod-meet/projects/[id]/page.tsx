@@ -165,7 +165,7 @@ export default async function HodProjectPage({ params, searchParams }: { params:
                     />
                   )}
                 </div>
-                {s.rows.length ? <TaskTable rows={s.rows} showProject={false} /> : <p className="text-[13px] text-muted">No {show === "open" ? "open " : ""}tasks in this list.</p>}
+                {s.rows.length ? <TaskTable rows={s.rows} showProject={false} inlineEdit={can.editAnyTask} /> : <p className="text-[13px] text-muted">No {show === "open" ? "open " : ""}tasks in this list.</p>}
               </section>
             ))
           )}

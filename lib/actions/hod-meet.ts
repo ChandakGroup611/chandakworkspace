@@ -26,6 +26,7 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
+import { REPEAT_OPTIONS } from "@/lib/hod-meet/constants";
 import { DEFAULT_WEEKLY_OFF, readWeeklyOff, workingDayGap, type HodCalendar, type WeeklyOff } from "@/lib/hod-meet/workdays";
 import {
   DEFAULT_HOD_SETTINGS,
@@ -235,6 +236,15 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
   const cals = await loadCalendars();
   const companyOf = new Map<string, string | null>();
   const health = new Map<string, { health: string | null; health_note: string | null; health_at: string | null }>();
+  const repeat = new Map<string, string | null>();
+  const subs = new Map<string, { total: number; done: number }>();
+  const checks = new Map<string, { total: number; done: number }>();
+  const bump = (m: Map<string, { total: number; done: number }>, k: string, done: boolean) => {
+    const e = m.get(k) || { total: 0, done: 0 };
+    e.total++;
+    if (done) e.done++;
+    m.set(k, e);
+  };
   if (cals.on) {
     const pids = Array.from(new Set(rows.map((r) => r.project_id)));
     const { data: pc } = await supabaseAdmin.from("hod_projects").select("id, company_id").in("id", pids);
@@ -254,6 +264,14 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     const hc = await supabaseAdmin.from("hod_tasks").select("id, health, health_note, health_at").in("id", part);
     if (!hc.error) (hc.data || []).forEach((x: { id: string; health: string | null; health_note: string | null; health_at: string | null }) => health.set(x.id, x));
     (c.data || []).forEach((x: { task_id: string }) => counts.set(x.task_id, (counts.get(x.task_id) || 0) + 1));
+    const [sb, ck, rp] = await Promise.all([
+      supabaseAdmin.from("hod_tasks").select("parent_task_id, status").eq("is_deleted", false).in("parent_task_id", part),
+      supabaseAdmin.from("hod_task_checklist").select("task_id, is_done").in("task_id", part),
+      supabaseAdmin.from("hod_tasks").select("id, repeat_every").in("id", part),
+    ]);
+    (sb.data || []).forEach((x: { parent_task_id: string; status: string }) => bump(subs, x.parent_task_id, isDone(x.status)));
+    if (!ck.error) (ck.data || []).forEach((x: { task_id: string; is_done: boolean }) => bump(checks, x.task_id, x.is_done));
+    if (!rp.error) (rp.data || []).forEach((x: { id: string; repeat_every: string | null }) => repeat.set(x.id, x.repeat_every));
   }
   const lists = new Map<string, string>();
   for (let i = 0; i < listIds.length; i += 300) {
@@ -291,6 +309,11 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     health: health.get(r.id)?.health || null,
     health_note: health.get(r.id)?.health_note || null,
     health_at: health.get(r.id)?.health_at || null,
+    sub_total: subs.get(r.id)?.total || 0,
+    sub_done: subs.get(r.id)?.done || 0,
+    check_total: checks.get(r.id)?.total || 0,
+    check_done: checks.get(r.id)?.done || 0,
+    repeat_every: repeat.get(r.id) || null,
   }));
 }
 
@@ -724,6 +747,7 @@ export interface HodTaskDetail {
   checkInReady: boolean;
   /** Due-date reason types from the editable master list. */
   reasonTypes: string[];
+  repeat: { ready: boolean; every: string | null; until: string | null };
 }
 
 export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
@@ -755,8 +779,10 @@ export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
   const isHelper = helperIds.includes(ctx.userId);
   const editor = mayEditTask(ctx, t);
   const { error: healthMissing } = await supabaseAdmin.from("hod_tasks").select("health").eq("id", id).maybeSingle();
+  const rp = await supabaseAdmin.from("hod_tasks").select("repeat_every, repeat_until").eq("id", id).maybeSingle();
   return ok({
     checkInReady: !healthMissing,
+    repeat: { ready: !rp.error, every: (rp.data?.repeat_every as string | null) || null, until: (rp.data?.repeat_until as string | null) || null },
     reasonTypes: await readReasonTypes(),
     task: {
       ...row,
@@ -998,6 +1024,7 @@ export async function setHodTaskStatus(id: string, status: string, reason?: stri
   await logActivity(id, ctx, "changed", "Status", t.status, status);
   if (why) await supabaseAdmin.from("hod_task_comments").insert({ task_id: id, author_id: ctx.userId, author_name: ctx.name, body: `${status}: ${why}` });
   await alertTaskPeople(id, ctx, `is now ${status}`, `${ctx.name} moved it from ${t.status} to ${status}${why ? `: ${why}` : "."}`, "HOD_MEET_TASK_STATUS");
+  if (status === "Closed") await addNextRepeat(id, ctx);
   revalidatePath(`/hod-meet/tasks/${id}`);
   return ok(undefined);
 }
@@ -2301,4 +2328,241 @@ export async function importHodTasks(projectId: string, input: HodImportRow[], c
     revalidatePath(`/hod-meet/projects/${projectId}`);
   }
   return ok({ rows: out, added });
+}
+
+/* ------------------------------------------------------------------ */
+/* Checklists inside a task                                            */
+/* ------------------------------------------------------------------ */
+
+export interface HodChecklistItem {
+  id: string;
+  body: string;
+  done: boolean;
+  done_by: string | null;
+  done_at: string | null;
+}
+
+async function checklistTask(ctx: HodContext, taskId: string) {
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, created_by").eq("id", taskId).eq("is_deleted", false).maybeSingle();
+  if (!t || !inScope(ctx, t.project_id as string)) return null;
+  const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", taskId).eq("user_id", ctx.userId).maybeSingle();
+  /** Owner, helpers and editors tick items; owner and editors change the list. */
+  return { t, tick: mayEditTask(ctx, t) || t.owner_id === ctx.userId || !!h, edit: mayEditTask(ctx, t) || t.owner_id === ctx.userId };
+}
+
+export async function listHodChecklist(taskId: string): Promise<Result<{ items: HodChecklistItem[]; ready: boolean; canTick: boolean; canEdit: boolean }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const ct = await checklistTask(ctx, taskId);
+  if (!ct) return fail("Task not found.");
+  const { data, error } = await supabaseAdmin.from("hod_task_checklist").select("id, body, is_done, done_by, done_at").eq("task_id", taskId).order("sort_order").order("created_at");
+  if (error) return ok({ items: [], ready: false, canTick: false, canEdit: false });
+  const rows = (data || []) as { id: string; body: string; is_done: boolean; done_by: string | null; done_at: string | null }[];
+  const names = await nameMap(rows.map((r) => r.done_by));
+  return ok({
+    ready: true,
+    canTick: ct.tick,
+    canEdit: ct.edit,
+    items: rows.map((r) => ({ id: r.id, body: r.body, done: r.is_done, done_by: r.done_by ? names.get(r.done_by) || null : null, done_at: r.done_at })),
+  });
+}
+
+export async function addHodChecklistItems(taskId: string, lines: string[]): Promise<Result<{ added: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const ct = await checklistTask(ctx, taskId);
+  if (!ct) return fail("Task not found.");
+  if (!ct.edit) return fail("Only the owner or an editor can change this checklist.");
+  const clean = lines.map((l) => String(l || "").trim()).filter(Boolean).slice(0, 50);
+  if (!clean.length) return fail("Write an item.");
+  if (clean.some((l) => l.length > 300)) return fail("Keep each item under 300 characters.");
+  const { count } = await supabaseAdmin.from("hod_task_checklist").select("id", { count: "exact", head: true }).eq("task_id", taskId);
+  if ((count || 0) + clean.length > 100) return fail("A checklist can have up to 100 items.");
+  const { error } = await supabaseAdmin.from("hod_task_checklist").insert(clean.map((body, i) => ({ task_id: taskId, body, sort_order: (count || 0) + i, created_by: ctx.userId })));
+  if (error) return fail(/hod_task_checklist/.test(error.message) ? "Checklists aren't set up in the database yet." : error.message);
+  await logActivity(taskId, ctx, "Checklist", null, null, clean.length === 1 ? `Added "${clean[0]}"` : `Added ${clean.length} items`);
+  revalidatePath(`/hod-meet/tasks/${taskId}`);
+  return ok({ added: clean.length });
+}
+
+export async function setHodChecklistItem(id: string, change: { done?: boolean; remove?: boolean }): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const { data: it } = await supabaseAdmin.from("hod_task_checklist").select("task_id, body, is_done").eq("id", id).maybeSingle();
+  if (!it) return fail("Item not found.");
+  const ct = await checklistTask(ctx, it.task_id as string);
+  if (!ct) return fail("Task not found.");
+  if (change.remove) {
+    if (!ct.edit) return fail("Only the owner or an editor can change this checklist.");
+    const { error } = await supabaseAdmin.from("hod_task_checklist").delete().eq("id", id);
+    if (error) return fail(error.message);
+    await logActivity(it.task_id as string, ctx, "Checklist", null, null, `Removed "${it.body}"`);
+  } else {
+    if (!ct.tick) return fail("Only the owner, a helper or an editor can tick items.");
+    const done = !!change.done;
+    const { error } = await supabaseAdmin.from("hod_task_checklist").update({ is_done: done, done_by: done ? ctx.userId : null, done_at: done ? new Date().toISOString() : null }).eq("id", id);
+    if (error) return fail(error.message);
+    await logActivity(it.task_id as string, ctx, "Checklist", null, null, `${done ? "Ticked" : "Unticked"} "${it.body}"`);
+  }
+  revalidatePath(`/hod-meet/tasks/${it.task_id}`);
+  return ok(undefined);
+}
+
+/* ------------------------------------------------------------------ */
+/* Repeating tasks                                                     */
+/* ------------------------------------------------------------------ */
+
+function moveOn(day: string | null, every: string): string | null {
+  if (!day) return null;
+  if (every === "Weekly") return addDaysYYYYMMDD(day, 7);
+  if (every === "Fortnightly") return addDaysYYYYMMDD(day, 14);
+  const months = every === "Monthly" ? 1 : every === "Quarterly" ? 3 : 12;
+  const [y, m, d] = day.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, last));
+  return target.toISOString().slice(0, 10);
+}
+
+export async function setHodTaskRepeat(id: string, every: string | null, until: string | null): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id, owner_id, created_by, parent_task_id").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (!t || !inScope(ctx, t.project_id as string)) return fail("Task not found.");
+  if (!mayEditTask(ctx, t)) return fail("You can edit only tasks you added or own.");
+  if (t.parent_task_id) return fail("Sub-tasks can't repeat; set the repeat on the main task.");
+  if (every && !(REPEAT_OPTIONS as readonly string[]).includes(every)) return fail("Pick how often it repeats.");
+  if (until && !DAY_RE.test(until)) return fail("Pick a valid end date.");
+  const { error } = await supabaseAdmin.from("hod_tasks").update({ repeat_every: every || null, repeat_until: every ? until || null : null }).eq("id", id);
+  if (error) return fail(/repeat_every/.test(error.message) ? "Repeating tasks aren't set up in the database yet." : error.message);
+  await logActivity(id, ctx, "changed", "Repeat", null, every ? `${every}${until ? ` until ${until}` : ""}` : "Does not repeat");
+  revalidatePath(`/hod-meet/tasks/${id}`);
+  return ok(undefined);
+}
+
+/** When a repeating task is closed, add the next one with its dates moved on and its checklist unticked. */
+async function addNextRepeat(id: string, ctx: HodContext) {
+  try {
+    const { data: t, error } = await supabaseAdmin
+      .from("hod_tasks")
+      .select("id, project_id, tasklist_id, title, description, priority, owner_id, start_date, due_date, repeat_every, repeat_until")
+      .eq("id", id)
+      .maybeSingle();
+    if (error || !t?.repeat_every || !t.due_date) return;
+    const { data: already } = await supabaseAdmin.from("hod_tasks").select("id").eq("repeated_from", id).eq("is_deleted", false).maybeSingle();
+    if (already) return;
+    const due = moveOn(t.due_date as string, t.repeat_every as string)!;
+    if (t.repeat_until && due > (t.repeat_until as string)) return;
+    const code = await nextTaskCode(t.project_id as string);
+    const { data: n, error: insErr } = await supabaseAdmin
+      .from("hod_tasks")
+      .insert({
+        code,
+        project_id: t.project_id,
+        tasklist_id: t.tasklist_id,
+        title: t.title,
+        description: t.description,
+        status: "Open",
+        priority: t.priority,
+        owner_id: t.owner_id,
+        start_date: moveOn(t.start_date as string | null, t.repeat_every as string),
+        due_date: due,
+        original_due_date: due,
+        repeat_every: t.repeat_every,
+        repeat_until: t.repeat_until,
+        repeated_from: id,
+        created_by: ctx.userId,
+        created_by_name: ctx.name,
+      })
+      .select("id")
+      .single();
+    if (insErr || !n) return;
+    const [{ data: hs }, { data: items }] = await Promise.all([
+      supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", id),
+      supabaseAdmin.from("hod_task_checklist").select("body, sort_order").eq("task_id", id),
+    ]);
+    if (hs?.length) await supabaseAdmin.from("hod_task_helpers").insert(hs.map((h: { user_id: string }) => ({ task_id: n.id, user_id: h.user_id })));
+    if (items?.length) await supabaseAdmin.from("hod_task_checklist").insert(items.map((i: { body: string; sort_order: number }) => ({ task_id: n.id, body: i.body, sort_order: i.sort_order, created_by: ctx.userId })));
+    await logActivity(n.id as string, ctx, "created", null, null, `Repeat of ${t.title} (${t.repeat_every})`);
+    await alertTaskPeople(n.id as string, ctx, "is due again", `The ${String(t.repeat_every).toLowerCase()} task "${t.title}" is due ${due}.`, "HOD_MEET_TASK_ASSIGNED");
+  } catch {
+    // The close itself must stand even if the next copy can't be added.
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Full backup (Excel, built in the browser)                           */
+/* ------------------------------------------------------------------ */
+
+export interface HodBackup {
+  projects: Record<string, string | number | null>[];
+  tasks: Record<string, string | number | null>[];
+  updates: Record<string, string | number | null>[];
+  dueChanges: Record<string, string | number | null>[];
+  checklist: Record<string, string | number | null>[];
+}
+
+async function allRows<T>(table: string, cols: string, filter: (q: any) => any = (q) => q): Promise<T[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const out: T[] = [];
+  for (let from = 0; from < 100000; from += 1000) {
+    const { data, error } = await filter(supabaseAdmin.from(table).select(cols)).range(from, from + 999);
+    if (error || !data?.length) break;
+    out.push(...(data as T[]));
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
+/** Everything in HOD Meet for admins: projects, tasks, updates, due-date changes and checklists. */
+export async function getHodBackup(): Promise<Result<HodBackup>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only HOD Meet admins can download the full backup.");
+  try {
+    type P = { id: string; code: string; name: string; status: string; group_id: string | null; owner_id: string | null; start_date: string | null; end_date: string | null; is_deleted: boolean };
+    type T = { id: string; code: string; project_id: string; tasklist_id: string | null; parent_task_id: string | null; title: string; description: string | null; status: string; priority: string; owner_id: string | null; start_date: string | null; due_date: string | null; original_due_date: string | null; due_change_count: number | null; completed_on: string | null; created_by_name: string | null; created_at: string; is_deleted: boolean };
+    const [projects, tasks, groups, lists, comments, dues, checks] = await Promise.all([
+      allRows<P>("hod_projects", "id, code, name, status, group_id, owner_id, start_date, end_date, is_deleted"),
+      allRows<T>("hod_tasks", "id, code, project_id, tasklist_id, parent_task_id, title, description, status, priority, owner_id, start_date, due_date, original_due_date, due_change_count, completed_on, created_by_name, created_at, is_deleted"),
+      readGroups(),
+      allRows<{ id: string; name: string }>("hod_tasklists", "id, name"),
+      allRows<{ task_id: string; author_name: string | null; body: string; created_at: string }>("hod_task_comments", "task_id, author_name, body, created_at", (q) => q.eq("is_deleted", false)),
+      allRows<{ task_id: string; old_date: string | null; new_date: string | null; reason: string | null; changed_by_name: string | null; created_at: string }>("hod_task_due_changes", "task_id, old_date, new_date, reason, changed_by_name, created_at"),
+      allRows<{ task_id: string; body: string; is_done: boolean; done_at: string | null }>("hod_task_checklist", "task_id, body, is_done, done_at"),
+    ]);
+    const names = await nameMap([...projects.map((p) => p.owner_id), ...tasks.map((t) => t.owner_id)]);
+    const pm = new Map(projects.map((p) => [p.id, p]));
+    const tm = new Map(tasks.map((t) => [t.id, t]));
+    const gm = new Map(groups.map((g) => [g.id, g.name]));
+    const lm = new Map(lists.map((l) => [l.id, l.name]));
+    const code = (taskId: string) => tm.get(taskId)?.code || "";
+    await audit(ctx, "Settings", "Downloaded full backup", `${projects.length} projects, ${tasks.length} tasks`);
+    return ok({
+      projects: projects.map((p) => ({ Code: p.code, Name: p.name, Status: p.status, Group: p.group_id ? gm.get(p.group_id) || "" : "", Owner: p.owner_id ? names.get(p.owner_id) || "" : "", Start: p.start_date, End: p.end_date, Deleted: p.is_deleted ? "Yes" : "" })),
+      tasks: tasks.map((t) => ({
+        Code: t.code,
+        Project: pm.get(t.project_id)?.name || "",
+        "Task list": t.tasklist_id ? lm.get(t.tasklist_id) || "" : "",
+        "Sub-task of": t.parent_task_id ? code(t.parent_task_id) : "",
+        Title: t.title,
+        Description: t.description,
+        Status: t.status,
+        Priority: t.priority,
+        Owner: t.owner_id ? names.get(t.owner_id) || "" : "",
+        Start: t.start_date,
+        Due: t.due_date,
+        "First due": t.original_due_date,
+        "Times moved": t.due_change_count || 0,
+        "Completed on": t.completed_on,
+        "Added by": t.created_by_name,
+        "Added on": t.created_at?.slice(0, 10) || null,
+        Deleted: t.is_deleted ? "Yes" : "",
+      })),
+      updates: comments.map((c) => ({ Task: code(c.task_id), By: c.author_name, Update: c.body, On: c.created_at })),
+      dueChanges: dues.map((d) => ({ Task: code(d.task_id), From: d.old_date, To: d.new_date, Reason: d.reason, By: d.changed_by_name, On: d.created_at })),
+      checklist: checks.map((c) => ({ Task: code(c.task_id), Item: c.body, Done: c.is_done ? "Yes" : "", "Done on": c.done_at })),
+    });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Couldn't build the backup.");
+  }
 }

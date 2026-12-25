@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { SettingsForm } from "@/components/hod-meet/SettingsForm";
 import { WorkingDaysSettings } from "@/components/hod-meet/WorkingDaysSettings";
+import { BackupCard } from "@/components/hod-meet/BackupButton";
 import { ReasonTypesSettings } from "@/components/hod-meet/ReasonTypesSettings";
 import { getHodCalendarSettings, getHodReasonTypes, getHodSettings } from "@/lib/actions/hod-meet";
 
@@ -24,6 +25,7 @@ export default async function HodSettingsPage() {
       <SettingsForm initial={s} canEdit={can_edit} />
       {cal.success && <WorkingDaysSettings data={cal.data} />}
       {reasons.success && <ReasonTypesSettings key={reasons.data.types.join("|")} types={reasons.data.types} ready={reasons.data.ready} canEdit={reasons.data.canEdit} />}
+      {reasons.success && reasons.data.canEdit && <BackupCard />}
     </div>
   );
 }

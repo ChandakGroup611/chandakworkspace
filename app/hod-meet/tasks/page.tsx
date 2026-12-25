@@ -11,6 +11,7 @@ import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
 import { ExportTasksButton } from "@/components/hod-meet/ExportTasksButton";
 import { BulkEditTable } from "@/components/hod-meet/BulkEditTable";
 import { SavedViews } from "@/components/hod-meet/SavedViews";
+import { TaskShortcuts } from "@/components/hod-meet/Shortcuts";
 import { getHodContext, getHodLookups, getHodReasonTypes, listHodSavedViews, listHodTasks } from "@/lib/actions/hod-meet";
 import { TASK_STATUSES } from "@/lib/hod-meet/constants";
 
@@ -65,6 +66,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ViewSwitch base="/hod-meet/tasks" params={sp} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Timeline" }, ...(can("HOD_MEET_TASK_EDIT") ? [{ id: "bulk", label: "Bulk edit" }] : [])]} label="Task view" />
         <div className="flex flex-wrap items-center gap-2">
+          <TaskShortcuts canCreate={can("HOD_MEET_TASK_CREATE")} meetingHref={`/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`} />
           <Link href={`/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Start review meeting</Link>
           {can("HOD_MEET_TASK_CREATE") && <Link href={`/hod-meet/import${sp.project ? `?project=${sp.project}` : ""}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
           {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" />}
@@ -81,7 +83,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
       ) : view === "timeline" ? (
         <TaskTimeline rows={rows} />
       ) : (
-        <TaskTable rows={rows} />
+        <TaskTable rows={rows} inlineEdit={can("HOD_MEET_TASK_EDIT")} />
       )}
     </div>
   );
