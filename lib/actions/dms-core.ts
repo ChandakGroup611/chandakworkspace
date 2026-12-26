@@ -157,6 +157,7 @@ export interface DmsVersionItem {
 
 export interface DmsActivityItem {
   action: string;
+  actorName?: string | null;
   actorEmail: string | null;
   details: Record<string, any>;
   createdAt: string;
@@ -968,7 +969,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
         .eq("document_id", documentId),
       supabaseAdmin
         .from("dms_audit_logs")
-        .select("action, actor_email, details, created_at")
+        .select("action, actor_id, actor_email, details, created_at")
         .eq("entity_type", "DOCUMENT")
         .eq("entity_id", documentId)
         .order("created_at", { ascending: false })
@@ -1000,6 +1001,7 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
       lockRow?.locked_by,
       ...(versions || []).map((v: any) => v.uploaded_by),
       ...(qc || []).map((q: any) => q.decided_by),
+      ...(activity || []).map((a: any) => a.actor_id),
     ]);
 
     // Build visible field-group map (same rules as fetchDocTypesAndFieldsAction)
@@ -1127,7 +1129,23 @@ export async function fetchDocumentDetailAction(documentId: string): Promise<
         };
       }),
       fields: mergedFields.map(({ sortOrder: _sortOrder, ...rest }) => rest),
-      activity: (activity || []).map((a: any) => ({ action: a.action, actorEmail: a.actor_email, details: a.details || {}, createdAt: a.created_at })),
+      activity: (activity || []).map((a: any) => {
+        const resolved = a.actor_id ? names.get(a.actor_id) || "" : "";
+        const emailFallback =
+          !resolved && a.actor_email
+            ? String(a.actor_email)
+                .split("@")[0]
+                .replace(/[._-]+/g, " ")
+                .replace(/\b\w/g, (c) => c.toUpperCase())
+            : "";
+        return {
+          action: a.action,
+          actorName: resolved || emailFallback || "System",
+          actorEmail: a.actor_email,
+          details: a.details || {},
+          createdAt: a.created_at,
+        };
+      }),
     };
   } catch (err: any) {
     return { success: false, error: dmsError(err, "Could not load the document.") };
