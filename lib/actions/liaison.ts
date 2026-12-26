@@ -43,6 +43,7 @@ import {
   computeStartAfterDate,
   evaluateMilestoneBoundary,
   recalculateMilestoneEnvelope,
+  resolveLiaisonExtensionGovernance,
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
 import {
