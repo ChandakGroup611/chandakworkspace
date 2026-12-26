@@ -847,7 +847,7 @@ export function renderReportHtml(
         </table>
       </td></tr>
       <tr><td align="center" bgcolor="#faf9fb" style="background:#faf9fb;border-top:1px solid #e5e0e6;padding:14px 20px;font-size:11.5px;color:#6b5f70;">
-        Read-only responsive HTML report &middot; Valid for ${SNAPSHOT_DAYS} days
+        No sign-in required &middot; Opens responsive HTML report (valid for ${SNAPSHOT_DAYS} days)
       </td></tr>
     </table>
   </td></tr>

@@ -540,8 +540,8 @@ assertPresent(
 );
 assertPresent(
   "app/share/[token]/page.tsx",
-  /SNAPSHOT_PREFIX[\s\S]{0,400}isCorporateEmailDomain[\s\S]{0,200}getLiaisonContext/,
-  "Liaison snapshot route must require authenticated @chandakgroup.com Liaison user access (no external users)"
+  /SNAPSHOT_PREFIX[\s\S]{0,200}readSnapshot\(token\)[\s\S]{0,200}LiaisonReportSnapshot/,
+  "Liaison snapshot route must serve read-only LiaisonReportSnapshot via readSnapshot(token) (owner-approved no-login 30-day token)"
 );
 assertPresent(
   "lib/liaison/report-schedules.ts",

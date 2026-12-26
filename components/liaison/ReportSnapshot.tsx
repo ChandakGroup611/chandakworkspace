@@ -190,7 +190,7 @@ export function LiaisonReportSnapshot({
             </div>
             <div className="flex flex-wrap gap-2 text-[11.5px] font-semibold">
               <span className="rounded-full bg-white/15 px-3 py-1">As of {fmtDate(snapshot.as_of)}</span>
-              <span className="rounded-full bg-white/20 px-3 py-1">Read-only snapshot</span>
+              <span className="rounded-full bg-white/20 px-3 py-1">No sign-in required</span>
               <span className="rounded-full bg-white/15 px-3 py-1">
                 Expires {fmtDate(snapshot.expires_at.slice(0, 10))}
               </span>
