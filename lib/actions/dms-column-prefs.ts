@@ -161,3 +161,95 @@ export async function resetDmsColumnPrefsAction(
     return { success: false, error: err?.message || "Failed to reset column view." };
   }
 }
+
+export interface DmsQuickSearchChip {
+  id: string;
+  label: string;
+  query: string;
+  scope: "THIS" | "SUBFOLDERS" | "ALL";
+}
+
+const QUICK_CHIPS_KEY = "DMS_QUICK_SEARCH_CHIPS";
+
+function sanitizeQuickChips(raw: unknown): DmsQuickSearchChip[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: DmsQuickSearchChip[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const x = item as Partial<DmsQuickSearchChip>;
+    const query = String(x.query || "").trim().slice(0, 80);
+    if (!query) continue;
+    const scope: "THIS" | "SUBFOLDERS" | "ALL" =
+      x.scope === "THIS" || x.scope === "ALL" ? x.scope : "SUBFOLDERS";
+    const key = `${query.toLowerCase()}|${scope}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id: typeof x.id === "string" && x.id.trim() ? x.id.trim().slice(0, 48) : `chip-${out.length + 1}`,
+      label: String(x.label || query).trim().slice(0, 40),
+      query,
+      scope,
+    });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+export async function getDmsQuickChipsAction(): Promise<DmsQuickSearchChip[]> {
+  noStore();
+  try {
+    const cookieStore = await cookies();
+    const supabase = createClient(cookieStore);
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData?.user) return [];
+    const { data } = await supabase
+      .from("user_dashboard_preferences")
+      .select("report_layouts")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    const layouts = (data?.report_layouts || {}) as Record<string, unknown>;
+    return sanitizeQuickChips(layouts[QUICK_CHIPS_KEY]);
+  } catch (err) {
+    console.error("[getDmsQuickChipsAction] error:", err);
+    return [];
+  }
+}
+
+export async function saveDmsQuickChipsAction(
+  chips: DmsQuickSearchChip[]
+): Promise<{ success: boolean; chips: DmsQuickSearchChip[]; error?: string }> {
+  try {
+    const cleaned = sanitizeQuickChips(chips);
+    const cookieStore = await cookies();
+    const supabase = createClient(cookieStore);
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData?.user) {
+      return { success: false, chips: cleaned, error: "Unauthenticated." };
+    }
+    const { data } = await supabase
+      .from("user_dashboard_preferences")
+      .select("report_layouts")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+    const existingLayouts =
+      data?.report_layouts && typeof data.report_layouts === "object"
+        ? { ...(data.report_layouts as Record<string, unknown>) }
+        : {};
+    existingLayouts[QUICK_CHIPS_KEY] = cleaned;
+    const { error: upsertErr } = await supabase.from("user_dashboard_preferences").upsert(
+      {
+        user_id: userData.user.id,
+        report_layouts: existingLayouts,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+    if (upsertErr) {
+      return { success: false, chips: cleaned, error: upsertErr.message };
+    }
+    return { success: true, chips: cleaned };
+  } catch (err: any) {
+    return { success: false, chips: [], error: err?.message || "Failed to save quick try chips." };
+  }
+}

@@ -53,9 +53,12 @@ import { DmsColumnsPopover, type DmsColumnMeta } from "./DmsColumnsPopover";
 import { DmsDocumentEditModal } from "./DmsDocumentEditModal";
 import {
   getDmsColumnPrefsAction,
+  getDmsQuickChipsAction,
   resetDmsColumnPrefsAction,
   saveDmsColumnPrefsAction,
+  saveDmsQuickChipsAction,
   type DmsColumnPrefItem,
+  type DmsQuickSearchChip,
 } from "@/lib/actions/dms-column-prefs";
 import { DmsGroupsView } from "./DmsGroupsView";
 import { DmsShareSettingsView } from "./DmsShareSettingsView";
@@ -128,6 +131,55 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [isLoadingDocuments, setIsLoadingDocuments] = useState<boolean>(false);
   const [docSearchQuery, setDocSearchQuery] = useState<string>("");
   const [docSearchScope, setDocSearchScope] = useState<"THIS" | "SUBFOLDERS" | "ALL">("SUBFOLDERS");
+  const [quickChips, setQuickChips] = useState<DmsQuickSearchChip[]>([]);
+  const [savingChip, setSavingChip] = useState(false);
+
+  useEffect(() => {
+    getDmsQuickChipsAction().then((list) => {
+      if (Array.isArray(list)) setQuickChips(list);
+    });
+  }, []);
+
+  const handleSaveQuickChip = async () => {
+    const cleanQ = docSearchQuery.trim();
+    if (!cleanQ) return;
+    const exists = quickChips.some(
+      (c) => c.query.toLowerCase() === cleanQ.toLowerCase() && c.scope === docSearchScope
+    );
+    if (exists) {
+      toast.info("Already saved in Quick try.");
+      return;
+    }
+    if (quickChips.length >= 20) {
+      toast.error("Maximum 20 Quick try chips allowed. Remove one first.");
+      return;
+    }
+    const next: DmsQuickSearchChip[] = [
+      ...quickChips,
+      { id: `chip-${Date.now()}`, label: cleanQ, query: cleanQ, scope: docSearchScope },
+    ];
+    setSavingChip(true);
+    setQuickChips(next);
+    const res = await saveDmsQuickChipsAction(next);
+    setSavingChip(false);
+    if (!res.success) {
+      toast.error(res.error || "Could not save Quick try chip.");
+    } else {
+      setQuickChips(res.chips);
+      toast.success(`Saved "${cleanQ}" to Quick try.`);
+    }
+  };
+
+  const handleRemoveQuickChip = async (chipId: string) => {
+    const next = quickChips.filter((c) => c.id !== chipId);
+    setQuickChips(next);
+    const res = await saveDmsQuickChipsAction(next);
+    if (!res.success) {
+      toast.error(res.error || "Could not remove Quick try chip.");
+    } else {
+      setQuickChips(res.chips);
+    }
+  };
   const [docTypeFilter, setDocTypeFilter] = useState<string>("ALL");
   const [selectedDocIds, setSelectedDocIds] = useState<Set<string>>(new Set());
   const [zipBusy, setZipBusy] = useState(false);
@@ -1661,30 +1713,88 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   )}
                 </div>
                 {docSearchQuery.trim().length > 0 && (
-                  <div className="inline-flex h-9 items-center rounded-lg border border-border bg-sunken p-0.5 text-xs font-medium">
-                    {(
-                      [
-                        { id: "THIS", label: "This folder" },
-                        { id: "SUBFOLDERS", label: "+ Subfolders" },
-                        { id: "ALL", label: "All DMS" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setDocSearchScope(opt.id)}
-                        className={`h-8 rounded-md px-2.5 whitespace-nowrap cursor-pointer transition-colors ${
-                          docSearchScope === opt.id
-                            ? "bg-primary text-primary-foreground font-semibold"
-                            : "text-subtle hover:text-foreground"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <div className="inline-flex h-9 items-center rounded-lg border border-border bg-sunken p-0.5 text-xs font-medium">
+                      {(
+                        [
+                          { id: "THIS", label: "This folder" },
+                          { id: "SUBFOLDERS", label: "+ Subfolders" },
+                          { id: "ALL", label: "All DMS" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDocSearchScope(opt.id)}
+                          className={`h-8 rounded-md px-2.5 whitespace-nowrap cursor-pointer transition-colors ${
+                            docSearchScope === opt.id
+                              ? "bg-primary text-primary-foreground font-semibold"
+                              : "text-subtle hover:text-foreground"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingChip}
+                      onClick={handleSaveQuickChip}
+                      title="Save current search as a Quick try chip"
+                      className="h-9 inline-flex items-center gap-1 rounded-lg border border-primary/35 bg-accent-soft/50 px-2.5 text-xs font-semibold text-primary hover:bg-accent-soft whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Save chip</span>
+                    </button>
+                  </>
                 )}
               </div>
+
+              {quickChips.length > 0 && (
+                <div className="flex w-full flex-wrap items-center gap-1.5 pt-1 text-xs">
+                  <span className="font-medium text-muted-foreground">Quick try:</span>
+                  {quickChips.map((chip) => {
+                    const active =
+                      docSearchQuery.trim().toLowerCase() === chip.query.toLowerCase() &&
+                      docSearchScope === chip.scope;
+                    const scopeTag =
+                      chip.scope === "ALL" ? "All" : chip.scope === "THIS" ? "Folder" : "+Sub";
+                    return (
+                      <span
+                        key={chip.id}
+                        className={`inline-flex items-center gap-1 rounded-full border pl-2.5 pr-1 py-0.5 font-medium transition-colors ${
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-surface text-foreground hover:border-primary/50"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDocSearchScope(chip.scope);
+                            setDocSearchQuery(chip.query);
+                          }}
+                          className="cursor-pointer whitespace-nowrap"
+                          title={`Search "${chip.query}" (${chip.scope})`}
+                        >
+                          {chip.label}
+                          <span className="ml-1 text-xs opacity-75">({scopeTag})</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveQuickChip(chip.id)}
+                          aria-label={`Remove ${chip.label}`}
+                          className={`rounded-full p-0.5 cursor-pointer ${
+                            active ? "hover:bg-primary-foreground/20" : "hover:bg-sunken"
+                          }`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
 
               {selectedFolder && (
                 <Link
