@@ -399,7 +399,7 @@ export function MilestoneCloneClient({
             </AppButton>
             <AppButton
               type="button"
-              variant="danger"
+              variant="destructive"
               size="sm"
               onClick={openBulkDeleteModal}
               className="gap-1.5"
@@ -1025,7 +1025,7 @@ export function MilestoneCloneClient({
             </AppButton>
             <AppButton
               type="button"
-              variant="danger"
+              variant="destructive"
               isLoading={bulkDelBusy}
               disabled={bulkDelLoading || !bulkDelPreview || !bulkDelReason.trim()}
               onClick={confirmBulkDelete}
