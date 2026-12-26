@@ -3682,9 +3682,8 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const viewerOnly = !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_TASK_EDIT");
   const isSuperOrMgmt =
-    ctx.superAdmin ||
     ["SUPER_ADMIN", "LIAISON_ADMIN", "LIAISON_MANAGEMENT"].includes(String(ctx.roleCode || "").toUpperCase()) ||
-    ctx.view === "all";
+    (ctx.view !== "user" && ctx.view !== "manager");
   const personal = ctx.view === "user" && !viewerOnly && !isSuperOrMgmt;
   const [casesRes, tasksRes, settings] = await Promise.all([
     listLiaisonCases(),
