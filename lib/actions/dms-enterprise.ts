@@ -505,7 +505,9 @@ export async function fetchFolderInfoAndAuditAction(
         .is("deleted_at", null)
         .order("id")
     );
-    if (wsFoldersError) throw wsFoldersError;
+    if (wsFoldersError) {
+      console.error("[DMS] fetchFolderInfoAndAuditAction wsFoldersError:", wsFoldersError);
+    }
 
     const rootPath = String(f.path || "");
     const subtreeFolders = rootPath
@@ -583,7 +585,12 @@ export async function fetchFolderInfoAndAuditAction(
       f.qa_assignee_id,
       ...(auditRows || []).map((a: any) => a.actor_id),
     ].filter(Boolean);
-    const names = await namesFor(userIdsToResolve);
+    let names = new Map<string, string>();
+    try {
+      names = await namesFor(userIdsToResolve);
+    } catch (nameErr) {
+      console.error("[DMS] fetchFolderInfoAndAuditAction namesFor error:", nameErr);
+    }
 
     const linkedDocTypes = docTypeRows
       .map((dt: any) => (dt?.name ? `${dt.name}${dt.code ? ` (${dt.code})` : ""}` : null))
@@ -632,7 +639,9 @@ export async function fetchFolderInfoAndAuditAction(
       },
     };
   } catch (err: any) {
-    return { success: false, error: dmsError(err, "Could not load folder info and audit logs.") };
+    console.error("[DMS] fetchFolderInfoAndAuditAction fatal:", err);
+    const detail = err?.code ? ` (${String(err.code)})` : "";
+    return { success: false, error: `${dmsError(err, "Could not load folder info and audit logs.")}${detail}` };
   }
 }
 

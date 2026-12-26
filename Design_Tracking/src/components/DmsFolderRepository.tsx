@@ -135,6 +135,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [quickChips, setQuickChips] = useState<DmsQuickSearchChip[]>([]);
   const [savingChip, setSavingChip] = useState(false);
   const docsRequestIdRef = useRef<number>(0);
+  const columnsBtnRef = useRef<HTMLButtonElement | null>(null);
 
   // Debounce search query so typing doesn't fire a server action per keystroke
   useEffect(() => {
@@ -1845,6 +1846,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
 
               <div className="relative">
                 <button
+                  ref={columnsBtnRef}
                   type="button"
                   onClick={() => setShowFieldsMenu((v) => !v)}
                   className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
@@ -1858,6 +1860,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 <DmsColumnsPopover
                   open={showFieldsMenu}
                   onClose={() => setShowFieldsMenu(false)}
+                  anchorRef={columnsBtnRef}
                   columns={allDmsColumns}
                   layout={colLayout}
                   scope={colScope}

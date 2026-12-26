@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, GripVertical, Lock, RotateCcw, Search, X } from "lucide-react";
 import type { DmsColumnPrefItem } from "@/lib/actions/dms-column-prefs";
 
@@ -14,6 +15,7 @@ export interface DmsColumnMeta {
 interface DmsColumnsPopoverProps {
   open: boolean;
   onClose: () => void;
+  anchorRef?: React.RefObject<HTMLElement | null>;
   columns: DmsColumnMeta[];
   layout: DmsColumnPrefItem[];
   scope: "default" | "folder";
@@ -33,6 +35,7 @@ interface DmsColumnsPopoverProps {
 export function DmsColumnsPopover({
   open,
   onClose,
+  anchorRef,
   columns,
   layout,
   scope,
@@ -51,6 +54,7 @@ export function DmsColumnsPopover({
   const [search, setSearch] = useState("");
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [portalStyle, setPortalStyle] = useState<React.CSSProperties | null>(null);
 
   const metaByKey = useMemo(() => {
     const map = new Map<string, DmsColumnMeta>();
@@ -77,25 +81,70 @@ export function DmsColumnsPopover({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    const updatePosition = () => {
+      if (typeof window === "undefined") return;
+      if (window.innerWidth < 640 || !anchorRef?.current) {
+        setPortalStyle(null);
+        return;
+      }
+      const rect = anchorRef.current.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = 340;
+      const margin = 12;
+      const right = Math.max(margin, vw - rect.right);
+      const clampedRight = Math.min(right, Math.max(margin, vw - width - margin));
+      const spaceBelow = vh - rect.bottom - margin;
+      const spaceAbove = rect.top - margin;
+      if (spaceBelow >= 280 || spaceBelow >= spaceAbove) {
+        setPortalStyle({
+          position: "fixed",
+          top: Math.max(margin, rect.bottom + 6),
+          right: clampedRight,
+          bottom: "auto",
+          left: "auto",
+          width,
+          maxHeight: Math.min(540, Math.max(240, spaceBelow)),
+        });
+      } else {
+        setPortalStyle({
+          position: "fixed",
+          bottom: Math.max(margin, vh - rect.top + 6),
+          right: clampedRight,
+          top: "auto",
+          left: "auto",
+          width,
+          maxHeight: Math.min(540, Math.max(240, spaceAbove)),
+        });
+      }
+    };
+    updatePosition();
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, onClose, anchorRef]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <>
       <button
         type="button"
         aria-label="Close customize columns menu"
         tabIndex={-1}
-        className="fixed inset-0 z-40 bg-black/25 sm:bg-transparent"
+        className="fixed inset-0 z-[90] bg-black/25 sm:bg-transparent"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-label="Customize columns"
-        className="fixed inset-x-3 bottom-3 max-h-[calc(100dvh-2rem)] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:bottom-auto sm:mt-1.5 sm:w-[340px] sm:max-h-[70vh] z-50 flex flex-col rounded-xl border border-border bg-elevated shadow-xl overflow-hidden text-xs"
+        style={portalStyle ?? undefined}
+        className="fixed inset-x-3 bottom-3 max-h-[calc(100dvh-2rem)] z-[95] flex flex-col rounded-xl border border-border bg-elevated shadow-xl overflow-hidden text-xs"
       >
         <div className="p-3 border-b border-border bg-surface space-y-2.5 shrink-0">
           <div className="flex items-center justify-between gap-2">
@@ -300,6 +349,7 @@ export function DmsColumnsPopover({
           </button>
         </div>
       </div>
-    </>
+    </>,
+    document.body
   );
 }
