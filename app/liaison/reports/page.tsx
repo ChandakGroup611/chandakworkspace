@@ -12,9 +12,16 @@ export const metadata = { title: "Liaison reports · Chandak Workspace" };
 export default async function LiaisonReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; returnTo?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    returnTo?: string;
+    projectId?: string;
+    owner?: string;
+    caseId?: string;
+    q?: string;
+  }>;
 }) {
-  const [{ tab, returnTo }, res, ccRes] = await Promise.all([
+  const [{ tab, returnTo, projectId, owner, caseId, q }, res, ccRes] = await Promise.all([
     searchParams,
     getLiaisonReports(),
     getLiaisonCommandCenterData(),
@@ -28,7 +35,15 @@ export default async function LiaisonReportsPage({
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]}
       />
       {ccRes.success && <ExecutiveReportsTabs data={ccRes.data} />}
-      <ReportsClient data={res.data} initialTab={tab} returnTo={returnTo} />
+      <ReportsClient
+        data={res.data}
+        initialTab={tab}
+        returnTo={returnTo}
+        initialProjectId={projectId}
+        initialOwner={owner}
+        initialCaseId={caseId}
+        initialQ={q}
+      />
     </div>
   );
 }

@@ -505,21 +505,20 @@ export function CasesOverviewTimeline({
       const started = t.stages.some((s) => s.status !== "Not started");
       const tone = TONE_INFO[milestoneTone(t, today)];
       const projParam = t.project_id ? `&projectId=${encodeURIComponent(t.project_id)}` : "";
-      const caseParam = t.case_no ? `&q=${encodeURIComponent(t.case_no)}` : "";
+      const caseParam = t.id ? `&caseId=${encodeURIComponent(t.id)}` : t.case_no ? `&q=${encodeURIComponent(t.case_no)}` : "";
+      const ownerParam = t.owner_name ? `&owner=${encodeURIComponent(t.owner_name)}` : "";
       return {
         id: t.id,
         seq: t.case_no,
         label: t.title,
         group: t.project_name,
         groupHref: t.project_id
-          ? `/liaison/performance?tab=timeline&view=task&projectId=${encodeURIComponent(t.project_id)}&returnTo=${backUrl}`
-          : `/liaison/performance?tab=timeline&view=task${caseParam}&returnTo=${backUrl}`,
+          ? `/liaison/reports?tab=daily&projectId=${encodeURIComponent(t.project_id)}&returnTo=${backUrl}`
+          : `/liaison/reports?tab=daily${caseParam}&returnTo=${backUrl}`,
         owner: t.owner_name || null,
-        ownerHref: t.owner_id
-          ? `/liaison/performance?tab=timeline&view=task${projParam}&userId=${encodeURIComponent(t.owner_id)}${caseParam}&returnTo=${backUrl}`
-          : t.owner_name
-            ? `/liaison/performance?tab=timeline&view=task${projParam}${caseParam}&returnTo=${backUrl}`
-            : null,
+        ownerHref: t.owner_name
+          ? `/liaison/reports?tab=daily${projParam}${ownerParam}${caseParam}&returnTo=${backUrl}`
+          : null,
         holidays: t.holidays,
         tone,
         // A milestone without planned stages still shows, from its start date to its target.
@@ -533,7 +532,7 @@ export function CasesOverviewTimeline({
         late,
         href: readOnly
           ? undefined
-          : `/liaison/performance?tab=timeline&view=task${projParam}${caseParam}&returnTo=${backUrl}`,
+          : `/liaison/reports?tab=daily${projParam}${caseParam}&returnTo=${backUrl}`,
       };
     })
     .sort((a, b) => ((a.start || "9") < (b.start || "9") ? -1 : (a.start || "9") > (b.start || "9") ? 1 : String(a.seq).localeCompare(String(b.seq))));

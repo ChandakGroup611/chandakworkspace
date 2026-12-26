@@ -532,27 +532,36 @@ export function ReportsClient({
   data,
   initialTab,
   returnTo,
+  initialProjectId,
+  initialOwner,
+  initialCaseId,
+  initialQ,
 }: {
   data: LiaisonReports;
   initialTab?: string;
   returnTo?: string;
+  initialProjectId?: string;
+  initialOwner?: string;
+  initialCaseId?: string;
+  initialQ?: string;
 }) {
+  const hasUrlFilter = Boolean(initialProjectId || initialOwner || initialCaseId || initialQ);
   const router = useRouter();
   const [tab, setTab] = useState<Key>(
     initialTab && initialTab in TITLES ? (initialTab as Key) : "daily"
   );
   const [onlyLate, setOnlyLate] = useState(true);
-  const [q, setQ] = useState("");
-  const [caseIds, setCaseIds] = useState<string[]>([]);
+  const [q, setQ] = useState(initialQ || "");
+  const [caseIds, setCaseIds] = useState<string[]>(initialCaseId ? [initialCaseId] : []);
   const [busy, setBusy] = useState(false);
 
   // By Activity multi-select filters + Date range presets
-  const [range, setRange] = useState<RangePreset>("7d");
+  const [range, setRange] = useState<RangePreset>(hasUrlFilter ? "all" : "7d");
   const [month, setMonth] = useState(() => data.today.slice(0, 7));
   const [customFrom, setCustomFrom] = useState(() => addDaysIso(data.today, -6));
   const [customTo, setCustomTo] = useState(() => data.today);
-  const [projectIds, setProjectIds] = useState<string[]>([]);
-  const [ownerNames, setOwnerNames] = useState<string[]>([]);
+  const [projectIds, setProjectIds] = useState<string[]>(initialProjectId ? [initialProjectId] : []);
+  const [ownerNames, setOwnerNames] = useState<string[]>(initialOwner ? [initialOwner] : []);
   const [links, setLinks] = useState<string[]>([]);
   const [statuses, setStatuses] = useState<string[]>([]);
   const [sessions, setSessions] = useState<string[]>([]);
@@ -576,22 +585,25 @@ export function ReportsClient({
   const selfReturn = `/liaison/reports?tab=${tab}`;
 
   // Restore saved filters & column preferences from localStorage once on mount
+  // (Skip overriding filters when explicit drill-down URL params are supplied, e.g. from Timeline.)
   useEffect(() => {
     try {
-      const rawF = localStorage.getItem(FILTER_STORAGE_KEY);
-      if (rawF) {
-        const f = JSON.parse(rawF) as Partial<SavedDailyFilter>;
-        if (f.range) setRange(f.range);
-        if (f.month) setMonth(f.month);
-        if (f.from) setCustomFrom(f.from);
-        if (f.to) setCustomTo(f.to);
-        if (typeof f.q === "string") setQ(f.q);
-        if (Array.isArray(f.projectIds)) setProjectIds(f.projectIds);
-        if (Array.isArray(f.ownerNames)) setOwnerNames(f.ownerNames);
-        if (Array.isArray(f.caseIds)) setCaseIds(f.caseIds);
-        if (Array.isArray(f.links)) setLinks(f.links);
-        if (Array.isArray(f.statuses)) setStatuses(f.statuses);
-        if (Array.isArray(f.sessions)) setSessions(f.sessions);
+      if (!hasUrlFilter) {
+        const rawF = localStorage.getItem(FILTER_STORAGE_KEY);
+        if (rawF) {
+          const f = JSON.parse(rawF) as Partial<SavedDailyFilter>;
+          if (f.range) setRange(f.range);
+          if (f.month) setMonth(f.month);
+          if (f.from) setCustomFrom(f.from);
+          if (f.to) setCustomTo(f.to);
+          if (typeof f.q === "string") setQ(f.q);
+          if (Array.isArray(f.projectIds)) setProjectIds(f.projectIds);
+          if (Array.isArray(f.ownerNames)) setOwnerNames(f.ownerNames);
+          if (Array.isArray(f.caseIds)) setCaseIds(f.caseIds);
+          if (Array.isArray(f.links)) setLinks(f.links);
+          if (Array.isArray(f.statuses)) setStatuses(f.statuses);
+          if (Array.isArray(f.sessions)) setSessions(f.sessions);
+        }
       }
       const loadedPrefs: Partial<Record<Key, ColPref>> = {};
       const loadedWidths: Partial<Record<Key, Record<string, number>>> = {};
@@ -606,7 +618,7 @@ export function ReportsClient({
     } catch {
       // ignore corrupted storage
     }
-  }, []);
+  }, [hasUrlFilter]);
 
   const persistColPref = (k: Key, next: ColPref) => {
     setColPrefs((prev) => ({ ...prev, [k]: next }));
