@@ -285,7 +285,8 @@ export function ProjectPackApplyPanel({
           <thead>
             <tr className="border-b border-border bg-sunken text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
               <th className="px-3 py-2.5 w-[108px]">Order</th>
-              <th className="px-3 py-2.5">Milestone</th>
+              <th className="px-3 py-2.5">Milestone &amp; link</th>
+              <th className="px-3 py-2.5 w-[112px]">Depends on</th>
               <th className="px-3 py-2.5 w-[142px]">Stages</th>
               <th className="px-3 py-2.5 w-[166px]">Owner</th>
               <th className="px-3 py-2.5 w-[76px] text-center">Days</th>
@@ -345,8 +346,32 @@ export function ProjectPackApplyPanel({
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
-                      <p className="font-semibold text-heading">{m.title}</p>
-                      <p className="text-[11.5px] text-muted">{m.priority || "Medium"} priority</p>
+                      <div className="flex items-start gap-2">
+                        {i > 0 && (
+                          <span
+                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-soft text-xs font-bold text-primary"
+                            title={`Starts automatically 1 day after Milestone #${i} ends`}
+                          >
+                            ↳
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-heading">{m.title}</p>
+                          <p className="text-[11.5px] text-muted">
+                            {m.priority || "Medium"} priority
+                            {i > 0 ? ` · Auto-starts after #${i} ends` : " · Starts on project start date"}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {i > 0 ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-primary/25 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          ↗ After #{i}
+                        </span>
+                      ) : (
+                        <span className="text-[11.5px] text-muted">Project start</span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <StageCountPill

@@ -3681,11 +3681,45 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const viewerOnly = !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_TASK_EDIT");
-  const personal = ctx.view === "user" && !viewerOnly;
-  const [casesRes, tasksRes, settings] = await Promise.all([listLiaisonCases(), listLiaisonTasks({ status: "open", owner: personal ? "me" : "all" }), readSettings()]);
+  const isSuperOrMgmt =
+    ctx.superAdmin ||
+    ["SUPER_ADMIN", "LIAISON_ADMIN", "LIAISON_MANAGEMENT"].includes(String(ctx.roleCode || "").toUpperCase()) ||
+    ctx.view === "all";
+  const personal = ctx.view === "user" && !viewerOnly && !isSuperOrMgmt;
+  const [casesRes, tasksRes, settings] = await Promise.all([
+    listLiaisonCases(),
+    listLiaisonTasks({ status: "open", owner: personal ? "me" : "all" }),
+    readSettings(),
+  ]);
   if (!casesRes.success) return fail(casesRes.error);
   if (!tasksRes.success) return fail(tasksRes.error);
-  const cases = await loadTimelines(casesRes.data);
+
+  let cases = await loadTimelines(casesRes.data);
+
+  // Role-based Timeline visibility:
+  // - Standard user: milestones/stages where logged-in user is owner
+  // - Manager: own + team/department members (when teamIds exist)
+  // - Management & Super Admin: all accessible data
+  if (!isSuperOrMgmt) {
+    const allowedOwners = new Set<string>([ctx.userId]);
+    if (ctx.view === "manager" && Array.isArray((ctx as { teamIds?: string[] }).teamIds)) {
+      for (const tid of (ctx as { teamIds?: string[] }).teamIds || []) allowedOwners.add(tid);
+    }
+    if (ctx.view === "user" || ctx.view === "manager") {
+      cases = cases
+        .map((c) => {
+          const ownsCase = Boolean(c.owner_id && allowedOwners.has(c.owner_id));
+          const matchingStages = c.stages.filter((s) =>
+            Boolean((s as { owner_id?: string | null }).owner_id && allowedOwners.has(String((s as { owner_id?: string | null }).owner_id)))
+          );
+          if (ownsCase) return c;
+          if (matchingStages.length > 0) return { ...c, stages: matchingStages };
+          return null;
+        })
+        .filter((x): x is CaseTimelineData => x !== null);
+    }
+  }
+
   return ok({ timelines: [...cases, ...taskTimeline(tasksRes.data)], calendar: calendarOf(settings) });
 }
 
@@ -4538,6 +4572,10 @@ export interface LiaisonReports {
     case_status: string;
     case_start: string | null;
     case_end: string | null;
+    original_end_date?: string | null;
+    extended_end_date?: string | null;
+    extended_days?: number;
+    extension_count?: number;
     stage_id: string | null;
     stage_name: string;
     stage_status: string;
@@ -4640,12 +4678,26 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   }
   const projNameById = new Map(cases.map((c) => [c.project_id, c.project_name]));
   const scopedUserMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
-  const stageById = new Map<string, { name: string; status: string }>();
+  const stageById = new Map<
+    string,
+    {
+      name: string;
+      status: string;
+      original_end_date?: string | null;
+      extended_end_date?: string | null;
+      extended_days?: number;
+      extension_count?: number;
+    }
+  >();
   for (const s of stages.data || []) {
     if (s?.id) {
       stageById.set(String(s.id), {
         name: String(s.name || ""),
         status: String(s.status || "Not started"),
+        original_end_date: s.original_end_date ? String(s.original_end_date) : null,
+        extended_end_date: s.extended_end_date ? String(s.extended_end_date) : null,
+        extended_days: Number(s.extended_days || 0),
+        extension_count: Number(s.extension_count || 0),
       });
     }
   }
@@ -4682,8 +4734,16 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       case_no: l.case_id ? cn(String(l.case_id)) : "—",
       case_title: cs?.title || "",
       case_status: cs?.status || (l.case_id ? String(l.status || "Open") : ""),
-      case_start: cs?.extended_start_date || cs?.original_start_date || null,
-      case_end: cs?.target_date || null,
+      case_start:
+        (cs as { start_date?: string | null } | undefined)?.start_date ||
+        cs?.original_start_date ||
+        cs?.extended_start_date ||
+        null,
+      case_end: cs?.target_date || cs?.extended_end_date || null,
+      original_end_date: sg?.original_end_date || cs?.original_end_date || null,
+      extended_end_date: sg?.extended_end_date || cs?.extended_end_date || null,
+      extended_days: Number(sg?.extended_days || cs?.extended_days || 0),
+      extension_count: Number(sg?.extension_count || cs?.extension_count || 0),
       stage_id: l.stage_id ? String(l.stage_id) : null,
       stage_name: sg?.name || "",
       stage_status: sg?.status || (l.stage_id ? String(l.status || "Not started") : ""),

@@ -7,6 +7,7 @@ import { toast } from "react-toastify";
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, Download, Eye, FileText, GripVertical, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
@@ -929,11 +930,17 @@ export function MilestoneEditorPage({
                 hint="Link to a parent milestone to create a Sub-milestone. Its start date must be on or after the parent's end date."
                 className="sm:col-span-2"
               >
-                <select
-                  className={fieldClass}
+                <SearchableSelect
                   value={d.parent_case_id}
-                  onChange={(e) => {
-                    const pid = e.target.value;
+                  ariaLabel="Parent milestone"
+                  placeholder="None (top-level milestone)"
+                  searchPlaceholder="Search milestone name or LC number…"
+                  emptyOptionLabel="None (top-level milestone)"
+                  options={projectParents.map((pm) => ({
+                    value: pm.id,
+                    label: `${pm.case_no} · ${pm.title}${pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}`,
+                  }))}
+                  onChange={(pid) => {
                     const pm = projectParents.find((item) => item.id === pid);
                     let nextStart = d.start_date;
                     if (pm?.end_date && (!nextStart || nextStart < pm.end_date)) {
@@ -946,14 +953,7 @@ export function MilestoneEditorPage({
                     setBaselineBounds({ start: nextStart || todayIST(), end: nextEnd || "" });
                     setD((p) => ({ ...p, parent_case_id: pid, start_date: nextStart, end_date: nextEnd }));
                   }}
-                >
-                  <option value="">None (top-level milestone)</option>
-                  {projectParents.map((pm) => (
-                    <option key={pm.id} value={pm.id}>
-                      {pm.case_no} · {pm.title}{pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}
-                    </option>
-                  ))}
-                </select>
+                />
               </Field>
               <Field label="Milestone owner" hint="Answers for the whole milestone.">
                 <select className={fieldClass} value={d.owner_id} onChange={(e) => setD((p) => ({ ...p, owner_id: e.target.value }))}>
