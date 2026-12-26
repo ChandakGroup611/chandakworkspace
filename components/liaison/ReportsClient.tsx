@@ -335,6 +335,41 @@ function buildColumns(today: string, selfReturn: string) {
       width: 30,
       pxWidth: 220,
     },
+    {
+      key: "ext_info",
+      header: "Original / Extended due",
+      value: (r) => {
+        const ext = extractDateExtension(r as unknown as Record<string, unknown>);
+        if (ext?.isExtended && ext.originalEndDate) {
+          return `${fmtDate(ext.originalEndDate)} → ${fmtDate(ext.extendedEndDate || r.due_date || r.case_end)} (+${ext.extendedDays}d)`;
+        }
+        return r.due_date ? fmtDate(r.due_date) : r.case_end ? fmtDate(r.case_end) : "—";
+      },
+      filterValues: (r) => {
+        const ext = extractDateExtension(r as unknown as Record<string, unknown>);
+        return ext?.isExtended ? ["Extended"] : ["On original plan"];
+      },
+      cell: (r) => {
+        const ext = extractDateExtension(r as unknown as Record<string, unknown>);
+        if (ext?.isExtended && ext.originalEndDate) {
+          return (
+            <div className="flex flex-col items-start gap-0.5 text-[12px]">
+              <span className="text-[11px] text-muted line-through tabular-nums">{fmtDate(ext.originalEndDate)}</span>
+              <span className="font-semibold text-warning-text tabular-nums">
+                {fmtDate(ext.extendedEndDate || r.due_date || r.case_end)}
+              </span>
+              <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-warning-text">
+                +{ext.extendedDays}d ext
+              </span>
+            </div>
+          );
+        }
+        const d = r.due_date || r.case_end;
+        return <span className="text-[12px] text-foreground tabular-nums">{d ? fmtDate(d) : "—"}</span>;
+      },
+      width: 20,
+      pxWidth: 150,
+    },
   ];
 
   const stages: Col<LiaisonReports["stages"][number]>[] = [
@@ -362,6 +397,66 @@ function buildColumns(today: string, selfReturn: string) {
       width: 16,
     },
     { key: "actual_end", header: "Actual end", value: (r) => fmtDate(r.actual_end), width: 13 },
+    {
+      key: "orig_end",
+      header: "Original end",
+      value: (r) => {
+        const ext = extractDateExtension(r);
+        return fmtDate(ext?.originalEndDate || r.planned_end);
+      },
+      cell: (r) => {
+        const ext = extractDateExtension(r);
+        if (ext?.isExtended && ext.originalEndDate) {
+          return <span className="text-muted line-through tabular-nums">{fmtDate(ext.originalEndDate)}</span>;
+        }
+        return <span className="tabular-nums">{fmtDate(r.planned_end) || "—"}</span>;
+      },
+      width: 14,
+      pxWidth: 120,
+    },
+    {
+      key: "ext_end",
+      header: "Extended end",
+      value: (r) => {
+        const ext = extractDateExtension(r);
+        return ext?.isExtended ? fmtDate(ext.extendedEndDate || r.planned_end) : "—";
+      },
+      cell: (r) => {
+        const ext = extractDateExtension(r);
+        return ext?.isExtended ? (
+          <span className="font-semibold text-warning-text tabular-nums">
+            {fmtDate(ext.extendedEndDate || r.planned_end)}
+          </span>
+        ) : (
+          <span className="text-muted">—</span>
+        );
+      },
+      width: 14,
+      pxWidth: 120,
+    },
+    {
+      key: "ext_days",
+      header: "Ext. days",
+      value: (r) => {
+        const ext = extractDateExtension(r);
+        return ext?.isExtended ? `+${ext.extendedDays}d` : "—";
+      },
+      filterValues: (r) => {
+        const ext = extractDateExtension(r);
+        return ext?.isExtended ? ["Extended"] : ["Not extended"];
+      },
+      cell: (r) => {
+        const ext = extractDateExtension(r);
+        if (!ext?.isExtended) return <span className="text-muted">—</span>;
+        return (
+          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+            +{ext.extendedDays}d{ext.extensionCount > 1 ? ` (${ext.extensionCount}×)` : ""}
+          </span>
+        );
+      },
+      width: 13,
+      pxWidth: 112,
+    },
     { key: "status", header: "Status", value: (r) => r.status, cell: (r) => <StatusBadge status={r.status} />, width: 14 },
     {
       key: "delay",

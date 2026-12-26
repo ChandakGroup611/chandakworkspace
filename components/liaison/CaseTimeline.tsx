@@ -72,6 +72,10 @@ export interface GanttRow {
   progress?: number | null;
   /** A date to mark on the row with a small tick, such as a case's target date. */
   marker?: string | null;
+  /** Original due/end date before extension (draws amber extended highlight segment). */
+  originalEnd?: string | null;
+  /** Number of days extended beyond original due/end date. */
+  extendedDays?: number | null;
   milestone?: boolean;
   /** Third column, when the chart has one: the person who answers for the row. */
   owner?: string | null;
@@ -249,6 +253,11 @@ export function Gantt({
         {rows.some((r) => r.milestone) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45 bg-subtle" aria-hidden /> Milestone</span>}
         {rows.some((r) => r.progress != null) && <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-4 overflow-hidden rounded-sm bg-subtle/40" aria-hidden><span className="absolute inset-y-0 left-0 w-1/2 bg-subtle" /></span> Stages done</span>}
         {rows.some((r) => r.marker) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-heading/60" aria-hidden /> Target date</span>}
+        {rows.some((r) => (r.extendedDays ?? 0) > 0 && r.originalEnd) && (
+          <span className="inline-flex items-center gap-1.5 font-semibold text-warning-text">
+            <span className="h-2.5 w-4 rounded-sm border border-warning-border bg-warning" aria-hidden /> Extended due date
+          </span>
+        )}
         {scale === "day" && offNames.length > 0 && (
           <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")})</span>
         )}
@@ -328,6 +337,11 @@ export function Gantt({
                       {name}
                     </span>
                     <span className="mt-0.5 block text-xs font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
+                    {(r.extendedDays ?? 0) > 0 && (
+                      <span className="mt-0.5 inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-warning-text">
+                        +{r.extendedDays}d ext
+                      </span>
+                    )}
                   </td>
                   <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 text-foreground sm:table-cell">
                     {r.groupHref ? (
@@ -362,12 +376,32 @@ export function Gantt({
                       ))}
                       {todayX !== null && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayX }} />}
                       {r.marker && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
+                      {r.originalEnd && (r.extendedDays ?? 0) > 0 && (
+                        <span
+                          className="absolute inset-y-0.5 w-0.5 bg-heading/70"
+                          style={{ left: x(r.originalEnd) + dayW(r.originalEnd) }}
+                          title={`Original due ${shortY(r.originalEnd)} (+${r.extendedDays}d extended)`}
+                        />
+                      )}
                     </div>
                     {r.start && r.end && right > left &&
                       (r.milestone && r.start === r.end ? (
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
                       ) : (
-                        <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={(() => { const wd = workingDays(r.start, r.end); return `${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${wd} ${wd === 1 ? "working day" : "working days"}`; })()} href={r.href} />
+                        <>
+                          <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={(() => { const wd = workingDays(r.start, r.end); const extTxt = (r.extendedDays ?? 0) > 0 && r.originalEnd ? ` · Extended +${r.extendedDays}d (orig ${shortY(r.originalEnd)})` : ""; return `${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${wd} ${wd === 1 ? "working day" : "working days"}${extTxt}`; })()} href={r.href} />
+                          {r.originalEnd && (r.extendedDays ?? 0) > 0 && r.end > r.originalEnd && (() => {
+                            const extStartX = x(r.originalEnd) + dayW(r.originalEnd);
+                            const extW = Math.max(4, right - extStartX);
+                            return (
+                              <span
+                                className="pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 rounded-r border border-warning-border bg-warning/80"
+                                style={{ left: extStartX, width: extW }}
+                                title={`Extended +${r.extendedDays}d (${shortY(r.originalEnd)} → ${shortY(r.end)})`}
+                              />
+                            );
+                          })()}
+                        </>
                       ))}
                   </td>
                 </tr>
@@ -411,6 +445,8 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
     group: s.responsible_party,
     start: s.planned_start,
     end: s.planned_end,
+    originalEnd: s.original_end_date || null,
+    extendedDays: s.extended_days ?? null,
     milestone: s.is_milestone,
     closed: closedStage(s.status),
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
@@ -489,6 +525,8 @@ export function CasesOverviewTimeline({
         end: ends.sort()[ends.length - 1] || t.target_date || null,
         progress: t.stages.length ? done / t.stages.length : null,
         marker: t.target_date,
+        originalEnd: t.original_end_date || null,
+        extendedDays: t.extended_days ?? null,
         closed: caseClosed,
         late,
         href: readOnly

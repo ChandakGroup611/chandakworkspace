@@ -3291,6 +3291,15 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
   if (!table) return fail("Unknown master.");
   const v: Record<string, unknown> = {};
   for (const f of MASTER_FIELDS[kind]) if (f in payload) v[f] = nullIfBlank(typeof payload[f] === "string" ? (payload[f] as string).trim() : payload[f]);
+  // Project & Sub-project code is no longer required in UI; auto-generate a unique code on create when omitted.
+  if (!id && (kind === "projects" || kind === "sub_projects") && !v.code && v.name) {
+    const slug = String(v.name)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 14) || (kind === "projects" ? "PRJ" : "SUB");
+    v.code = `${slug}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+  }
   const err = validateMaster(kind, id ? { name: "x", code: "x", project_id: "x", authority_id: "x", ...v } : v);
   if (err) return fail(err);
   if (kind === "sub_projects" && v.project_id && !inScope(ctx, String(v.project_id))) return fail("You cannot add sub-projects to that project.");
@@ -3438,7 +3447,10 @@ export interface CaseTimelineData {
   route: string | null;
   start_date?: string | null;
   target_date: string | null;
-  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; status: string; is_milestone: boolean; href?: string; /** Statuses of the stage's open and done tasks, for its colour. */ task_statuses?: string[] }[];
+  original_end_date?: string | null;
+  extended_days?: number | null;
+  extension_count?: number | null;
+  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; original_end_date?: string | null; extended_days?: number | null; status: string; is_milestone: boolean; href?: string; /** Statuses of the stage's open and done tasks, for its colour. */ task_statuses?: string[] }[];
 }
 
 const istDay = (ts: string | null | undefined) => (ts ? toISTDateString(ts) || ts.slice(0, 10) : null);
@@ -3791,13 +3803,13 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         allRows<Record<string, unknown>>((from, to) =>
           supabaseAdmin
             .from("liaison_case_stages")
-            .select("id, case_id, seq, name, responsible_party, owner_id, planned_start, planned_end, actual_end, status, is_milestone")
+            .select("id, case_id, seq, name, responsible_party, owner_id, planned_start, planned_end, actual_end, original_end_date, extended_days, status, is_milestone")
             .in("case_id", part)
             .order("case_id")
             .order("seq")
             .range(from, to)
         ),
-        supabaseAdmin.from("liaison_cases").select("id, route, start_date").in("id", part),
+        supabaseAdmin.from("liaison_cases").select("id, route, start_date, original_end_date, extended_days, extension_count").in("id", part),
         allRows<Record<string, unknown>>((from, to) =>
           supabaseAdmin.from("liaison_tasks").select("stage_id, status").in("case_id", part).eq("is_deleted", false).not("stage_id", "is", null).order("stage_id").range(from, to)
         ),
@@ -3807,6 +3819,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
   const stagesByCase = new Map<string, Record<string, unknown>[]>();
   const routes = new Map<string, string | null>();
   const starts = new Map<string, string | null>();
+  const caseExt = new Map<string, { origEnd: string | null; extDays: number | null; extCount: number | null }>();
   const taskStatuses = new Map<string, string[]>();
   for (const [st, extra, tk] of parts) {
     for (const r of tk.data) {
@@ -3822,6 +3835,11 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     for (const r of extra.data || []) {
       routes.set(r.id as string, (r.route as string) || null);
       starts.set(r.id as string, (r.start_date as string) || null);
+      caseExt.set(r.id as string, {
+        origEnd: (r.original_end_date as string) || null,
+        extDays: r.extended_days != null ? Number(r.extended_days) : null,
+        extCount: r.extension_count != null ? Number(r.extension_count) : null,
+      });
     }
   }
   // Responsibility on the chart: the stage's responsible party, else its owner's name.
@@ -3844,6 +3862,9 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     route: routes.get(c.id) || null,
     start_date: starts.get(c.id) || null,
     target_date: c.target_date,
+    original_end_date: caseExt.get(c.id)?.origEnd || null,
+    extended_days: caseExt.get(c.id)?.extDays ?? null,
+    extension_count: caseExt.get(c.id)?.extCount ?? null,
     stages: (stagesByCase.get(c.id) || [])
       .sort((a, b) => Number(a.seq) - Number(b.seq))
       .map((st) => ({
@@ -3854,6 +3875,8 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         planned_start: (st.planned_start as string) || null,
         planned_end: (st.planned_end as string) || null,
         actual_end: (st.actual_end as string) || null,
+        original_end_date: (st.original_end_date as string) || null,
+        extended_days: st.extended_days != null ? Number(st.extended_days) : null,
         status: String(st.status),
         is_milestone: Boolean(st.is_milestone),
         href: `/liaison/cases/${c.id}`,

@@ -116,7 +116,6 @@ export function MastersClient({
       label: "Projects",
       singular: "project",
       cols: [
-        { key: "code", label: "Code", required: true, list: true },
         { key: "name", label: "Name", required: true, list: true, show: (r) => <Link href={`/liaison/projects/${r.id}`} className="font-medium text-primary hover:underline">{String(r.name ?? "")}</Link> },
         { key: "location", label: "Location", list: true },
         { key: "company_name", label: "Company" },
@@ -132,7 +131,6 @@ export function MastersClient({
       singular: "sub-project",
       cols: [
         { key: "project_id", label: "Project", type: "select", options: projects, required: true, list: true, show: (r) => nameOf(projects, r.project_id) },
-        { key: "code", label: "Code", list: true },
         { key: "name", label: "Name", required: true, list: true },
         { key: "scope", label: "Scope", type: "textarea" },
         { key: "in_charge_id", label: "In charge", type: "select", options: people, list: true, show: (r) => nameOf(people, r.in_charge_id) },
