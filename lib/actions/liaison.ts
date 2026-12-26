@@ -4910,7 +4910,17 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const inIds = ids.length ? ids : none;
   const byId = new Map(cases.map((c) => [c.id, c]));
   const today = todayIST();
-  const projIds = Array.from(new Set(cases.map((c) => c.project_id).filter(Boolean)));
+  const { data: allActiveProjects } = await supabaseAdmin
+    .from("liaison_projects")
+    .select("id, name")
+    .eq("is_deleted", false);
+  const scopedProjects = (allActiveProjects || []).filter((p) => inScope(ctx, String(p.id)));
+  const projIds = Array.from(
+    new Set([
+      ...cases.map((c) => c.project_id).filter(Boolean),
+      ...scopedProjects.map((p) => String(p.id)),
+    ])
+  );
   const inProjIds = projIds.length ? projIds : none;
   const [stages, letters, payments, followups, risks, dailyLogs, timelines, settings, scopedUsers] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -4961,7 +4971,10 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       if (u?.id && u?.full_name) stageExtMap.set(String(u.id), String(u.full_name));
     });
   }
-  const projNameById = new Map(cases.map((c) => [c.project_id, c.project_name]));
+  const projNameById = new Map<string, string>([
+    ...scopedProjects.map((p) => [String(p.id), String(p.name)] as const),
+    ...cases.map((c) => [c.project_id, c.project_name] as const),
+  ]);
   const scopedUserMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
   const stageById = new Map<
     string,
@@ -6511,11 +6524,13 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       created_by: ctx.userId,
     };
     let ins = await supabaseAdmin.from("liaison_cases").insert(caseRow).select("id, case_no").single();
-    if (ins.error && /end_date|parent_case_id|approval_status|current_version_no/.test(ins.error.message)) {
+    if (ins.error && /end_date|parent_case_id|approval_status|current_version_no|schema cache/.test(ins.error.message)) {
       if (/end_date/.test(ins.error.message)) delete caseRow.end_date;
       if (/parent_case_id/.test(ins.error.message)) delete caseRow.parent_case_id;
-      if (/approval_status/.test(ins.error.message)) delete caseRow.approval_status;
-      if (/current_version_no/.test(ins.error.message)) delete caseRow.current_version_no;
+      if (/approval_status|current_version_no|schema cache/.test(ins.error.message)) {
+        delete caseRow.approval_status;
+        delete caseRow.current_version_no;
+      }
       ins = await supabaseAdmin.from("liaison_cases").insert(caseRow).select("id, case_no").single();
     }
     const { data, error } = ins;
