@@ -37,9 +37,9 @@ interface SubProjectOption {
 }
 
 function MiniTrack({ track }: { track: CaseRow["track"] }) {
-  if (!track.length) return <span className="text-[12px] text-muted">No stages yet</span>;
+  if (!track.length) return <span className="text-xs text-muted">No stages yet</span>;
   return (
-    <div className="flex min-w-0 items-center gap-1" aria-hidden>
+    <div className="flex flex-wrap items-center gap-1" aria-hidden>
       {track.map((s, idx) => (
         <span
           key={`${idx}-${s.name}`}
@@ -61,9 +61,9 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
           {s.kind === "done" ? (
             <Check className="h-3.5 w-3.5" />
           ) : s.key ? (
-            <Diamond className="h-2.5 w-2.5" />
+            <Diamond className="h-3 w-3" />
           ) : (
-            <span className="text-[10px] font-semibold tabular-nums">{idx + 1}</span>
+            <span className="text-xs font-semibold tabular-nums leading-none">{idx + 1}</span>
           )}
         </span>
       ))}
@@ -355,13 +355,142 @@ export function MilestoneCloneClient({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+      {/* Impressive Mobile Milestone Cards (< lg) */}
+      <ul className="space-y-3 lg:hidden">
+        {rows.map((c) => {
+          const closed = c.status === "Closed" || c.status === "Dropped";
+          const late = c.slip_days > 0 && !closed;
+          const isChecked = selectedIds.includes(c.id);
+          return (
+            <li
+              key={`mob-${c.id}`}
+              className={`rounded-2xl border bg-surface p-4 shadow-sm space-y-3 ${
+                isChecked ? "border-primary ring-1 ring-primary/30" : "border-border"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  {canCreate && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${c.case_no}`}
+                      checked={isChecked}
+                      onChange={() => toggleOne(c.id)}
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer"
+                    />
+                  )}
+                  <Link href={`/liaison/cases/${c.id}`} className="min-w-0">
+                    <p className="text-xs font-medium text-muted">
+                      {c.case_no} · {c.project_name}
+                    </p>
+                    <h3 className="mt-0.5 text-base font-semibold leading-snug text-heading break-words">
+                      {c.title}
+                    </h3>
+                  </Link>
+                </div>
+                <div className="shrink-0">
+                  <StatusBadge status={c.status} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-sunken/40 p-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-muted">Owner</div>
+                  <div className="mt-0.5 truncate text-sm font-semibold text-foreground">
+                    {c.owner_name || "No owner"}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-muted">Target date</div>
+                  {c.forecast_end || c.target_date ? (
+                    <>
+                      <div className={`mt-0.5 text-sm font-semibold tabular-nums ${late ? "text-danger-text" : "text-foreground"}`}>
+                        {fmtDate(c.forecast_end || c.target_date)}
+                      </div>
+                      <div className={`text-xs font-medium ${late ? "text-danger-text" : "text-success-text"}`}>
+                        {late ? `${c.slip_days}d behind plan` : closed ? "Closed" : "On plan"}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mt-0.5 text-sm font-medium text-muted">No dates</div>
+                  )}
+                </div>
+                <div className="min-w-0 col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+                  <div className="min-w-0 flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-muted">
+                      {c.stages_total > 0 ? "Stage journey" : "Stages"}
+                    </span>
+                    {c.stages_total > 0 ? <MiniTrack track={c.track} /> : <span className="text-sm font-medium text-foreground">No stages yet</span>}
+                  </div>
+                  <StageCountPill
+                    count={c.stages_total}
+                    onClick={() => openStagesDrawer(c)}
+                  />
+                </div>
+                {(c.ball || c.also_with.length > 0) && !closed && (
+                  <div className="min-w-0 col-span-2 flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+                    <span className="text-xs font-medium text-muted">Ball is with</span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        c.ball_is_authority && !c.also_with.length
+                          ? "bg-warning-soft text-warning-text"
+                          : "bg-primary/10 text-primary"
+                      }`}
+                    >
+                      {c.ball}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActTarget({ projectId: c.project_id, caseId: c.id, caseNo: c.case_no });
+                    setActOpen(true);
+                  }}
+                  aria-label={`Log daily activity for ${c.case_no}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-primary/35 bg-accent-soft/40 px-3.5 text-sm font-semibold text-accent-soft-text hover:bg-accent-soft cursor-pointer"
+                >
+                  <Activity className="h-4 w-4" aria-hidden />
+                  <span>Activity</span>
+                </button>
+                <div className="flex items-center gap-1">
+                  {canEdit && (
+                    <Link
+                      href={`/liaison/milestones/${c.id}/edit`}
+                      aria-label={`Edit ${c.case_no}`}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
+                    >
+                      <Pencil className="h-4 w-4" aria-hidden />
+                    </Link>
+                  )}
+                  {canDelete && (
+                    <DeleteMilestoneButton compact caseId={c.id} caseNo={c.case_no} title={c.title} />
+                  )}
+                  <Link
+                    href={`/liaison/cases/${c.id}`}
+                    aria-label={`Open ${c.case_no}`}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border text-muted hover:bg-surface-hover hover:text-foreground"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Desktop Structured Table (lg+) — fixed generous Journey width so circle 5 never clips */}
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm lg:block">
         <div
-          className={`hidden gap-4 border-b border-border bg-sunken px-4 py-2.5 text-[12px] font-semibold text-subtle lg:grid ${
+          className={`grid gap-3 border-b border-border bg-sunken px-4 py-2.5 text-xs font-medium text-muted items-center min-w-[1040px] ${
             canCreate
-              ? "lg:grid-cols-[28px_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_124px]"
-              : "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px_96px]"
-          } lg:items-center`}
+              ? "grid-cols-[24px_minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
+              : "grid-cols-[minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
+          }`}
         >
           {canCreate && (
             <input
@@ -377,13 +506,13 @@ export function MilestoneCloneClient({
           )}
           <span>Milestone</span>
           <span>Journey</span>
-          <span>Now</span>
+          <span>Current step</span>
           <span>Ball is with</span>
           <span>Finish</span>
           <span className="text-right">{showActions ? "Actions" : ""}</span>
         </div>
 
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-border min-w-[1040px]">
           {rows.map((c) => {
             const closed = c.status === "Closed" || c.status === "Dropped";
             const late = c.slip_days > 0 && !closed;
@@ -391,109 +520,103 @@ export function MilestoneCloneClient({
             return (
               <li
                 key={c.id}
-                className={`group flex flex-col justify-between gap-2 lg:flex-row lg:items-center hover:bg-surface-hover ${
+                className={`group grid gap-3 px-4 py-3.5 items-center hover:bg-surface-hover ${
                   isChecked ? "bg-primary/5" : ""
+                } ${
+                  canCreate
+                    ? "grid-cols-[24px_minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
+                    : "grid-cols-[minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
                 }`}
               >
-                <div className="flex flex-1 items-start lg:items-center min-w-0">
-                  {canCreate && (
-                    <div className="pl-4 pt-4 lg:pt-0 shrink-0">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${c.case_no}`}
-                        checked={isChecked}
-                        onChange={() => toggleOne(c.id)}
-                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-                      />
-                    </div>
+                {canCreate && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${c.case_no}`}
+                    checked={isChecked}
+                    onChange={() => toggleOne(c.id)}
+                    className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                  />
+                )}
+                <Link href={`/liaison/cases/${c.id}`} className="min-w-0 block">
+                  <p className="text-xs font-medium text-muted">
+                    {c.case_no} · {c.project_name}
+                    {c.type_name ? ` · ${c.type_name}` : ""}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-heading leading-snug break-words">
+                    {c.title}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <StatusBadge status={c.status} />
+                    {c.priority === "High" && <PriorityBadge priority={c.priority} />}
+                  </div>
+                </Link>
+                <div className="flex min-w-0 flex-col items-start gap-1.5">
+                  <MiniTrack track={c.track} />
+                  <StageCountPill
+                    count={c.stages_total}
+                    onClick={() => openStagesDrawer(c)}
+                  />
+                </div>
+                <Link href={`/liaison/cases/${c.id}`} className="min-w-0 block">
+                  <p className="text-sm font-semibold text-foreground leading-snug break-words">
+                    {closed
+                      ? `Milestone ${c.status.toLowerCase()}`
+                      : c.current_stage
+                        ? `Step ${c.current_stage}`
+                        : c.stages_total
+                          ? "All steps closed"
+                          : "No stages yet"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"}
+                  </p>
+                </Link>
+                <div className="min-w-0">
+                  {c.ball && !closed ? (
+                    <span
+                      className={`inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        c.ball_is_authority && !c.also_with.length
+                          ? "bg-warning-soft text-warning-text"
+                          : "bg-primary/10 text-primary"
+                      }`}
+                    >
+                      {c.ball}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-muted">
+                      {closed ? c.status : "—"}
+                    </span>
                   )}
-                  <Link
-                    href={`/liaison/cases/${c.id}`}
-                    className="grid flex-1 gap-x-4 gap-y-2 px-4 py-3.5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_170px_150px] lg:items-center min-w-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[12px] text-muted">
-                        {c.case_no} · {c.project_name}
-                        {c.type_name ? ` · ${c.type_name}` : ""}
+                  {c.also_with.length > 0 && (
+                    <p className="mt-1 truncate text-xs font-medium text-warning-text">
+                      Also with {c.also_with.join(", ")}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  {c.forecast_end || c.target_date ? (
+                    <>
+                      <p
+                        className={`text-sm font-semibold tabular-nums whitespace-nowrap ${
+                          late ? "text-danger-text" : "text-foreground"
+                        }`}
+                      >
+                        {fmtDate(c.forecast_end || c.target_date)}
                       </p>
-                      <p className="truncate text-[15px] font-semibold text-heading">
-                        {c.title}
+                      <p className={`text-xs font-medium ${late ? "text-danger-text" : "text-muted"}`}>
+                        {late
+                          ? `${c.slip_days}d behind plan`
+                          : closed
+                            ? "Target date"
+                            : "On plan"}
                       </p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        <StatusBadge status={c.status} />
-                        {c.priority === "High" && <PriorityBadge priority={c.priority} />}
-                      </div>
-                    </div>
-                    <div className="flex min-w-0 flex-col items-start gap-1.5 overflow-hidden">
-                      <MiniTrack track={c.track} />
-                      <StageCountPill
-                        count={c.stages_total}
-                        onClick={() => openStagesDrawer(c)}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-[13.5px] font-semibold text-foreground">
-                        {closed
-                          ? `Milestone ${c.status.toLowerCase()}`
-                          : c.current_stage
-                            ? `Step ${c.current_stage}`
-                            : c.stages_total
-                              ? "All steps closed"
-                              : "No stages yet"}
-                      </p>
-                      <p className="text-[12px] text-muted">
-                        {c.owner_name || "No owner"} · {c.open_tasks} open task
-                        {c.open_tasks === 1 ? "" : "s"}
-                      </p>
-                    </div>
-                    <div className="min-w-0">
-                      {c.ball && !closed ? (
-                        <span
-                          className={`inline-flex h-6 max-w-full items-center truncate rounded-full px-2.5 text-[12px] font-semibold ${
-                            c.ball_is_authority && !c.also_with.length
-                              ? "bg-warning-soft text-warning-text"
-                              : "bg-primary/10 text-primary"
-                          }`}
-                        >
-                          {c.ball}
-                        </span>
-                      ) : (
-                        <span className="text-[12px] text-muted">
-                          {closed ? c.status : "—"}
-                        </span>
-                      )}
-                      {c.also_with.length > 0 && (
-                        <p className="mt-1 truncate text-[12px] font-medium text-warning-text">
-                          Also with {c.also_with.join(", ")}
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      {c.forecast_end || c.target_date ? (
-                        <>
-                          <p
-                            className={`text-[13.5px] font-semibold tabular-nums ${
-                              late ? "text-danger-text" : "text-foreground"
-                            }`}
-                          >
-                            {fmtDate(c.forecast_end || c.target_date)}
-                          </p>
-                          <p className="text-[12px] text-muted">
-                            {late
-                              ? `${c.slip_days} day${c.slip_days === 1 ? "" : "s"} behind plan`
-                              : closed
-                                ? "Target date"
-                                : "On plan"}
-                          </p>
-                        </>
-                      ) : (
-                        <span className="text-[12px] text-muted">No dates</span>
-                      )}
-                    </div>
-                  </Link>
+                    </>
+                  ) : (
+                    <span className="text-sm text-muted">No dates</span>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-1.5 px-4 pb-3 sm:shrink-0 lg:w-[258px] lg:px-0 lg:pb-0 lg:pr-4">
+                <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => {
@@ -502,7 +625,7 @@ export function MilestoneCloneClient({
                     }}
                     aria-label={`Log daily activity for ${c.case_no}`}
                     title="Log daily activity"
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2.5 text-[12px] font-semibold text-accent-soft-text hover:bg-accent-soft/65 whitespace-nowrap cursor-pointer"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2.5 text-xs font-semibold text-accent-soft-text hover:bg-accent-soft/65 whitespace-nowrap cursor-pointer"
                   >
                     <Activity className="h-3.5 w-3.5" aria-hidden />
                     <span>Activity</span>

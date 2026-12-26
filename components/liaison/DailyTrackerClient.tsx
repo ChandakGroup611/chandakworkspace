@@ -481,7 +481,7 @@ export function DailyTrackerClient({
                 type="search"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search activity, T-no, milestone or person"
+                placeholder="Search project, milestone, owner…"
                 className={`${fieldClass} pl-8`}
               />
             </label>
@@ -717,52 +717,52 @@ export function DailyTrackerClient({
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="max-w-[180px] break-words px-3 py-2.5">
+                        <td className="max-w-[200px] break-words px-3 py-2.5">
                           {p.h1Note ? (
-                            <div className="space-y-0.5">
+                            <div className="space-y-1">
                               {p.h1Cat && (
-                                <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                                <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
                                   {p.h1Cat}
                                 </span>
                               )}
-                              <div className="whitespace-pre-line text-[12px] leading-snug text-foreground">
+                              <div className="whitespace-pre-line text-sm leading-snug text-foreground">
                                 {p.h1Note}
                               </div>
                             </div>
                           ) : (
-                            <span className="text-muted">—</span>
+                            <span className="text-sm text-muted">—</span>
                           )}
                         </td>
-                        <td className="max-w-[180px] break-words px-3 py-2.5">
+                        <td className="max-w-[200px] break-words px-3 py-2.5">
                           {p.h2Note ? (
-                            <div className="space-y-0.5">
+                            <div className="space-y-1">
                               {p.h2Cat && (
-                                <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                                <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
                                   {p.h2Cat}
                                 </span>
                               )}
-                              <div className="whitespace-pre-line text-[12px] leading-snug text-foreground">
+                              <div className="whitespace-pre-line text-sm leading-snug text-foreground">
                                 {p.h2Note}
                               </div>
                             </div>
                           ) : (
-                            <span className="text-muted">—</span>
+                            <span className="text-sm text-muted">—</span>
                           )}
                         </td>
-                        <td className="max-w-[180px] break-words px-3 py-2.5">
+                        <td className="max-w-[200px] break-words px-3 py-2.5">
                           {p.fdNote ? (
-                            <div className="space-y-0.5">
+                            <div className="space-y-1">
                               {p.fdCat && (
-                                <span className="inline-flex items-center rounded-full bg-sunken px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                                <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
                                   {p.fdCat}
                                 </span>
                               )}
-                              <div className="whitespace-pre-line text-[12px] leading-snug text-foreground">
+                              <div className="whitespace-pre-line text-sm leading-snug text-foreground">
                                 {p.fdNote}
                               </div>
                             </div>
                           ) : (
-                            <span className="text-muted">—</span>
+                            <span className="text-sm text-muted">—</span>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">

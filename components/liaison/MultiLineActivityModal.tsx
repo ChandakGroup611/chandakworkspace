@@ -617,13 +617,13 @@ export function MultiLineActivityModal({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl overflow-y-auto">
           <DialogHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
               <div>
                 <DialogTitle>{titleText}</DialogTitle>
-                <p className="text-[12px] text-muted">
+                <p className="mt-0.5 text-xs text-muted">
                   {isView
-                    ? "Read-only view matching the exact activity form."
-                    : "Note text controls freeze: filling 1st or 2nd Half Note freezes Full Day; filling Full Day Note freezes 1st & 2nd Half."}
+                    ? "Read-only view matching the activity form."
+                    : "Enter 1st/2nd Half or Full Day — the other side locks automatically."}
                 </p>
               </div>
               <label className="flex items-center gap-2 text-[12px] font-semibold text-foreground">
@@ -693,14 +693,6 @@ export function MultiLineActivityModal({
                       </button>
                     );
                   })}
-                  <button
-                    type="button"
-                    onClick={addLine}
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-primary/40 bg-surface px-3 py-1.5 text-[12px] font-semibold text-primary hover:bg-accent-soft"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    New line
-                  </button>
                 </div>
               )}
 

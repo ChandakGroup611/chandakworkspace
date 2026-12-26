@@ -233,24 +233,52 @@ export function Gantt({
         </span>
       </div>
 
-      <p className="mb-1.5 text-[12px] text-muted sm:hidden">Swipe the chart sideways to see all dates.</p>
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-xs text-subtle">
+        {tones.map((t) => (
+          <span key={t.label} className="inline-flex items-center gap-1.5 font-medium">
+            <span className="h-2.5 w-4 rounded-sm" style={{ background: t.color }} aria-hidden /> {t.label}
+          </span>
+        ))}
+        {groupLegend &&
+          !tones.length &&
+          Array.from(colours.entries()).map(([name, color]) => (
+            <span key={name} className="inline-flex items-center gap-1.5 font-medium">
+              <span className="h-2.5 w-4 rounded-sm" style={{ background: color }} aria-hidden /> {name}
+            </span>
+          ))}
+        {rows.some((r) => r.milestone) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45 bg-subtle" aria-hidden /> Milestone</span>}
+        {rows.some((r) => r.progress != null) && <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-4 overflow-hidden rounded-sm bg-subtle/40" aria-hidden><span className="absolute inset-y-0 left-0 w-1/2 bg-subtle" /></span> Stages done</span>}
+        {rows.some((r) => r.marker) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-heading/60" aria-hidden /> Target date</span>}
+        {scale === "day" && offNames.length > 0 && (
+          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")})</span>
+        )}
+        {holidaysShown && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft" aria-hidden /> Holiday{holidaysInView.length > 1 ? "s" : ""}: {holidaysInView.map(holName).join(", ")}
+          </span>
+        )}
+        {todayX !== null && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>}
+        {behind > 0 && <span className="inline-flex items-center gap-1.5 font-semibold text-danger-text"><span className="h-2.5 w-4 rounded-sm ring-2 ring-inset ring-danger" aria-hidden /> Behind plan</span>}
+      </div>
+
+      <p className="mb-1.5 text-xs text-muted sm:hidden">Swipe the chart sideways to see all dates.</p>
       <div className="max-h-[70vh] overflow-auto rounded-lg border border-border">
-        <table className="min-w-max border-collapse text-[12.5px]">
+        <table className="min-w-max border-collapse text-sm">
           <thead className="sticky top-0 z-[3]">
-            <tr className="bg-sunken text-left text-[12px] text-subtle">
-              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-0 z-[2] w-10 border-b border-r border-border bg-sunken px-2 py-1.5 font-medium">#</th>
-              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-10 z-[2] min-w-[150px] max-w-[170px] border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:min-w-[220px] sm:max-w-[260px]">{labelHead}</th>
-              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">{groupHead}</th>
-              {ownerHead && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">{ownerHead}</th>}
-              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">Dates</th>
-              <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2 py-1.5 font-medium sm:table-cell">Days</th>
+            <tr className="bg-sunken text-left text-xs text-muted">
+              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-0 z-[2] min-w-[78px] whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium">#</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-[78px] z-[2] min-w-[160px] max-w-[190px] border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:min-w-[220px] sm:max-w-[260px]">{labelHead}</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">{groupHead}</th>
+              {ownerHead && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">{ownerHead}</th>}
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">Dates</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">Days</th>
               {top.map((m, i) => (
-                <th key={`${m.label}-${i}`} colSpan={m.span} className="border-b border-r border-border bg-sunken px-1 py-1 text-center font-semibold text-heading">
+                <th key={`${m.label}-${i}`} colSpan={m.span} className="border-b border-r border-border bg-sunken px-1 py-1 text-center text-xs font-semibold text-heading">
                   {m.span * W >= 40 ? m.label : ""}
                 </th>
               ))}
             </tr>
-            <tr className="bg-sunken text-center text-[11px] tabular-nums">
+            <tr className="bg-sunken text-center text-xs tabular-nums">
               {cols.map((c) => {
                 const now = today >= c.start && today <= c.end;
                 const hol = holidaysIn(c);
@@ -269,7 +297,7 @@ export function Gantt({
               })}
             </tr>
             {scale === "day" && (
-              <tr className="bg-sunken text-center text-[11px] text-muted">
+              <tr className="bg-sunken text-center text-xs text-muted">
                 {cols.map((c) => (
                   <th key={c.start} className={`border-b border-r border-border font-normal ${holidays.has(c.start) ? "bg-warning-soft text-warning-text" : "bg-sunken"}`} style={{ width: W, minWidth: W, maxWidth: W }}>
                     {holidays.has(c.start) ? "Hol" : WEEKDAYS[new Date(toUTC(c.start)).getUTCDay()]}
@@ -293,15 +321,15 @@ export function Gantt({
               );
               return (
                 <tr key={r.id} className={`border-b border-border last:border-0 ${r.milestone ? "font-semibold" : ""}`}>
-                  <td className="sticky left-0 z-[1] border-r border-border bg-surface px-2 py-1.5 text-center tabular-nums text-muted">{r.seq}</td>
-                  <td className="sticky left-10 z-[1] max-w-[170px] border-r border-border bg-surface px-2 py-1.5 sm:max-w-[260px]">
+                  <td className="sticky left-0 z-[1] min-w-[78px] whitespace-nowrap border-r border-border bg-surface px-2.5 py-2 text-xs font-semibold tabular-nums text-primary">{r.seq}</td>
+                  <td className="sticky left-[78px] z-[1] max-w-[190px] border-r border-border bg-surface px-2.5 py-2 sm:max-w-[260px]">
                     <span className={`flex items-center gap-1.5 ${r.closed ? "text-subtle" : "text-foreground"}`}>
                       {r.closed && <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />}
                       {name}
                     </span>
-                    <span className="mt-0.5 block text-[11.5px] font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
+                    <span className="mt-0.5 block text-xs font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
                   </td>
-                  <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">
+                  <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 text-foreground sm:table-cell">
                     {r.groupHref ? (
                       <Link href={r.groupHref} className="inline-flex items-center gap-1.5 hover:text-primary hover:underline">
                         {!r.tone && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />}
@@ -315,7 +343,7 @@ export function Gantt({
                     )}
                   </td>
                   {ownerHead && (
-                    <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 text-subtle sm:table-cell">
+                    <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 text-foreground sm:table-cell">
                       {r.ownerHref && r.owner ? (
                         <Link href={r.ownerHref} className="hover:text-primary hover:underline">
                           {r.owner}
@@ -325,8 +353,8 @@ export function Gantt({
                       )}
                     </td>
                   )}
-                  <td className="hidden whitespace-nowrap border-r border-border px-2 py-1.5 tabular-nums text-subtle sm:table-cell">{range(r.start, r.end)}</td>
-                  <td className="hidden border-r border-border px-2 py-1.5 text-center tabular-nums text-subtle sm:table-cell">{len ?? "—"}</td>
+                  <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 tabular-nums text-foreground sm:table-cell">{range(r.start, r.end)}</td>
+                  <td className="hidden border-r border-border px-2.5 py-2 text-center tabular-nums text-foreground sm:table-cell">{len ?? "—"}</td>
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
                       {cols.map((c, i) => (
@@ -347,39 +375,6 @@ export function Gantt({
             })}
           </tbody>
         </table>
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-subtle">
-        {tones.map((t) => (
-          <span key={t.label} className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-5 rounded-sm" style={{ background: t.color }} aria-hidden /> {t.label}
-          </span>
-        ))}
-        {groupLegend &&
-          !tones.length &&
-          Array.from(colours.entries()).map(([name, color]) => (
-            <span key={name} className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-5 rounded-sm" style={{ background: color }} aria-hidden /> {name}
-            </span>
-          ))}
-        {rows.some((r) => r.milestone) && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rotate-45 bg-subtle" aria-hidden /> Milestone</span>}
-        {rows.some((r) => r.progress != null) && <span className="inline-flex items-center gap-1.5"><span className="relative h-2.5 w-5 overflow-hidden rounded-sm bg-subtle/40" aria-hidden><span className="absolute inset-y-0 left-0 w-1/2 bg-subtle" /></span> Share of stages done</span>}
-        {rows.some((r) => r.marker) && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-0.5 bg-heading/60" aria-hidden /> Target date</span>}
-        {scale === "day" && offNames.length > 0 && (
-          <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 border border-border bg-sunken" aria-hidden /> Weekly off ({offNames.join(", ")})</span>
-        )}
-        {holidaysShown && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft" aria-hidden /> Holiday{holidaysInView.length > 1 ? "s" : ""}: {holidaysInView.map(holName).join(", ")}
-          </span>
-        )}
-        {regionalInView.length > 0 && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 border border-warning-border bg-warning-soft/60" aria-hidden /> Regional holiday{regionalInView.length > 1 ? "s" : ""}, on their rows only: {regionalInView.map(holName).join(", ")}
-          </span>
-        )}
-        {todayX !== null && <span className="inline-flex items-center gap-1.5"><span className="h-3 w-px bg-primary" aria-hidden /> Today</span>}
-        {behind > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-sm ring-2 ring-inset ring-danger" aria-hidden /> Behind plan</span>}
       </div>
     </div>
   );

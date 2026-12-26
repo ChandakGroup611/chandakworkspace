@@ -183,58 +183,58 @@ function buildColumns(today: string, selfReturn: string) {
     { key: "owner", header: "Owner", value: (r) => r.user_name, width: 18 },
     {
       key: "h1",
-      header: "1st Half (Category + Note)",
+      header: "1st Half",
       value: (r) => (r.h1_note ? (r.h1_cat ? `${r.h1_cat} · ${r.h1_note}` : r.h1_note) : "—"),
       cell: (r) =>
         r.h1_note ? (
-          <div className="max-w-[230px] space-y-0.5 break-words">
+          <div className="max-w-[230px] space-y-1 break-words">
             {r.h1_cat && (
-              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
                 {r.h1_cat}
               </span>
             )}
-            <div className="whitespace-pre-wrap text-[12px] text-foreground">{r.h1_note}</div>
+            <div className="whitespace-pre-wrap text-sm text-foreground">{r.h1_note}</div>
           </div>
         ) : (
-          <span className="text-muted">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
       width: 30,
     },
     {
       key: "h2",
-      header: "2nd Half (Category + Note)",
+      header: "2nd Half",
       value: (r) => (r.h2_note ? (r.h2_cat ? `${r.h2_cat} · ${r.h2_note}` : r.h2_note) : "—"),
       cell: (r) =>
         r.h2_note ? (
-          <div className="max-w-[230px] space-y-0.5 break-words">
+          <div className="max-w-[230px] space-y-1 break-words">
             {r.h2_cat && (
-              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
                 {r.h2_cat}
               </span>
             )}
-            <div className="whitespace-pre-wrap text-[12px] text-foreground">{r.h2_note}</div>
+            <div className="whitespace-pre-wrap text-sm text-foreground">{r.h2_note}</div>
           </div>
         ) : (
-          <span className="text-muted">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
       width: 30,
     },
     {
       key: "fd",
-      header: "Full Day (Category + Note)",
+      header: "Full Day",
       value: (r) => (r.fd_note ? (r.fd_cat ? `${r.fd_cat} · ${r.fd_note}` : r.fd_note) : "—"),
       cell: (r) =>
         r.fd_note ? (
-          <div className="max-w-[230px] space-y-0.5 break-words">
+          <div className="max-w-[230px] space-y-1 break-words">
             {r.fd_cat && (
-              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
                 {r.fd_cat}
               </span>
             )}
-            <div className="whitespace-pre-wrap text-[12px] text-foreground">{r.fd_note}</div>
+            <div className="whitespace-pre-wrap text-sm text-foreground">{r.fd_note}</div>
           </div>
         ) : (
-          <span className="text-muted">—</span>
+          <span className="text-sm text-muted">—</span>
         ),
       width: 30,
     },
@@ -904,7 +904,7 @@ export function ReportsClient({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <label className="relative block sm:col-span-2 lg:col-span-2 xl:col-span-2">
             <span className="sr-only">Search report rows</span>
             <Search
@@ -1013,9 +1013,17 @@ export function ReportsClient({
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
             compact
-            title={query || activeFilterCount > 0 ? "No matching report rows" : `No ${TITLES[tab].tab.toLowerCase()} to show`}
+            title={
+              tab === "daily" && (query || activeFilterCount > 0)
+                ? "No matching daily activities"
+                : tab === "letters" && !query && caseIds.length === 0
+                  ? "No letters awaiting reply right now"
+                  : tab === "stages" && !query && caseIds.length === 0
+                    ? "No stage delays to show"
+                    : `No ${TITLES[tab].tab.toLowerCase()} to show`
+            }
             action={
-              activeFilterCount > 0 ? (
+              (tab === "daily" && activeFilterCount > 0) || (tab !== "daily" && (query || caseIds.length > 0)) ? (
                 <AppButton size="sm" variant="secondary" onClick={resetFilters}>
                   Reset filters
                 </AppButton>

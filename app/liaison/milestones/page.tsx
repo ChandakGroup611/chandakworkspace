@@ -67,7 +67,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         query={new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "new" && typeof v === "string" && v) as [string, string][]).toString()}
         items={[
           { label: "In progress", set: { status: "open" }, count: res.data.filter((c) => c.status !== "Closed" && c.status !== "Dropped").length },
-          { label: "Behind plan", set: { behind: "1" }, count: res.data.filter((c) => c.overdue_stages > 0).length },
+          { label: "Behind plan", set: { behind: "1" }, count: res.data.filter((c) => c.overdue_stages > 0 || (c.slip_days > 0 && c.status !== "Closed" && c.status !== "Dropped")).length },
           { label: "With an authority", set: { with: "authority" }, count: res.data.filter((c) => c.ball_is_authority).length },
         ]}
       />
