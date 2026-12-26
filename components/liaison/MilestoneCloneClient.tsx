@@ -4,12 +4,15 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Activity, Check, CheckSquare, ChevronRight, Copy, Diamond, Download, Layers, Loader2, Pencil } from "lucide-react";
+import { Activity, Check, CheckSquare, ChevronRight, Copy, Diamond, Download, Layers, Loader2, Pencil, Trash2 } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
 import {
+  bulkDeleteLiaisonCases,
   cloneLiaisonMilestones,
   getMilestoneStagesForDrawer,
+  previewBulkDeleteLiaisonCases,
   saveProjectAsPreDefinedTemplate,
+  type BulkDeleteMilestonePreview,
   type DrawerStageRow,
 } from "@/lib/actions/liaison";
 import { AppButton } from "@/components/ui/AppButton";
@@ -160,6 +163,58 @@ export function MilestoneCloneClient({
   };
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkDelOpen, setBulkDelOpen] = useState(false);
+  const [bulkDelLoading, setBulkDelLoading] = useState(false);
+  const [bulkDelPreview, setBulkDelPreview] = useState<BulkDeleteMilestonePreview | null>(null);
+  const [bulkDelReason, setBulkDelReason] = useState("");
+  const [bulkDelBusy, setBulkDelBusy] = useState(false);
+
+  const openBulkDeleteModal = async () => {
+    if (selectedIds.length === 0) return;
+    setBulkDelOpen(true);
+    setBulkDelLoading(true);
+    setBulkDelPreview(null);
+    setBulkDelReason("");
+    try {
+      const res = await previewBulkDeleteLiaisonCases(selectedIds);
+      if (!res.success) {
+        toast.error(res.error);
+        setBulkDelOpen(false);
+        return;
+      }
+      setBulkDelPreview(res.data);
+    } catch {
+      toast.error("Could not load milestone delete preview.");
+      setBulkDelOpen(false);
+    } finally {
+      setBulkDelLoading(false);
+    }
+  };
+
+  const confirmBulkDelete = async () => {
+    if (!bulkDelPreview || !bulkDelReason.trim()) return;
+    setBulkDelBusy(true);
+    try {
+      const ids = bulkDelPreview.items.map((x) => x.id);
+      const res = await bulkDeleteLiaisonCases(ids, bulkDelReason.trim());
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(
+        `Deleted ${res.data.deletedMilestones} milestone(s), ${res.data.deletedStages} stage(s) & ${res.data.deletedActivities} activity log(s).`
+      );
+      setBulkDelOpen(false);
+      setBulkDelPreview(null);
+      setBulkDelReason("");
+      setSelectedIds([]);
+      router.refresh();
+    } catch {
+      toast.error("Bulk delete failed.");
+    } finally {
+      setBulkDelBusy(false);
+    }
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [modalSourceIds, setModalSourceIds] = useState<string[]>([]);
   const [targetProjectId, setTargetProjectId] = useState<string>(projects[0]?.id || "");
@@ -327,13 +382,13 @@ export function MilestoneCloneClient({
         </div>
       )}
 
-      {/* Bulk Clone bar removed in favor of Save as template on Timeline */}
-      {false && canCreate && selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5">
+      {/* Bulk Selection Bar (Delete selected milestones with stage & activity preview) */}
+      {canDelete && selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger-border bg-danger-soft/40 px-4 py-2.5">
           <span className="text-xs sm:text-sm font-semibold text-foreground">
             {selectedIds.length} milestone{selectedIds.length === 1 ? "" : "s"} selected
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <AppButton
               type="button"
               variant="outline"
@@ -344,12 +399,13 @@ export function MilestoneCloneClient({
             </AppButton>
             <AppButton
               type="button"
+              variant="danger"
               size="sm"
-              onClick={() => openCloneModal(selectedIds)}
+              onClick={openBulkDeleteModal}
               className="gap-1.5"
             >
-              <Copy className="h-3.5 w-3.5" aria-hidden />
-              Clone selected ({selectedIds.length})
+              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+              Delete selected ({selectedIds.length})
             </AppButton>
           </div>
         </div>
@@ -878,6 +934,103 @@ export function MilestoneCloneClient({
               onClick={handleSaveProjectPack}
             >
               Save template
+            </AppButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Impact Preview Modal */}
+      <Dialog
+        open={bulkDelOpen}
+        onOpenChange={(open) => {
+          if (!open && !bulkDelBusy) {
+            setBulkDelOpen(false);
+            setBulkDelPreview(null);
+            setBulkDelReason("");
+          }
+        }}
+      >
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-danger-text">
+              <Trash2 className="h-4 w-4" aria-hidden />
+              Delete selected milestones?
+            </DialogTitle>
+          </DialogHeader>
+          {bulkDelLoading ? (
+            <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              Checking linked stages and daily activities…
+            </div>
+          ) : bulkDelPreview ? (
+            <div className="space-y-3 text-sm">
+              <div className="rounded-lg border border-danger-border bg-danger-soft/45 px-3 py-2.5 text-xs text-danger-text">
+                Deleting{" "}
+                <strong>
+                  {bulkDelPreview.items.length} milestone{bulkDelPreview.items.length === 1 ? "" : "s"}
+                </strong>{" "}
+                will also remove{" "}
+                <strong>
+                  {bulkDelPreview.totalStages} stage{bulkDelPreview.totalStages === 1 ? "" : "s"}
+                </strong>{" "}
+                and{" "}
+                <strong>
+                  {bulkDelPreview.totalActivities} daily activit
+                  {bulkDelPreview.totalActivities === 1 ? "y" : "ies"}
+                </strong>{" "}
+                linked to them.
+              </div>
+              <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface">
+                {bulkDelPreview.items.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono font-semibold text-primary mr-1.5">{item.case_no}</span>
+                      <span className="font-medium text-heading break-words">{item.title}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="rounded-full border border-border bg-sunken px-2 py-0.5 font-semibold text-foreground tabular-nums">
+                        {item.stagesCount} stage{item.stagesCount === 1 ? "" : "s"}
+                      </span>
+                      <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 font-semibold text-warning-text tabular-nums">
+                        {item.activitiesCount} activit{item.activitiesCount === 1 ? "y" : "ies"}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <label className="block space-y-1 text-xs">
+                <span className="font-semibold text-foreground">Reason for deleting *</span>
+                <input
+                  type="text"
+                  value={bulkDelReason}
+                  onChange={(e) => setBulkDelReason(e.target.value)}
+                  placeholder="e.g. Duplicate milestones created during testing"
+                  className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-foreground focus:border-primary focus:outline-none"
+                />
+              </label>
+            </div>
+          ) : null}
+          <DialogFooter className="gap-2">
+            <AppButton
+              type="button"
+              variant="outline"
+              disabled={bulkDelBusy}
+              onClick={() => {
+                setBulkDelOpen(false);
+                setBulkDelPreview(null);
+                setBulkDelReason("");
+              }}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="button"
+              variant="danger"
+              isLoading={bulkDelBusy}
+              disabled={bulkDelLoading || !bulkDelPreview || !bulkDelReason.trim()}
+              onClick={confirmBulkDelete}
+            >
+              Delete all ({bulkDelPreview?.items.length || selectedIds.length})
             </AppButton>
           </DialogFooter>
         </DialogContent>

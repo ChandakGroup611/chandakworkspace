@@ -3217,6 +3217,235 @@ export async function deleteLiaisonCase(caseId: string, reason: string): Promise
   return ok({ id: caseId });
 }
 
+export interface BulkDeleteMilestonePreviewItem {
+  id: string;
+  case_no: string;
+  title: string;
+  stagesCount: number;
+  activitiesCount: number;
+}
+
+export interface BulkDeleteMilestonePreview {
+  items: BulkDeleteMilestonePreviewItem[];
+  totalStages: number;
+  totalActivities: number;
+}
+
+/** Previews exact Stage and Daily Activity counts that will be removed when bulk-deleting milestones. */
+export async function previewBulkDeleteLiaisonCases(
+  caseIds: string[]
+): Promise<Result<BulkDeleteMilestonePreview>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const uniqueIds = Array.from(new Set((caseIds || []).filter((id) => UUID_RE.test(String(id)))));
+  if (uniqueIds.length === 0) return fail("Select at least one milestone.");
+
+  const { data: cases, error } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, project_id")
+    .in("id", uniqueIds)
+    .eq("is_deleted", false);
+  if (error) return fail(error.message);
+  if (!cases || cases.length === 0) return fail("No matching milestones found.");
+
+  const authorized: { id: string; case_no: string; title: string; project_id: string }[] = [];
+  for (const c of cases) {
+    if (!inScope(ctx, c.project_id)) continue;
+    const allowed = await canLiaison(ctx.userId, "LIAISON_CASE_DELETE", { project_id: c.project_id });
+    if (!allowed) return fail(`Your role cannot delete milestone ${c.case_no}.`);
+    authorized.push({
+      id: String(c.id),
+      case_no: String(c.case_no),
+      title: String(c.title),
+      project_id: String(c.project_id),
+    });
+  }
+  if (authorized.length === 0) return fail("You do not have permission to delete these milestones.");
+
+  const authIds = authorized.map((c) => c.id);
+  const [{ data: stageRows }, { data: logRows }] = await Promise.all([
+    supabaseAdmin.from("liaison_case_stages").select("id, case_id").in("case_id", authIds),
+    supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("id, case_id, stage_id")
+      .in("case_id", authIds)
+      .eq("is_deleted", false),
+  ]);
+
+  const stagesByCase = new Map<string, number>();
+  const stageToCase = new Map<string, string>();
+  for (const s of stageRows || []) {
+    const cid = String(s.case_id);
+    stagesByCase.set(cid, (stagesByCase.get(cid) || 0) + 1);
+    stageToCase.set(String(s.id), cid);
+  }
+
+  const seenLogIds = new Set<string>();
+  const activitiesByCase = new Map<string, number>();
+  for (const l of logRows || []) {
+    const lid = String(l.id);
+    if (seenLogIds.has(lid)) continue;
+    seenLogIds.add(lid);
+    const cid = (l.case_id && String(l.case_id)) || (l.stage_id ? stageToCase.get(String(l.stage_id)) : undefined);
+    if (cid) activitiesByCase.set(cid, (activitiesByCase.get(cid) || 0) + 1);
+  }
+
+  // Also count activities linked solely via stage_id (where case_id might be null)
+  const stageIds = Array.from(stageToCase.keys());
+  if (stageIds.length > 0) {
+    const { data: stageLogs } = await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("id, stage_id")
+      .in("stage_id", stageIds)
+      .eq("is_deleted", false);
+    for (const l of stageLogs || []) {
+      const lid = String(l.id);
+      if (seenLogIds.has(lid)) continue;
+      seenLogIds.add(lid);
+      const cid = l.stage_id ? stageToCase.get(String(l.stage_id)) : undefined;
+      if (cid) activitiesByCase.set(cid, (activitiesByCase.get(cid) || 0) + 1);
+    }
+  }
+
+  let totalStages = 0;
+  let totalActivities = 0;
+  const items: BulkDeleteMilestonePreviewItem[] = authorized.map((c) => {
+    const sc = stagesByCase.get(c.id) || 0;
+    const ac = activitiesByCase.get(c.id) || 0;
+    totalStages += sc;
+    totalActivities += ac;
+    return {
+      id: c.id,
+      case_no: c.case_no,
+      title: c.title,
+      stagesCount: sc,
+      activitiesCount: ac,
+    };
+  });
+
+  return ok({ items, totalStages, totalActivities });
+}
+
+/** Bulk-deletes selected milestones along with all their linked stages and daily activity logs. */
+export async function bulkDeleteLiaisonCases(
+  caseIds: string[],
+  reason: string
+): Promise<Result<{ deletedMilestones: number; deletedStages: number; deletedActivities: number }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const why = (reason || "").trim();
+  if (!why) return fail("Give a reason for deleting these milestones.");
+  const uniqueIds = Array.from(new Set((caseIds || []).filter((id) => UUID_RE.test(String(id)))));
+  if (uniqueIds.length === 0) return fail("Select at least one milestone.");
+
+  const { data: cases, error } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, project_id")
+    .in("id", uniqueIds)
+    .eq("is_deleted", false);
+  if (error) return fail(error.message);
+  if (!cases || cases.length === 0) return fail("No matching milestones found.");
+
+  const authorized: { id: string; case_no: string; title: string; project_id: string }[] = [];
+  for (const c of cases) {
+    if (!inScope(ctx, c.project_id)) continue;
+    const allowed = await canLiaison(ctx.userId, "LIAISON_CASE_DELETE", { project_id: c.project_id });
+    if (!allowed) return fail(`Your role cannot delete milestone ${c.case_no}.`);
+    authorized.push({
+      id: String(c.id),
+      case_no: String(c.case_no),
+      title: String(c.title),
+      project_id: String(c.project_id),
+    });
+  }
+  if (authorized.length === 0) return fail("You do not have permission to delete these milestones.");
+
+  const authIds = authorized.map((c) => c.id);
+  const now = new Date().toISOString();
+
+  // 1. Collect linked stage IDs
+  const { data: stageRows } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id")
+    .in("case_id", authIds);
+  const stageIds = (stageRows || []).map((s: any) => String(s.id));
+
+  // 2. Soft-delete linked daily activity logs (by case_id OR stage_id)
+  let deletedActivities = 0;
+  const { data: delByCase } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .update({ is_deleted: true, updated_at: now })
+    .in("case_id", authIds)
+    .eq("is_deleted", false)
+    .select("id");
+  deletedActivities += (delByCase || []).length;
+
+  if (stageIds.length > 0) {
+    const { data: delByStage } = await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .update({ is_deleted: true, updated_at: now })
+      .in("stage_id", stageIds)
+      .eq("is_deleted", false)
+      .select("id");
+    deletedActivities += (delByStage || []).length;
+  }
+
+  // 3. Delete linked stages (matches single deleteLiaisonCase sequence)
+  let deletedStages = 0;
+  if (stageIds.length > 0) {
+    const { error: stageDelErr } = await supabaseAdmin
+      .from("liaison_case_stages")
+      .delete()
+      .in("id", stageIds);
+    if (stageDelErr) return fail(stageDelErr.message);
+    deletedStages = stageIds.length;
+  }
+
+  // 4. Soft-delete milestones (safe for Recycle Bin)
+  let caseDelErr = (
+    await supabaseAdmin
+      .from("liaison_cases")
+      .update({ is_deleted: true, deleted_at: now, deleted_by: ctx.userId, delete_reason: why, updated_at: now })
+      .in("id", authIds)
+  ).error;
+  if (caseDelErr && /deleted_(at|by)|delete_reason/.test(caseDelErr.message)) {
+    caseDelErr = (
+      await supabaseAdmin
+        .from("liaison_cases")
+        .update({ is_deleted: true, updated_at: now })
+        .in("id", authIds)
+    ).error;
+  }
+  if (caseDelErr) return fail(caseDelErr.message);
+
+  // 5. Write audit trail
+  await writeAudit(
+    ctx,
+    authorized.map((c) => ({
+      entity_type: "case",
+      entity_id: c.id,
+      case_id: c.id,
+      action: "Milestone bulk deleted",
+      field_label: "Milestone",
+      old_display: `${c.case_no} ${c.title}`,
+      new_display: "Deleted (with linked stages & activities)",
+      reason: why,
+    }))
+  );
+
+  revalidatePath("/liaison");
+  revalidatePath("/liaison/milestones");
+  revalidatePath("/liaison/daily-tracker");
+  revalidatePath("/liaison/reports");
+  revalidatePath("/liaison/timeline");
+  revalidatePath("/liaison/recycle-bin");
+  return ok({
+    deletedMilestones: authorized.length,
+    deletedStages,
+    deletedActivities,
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Masters                                                             */
 /* ------------------------------------------------------------------ */
