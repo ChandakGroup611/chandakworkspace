@@ -32,6 +32,8 @@ export interface ReportRun {
   ok: boolean;
   recipients: number;
   error?: string;
+  snapshot_token?: string;
+  revoked_at?: string;
 }
 
 export interface ReportSchedule {
@@ -1036,14 +1038,34 @@ export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: n
   return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames, snapshotUrl), snapshotUrl, attachments };
 }
 
+/** Extracts the lr-… token from a snapshot share URL, or null. */
+export function extractSnapshotToken(url: string | null): string | null {
+  if (!url) return null;
+  const m = url.match(/\/share\/(lr-[A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+/** Builds and sends one schedule's report, returning any error plus the saved snapshot token. */
+export async function sendScheduleWithToken(
+  s: ReportSchedule,
+  to: string[],
+  cc: string[]
+): Promise<{ error: string | null; snapshotToken: string | null }> {
+  try {
+    const { subject, html, snapshotUrl, attachments } = await renderSchedule(s, {
+      withExcel: Boolean(s.sections.attach_excel),
+    });
+    const error = await sendReportEmail(to, cc, subject, html, attachments);
+    return { error, snapshotToken: extractSnapshotToken(snapshotUrl) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e), snapshotToken: null };
+  }
+}
+
 /** Builds and sends one schedule's report. Returns null when sent, else the error. */
 export async function sendSchedule(s: ReportSchedule, to: string[], cc: string[]): Promise<string | null> {
-  try {
-    const { subject, html, attachments } = await renderSchedule(s, { withExcel: Boolean(s.sections.attach_excel) });
-    return await sendReportEmail(to, cc, subject, html, attachments);
-  } catch (e) {
-    return e instanceof Error ? e.message : String(e);
-  }
+  const { error } = await sendScheduleWithToken(s, to, cc);
+  return error;
 }
 
 /** Job loop: sends every schedule that is due now, once per slot. */
@@ -1066,8 +1088,15 @@ export async function runDueReportSchedules(now = new Date()): Promise<{ sent: n
   let failed = 0;
   const runs = new Map<string, ReportRun>();
   for (const { s } of due) {
-    const e = await sendSchedule(s, s.to, s.cc);
-    runs.set(s.id, { at: new Date().toISOString(), kind: "scheduled", ok: !e, recipients: s.to.length + s.cc.length, ...(e ? { error: e.slice(0, 300) } : {}) });
+    const { error: e, snapshotToken } = await sendScheduleWithToken(s, s.to, s.cc);
+    runs.set(s.id, {
+      at: new Date().toISOString(),
+      kind: "scheduled",
+      ok: !e,
+      recipients: s.to.length + s.cc.length,
+      ...(e ? { error: e.slice(0, 300) } : {}),
+      ...(snapshotToken ? { snapshot_token: snapshotToken } : {}),
+    });
     if (e) failed += 1;
     else sent += 1;
   }
@@ -1318,6 +1347,17 @@ export async function readSnapshot(token: string): Promise<ReportSnapshot | null
   const snap = (data?.value_json || null) as ReportSnapshot | null;
   if (!snap || !snap.expires_at || Date.parse(snap.expires_at) < Date.now()) return null;
   return snap;
+}
+
+/** Immediately revokes a sent report link so it can no longer be opened. Returns null on success, else error message. */
+export async function revokeSnapshot(token: string): Promise<string | null> {
+  if (!token || !token.startsWith(SNAPSHOT_PREFIX) || token.length > 80) return "Invalid report link token.";
+  const { error } = await supabaseAdmin
+    .from("core_module_settings")
+    .delete()
+    .eq("module_key", SNAPSHOT_MODULE)
+    .eq("key", token);
+  return error ? error.message : null;
 }
 
 /** Removes copies whose links have expired. */

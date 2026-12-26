@@ -3,12 +3,13 @@
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Eye, Mail, Pause, Pencil, Play, Plus, Send, Trash2, X } from "lucide-react";
+import { Eye, Link2Off, Mail, Pause, Pencil, Play, Plus, Send, Trash2, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import {
   deleteLiaisonReportSchedule,
   previewLiaisonReportSchedule,
+  revokeLiaisonReportSnapshot,
   saveLiaisonReportSchedule,
   sendLiaisonReportSchedule,
   setLiaisonReportScheduleActive,
@@ -431,6 +432,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                           <th className="px-3 py-2 font-medium">Kind</th>
                           <th className="px-3 py-2 font-medium">People</th>
                           <th className="px-3 py-2 font-medium">Result</th>
+                          <th className="px-3 py-2 text-right font-medium">Report link</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -440,6 +442,40 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                             <td className="px-3 py-2">{h.kind === "test" ? "Test" : h.kind === "now" ? "Sent by hand" : "Scheduled"}</td>
                             <td className="px-3 py-2 tabular-nums">{h.recipients}</td>
                             <td className={`px-3 py-2 ${h.ok ? "" : "text-[var(--status-behind-text)]"}`}>{h.ok ? "Sent" : h.error || "Failed"}</td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right">
+                              {h.revoked_at ? (
+                                <span className="inline-block rounded-full border border-border bg-sunken px-2 py-0.5 text-[11.5px] font-medium text-muted">
+                                  Revoked
+                                </span>
+                              ) : h.snapshot_token && h.ok ? (
+                                <AppButton
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={pending}
+                                  leftIcon={<Link2Off className="h-3.5 w-3.5" />}
+                                  onClick={async () => {
+                                    if (
+                                      await confirmAction({
+                                        title: "Revoke this report link?",
+                                        description:
+                                          "Anyone holding the link from this email will immediately see 'Report link expired or unavailable'. This can't be undone.",
+                                        confirmLabel: "Revoke link",
+                                        tone: "danger",
+                                      })
+                                    ) {
+                                      run(
+                                        () => revokeLiaisonReportSnapshot(s.id, h.snapshot_token!),
+                                        "Report link revoked"
+                                      );
+                                    }
+                                  }}
+                                >
+                                  Revoke link
+                                </AppButton>
+                              ) : (
+                                <span className="text-muted">—</span>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>

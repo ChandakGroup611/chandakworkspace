@@ -8,7 +8,8 @@ import {
   nextSend,
   readSchedules,
   renderSchedule,
-  sendSchedule,
+  revokeSnapshot,
+  sendScheduleWithToken,
   slotToSkip,
   withRun,
   writeSchedules,
@@ -177,15 +178,55 @@ export async function sendLiaisonReportSchedule(id: string, kind: "test" | "now"
   const to = kind === "test" ? cleanEmails([c.data.email]) : s.to;
   const cc = kind === "test" ? [] : s.cc;
   if (!to.length) return fail("Your user has no email address.");
-  const e = await sendSchedule(s, to, cc);
+  const { error: e, snapshotToken } = await sendScheduleWithToken(s, to, cc);
   const fresh = await readSchedules();
   await writeSchedules(
-    fresh.map((x) => (x.id === id ? withRun(x, { at: new Date().toISOString(), kind, ok: !e, recipients: to.length + cc.length, ...(e ? { error: e.slice(0, 300) } : {}) }) : x)),
+    fresh.map((x) =>
+      x.id === id
+        ? withRun(x, {
+            at: new Date().toISOString(),
+            kind,
+            ok: !e,
+            recipients: to.length + cc.length,
+            ...(e ? { error: e.slice(0, 300) } : {}),
+            ...(snapshotToken ? { snapshot_token: snapshotToken } : {}),
+          })
+        : x
+    ),
     c.data.userId
   );
   revalidatePath(PATH);
   if (e) return fail(`The email was not sent: ${e}`);
   return ok({ sentTo: kind === "test" ? to[0] : `${to.length + cc.length} ${to.length + cc.length === 1 ? "person" : "people"}` });
+}
+
+/** Revokes a previously sent read-only report snapshot link immediately. */
+export async function revokeLiaisonReportSnapshot(scheduleId: string, token: string): Promise<Result<null>> {
+  const c = await scheduleContext();
+  if (!c.success) return c;
+  const list = await readSchedules();
+  const s = list.find((x) => x.id === scheduleId);
+  if (!s || !inScope(c.data, s)) return fail("Schedule not found.");
+  const target = s.history.find((h) => h.snapshot_token === token);
+  if (!target) return fail("Report link not found in this schedule's history.");
+  if (target.revoked_at) return ok(null);
+  const delErr = await revokeSnapshot(token);
+  if (delErr) return fail(delErr);
+  const revokedAt = new Date().toISOString();
+  const err = await writeSchedules(
+    list.map((x) =>
+      x.id === scheduleId
+        ? {
+            ...x,
+            history: x.history.map((h) => (h.snapshot_token === token ? { ...h, revoked_at: revokedAt } : h)),
+          }
+        : x
+    ),
+    c.data.userId
+  );
+  if (err) return fail(err);
+  revalidatePath(PATH);
+  return ok(null);
 }
 
 /** Preview of the email for the form as it is now, saved or not. Sends nothing. */
