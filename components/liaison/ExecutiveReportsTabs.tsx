@@ -76,7 +76,7 @@ export function ExecutiveReportsTabs({ data }: { data: CommandCenterData }) {
                     <td className="px-3 py-2.5 font-medium text-heading">{q.title}</td>
                     <td className="px-3 py-2.5 text-subtle">{q.requesterName}</td>
                     <td className="px-3 py-2.5 text-subtle">{q.approverName}</td>
-                    <td className="px-3 py-2.5"><AppBadge variant={q.tone}>{q.routing}</AppBadge></td>
+                    <td className="px-3 py-2.5"><AppBadge variant={q.tone === "primary" ? "accent" : q.tone}>{q.routing}</AppBadge></td>
                     <td className="px-3 py-2.5 tabular-nums text-subtle">{q.ageDays}d</td>
                     <td className="px-4 py-2.5 text-right"><AppBadge variant="warning">{q.impactLabel}</AppBadge></td>
                   </tr>

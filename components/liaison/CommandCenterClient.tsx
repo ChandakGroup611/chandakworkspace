@@ -411,7 +411,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
                         <div className="text-[11px] text-muted">{q.subtitle}</div>
                       </td>
                       <td className="px-3 py-2.5">
-                        <AppBadge variant={q.tone}>{q.routing}</AppBadge>
+                        <AppBadge variant={q.tone === "primary" ? "accent" : q.tone}>{q.routing}</AppBadge>
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <AppBadge variant="warning">{q.impactLabel}</AppBadge>
