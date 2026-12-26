@@ -306,11 +306,23 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                     <Field label="Reason (optional)">
                       <input className={fieldClass} value={extReason} onChange={(e) => setExtReason(e.target.value)} placeholder="Why is the target date extending?" />
                     </Field>
-                    {extPreviewDays !== null && (
-                      <p className="text-[11.5px] font-medium text-warning-text tabular-nums">
-                        Will extend by +{extPreviewDays} {extPreviewDays === 1 ? "day" : "days"} vs original ({origTargetCompare ? fmtDate(origTargetCompare) : "today"})
-                      </p>
-                    )}
+                    {extPreviewDays !== null && (() => {
+                      const gov = resolveLiaisonExtensionGovernance(
+                        extPreviewDays,
+                        detail.extension_policy?.settings,
+                        detail.extension_policy?.hasCustomWorkflow
+                      );
+                      return (
+                        <p className={`text-[11.5px] font-semibold tabular-nums ${!gov.requiresWorkflow ? "text-success-text" : gov.tier === "MANAGEMENT" ? "text-warning-text" : "text-info-text"}`}>
+                          +{extPreviewDays} {extPreviewDays === 1 ? "day" : "days"} vs original ({origTargetCompare ? fmtDate(origTargetCompare) : "today"}) ·{" "}
+                          {!gov.requiresWorkflow
+                            ? "Self-approved immediately"
+                            : gov.tier === "MANAGEMENT"
+                            ? "Requires L2 · Management approval"
+                            : "Requires L1 · Liaison manager approval"}
+                        </p>
+                      );
+                    })()}
                     <div className="flex justify-end gap-2">
                       <AppButton type="button" size="sm" variant="ghost" disabled={extBusy} onClick={() => { setExtending(false); setExtDate(""); setExtReason(""); }}>Cancel</AppButton>
                       <AppButton
@@ -331,7 +343,13 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                           }
                         }}
                       >
-                        {extBusy ? "Saving…" : "Extend date"}
+                        {extBusy
+                          ? "Saving…"
+                          : extPreviewDays !== null && resolveLiaisonExtensionGovernance(extPreviewDays, detail.extension_policy?.settings, detail.extension_policy?.hasCustomWorkflow).requiresWorkflow
+                          ? resolveLiaisonExtensionGovernance(extPreviewDays, detail.extension_policy?.settings, detail.extension_policy?.hasCustomWorkflow).tier === "MANAGEMENT"
+                            ? "Submit for L2 approval"
+                            : "Submit for L1 approval"
+                          : "Extend now (Self-approved)"}
                       </AppButton>
                     </div>
                   </div>
