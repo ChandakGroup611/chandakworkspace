@@ -124,6 +124,7 @@ const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_RISK_EDIT",
   "LIAISON_RISK_DELETE",
   "LIAISON_EXPORT",
+  "LIAISON_REPORT_SCHEDULE",
   "LIAISON_DELETE",
   "LIAISON_PURGE",
   "LIAISON_TEMPLATE_CREATE",
@@ -152,6 +153,8 @@ export interface LiaisonContext {
   /** null means every project. */
   projectIds: string[] | null;
   view: LiaisonView;
+  /** Same-department user IDs for manager Timeline scoping. */
+  teamIds?: string[];
 }
 
 async function loadContext(): Promise<LiaisonContext | null> {
@@ -163,7 +166,7 @@ async function loadContext(): Promise<LiaisonContext | null> {
     isSuperAdmin(user.id),
     supabaseAdmin
       .from("user_master")
-      .select("full_name, email, department:departments(name)")
+      .select("full_name, email, department_id, department:departments(name)")
       .eq("id", user.id)
       .maybeSingle(),
   ]);
@@ -183,10 +186,30 @@ async function loadContext(): Promise<LiaisonContext | null> {
       : scope.project_ids.map(String);
 
   const has = (p: LiaisonPermission) => granted.includes(p);
-  const view: LiaisonView = has("LIAISON_MANAGE") ? "management" : has("LIAISON_APPROVE") || has("LIAISON_CASE_CREATE") ? "manager" : "user";
+  const roleCodeUpper = String(role?.role_code || (superAdmin ? "SUPER_ADMIN" : "STANDARD")).toUpperCase();
+  const isMgmtRole =
+    has("LIAISON_MANAGE") ||
+    ["SUPER_ADMIN", "LIAISON_ADMIN", "LIAISON_MANAGEMENT"].includes(roleCodeUpper);
+  const view: LiaisonView = isMgmtRole
+    ? "management"
+    : has("LIAISON_APPROVE") || has("LIAISON_CASE_CREATE")
+      ? "manager"
+      : "user";
 
   const dept = profile.data?.department as { name?: string } | { name?: string }[] | null | undefined;
   const departmentName = Array.isArray(dept) ? dept[0]?.name ?? null : dept?.name ?? null;
+  const departmentId = (profile.data as { department_id?: string | null } | null)?.department_id ?? null;
+
+  let teamIds: string[] | undefined;
+  if (view === "manager" && departmentId) {
+    const { data: deptUsers } = await supabaseAdmin
+      .from("user_master")
+      .select("id")
+      .eq("department_id", departmentId)
+      .eq("is_deleted", false)
+      .eq("is_active", true);
+    teamIds = (deptUsers || []).map((u) => String(u.id));
+  }
 
   return {
     userId: user.id,
@@ -198,6 +221,7 @@ async function loadContext(): Promise<LiaisonContext | null> {
     permissions: granted,
     projectIds,
     view,
+    teamIds,
   };
 }
 
@@ -5513,35 +5537,79 @@ export async function extendLiaisonCaseTargetDate(
   const gov = resolveLiaisonExtensionGovernance(ext.extended_days, extPolicy.settings, extPolicy.hasCustomWorkflow);
   if (gov.requiresWorkflow) {
     const tierLabel = gov.tier === "MANAGEMENT" ? "L2 · Management" : "L1 · Liaison manager";
-    const { error: reqErr } = await supabaseAdmin.from("liaison_approval_requests").insert({
-      project_id: c.project_id,
-      case_id: id,
-      request_type: "DUE_DATE_EXTENSION",
-      status: "Pending",
-      current_step_seq: 1,
-      total_steps: 1,
-      requester_id: ctx.userId,
-      title: `${c.case_no} · ${c.title}`,
-      reason: cleanReason || `Milestone ${c.case_no} target date extension (+${ext.extended_days}d)`,
-      payload_json: {
-        kind: "CASE_TARGET_EXTENSION",
-        case_id: id,
-        case_no: c.case_no,
-        case_title: c.title,
-        original_end_date: ext.original_end_date,
-        current_due_date: c.target_date,
-        requested_due_date: ext.extended_end_date,
-        extended_end_date: ext.extended_end_date,
-        extended_days: ext.extended_days,
-        add_days: ext.added_days,
-        delta_days: ext.extended_days,
-        tier: gov.tier,
-        tier_label: tierLabel,
-      },
-      created_at: nowIso,
-      updated_at: nowIso,
+    const { resolveWorkflowAndSteps, resolveApproverUserId } = await import("@/lib/actions/liaison-daily");
+    const { workflowId, steps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", c.project_id, {
+      deltaDays: ext.extended_days,
+      settings: extPolicy.settings,
     });
-    if (reqErr) return fail(reqErr.message);
+    const firstApprover = steps[0]
+      ? await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, c.project_id, ctx.userId)
+      : null;
+
+    const { data: reqRow, error: reqErr } = await supabaseAdmin
+      .from("liaison_approval_requests")
+      .insert({
+        workflow_id: workflowId,
+        project_id: c.project_id,
+        case_id: id,
+        request_type: "DUE_DATE_EXTENSION",
+        status: "Pending",
+        current_step_seq: 1,
+        total_steps: Math.max(1, steps.length),
+        current_approver_id: firstApprover,
+        requester_id: ctx.userId,
+        title: `${c.case_no} · ${c.title}`,
+        reason: cleanReason || `Milestone ${c.case_no} target date extension (+${ext.extended_days}d)`,
+        payload_json: {
+          kind: "CASE_TARGET_EXTENSION",
+          case_id: id,
+          case_no: c.case_no,
+          case_title: c.title,
+          original_end_date: ext.original_end_date,
+          current_due_date: c.target_date,
+          requested_due_date: ext.extended_end_date,
+          extended_end_date: ext.extended_end_date,
+          extended_days: ext.extended_days,
+          add_days: ext.added_days,
+          delta_days: ext.extended_days,
+          tier: gov.tier,
+          tier_label: tierLabel,
+        },
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select("id, request_no")
+      .single();
+    if (reqErr || !reqRow) return fail(reqErr?.message || "Could not submit extension approval request.");
+
+    if (steps.length) {
+      const stepLogs = await Promise.all(
+        steps.map(async (st, i) => ({
+          request_id: reqRow.id,
+          step_seq: st.seq,
+          step_label: st.step_label,
+          approver_type: st.approver_type,
+          approver_id:
+            i === 0
+              ? firstApprover
+              : await resolveApproverUserId(st.approver_type, st.specific_user_id, c.project_id, ctx.userId),
+          decision: i === 0 ? "Pending" : "Waiting",
+        }))
+      );
+      await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
+    }
+
+    if (firstApprover) {
+      await notifyLiaison(
+        [firstApprover],
+        ctx.userId,
+        `Extension approval: ${c.case_no}`,
+        `${ctx.name} requested +${ext.extended_days}d on "${c.title}" (${formatTenantDate(ext.extended_end_date)}). Review in Approvals.`,
+        `/liaison/approvals?filter=DUE_DATE_EXTENSION`,
+        "LIAISON_EXTENSION_REQUESTED"
+      );
+    }
+
     revalidatePath("/liaison/approvals");
     revalidatePath(`/liaison/cases/${id}`);
     revalidatePath(`/liaison/milestones/${id}/edit`);
@@ -5639,38 +5707,82 @@ export async function extendLiaisonStagePlanEnd(
   const gov = resolveLiaisonExtensionGovernance(ext.extended_days, extPolicy.settings, extPolicy.hasCustomWorkflow);
   if (gov.requiresWorkflow) {
     const tierLabel = gov.tier === "MANAGEMENT" ? "L2 · Management" : "L1 · Liaison manager";
-    const { error: reqErr } = await supabaseAdmin.from("liaison_approval_requests").insert({
-      project_id: c.project_id,
-      case_id: s.case_id,
-      stage_id: stageId,
-      request_type: "DUE_DATE_EXTENSION",
-      status: "Pending",
-      current_step_seq: 1,
-      total_steps: 1,
-      requester_id: ctx.userId,
-      title: `Stage ${s.seq} · ${s.name}`,
-      reason: cleanReason || `Stage ${s.seq} (${s.name}) plan end extension (+${ext.extended_days}d)`,
-      payload_json: {
-        kind: "STAGE_BOUNDARY_EXTENSION",
+    const { resolveWorkflowAndSteps, resolveApproverUserId } = await import("@/lib/actions/liaison-daily");
+    const { workflowId, steps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", c.project_id, {
+      deltaDays: ext.extended_days,
+      settings: extPolicy.settings,
+    });
+    const firstApprover = steps[0]
+      ? await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, c.project_id, ctx.userId)
+      : null;
+
+    const { data: reqRow, error: reqErr } = await supabaseAdmin
+      .from("liaison_approval_requests")
+      .insert({
+        workflow_id: workflowId,
+        project_id: c.project_id,
         case_id: s.case_id,
         stage_id: stageId,
-        stage_seq: s.seq,
-        stage_name: s.name,
-        original_end_date: ext.original_end_date,
-        current_due_date: s.planned_end,
-        requested_due_date: ext.extended_end_date,
-        requested_start: s.planned_start,
-        requested_end: ext.extended_end_date,
-        extended_days: ext.extended_days,
-        add_days: ext.added_days,
-        delta_days: ext.extended_days,
-        tier: gov.tier,
-        tier_label: tierLabel,
-      },
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
-    if (reqErr) return fail(reqErr.message);
+        request_type: "DUE_DATE_EXTENSION",
+        status: "Pending",
+        current_step_seq: 1,
+        total_steps: Math.max(1, steps.length),
+        current_approver_id: firstApprover,
+        requester_id: ctx.userId,
+        title: `Stage ${s.seq} · ${s.name}`,
+        reason: cleanReason || `Stage ${s.seq} (${s.name}) plan end extension (+${ext.extended_days}d)`,
+        payload_json: {
+          kind: "STAGE_BOUNDARY_EXTENSION",
+          case_id: s.case_id,
+          stage_id: stageId,
+          stage_seq: s.seq,
+          stage_name: s.name,
+          original_end_date: ext.original_end_date,
+          current_due_date: s.planned_end,
+          requested_due_date: ext.extended_end_date,
+          requested_start: s.planned_start,
+          requested_end: ext.extended_end_date,
+          extended_days: ext.extended_days,
+          add_days: ext.added_days,
+          delta_days: ext.extended_days,
+          tier: gov.tier,
+          tier_label: tierLabel,
+        },
+        created_at: nowIso,
+        updated_at: nowIso,
+      })
+      .select("id, request_no")
+      .single();
+    if (reqErr || !reqRow) return fail(reqErr?.message || "Could not submit stage extension approval request.");
+
+    if (steps.length) {
+      const stepLogs = await Promise.all(
+        steps.map(async (st, i) => ({
+          request_id: reqRow.id,
+          step_seq: st.seq,
+          step_label: st.step_label,
+          approver_type: st.approver_type,
+          approver_id:
+            i === 0
+              ? firstApprover
+              : await resolveApproverUserId(st.approver_type, st.specific_user_id, c.project_id, ctx.userId),
+          decision: i === 0 ? "Pending" : "Waiting",
+        }))
+      );
+      await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
+    }
+
+    if (firstApprover) {
+      await notifyLiaison(
+        [firstApprover],
+        ctx.userId,
+        `Stage extension approval: Stage ${s.seq}`,
+        `${ctx.name} requested +${ext.extended_days}d on Stage ${s.seq} "${s.name}" (${formatTenantDate(ext.extended_end_date)}). Review in Approvals.`,
+        `/liaison/approvals?filter=DUE_DATE_EXTENSION`,
+        "LIAISON_EXTENSION_REQUESTED"
+      );
+    }
+
     revalidatePath("/liaison/approvals");
     revalidatePath(`/liaison/cases/${s.case_id}`);
     revalidatePath(`/liaison/milestones/${s.case_id}/edit`);
@@ -7719,7 +7831,15 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
     if (/approval_status/.test(error.message)) return ok([]);
     return fail(error.message);
   }
-  const scoped = (data || []).filter((r) => inScope(ctx, String(r.project_id)));
+  const canApproveQueue =
+    isLiaisonAdminOrManagement(ctx) ||
+    hasPerm(ctx, "LIAISON_APPROVE") ||
+    hasPerm(ctx, "LIAISON_STAGE_APPROVE");
+  const scoped = (data || []).filter(
+    (r) =>
+      inScope(ctx, String(r.project_id)) &&
+      (canApproveQueue || String(r.created_by || "") === ctx.userId)
+  );
   if (!scoped.length) return ok([]);
 
   const projIds = Array.from(new Set(scoped.map((r) => String(r.project_id))));
@@ -7768,17 +7888,22 @@ export async function bulkDecideLiaisonMilestones(
 
   const { data: rows, error: loadErr } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, approval_status")
+    .select("id, case_no, title, project_id, approval_status, created_by")
     .in("id", uniqueIds)
     .eq("is_deleted", false);
   if (loadErr) return fail(loadErr.message);
 
+  const isAdmin = isLiaisonAdminOrManagement(ctx);
   let updated = 0;
   let skipped = 0;
   const nowIso = new Date().toISOString();
 
   for (const r of rows || []) {
     if (!inScope(ctx, String(r.project_id))) {
+      skipped += 1;
+      continue;
+    }
+    if (!isAdmin && String(r.created_by || "") === ctx.userId) {
       skipped += 1;
       continue;
     }

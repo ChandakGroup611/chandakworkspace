@@ -2085,6 +2085,9 @@ export async function decideWorkflowApprovalRequest(
     (reqType === "TASK_COMPLETION" && (hasPerm(ctx, "LIAISON_TASK_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE")));
   if (!permOk) return fail("Your role cannot approve this request.");
   if (!isAdmin && reqRow.requester_id === ctx.userId) return fail("You cannot approve your own request.");
+  if (!isAdmin && reqRow.current_approver_id && String(reqRow.current_approver_id) !== ctx.userId) {
+    return fail("This approval step is assigned to another approver.");
+  }
 
   const cleanNote = String(note || "").trim();
   if (decision === "Rejected" && !cleanNote) return fail("Enter a reason when sending a request back.");
@@ -2238,6 +2241,9 @@ export async function decideWorkflowApprovalRequest(
       effectivePayload.date_modified_by_approver = Boolean(origReqEnd && cleanApprovedEnd !== origReqEnd);
       effectivePayload.approved_by_name = ctx.name;
       effectivePayload.approver_decision_note = cleanNote || null;
+    }
+    if (effectivePayload.date_modified_by_approver && !cleanNote) {
+      return fail("Add an approver remark when reducing or increasing requested days.");
     }
   }
 

@@ -30,7 +30,7 @@ export function isLiaisonAdminOrManagement(ctx: {
   permissions?: readonly string[];
 }): boolean {
   const rc = String(ctx.roleCode || "").toUpperCase();
-  if (["SUPER_ADMIN", "LIAISON_ADMIN", "LIAISON_MANAGEMENT", "MANAGEMENT", "ADMIN"].includes(rc)) {
+  if (["SUPER_ADMIN", "LIAISON_ADMIN", "LIAISON_MANAGEMENT"].includes(rc)) {
     return true;
   }
   return Array.isArray(ctx.permissions) && ctx.permissions.includes("LIAISON_MANAGE");
