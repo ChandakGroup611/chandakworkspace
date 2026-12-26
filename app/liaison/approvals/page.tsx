@@ -76,18 +76,40 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
         actions={canExport && !nothing ? <ApprovalsExportButton pendingItems={items} workflowRequests={wfRequests} sentBack={sentBack} /> : undefined}
       />
       {!stages.success && <ErrorState message={stages.error} />}
+      {!nothing && (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {[
+            { label: "Schedule batches", count: batchRequests.length, tone: batchRequests.length > 0 ? "text-primary" : "text-muted" },
+            { label: "New milestones", count: pendingMilestones.length, tone: pendingMilestones.length > 0 ? "text-warning-text" : "text-muted" },
+            { label: "Stage approvals", count: items.length, tone: items.length > 0 ? "text-info-text" : "text-muted" },
+            { label: "Extension & workflow", count: wfRequests.filter((r) => r.status === "Pending").length, tone: wfRequests.some((r) => r.status === "Pending") ? "text-primary" : "text-muted" },
+          ].map((tile) => (
+            <div
+              key={tile.label}
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-xs"
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                {tile.label}
+              </div>
+              <div className={`mt-0.5 text-[20px] font-bold tabular-nums leading-tight ${tile.tone}`}>
+                {tile.count}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {nothing ? (
-        <div className="rounded-xl border border-border bg-surface">
+        <div className="rounded-xl border border-border bg-surface shadow-xs">
           <EmptyState title="Nothing is waiting for you" description="When a milestone, schedule batch, or stage needs your approval, it appears here with a notification." />
         </div>
       ) : (
-        <>
+        <div className="space-y-4">
           <ScheduleBatchApprovalsPanel requests={batchRequests} />
           <MilestoneApprovalsPanel milestones={pendingMilestones} canApprove={canApproveMilestones} />
           {items.length > 0 && <ApprovalReview items={items} selected={sp.review || null} />}
           <WorkflowApprovalsPanel requests={wfRequests} initialFilter={sp.filter} />
           <StageApprovals mine={[]} sentBack={sentBack} />
-        </>
+        </div>
       )}
     </div>
   );

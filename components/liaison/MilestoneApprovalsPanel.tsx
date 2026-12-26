@@ -84,7 +84,7 @@ export function MilestoneApprovalsPanel({
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/40 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/30 px-4 py-3 sm:px-5">
         <div>
           <h2 className="text-[15px] font-semibold text-heading">
             New milestones pending approval ({milestones.length})
@@ -174,14 +174,17 @@ export function MilestoneApprovalsPanel({
       </div>
 
       {canApprove && (
-        <div className="border-t border-border bg-sunken/20 px-4 py-2.5 sm:px-5">
+        <div className="flex flex-col gap-2 border-t border-border bg-sunken/20 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Approval or rejection remark (required when rejecting)..."
-            className={`${fieldClass} w-full max-w-xl`}
+            className={`${fieldClass} w-full flex-1`}
           />
+          <span className="shrink-0 text-[11.5px] font-medium text-muted">
+            {count} selected
+          </span>
         </div>
       )}
     </section>

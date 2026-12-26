@@ -184,9 +184,9 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
   const openQueue: BatchMilestoneItem[] = live.chain.filter((r) => !r.closed);
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+    <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/30 px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[12px] font-bold text-primary">{req.request_no}</span>
