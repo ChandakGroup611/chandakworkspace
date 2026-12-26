@@ -1411,8 +1411,8 @@ export function ReportsClient({
                                     {x.key === "hierarchy" ? "Filter status" : `Filter ${x.header}`}
                                   </div>
                                   <input
-                                    id={`reports-hdr-search-${col.key}`}
-                                    name={`headerFilterSearch-${col.key}`}
+                                    id={`reports-hdr-search-${x.key}`}
+                                    name={`headerFilterSearch-${x.key}`}
                                     type="text"
                                     value={headerFilterSearch}
                                     onChange={(e) => setHeaderFilterSearch(e.target.value)}
