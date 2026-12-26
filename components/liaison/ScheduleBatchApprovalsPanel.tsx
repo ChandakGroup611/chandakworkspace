@@ -263,8 +263,8 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
         </div>
         <div className="rounded-lg border border-border bg-surface px-3 py-1.5">
           <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Routing</div>
-          <div className={`text-[13px] font-extrabold ${escalates ? "text-danger-text" : "text-success-text"}`}>
-            {escalates ? "L1 → L2" : `L${req.current_step_seq} Final`}
+          <div className={`text-[13px] font-extrabold ${escalates || req.total_steps > 1 ? "text-danger-text" : "text-success-text"}`}>
+            {escalates || req.total_steps > 1 ? `L${req.current_step_seq} → L${Math.max(2, req.total_steps)}` : `L${req.current_step_seq} Final`}
           </div>
         </div>
       </div>

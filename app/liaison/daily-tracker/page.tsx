@@ -22,7 +22,7 @@ export default async function LiaisonDailyTrackerPage({
     <div className="space-y-4 pb-6">
       <PageHeader
         title="Daily work tracker"
-        description="What each person worked on each day, against the task's planned start and due dates. Pick a tile to see only those activities."
+        description="What each person worked on each day, against the milestone and stage planned dates. Pick a tile to see only those activities."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Daily tracker" }]}
       />
       <DailyTrackerClient

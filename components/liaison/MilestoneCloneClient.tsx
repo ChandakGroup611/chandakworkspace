@@ -349,7 +349,11 @@ export function MilestoneCloneClient({
     <div className="space-y-2.5">
       {/* Actions Toolbar */}
       {(canExport || canCreate) && rows.length > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2 shadow-xs">
+          <span className="text-[12.5px] font-medium text-muted">
+            Showing {rows.length} milestone{rows.length === 1 ? "" : "s"}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
           {canCreate && projects.length > 0 && (
             <AppButton
               type="button"
@@ -379,6 +383,7 @@ export function MilestoneCloneClient({
               Export to Excel
             </AppButton>
           )}
+          </div>
         </div>
       )}
 
@@ -624,7 +629,7 @@ export function MilestoneCloneClient({
                           : "No stages yet"}
                   </p>
                   <p className="mt-0.5 text-xs text-muted">
-                    {c.owner_name || "No owner"} · {c.open_tasks} open task{c.open_tasks === 1 ? "" : "s"}
+                    {c.owner_name || "No owner"}
                   </p>
                 </Link>
                 <div className="min-w-0">
@@ -692,7 +697,7 @@ export function MilestoneCloneClient({
                       onClick={() => openCloneModal([c.id])}
                       aria-label={`Clone ${c.case_no}`}
                       title={`Clone ${c.case_no}`}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-md text-subtle hover:bg-surface-hover hover:text-foreground"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-subtle transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-primary"
                     >
                       <Copy className="h-4 w-4" aria-hidden />
                     </button>
@@ -701,7 +706,8 @@ export function MilestoneCloneClient({
                     <Link
                       href={`/liaison/milestones/${c.id}/edit`}
                       aria-label={`Edit ${c.case_no}`}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-md text-subtle hover:bg-surface-hover hover:text-foreground"
+                      title={`Edit ${c.case_no}`}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-subtle transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-primary"
                     >
                       <Pencil className="h-4 w-4" aria-hidden />
                     </Link>

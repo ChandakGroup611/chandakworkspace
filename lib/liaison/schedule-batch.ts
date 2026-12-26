@@ -273,7 +273,19 @@ export function computeCascadeChain(
     }
 
     const prev = raw.dep_id ? byId.get(raw.dep_id) : null;
-    const start = prev && prev.end ? addIsoDays(prev.end, 1) : raw.base_start || baseStartDate;
+    const isParentFloorUnchanged =
+      prev &&
+      prev.end &&
+      raw.base_start &&
+      raw.base_start === prev.end &&
+      !raw.added &&
+      !raw.reordered &&
+      (prev.shift_days ?? 0) === 0;
+    const start = isParentFloorUnchanged
+      ? (raw.base_start as string)
+      : prev && prev.end
+        ? addIsoDays(prev.end, 1)
+        : raw.base_start || baseStartDate;
     const effectiveDays =
       triggerOverride && raw.id === triggerOverride.caseId
         ? Math.max(1, Number(triggerOverride.days) || 1)
