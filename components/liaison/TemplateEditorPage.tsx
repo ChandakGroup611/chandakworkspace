@@ -74,7 +74,6 @@ const SECTIONS = [
   { id: "details", label: "Details" },
   { id: "stages", label: "Stages" },
   { id: "documents", label: "Documents" },
-  { id: "risks", label: "Risks" },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -138,7 +137,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
       if (!x.name.trim()) out.push({ section: "documents", message: `Document ${i + 1}: add a name, or remove the row.` });
     });
     d.risks.forEach((x, i) => {
-      if (!x.risk.trim()) out.push({ section: "risks", message: `Risk ${i + 1}: describe the risk, or remove the row.` });
+      if (!x.risk.trim()) out.push({ section: "details", message: `Risk ${i + 1}: describe the risk, or remove the row.` });
     });
     return out;
   }
@@ -207,7 +206,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
     }));
   }
 
-  const counts: Record<SectionId, number | null> = { details: null, stages: d.stages.length, documents: d.documents.length, risks: d.risks.length };
+  const counts: Record<SectionId, number | null> = { details: null, stages: d.stages.length, documents: d.documents.length };
 
   return (
     <div className="pb-24 lg:pb-0">
@@ -456,38 +455,6 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                 </AppButton>
               </div>
             )}
-
-            {section === "risks" && (
-              <div className="space-y-2.5">
-                <p className="text-[12.5px] text-muted">Each new milestone starts its risk log with these.</p>
-                {!d.risks.length && <p className="rounded-lg bg-sunken px-4 py-6 text-center text-[13.5px] text-muted">No risks yet.</p>}
-                {d.risks.map((x, i) => (
-                  <div key={x.key} className="rounded-xl border border-border p-3 sm:p-4">
-                    <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_140px_auto] sm:items-end">
-                      <Field label={`Risk ${i + 1}`} required>
-                        <input className={bad(!x.risk.trim())} aria-invalid={tried && !x.risk.trim()} value={x.risk} onChange={(e) => setRisk(x.key, { risk: e.target.value })} placeholder="MTNL insists on a tender" />
-                      </Field>
-                      <Field label="Impact">
-                        <select className={fieldClass} value={x.impact} onChange={(e) => setRisk(x.key, { impact: e.target.value })}>
-                          {RISK_LEVELS.map((r) => (
-                            <option key={r}>{r}</option>
-                          ))}
-                        </select>
-                      </Field>
-                      <AppButton size="icon" variant="ghost" aria-label={`Remove risk ${i + 1}`} onClick={() => setD((p) => ({ ...p, risks: p.risks.filter((y) => y.key !== x.key) }))}>
-                        <Trash2 className="h-4 w-4" />
-                      </AppButton>
-                      <Field label="What we do about it" className="sm:col-span-3">
-                        <input className={fieldClass} value={x.mitigation} onChange={(e) => setRisk(x.key, { mitigation: e.target.value })} placeholder="Get the competent authority's note on a non-tender basis early" />
-                      </Field>
-                    </div>
-                  </div>
-                ))}
-                <AppButton variant="outline" leftIcon={<Plus className="h-4 w-4" />} onClick={() => setD((p) => ({ ...p, risks: [...p.risks, { key: newKey(), risk: "", mitigation: "", impact: "Medium" }] }))}>
-                  Add risk
-                </AppButton>
-              </div>
-            )}
           </div>
         </div>
 
@@ -505,7 +472,6 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
                   ["With an owner", `${summary.owners} of ${summary.stages}`],
                   ["With depends on", summary.linked],
                   ["Documents", d.documents.length],
-                  ["Risks", d.risks.length],
                 ] as const
               ).map(([k, v]) => (
                 <div key={k}>

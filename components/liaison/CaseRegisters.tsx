@@ -363,15 +363,14 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-4">
         {[
           ["Letters", `${data.letters.length}`, repliesDue ? `${repliesDue} reply overdue` : "in and out"],
           ["Documents", `${docsDone} of ${data.documents.length}`, "submitted or accepted"],
           ["Paid", inr.format(paid), planned ? `${inr.format(planned)} planned` : "so far"],
           ["Visits and calls", `${data.followups.length}`, data.followups[0] ? `last ${fmtDate(String(data.followups[0].held_on))}` : "none yet"],
-          ["Open risks", `${openRisks.length}`, `${openRisks.filter((r) => r.impact === "High").length} high impact`],
         ].map(([k, v, h], i) => (
-          <div key={k} className={`bg-surface px-4 py-3 ${i === 4 ? "col-span-2 sm:col-span-1" : ""}`}>
+          <div key={k} className="bg-surface px-4 py-3">
             <p className="text-[12px] text-muted">{k}</p>
             <p className="text-[18px] font-bold tabular-nums text-heading">{v}</p>
             <p className={`text-[12px] ${i === 0 && repliesDue ? "text-danger-text" : "text-muted"}`}>{h}</p>
@@ -381,7 +380,7 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
 
       <div className="flex items-center justify-between gap-2 border-b border-border pr-3">
         <div role="tablist" className="flex gap-1 overflow-x-auto px-2">
-          {(Object.keys(TITLES) as RegisterKind[]).map((k) => (
+          {(Object.keys(TITLES) as RegisterKind[]).filter((k) => k !== "risks").map((k) => (
             <button
               key={k}
               type="button"

@@ -71,11 +71,6 @@ export default async function LiaisonHomePage({ searchParams }: { searchParams: 
           <h1 className="text-[22px] font-bold text-heading sm:text-[24px]">{VIEW_TITLE[d.view]}</h1>
           {headline && <p className={`mt-0.5 text-[13.5px] ${overdue || lateSteps.length ? "font-medium text-danger-text" : "text-subtle"}`}>{headline}</p>}
         </div>
-        {canAdd && (
-          <Link href="/liaison/tasks/new" className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-            <Plus className="h-4 w-4" /> New task
-          </Link>
-        )}
       </div>
 
       {(d.filterOptions.projects.length > 1 || d.view !== "user") && (

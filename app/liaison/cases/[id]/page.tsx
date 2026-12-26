@@ -152,17 +152,11 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
             {d.can_add_stage && !["Closed", "Dropped"].includes(c.status) && (
               <AddStageButton />
             )}
-            {canAddTask && !["Closed", "Dropped"].includes(c.status) && (
-              <Link href={`/liaison/tasks/new?project=${c.project_id}&case=${c.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-                <Plus className="h-4 w-4" /> Add task
-              </Link>
-            )}
           </div>
         }
         facts={[
           ["Owner", d.owner_name ? <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={d.owner_name} size={20} />{d.owner_name}</span> : "—"],
           ["Progress", `${done} of ${d.stages.length} stages`],
-          ["Open tasks", String(openTasks.length)],
           ["Started", fmtDate(c.start_date as string | null)],
           ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
           ...(d.parent_case

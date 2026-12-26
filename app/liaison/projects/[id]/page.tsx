@@ -35,17 +35,9 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
             <StatusBadge status={p.status} />
           </>
         }
-        actions={
-          can_add_task ? (
-            <Link href={`/liaison/tasks/new?project=${p.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-              <Plus className="h-4 w-4" /> Add task
-            </Link>
-          ) : undefined
-        }
         facts={[
           ["Project head", p.head_name ? <span key="h" className="inline-flex items-center gap-1.5"><Avatar name={p.head_name} size={20} />{p.head_name}</span> : "—"],
           ["Active milestones", String(activeCases.length)],
-          ["Open tasks", String(open.length)],
           ["Overdue", <span key="o" className={overdue.length ? "text-danger-text" : undefined}>{overdue.length}</span>],
           ["Target", fmtDate(p.target_date)],
         ]}
