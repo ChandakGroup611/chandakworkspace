@@ -22,13 +22,16 @@ export default async function HodMilestonesPage({ searchParams }: { searchParams
   const status = sp.status || "active";
   const [res, lookups] = await Promise.all([listHodMilestonesAll({ status, owner: sp.owner, project: sp.project }), getHodLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;
-  const rows = res.data;
+  const q = (sp.q || "").trim().toLowerCase();
+  const rows = q ? res.data.filter((m) => `${m.name} ${m.project_name} ${m.owner_name || ""}`.toLowerCase().includes(q)) : res.data;
   return (
     <div className="w-full space-y-3 pb-6">
       <PageHeader title="Milestones" description="Milestones from every project you can see. Open a project to add or change one." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Milestones" }]} />
       <ListFilters
         compact
         action="/hod-meet/milestones"
+        search={sp.q}
+        searchPlaceholder="Search milestones, projects or owners"
         resultLabel={`${rows.length} milestone${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "status", label: "Status", type: "select", value: status, defaultValue: "active", options: [{ id: "active", label: "Active" }, { id: "late", label: "Late" }, { id: "completed", label: "Completed" }, { id: "all", label: "Any status" }] },

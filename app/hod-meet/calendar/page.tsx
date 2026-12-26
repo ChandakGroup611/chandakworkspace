@@ -38,7 +38,9 @@ export default async function HodCalendarPage({ searchParams }: { searchParams: 
   const status = sp.status || "open";
   const res = await listHodCalendar(month, owner, status);
   if (!res.success) return <ErrorState message={res.error} />;
-  const { items, people } = res.data;
+  const { people } = res.data;
+  const q = (sp.q || "").trim().toLowerCase();
+  const items = q ? res.data.items.filter((it) => `${it.code || ""} ${it.title} ${it.project_name} ${it.owner_name || ""}`.toLowerCase().includes(q)) : res.data.items;
   const [y, m] = month.split("-").map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -47,7 +49,7 @@ export default async function HodCalendarPage({ searchParams }: { searchParams: 
   while (cells.length % 7) cells.push(null);
   const byDay = new Map<string, HodCalendarItem[]>();
   items.forEach((it) => byDay.set(it.date, [...(byDay.get(it.date) || []), it]));
-  const qs = (mo: string) => `/hod-meet/calendar?month=${mo}${sp.owner ? `&owner=${sp.owner}` : ""}${sp.status ? `&status=${sp.status}` : ""}`;
+  const qs = (mo: string) => `/hod-meet/calendar?month=${mo}${sp.owner ? `&owner=${sp.owner}` : ""}${sp.status ? `&status=${sp.status}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   const withItems = cells.filter((d): d is string => !!d && (byDay.get(d)?.length || 0) > 0);
   return (
     <div className="w-full space-y-3 pb-6">
@@ -55,6 +57,8 @@ export default async function HodCalendarPage({ searchParams }: { searchParams: 
       <ListFilters
         compact
         action="/hod-meet/calendar"
+        search={sp.q}
+        searchPlaceholder="Search tasks, projects or people"
         hidden={{ month }}
         resultLabel={`${items.length} item${items.length === 1 ? "" : "s"}`}
         fields={[

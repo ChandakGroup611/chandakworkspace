@@ -15,15 +15,18 @@ export default async function HodFeedPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const [res, lookups] = await Promise.all([listHodFeedAll({ project: sp.project, kind: sp.kind, before: sp.before }), getHodLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;
-  const items = res.data;
-  const older = items.length >= 80 ? items[items.length - 1].at : null;
-  const keep = new URLSearchParams(Object.entries({ project: sp.project, kind: sp.kind }).filter(([, v]) => v) as [string, string][]);
+  const q = (sp.q || "").trim().toLowerCase();
+  const items = q ? res.data.filter((f) => `${f.who} ${f.text} ${f.project_name} ${f.task?.code || ""} ${f.task?.title || ""}`.toLowerCase().includes(q)) : res.data;
+  const older = res.data.length >= 80 ? res.data[res.data.length - 1].at : null;
+  const keep = new URLSearchParams(Object.entries({ project: sp.project, kind: sp.kind, q: sp.q }).filter(([, v]) => v) as [string, string][]);
   return (
     <div className="w-full space-y-3 pb-6">
       <PageHeader title="Feed" description="Project posts, task updates and changes from every project you can see, newest first." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Feed" }]} />
       <ListFilters
         compact
         action="/hod-meet/feed"
+        search={sp.q}
+        searchPlaceholder="Search people, tasks or text"
         resultLabel={`${items.length} item${items.length === 1 ? "" : "s"}`}
         fields={[
           { name: "kind", label: "Show", type: "select", value: sp.kind, anyLabel: "Everything", options: [{ id: "post", label: "Project posts" }, { id: "update", label: "Task updates" }, { id: "change", label: "Changes" }] },
