@@ -444,8 +444,8 @@ export function DeleteMilestoneButton({ caseId, caseNo, title, compact = false }
       {compact ? (
         <AppButton
           size="icon"
-          variant="ghost"
-          className="text-danger-text hover:bg-danger/10"
+          variant="outline"
+          className="h-9 w-9 border-border bg-surface text-danger-text hover:border-danger-border hover:bg-danger-soft/60"
           aria-label={`Delete ${caseNo}`}
           onClick={handleOpen}
         >

@@ -16,6 +16,7 @@ import {
   type DrawerStageRow,
 } from "@/lib/actions/liaison";
 import { AppButton } from "@/components/ui/AppButton";
+import { AppBadge } from "@/components/ui/AppBadge";
 import {
   Dialog,
   DialogContent,
@@ -449,8 +450,14 @@ export function MilestoneCloneClient({
                     </h3>
                   </Link>
                 </div>
-                <div className="shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                   <StatusBadge status={c.status} />
+                  {c.approval_status === "PENDING" && (
+                    <AppBadge variant="warning">Pending approval</AppBadge>
+                  )}
+                  {c.parent_case_id && (
+                    <AppBadge variant="neutral">↳ Sub-milestone</AppBadge>
+                  )}
                 </div>
               </div>
 
@@ -608,6 +615,12 @@ export function MilestoneCloneClient({
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <StatusBadge status={c.status} />
+                    {c.approval_status === "PENDING" && (
+                      <AppBadge variant="warning">Pending approval</AppBadge>
+                    )}
+                    {c.parent_case_id && (
+                      <AppBadge variant="neutral">↳ Sub-milestone</AppBadge>
+                    )}
                     {c.priority === "High" && <PriorityBadge priority={c.priority} />}
                   </div>
                 </Link>

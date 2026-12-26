@@ -15,6 +15,8 @@ export interface CaseRow {
   owner_id?: string | null;
   owner_name: string | null;
   status: string;
+  approval_status?: string | null;
+  parent_case_id?: string | null;
   priority: string;
   target_date: string | null;
   original_start_date: string | null;
@@ -50,7 +52,7 @@ export interface CaseRow {
 export async function loadCaseRows(projectIds: string[] | null, caseIds?: string[]): Promise<{ error: string | null; rows: CaseRow[] }> {
   let q = supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, owner_id, status, priority, target_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
+    .select("id, case_no, title, project_id, owner_id, parent_case_id, approval_status, status, priority, target_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, last_extended_at, last_extended_by, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
     .eq("is_deleted", false)
     .order("case_no");
   if (projectIds) q = q.in("project_id", projectIds.length ? projectIds : ["00000000-0000-0000-0000-000000000000"]);
@@ -109,6 +111,8 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
         type_name: one(c.type as { name: string } | null)?.name || null,
         owner_name: one(c.owner as { full_name: string } | null)?.full_name || null,
         status: String(c.status),
+        approval_status: c.approval_status ? String(c.approval_status) : null,
+        parent_case_id: c.parent_case_id ? String(c.parent_case_id) : null,
         priority: String(c.priority),
         target_date: (c.target_date as string) || null,
         original_start_date: (c.original_start_date as string) || null,

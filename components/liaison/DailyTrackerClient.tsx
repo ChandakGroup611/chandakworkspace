@@ -577,7 +577,7 @@ export function DailyTrackerClient({
         <AppButton size="sm" variant="outline" className="w-full sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
           {filtersOpen ? "Hide filters" : `Filters${activeFilters ? ` · ${activeFilters}` : ""}`}
         </AppButton>
-        <div className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8`}>
+        <div className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-1.5 sm:grid sm:grid-cols-4 xl:grid-cols-8`}>
           <MultiPick ariaLabel="Filter by project" allLabel="All projects" noun="projects" value={projectId} onChange={setProjectId} options={data.projects.map((p) => ({ id: p.id, label: p.name }))} />
 
           <MultiPick ariaLabel="Filter by user" allLabel="All users" noun="users" value={ownerId} onChange={setOwnerId} options={data.people.map((p) => ({ id: p.id, label: p.name }))} />
@@ -808,11 +808,11 @@ export function DailyTrackerClient({
                                 {r.can_delete && !r.id.startsWith("task:") && (
                                   <AppButton
                                     size="icon"
-                                    variant="ghost"
+                                    variant="outline"
                                     aria-label={`Delete ${r.activity_title}`}
                                     disabled={pending}
                                     onClick={() => handleDeleteRow(r)}
-                                    className="text-danger-text hover:bg-danger/10"
+                                    className="h-8 w-8 border-border bg-surface text-danger-text hover:border-danger-border hover:bg-danger-soft/60"
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </AppButton>
@@ -890,9 +890,9 @@ export function DailyTrackerClient({
                     {r.can_delete && !r.id.startsWith("task:") && (
                       <AppButton
                         size="icon"
-                        variant="ghost"
+                        variant="outline"
                         aria-label={`Delete ${r.activity_title}`}
-                        className="min-h-10 text-danger-text hover:bg-danger/10"
+                        className="min-h-10 min-w-10 border-border bg-surface text-danger-text hover:border-danger-border hover:bg-danger-soft/60"
                         disabled={pending}
                         onClick={() => handleDeleteRow(r)}
                       >
