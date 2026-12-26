@@ -5189,7 +5189,30 @@ export async function restoreRecycleItems(items: BinItem[]): Promise<Result<BinO
   if (!items.length) return fail("Choose at least one record.");
   if (items.length > 200) return fail("Restore up to 200 records at a time.");
   const out: BinOutcome = { done: 0, failed: [] };
-  for (const item of items) {
+  // Always restore parents first → children last so restoring "All" succeeds in one click.
+  const RESTORE_ORDER: BinKind[] = [
+    "projects",
+    "sub_projects",
+    "types",
+    "authorities",
+    "contacts",
+    "templates",
+    "cases",
+    "tasks",
+    "risks",
+    "documents",
+    "letters",
+    "payments",
+    "followups",
+    "files",
+  ];
+  const restoreRank = (k: BinKind) => {
+    const idx = RESTORE_ORDER.indexOf(k);
+    return idx === -1 ? RESTORE_ORDER.length : idx;
+  };
+  const sortedItems = [...items].sort((a, b) => restoreRank(a.kind) - restoreRank(b.kind));
+
+  for (const item of sortedItems) {
     const r = await loadBinRow(ctx, item);
     if (typeof r === "string") { out.failed.push({ ...item, title: item.id, error: r }); continue; }
     const title = binTitle(item.kind, r);
@@ -5247,7 +5270,31 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
   const out: BinOutcome = { done: 0, failed: [] };
   const linked = "It is still linked to other records, so it stays in the recycle bin.";
 
-  for (const item of items) {
+  // Always purge in dependency order (children first → Milestones → Saved routes → Masters → Sub-projects → Projects last)
+  // so selecting "All" in Recycle Bin succeeds in one click without false FK/dependency errors.
+  const PURGE_ORDER: BinKind[] = [
+    "files",
+    "followups",
+    "payments",
+    "letters",
+    "documents",
+    "risks",
+    "tasks",
+    "cases",
+    "templates",
+    "contacts",
+    "authorities",
+    "types",
+    "sub_projects",
+    "projects",
+  ];
+  const purgeRank = (k: BinKind) => {
+    const idx = PURGE_ORDER.indexOf(k);
+    return idx === -1 ? PURGE_ORDER.length : idx;
+  };
+  const sortedItems = [...items].sort((a, b) => purgeRank(a.kind) - purgeRank(b.kind));
+
+  for (const item of sortedItems) {
     const r = await loadBinRow(ctx, item);
     if (typeof r === "string") { out.failed.push({ ...item, title: item.id, error: r }); continue; }
     const title = binTitle(item.kind, r);
