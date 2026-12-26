@@ -55,8 +55,10 @@ const short = (d: string | null) => (d ? `${d.slice(8, 10)} ${MONTHS[+d.slice(5,
 const shortY = (d: string | null) => (d ? `${short(d)} ${d.slice(0, 4)}` : "—");
 
 function range(a: string | null, b: string | null) {
-  if (!a || !b || a === b) return short(a || b);
-  return a.slice(0, 7) === b.slice(0, 7) ? `${a.slice(8, 10)}–${short(b)}` : `${short(a)} – ${short(b)}`;
+  if (!a || !b || a === b) return shortY(a || b);
+  if (a.slice(0, 7) === b.slice(0, 7)) return `${a.slice(8, 10)}–${shortY(b)}`;
+  if (a.slice(0, 4) === b.slice(0, 4)) return `${short(a)} – ${shortY(b)}`;
+  return `${shortY(a)} – ${shortY(b)}`;
 }
 
 export interface GanttRow {
