@@ -101,7 +101,24 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
   };
 
   const pickedItems: BinItem[] = shownPicked.map((r) => ({ kind: r.kind, id: r.id }));
-  const kinds = (Object.keys(BIN_LABEL) as BinKind[]).filter((k) => counts.get(k));
+  // Permanent delete dependency sequence: delete child tabs left → right before Milestones & Projects
+  const PURGE_SEQUENCE: BinKind[] = [
+    "files",
+    "followups",
+    "payments",
+    "letters",
+    "documents",
+    "risks",
+    "tasks",
+    "cases",
+    "templates",
+    "contacts",
+    "authorities",
+    "types",
+    "sub_projects",
+    "projects",
+  ];
+  const kinds = PURGE_SEQUENCE.filter((k) => counts.get(k));
 
   return (
     <div className="space-y-3">
@@ -111,19 +128,40 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, milestone, project or reason" aria-label="Search the recycle bin" className={`${fieldClass} pl-9`} />
         </div>
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Record type">
-          {(["all", ...kinds] as (BinKind | "all")[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={kind === k}
-              onClick={() => setKind(k)}
-              className={`min-h-9 rounded-full border px-3 py-1 text-[12.5px] font-medium sm:min-h-8 ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
-            >
-              {k === "all" ? "All" : BIN_LABEL[k]} ({k === "all" ? rows.length : counts.get(k)})
-            </button>
-          ))}
+          {(["all", ...kinds] as (BinKind | "all")[]).map((k) => {
+            const seqIdx = k === "all" ? -1 : kinds.indexOf(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={kind === k}
+                onClick={() => setKind(k)}
+                className={`min-h-9 rounded-full border px-3 py-1 text-[12.5px] font-medium sm:min-h-8 ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+              >
+                {k === "all" ? (
+                  `All (${rows.length})`
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10.5px] font-bold tabular-nums ${
+                        kind === k ? "bg-primary-foreground/20 text-primary-foreground" : "bg-sunken text-muted"
+                      }`}
+                    >
+                      {seqIdx + 1}
+                    </span>
+                    {BIN_LABEL[k]} ({counts.get(k)})
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
+        {kinds.length > 1 && (
+          <p className="text-[11.5px] text-muted">
+            Permanent delete sequence: clear tabs left to right (1 → {kinds.length}) so child records are removed before Milestones and Projects.
+          </p>
+        )}
       </div>
 
       {shown.length === 0 ? (

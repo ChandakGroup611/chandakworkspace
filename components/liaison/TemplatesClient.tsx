@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Archive, ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search } from "lucide-react";
+import { Archive, ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import {
   Dialog,
@@ -231,7 +231,26 @@ export function TemplatesClient({
                         <Pencil className="h-4 w-4" />
                       </Link>
                     )}
-                    {canArchive && <AppButton size="icon" variant="ghost" aria-label={`Archive ${t.name}`} title={`Archive ${t.name}`} disabled={pending} onClick={() => archive(t)}><Archive className="h-4 w-4" /></AppButton>}
+                    {canArchive && (
+                      <AppButton
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`${isPacks ? "Delete" : "Archive"} ${t.name}`}
+                        title={isPacks ? `Delete ${t.name}` : `Archive ${t.name}`}
+                        disabled={pending}
+                        onClick={() => archive(t)}
+                        className={isPacks ? "gap-1 text-danger-text hover:bg-danger-soft/50" : ""}
+                      >
+                        {isPacks ? (
+                          <>
+                            <Trash2 className="h-4 w-4" aria-hidden />
+                            <span className="hidden sm:inline">Delete</span>
+                          </>
+                        ) : (
+                          <Archive className="h-4 w-4" aria-hidden />
+                        )}
+                      </AppButton>
+                    )}
                   </div>
                 </div>
                 {pack ? (
