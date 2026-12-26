@@ -479,6 +479,15 @@ export async function logFolderOpenedAction(folderId: string): Promise<Result> {
   }
 }
 
+function docCurrentSizeBytes(d: any): number {
+  const vers = Array.isArray(d?.dms_document_versions) ? d.dms_document_versions : [];
+  if (vers.length === 0) return Number(d?.file_size_bytes || 0);
+  const cur =
+    vers.find((v: any) => Number(v.version_no) === Number(d.current_version_no)) ||
+    [...vers].sort((a: any, b: any) => Number(b.version_no || 0) - Number(a.version_no || 0))[0];
+  return Number(cur?.file_size_bytes || 0);
+}
+
 export async function fetchFolderInfoAndAuditAction(
   folderId: string
 ): Promise<Result<{ data: FolderInfoAndAudit }>> {
@@ -524,7 +533,7 @@ export async function fetchFolderInfoAndAuditAction(
       fetchAllRows(() =>
         supabaseAdmin
           .from("dms_documents")
-          .select("id, folder_id, approval_status, file_size_bytes, deleted_at, purged_at")
+          .select("id, folder_id, approval_status, current_version_no, deleted_at, purged_at, dms_document_versions(version_no, file_size_bytes)")
           .in("folder_id", subtreeIds)
           .order("id")
       ),
@@ -622,7 +631,7 @@ export async function fetchFolderInfoAndAuditAction(
           pendingQcDocuments: liveDocs.filter((d: any) => d.approval_status === "PENDING").length,
           rejectedDocuments: liveDocs.filter((d: any) => d.approval_status === "REJECTED").length,
           recycleBinDocuments: recycleDocs.length,
-          totalStorageBytes: liveDocs.reduce((acc: number, d: any) => acc + Number(d.file_size_bytes || 0), 0),
+          totalStorageBytes: liveDocs.reduce((acc: number, d: any) => acc + docCurrentSizeBytes(d), 0),
           permissionGrants: permsRes.count || 0,
           linkedDocTypes,
         },
@@ -766,7 +775,7 @@ export async function fetchDmsReportsAction(params: {
     const [docsRes, locksRes, sharesRes, auditRes] = await Promise.all([
       supabaseAdmin
         .from("dms_documents")
-        .select("id, folder_id, title, original_file_name, doc_type_id, approval_status, file_size_bytes, deleted_at, purged_at, created_by, updated_at, dms_doc_types(code, name)")
+        .select("id, folder_id, title, original_file_name, doc_type_id, approval_status, current_version_no, deleted_at, purged_at, created_by, updated_at, dms_doc_types(code, name), dms_document_versions(version_no, file_size_bytes)")
         .eq("workspace_id", wsId)
         .in("folder_id", visibleFolderIds)
         .limit(5000),
@@ -802,7 +811,7 @@ export async function fetchDmsReportsAction(params: {
     const extMap = new Map<string, { ext: string; count: number; totalBytes: number }>();
 
     for (const d of liveDocs) {
-      const size = Number(d.file_size_bytes || 0);
+      const size = docCurrentSizeBytes(d);
       const cur = perFolderStats.get(d.folder_id) || {
         count: 0,
         approved: 0,
@@ -884,7 +893,7 @@ export async function fetchDmsReportsAction(params: {
           rejectedDocs: liveDocs.filter((d: any) => d.approval_status === "REJECTED").length,
           lockedDocs: lockedCount,
           recycleBinDocs: recycleDocs.length,
-          totalBytes: liveDocs.reduce((acc: number, d: any) => acc + Number(d.file_size_bytes || 0), 0),
+          totalBytes: liveDocs.reduce((acc: number, d: any) => acc + docCurrentSizeBytes(d), 0),
           activeShares,
           revokedOrExpiredShares,
           auditEventsInRange: visibleAudit.length,

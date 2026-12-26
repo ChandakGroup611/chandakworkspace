@@ -836,7 +836,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
     <div className="space-y-3">
       {/* 1. CLEAN TOP NAVIGATION & PRIMARY ACTIONS */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-surface border border-border px-3.5 py-2.5 rounded-xl shadow-xs">
-        <div className="flex flex-wrap items-center gap-1 bg-sunken p-1 rounded-lg border border-border">
+        <div className="flex flex-nowrap overflow-x-auto max-w-full items-center gap-1 bg-sunken p-1 rounded-lg border border-border">
           {(
             [
               { id: "FOLDER", label: "Folders", icon: FolderTree },
@@ -858,7 +858,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   setSelectedDoc(null);
                   setView(t.id);
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? "bg-surface text-primary shadow-xs border border-border"
                     : "text-muted-foreground hover:text-foreground"
@@ -1411,16 +1411,19 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 )}
                 {selectedFolder?.approvalRequired && (
                   <>
-                    <span className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-warning-soft text-warning-text">
-                      QC approval required
-                    </span>
                     {selectedFolder.qaStatus === "COMPLETED" && (selectedFolder.pendingQcCount || 0) === 0 ? (
-                      <span className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-success-soft text-success-text">
+                      <span
+                        className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-success-soft text-success-text"
+                        title="QC approval is enabled for this folder and all items are completed"
+                      >
                         QC completed
                       </span>
                     ) : (
-                      <span className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-info-soft text-info-text">
-                        QA testing pending{(selectedFolder.pendingQcCount || 0) > 0 ? ` (${selectedFolder.pendingQcCount})` : ""}
+                      <span
+                        className="inline-flex h-7 items-center px-2.5 rounded-full text-xs font-semibold bg-warning-soft text-warning-text"
+                        title="Documents in this folder require QC approval before release"
+                      >
+                        QC required · QA pending{(selectedFolder.pendingQcCount || 0) > 0 ? ` (${selectedFolder.pendingQcCount})` : ""}
                       </span>
                     )}
                     {(folderRights?.admin || folderRights?.manage) ? (
@@ -1822,7 +1825,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               {selectedFolder && (
                 <Link
                   href="/design/dms-approvals"
-                  className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
+                  className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer whitespace-nowrap shrink-0"
                   title="Open dedicated approval queue"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
@@ -1833,7 +1836,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
               <button
                 type="button"
                 onClick={() => setFavouritesOnly((v) => !v)}
-                className={`h-9 inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-medium cursor-pointer ${
+                className={`h-9 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0 ${
                   favouritesOnly
                     ? "border-warning-border bg-warning-soft text-warning-text"
                     : "border-border bg-surface text-foreground hover:bg-sunken"
@@ -1897,7 +1900,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       URL.revokeObjectURL(url);
                       toast.success("Folder index template exported");
                     }}
-                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer whitespace-nowrap shrink-0"
                     title="Export folder document index CSV (bulk indexing template)"
                   >
                     <Download className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1905,15 +1908,15 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                   </button>
                   {folderRights?.edit && (
                     <label
-                      className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer"
+                      className="h-9 w-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-sunken cursor-pointer whitespace-nowrap shrink-0"
                       title="Import edited folder index CSV to bulk-update titles & doc types"
                     >
-                      <Upload className="h-3.5 w-3.5 text-muted-foreground" />
+                      <Upload className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                       <span>Import CSV</span>
                       <input
                         type="file"
                         accept=".csv"
-                        className="hidden"
+                        className="sr-only"
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
                           e.target.value = "";
@@ -1951,7 +1954,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 </>
               )}
 
-              <div className="inline-flex h-9 items-center rounded-lg border border-border bg-sunken p-0.5 gap-0.5 ml-auto" role="group" aria-label="Document view mode">
+              <div className="inline-flex h-9 items-center rounded-lg border border-border bg-sunken p-0.5 gap-0.5 ml-auto shrink-0" role="group" aria-label="Document view mode">
                 {(
                   [
                     { id: "LIST" as const, label: "List", icon: List },
@@ -2055,7 +2058,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
 
                       <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                         <span className="px-2 py-0.5 rounded bg-sunken border border-border font-medium text-foreground">
-                          {doc.docTypeCode} · v{doc.currentVersionNo}
+                          {doc.docTypeName || doc.docTypeCode} · v{doc.currentVersionNo}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full font-semibold ${
@@ -2427,8 +2430,11 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         if (col.key === "docType") {
                           return (
                             <td key={col.key} className="py-2.5 px-3">
-                              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary whitespace-nowrap">
-                                {doc.docTypeCode}
+                              <span
+                                className="px-2 py-0.5 rounded-full text-xs font-semibold bg-accent-soft text-primary whitespace-nowrap"
+                                title={doc.docTypeCode}
+                              >
+                                {doc.docTypeName || doc.docTypeCode}
                               </span>
                             </td>
                           );
