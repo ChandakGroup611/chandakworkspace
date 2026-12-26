@@ -1,5 +1,6 @@
 import React from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { BackButton } from "@/components/liaison/BackButton";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { ProjectScheduleEditor } from "@/components/liaison/ProjectScheduleEditor";
 import { getProjectScheduleEditorData } from "@/lib/actions/liaison-schedule-batch";
@@ -14,10 +15,20 @@ export default async function LiaisonProjectSchedulePage({
 }) {
   const { id } = await params;
   const res = await getProjectScheduleEditorData(id);
-  if (!res.success) return <ErrorState message={res.error} />;
+  if (!res.success) {
+    return (
+      <div className="space-y-4">
+        <BackButton fallback="/liaison/masters" />
+        <ErrorState message={res.error} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <BackButton fallback={`/liaison/projects/${id}`} />
+      </div>
       <PageHeader
         title={`${res.data.project.name} · Schedule`}
         description="Edit linked milestones and open stages in one place. Downstream date impacts submit as a single batch approval."

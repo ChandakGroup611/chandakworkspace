@@ -137,7 +137,7 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
   if (!UUID_RE.test(projectId) || !inProjectScope(ctx, projectId)) return fail("Project not found or out of scope.");
 
   const [{ data: proj }, { data: cases }, people, calendar, canEdit] = await Promise.all([
-    supabaseAdmin.from("liaison_projects").select("id, name").eq("id", projectId).maybeSingle(),
+    supabaseAdmin.from("liaison_projects").select("id, name").eq("id", projectId).eq("is_deleted", false).maybeSingle(),
     supabaseAdmin
       .from("liaison_cases")
       .select("id, case_no, title, status, owner_id, parent_case_id, start_date, end_date, target_date, current_version_no, created_at")

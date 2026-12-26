@@ -71,14 +71,14 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
     <div className="space-y-4 pb-6">
       <PageHeader
         title="Approvals"
-        description={items.length ? `${items.length} waiting for your decision. Open one to see what was done, then approve or send it back.` : "Stages and tasks that need your decision."}
+        description={items.length ? `${items.length} waiting for your decision. Open one to review details, then approve or send it back.` : "Milestones, schedules, and stages waiting for your decision."}
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Approvals" }]}
         actions={canExport && !nothing ? <ApprovalsExportButton pendingItems={items} workflowRequests={wfRequests} sentBack={sentBack} /> : undefined}
       />
       {!stages.success && <ErrorState message={stages.error} />}
       {nothing ? (
         <div className="rounded-xl border border-border bg-surface">
-          <EmptyState title="Nothing is waiting for you" description="When a milestone stage or a task names you as approver, it shows up here, and you get a notification." />
+          <EmptyState title="Nothing is waiting for you" description="When a milestone, schedule batch, or stage needs your approval, it appears here with a notification." />
         </div>
       ) : (
         <>

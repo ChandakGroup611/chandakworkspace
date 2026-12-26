@@ -34,7 +34,7 @@ export function RecordHero({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <BackButton fallback={[...crumbs].reverse().find((c) => c.href)?.href || "/liaison"} />
-            <nav aria-label="Path" className="flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] text-muted">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-1 text-[12.5px] text-muted">
               {crumbs.map((c, i) => (
                 <React.Fragment key={`${c.label}-${i}`}>
                   {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />}

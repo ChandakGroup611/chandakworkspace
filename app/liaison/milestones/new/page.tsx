@@ -28,10 +28,12 @@ export default async function NewLiaisonMilestonePage({
   const canManageTemplates = perms.includes("LIAISON_TEMPLATE_CREATE") || perms.includes("LIAISON_MANAGE");
   return (
     <div className="w-full space-y-3 pb-6">
+      <div className="flex items-center gap-2">
+        <BackButton fallback="/liaison/milestones" />
+      </div>
       <PageHeader
         title="Create milestone"
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Milestones", href: "/liaison/milestones" }, { label: "Create milestone" }]}
-        actions={<BackButton fallback="/liaison/milestones" />}
       />
       <MilestoneEditorPage
         milestone={null}

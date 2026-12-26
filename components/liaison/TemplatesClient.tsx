@@ -255,10 +255,11 @@ export function TemplatesClient({
                 </div>
                 {pack ? (
                   <>
-                    <p className="text-[12.5px] text-subtle">
-                      {pack.source_project_name ? `Saved from ${pack.source_project_name} · ` : ""}
-                      {packSummary}
-                    </p>
+                    {pack.source_project_name && (
+                      <p className="text-[12.5px] text-subtle">
+                        Saved from {pack.source_project_name}
+                      </p>
+                    )}
                     <ol className="list-decimal space-y-0.5 pl-5 text-[12.5px] text-subtle">
                       {pack.milestones.slice(0, 5).map((m) => (
                         <li key={m.key}>

@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
 import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
+import { BackButton } from "@/components/liaison/BackButton";
 import { getLiaisonProject } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
 
@@ -11,14 +12,28 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const res = await getLiaisonProject(id);
-  const name = res.success ? `${res.data.project.code} · ${res.data.project.name}` : "Liaison project";
+  const name = res.success ? res.data.project.name : "Liaison project";
   return { title: `${name} · Chandak Workspace` };
 }
 
 export default async function LiaisonProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const res = await getLiaisonProject(id);
-  if (!res.success) return <ErrorState title="Couldn't open this project" message={res.error} />;
+  if (!res.success) {
+    return (
+      <div className="space-y-4 pb-6">
+        <div className="flex items-center gap-2">
+          <BackButton fallback="/liaison/masters" />
+          <nav aria-label="Breadcrumb" className="text-[12.5px] text-muted">
+            <Link href="/liaison" className="hover:text-foreground hover:underline">Liaison</Link>
+            <span className="mx-1.5">›</span>
+            <Link href="/liaison/masters" className="hover:text-foreground hover:underline">Projects</Link>
+          </nav>
+        </div>
+        <ErrorState title="Couldn't open this project" message={res.error} />
+      </div>
+    );
+  }
   const { project: p, subProjects, cases, tasks, can_add_task, can_add_case } = res.data;
   const today = todayIST();
   const open = tasks.filter((t) => t.status !== "Done");
@@ -28,7 +43,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
   return (
     <div className="space-y-4 pb-6">
       <RecordHero
-        crumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Projects", href: "/liaison/masters" }, { label: p.code }]}
+        crumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Projects", href: "/liaison/masters" }, { label: p.name }]}
         title={p.name}
         chips={
           <>
@@ -138,7 +153,6 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
             <dl className="space-y-2 text-[13px]">
               {(
                 [
-                  ["Code", p.code],
                   ["Location", p.location],
                   ["Started", fmtDate(p.start_date)],
                 ] as [string, string | null][]

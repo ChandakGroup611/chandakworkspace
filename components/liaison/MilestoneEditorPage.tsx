@@ -770,7 +770,7 @@ export function MilestoneEditorPage({
 
   return (
     <div className="pb-24 lg:pb-0">
-      <div className={`grid gap-4 ${selectedPack ? "lg:grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_300px]"}`}>
+      <div className="grid gap-4 lg:grid-cols-1">
         <div className="min-w-0 space-y-4">
           {shownError && <InlineAlert tone="danger">{shownError}</InlineAlert>}
 
@@ -997,7 +997,7 @@ export function MilestoneEditorPage({
                 <Field
                   label={isEditingMilestone ? "End / Due date (Frozen)" : "End date"}
                   required
-                  hint={isEditingMilestone ? "Use Extend due date below to move" : "When it must be achieved. Stages crossing this trigger Rule 1."}
+                  hint={isEditingMilestone ? "Use Extend due date below to move" : "When it must be achieved. Moving stages past this date requests approval."}
                 >
                   <input
                     type="date"
@@ -1670,94 +1670,59 @@ export function MilestoneEditorPage({
         </div>
 
         {!selectedPack && (
-        <aside className="space-y-3">
-          <div className="space-y-3 rounded-xl border border-border bg-surface p-4 shadow-sm lg:sticky lg:top-4">
-            <h2 className="text-[15px] font-semibold text-heading">On save</h2>
-            <p className="truncate text-[13.5px] font-medium text-foreground">{d.title || <span className="text-muted">No name yet</span>}</p>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-[13px]">
-              {(
-                [
-                  ["Stages", summary.stages],
-                  ["Start date", d.start_date ? fmtDate(d.start_date) : "—"],
-                  ["End date", d.end_date ? fmtDate(d.end_date) : "—"],
-                  ["Last stage due", summary.target ? fmtDate(summary.target) : "—"],
-                  ["Tasks made now", summary.tasksNow],
-                  ["Go for approval", summary.approvals],
-                  ...(summary.waiting ? ([["Still waiting", summary.waiting]] as const) : []),
-                  ["Documents", summary.documents],
-                  ["Key milestones", summary.keyMilestones],
-                ] as const
-              ).map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-[12px] text-muted">{k}</dt>
-                  <dd className="font-semibold tabular-nums text-foreground">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            {d.stages.length > 0 && (boundarySummary.exceedsStart || boundarySummary.exceedsEnd || (baselineBounds.start && d.start_date && d.start_date !== baselineBounds.start) || (baselineBounds.end && d.end_date && d.end_date !== baselineBounds.end)) && (
-              <div className="rounded-lg border border-warning-border bg-warning-soft/50 p-2.5 text-[12px] text-foreground space-y-1">
-                <p className="font-semibold text-warning-text">
-                  {boundarySummary.exceedsStart || boundarySummary.exceedsEnd
-                    ? boundaryGovernance.requiresWorkflow
-                      ? "Milestone change pending approval"
-                      : "Milestone boundary adjusted"
-                    : "Milestone dates updated from stage"}
-                </p>
-                {baselineBounds.start && d.start_date && d.start_date !== baselineBounds.start && (
-                  <p className="tabular-nums">Start: {fmtDate(baselineBounds.start)} → <strong>{fmtDate(d.start_date)}</strong></p>
-                )}
-                {baselineBounds.end && d.end_date && d.end_date !== baselineBounds.end && (
-                  <p className="tabular-nums">End: {fmtDate(baselineBounds.end)} → <strong>{fmtDate(d.end_date)}</strong></p>
-                )}
-                {boundarySummary.exceedsEnd && boundarySummary.maxStageEnd && (
-                  <p className="tabular-nums">Requested end: <strong>{fmtDate(boundarySummary.maxStageEnd)}</strong> (locks until approved)</p>
-                )}
-              </div>
-            )}
-            {milestone && (
-              <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
-                Status <StatusBadge status={milestone.status} />
-                {milestone.approval_status === "PENDING" && (
-                  <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
-                    Pending approval
-                  </span>
-                )}
-                {milestone.approval_status === "APPROVED" && (
-                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                    Approved · v{milestone.current_version_no || 1}
-                  </span>
-                )}
-                {milestone.approval_status === "REJECTED" && (
-                  <span className="inline-flex items-center rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger-text">
-                    Rejected
-                  </span>
-                )}
-              </div>
-            )}
-            {milestone && d.project_id && (
-              <Link
-                href={`/liaison/projects/${d.project_id}/schedule`}
-                className="flex w-full items-center justify-center rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[12.5px] font-semibold text-primary hover:bg-primary/10"
-              >
-                Edit full linked schedule…
-              </Link>
-            )}
-            {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false && (
-              <p className="rounded-lg border border-warning-border bg-warning-soft/60 px-2.5 py-2 text-[12px] font-medium text-warning-text">
-                Approved (v{milestone.current_version_no || 1}) — Fields are read-only for your role. Use &ldquo;Extend due date…&rdquo; to request a schedule change.
-              </p>
-            )}
-            {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved !== false && (
-              <p className="rounded-lg border border-success/40 bg-success/10 px-2.5 py-2 text-[12px] font-medium text-success-text">
-                Management / Super Admin — All fields are editable. Date changes create a new audited version.
-              </p>
-            )}
-            <div className="hidden gap-2 lg:flex">
-              <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
+          <div className="hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm lg:flex">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px]">
+              {milestone && (
+                <>
+                  <StatusBadge status={milestone.status} />
+                  {milestone.approval_status === "PENDING" && (
+                    <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
+                      Pending approval
+                    </span>
+                  )}
+                  {milestone.approval_status === "APPROVED" && (
+                    <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      Approved · v{milestone.current_version_no || 1}
+                    </span>
+                  )}
+                  {milestone.approval_status === "REJECTED" && (
+                    <span className="inline-flex items-center rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger-text">
+                      Rejected
+                    </span>
+                  )}
+                </>
+              )}
+              {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false && (
+                <span className="font-medium text-warning-text">
+                  Read-only for your role. Use &ldquo;Extend due date…&rdquo; for schedule changes.
+                </span>
+              )}
+              {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved !== false && (
+                <span className="font-medium text-success-text">
+                  All fields editable. Date changes create a new audited version.
+                </span>
+              )}
+              {d.stages.length > 0 && (boundarySummary.exceedsStart || boundarySummary.exceedsEnd) && (
+                <span className="font-medium text-warning-text">
+                  {boundaryGovernance.requiresWorkflow
+                    ? "Boundary change will go for approval."
+                    : "Milestone boundary adjusted from stage dates."}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {milestone && d.project_id && (
+                <Link
+                  href={`/liaison/projects/${d.project_id}/schedule`}
+                  className="inline-flex h-9 items-center rounded-md border border-primary/30 bg-primary/5 px-3 text-[12.5px] font-semibold text-primary hover:bg-primary/10"
+                >
+                  Edit full linked schedule…
+                </Link>
+              )}
+              <AppButton variant="secondary" onClick={() => router.push(cancelHref)}>
                 Cancel
               </AppButton>
               <AppButton
-                className="flex-1"
                 onClick={save}
                 isLoading={saving}
                 disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
@@ -1766,7 +1731,6 @@ export function MilestoneEditorPage({
               </AppButton>
             </div>
           </div>
-        </aside>
         )}
       </div>
 

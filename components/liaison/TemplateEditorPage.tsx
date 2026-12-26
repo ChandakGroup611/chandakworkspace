@@ -210,7 +210,7 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
 
   return (
     <div className="pb-24 lg:pb-0">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-4 lg:grid-cols-1">
         <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
           <div role="tablist" aria-label="Saved route sections" className="flex flex-wrap gap-1 border-b border-border px-2 sm:px-3">
             {SECTIONS.map((sec) => {
@@ -458,39 +458,14 @@ export function TemplateEditorPage({ template, types, authorities, people }: { t
           </div>
         </div>
 
-        <aside className="space-y-3">
-          <div className="space-y-3 rounded-xl border border-border bg-surface p-4 shadow-sm lg:sticky lg:top-4">
-            <h2 className="text-[15px] font-semibold text-heading">Summary</h2>
-            <p className="truncate text-[13.5px] font-medium text-foreground">{d.name || <span className="text-muted">No name yet</span>}</p>
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-[13px]">
-              {(
-                [
-                  ["Stages", summary.stages],
-                  ["Working days", summary.days],
-                  ["Milestones", summary.milestones],
-                  ["Need approval", summary.approvals],
-                  ["With an owner", `${summary.owners} of ${summary.stages}`],
-                  ["With depends on", summary.linked],
-                  ["Documents", d.documents.length],
-                ] as const
-              ).map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-[12px] text-muted">{k}</dt>
-                  <dd className="font-semibold tabular-nums text-foreground">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="text-[12px] text-muted">Working days add up every dated stage, so stages that run side by side are counted twice.</p>
-            <div className="hidden gap-2 lg:flex">
-              <AppButton variant="secondary" className="flex-1" onClick={() => router.push("/liaison/masters/templates")}>
-                Cancel
-              </AppButton>
-              <AppButton className="flex-1" onClick={save} isLoading={saving}>
-                {template ? "Save" : "Add saved route"}
-              </AppButton>
-            </div>
-          </div>
-        </aside>
+        <div className="hidden flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-surface px-4 py-3 shadow-sm lg:flex">
+          <AppButton variant="secondary" onClick={() => router.push("/liaison/masters/templates")}>
+            Cancel
+          </AppButton>
+          <AppButton onClick={save} isLoading={saving}>
+            {template ? "Save" : "Add saved route"}
+          </AppButton>
+        </div>
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface px-4 py-3 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
