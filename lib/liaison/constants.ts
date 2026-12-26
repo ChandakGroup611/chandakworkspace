@@ -401,6 +401,7 @@ export interface LiaisonDailyWorkRow {
   task_no: number | null;
   case_id: string | null;
   case_no: string | null;
+  case_title?: string | null;
   stage_id: string | null;
   stage_seq: number | null;
   stage_name: string | null;
@@ -444,6 +445,7 @@ export interface UserPerformanceActiveTask {
   project_name: string;
   sub_project_name: string | null;
   case_no: string | null;
+  case_title?: string | null;
   priority: string;
   due_date: string;
   status: string;
@@ -472,6 +474,7 @@ export interface LiaisonPerformanceTimelineLog {
   sub_project_name: string | null;
   case_id: string | null;
   case_no: string | null;
+  case_title?: string | null;
   stage_seq: number | null;
   stage_name: string | null;
   task_id: string | null;

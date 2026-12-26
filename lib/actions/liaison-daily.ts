@@ -804,7 +804,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     supabaseAdmin
       .from("liaison_daily_work_logs")
       .select(
-        "*, user:user_master!liaison_daily_work_logs_user_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), task:liaison_tasks(task_no, status, status_id, priority, priority_id, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at), kase:liaison_cases(case_no), stage:liaison_case_stages(seq, name)"
+        "*, user:user_master!liaison_daily_work_logs_user_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), task:liaison_tasks(task_no, status, status_id, priority, priority_id, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at), kase:liaison_cases(case_no, title), stage:liaison_case_stages(seq, name)"
       )
       .eq("is_deleted", false)
       .eq("log_date", selectedDate)
@@ -814,7 +814,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     supabaseAdmin
       .from("liaison_tasks")
       .select(
-        "id, task_no, title, task_type, status, status_id, priority, priority_id, project_id, sub_project_id, case_id, stage_id, owner_id, co_owner_ids, created_by, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, owner:user_master!liaison_tasks_owner_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no), stage:liaison_case_stages!liaison_tasks_stage_id_fkey(seq, name)"
+        "id, task_no, title, task_type, status, status_id, priority, priority_id, project_id, sub_project_id, case_id, stage_id, owner_id, co_owner_ids, created_by, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, owner:user_master!liaison_tasks_owner_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no, title), stage:liaison_case_stages!liaison_tasks_stage_id_fkey(seq, name)"
       )
       .eq("is_deleted", false)
       .is("parent_task_id", null)
@@ -913,7 +913,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     const uObj = one(r.user as { full_name?: string } | null);
     const pObj = one(r.project as { name?: string } | null);
     const spObj = one(r.sub_project as { name?: string } | null);
-    const kObj = one(r.kase as { case_no?: string } | null);
+    const kObj = one(r.kase as { case_no?: string; title?: string } | null);
     const sgObj = one(r.stage as { seq?: number; name?: string } | null);
     const ownerId = String(r.user_id);
 
@@ -932,6 +932,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       task_no: linkedTask?.task_no ? Number(linkedTask.task_no) : null,
       case_id: r.case_id ? String(r.case_id) : null,
       case_no: kObj?.case_no || null,
+      case_title: kObj?.title || null,
       stage_id: r.stage_id ? String(r.stage_id) : null,
       stage_seq: sgObj?.seq !== undefined ? Number(sgObj.seq) : null,
       stage_name: sgObj?.name || null,
@@ -1003,7 +1004,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     const uObj = one(t.owner as { full_name?: string } | null);
     const pObj = one(t.project as { name?: string } | null);
     const spObj = one(t.sub_project as { name?: string } | null);
-    const kObj = one(t.kase as { case_no?: string } | null);
+    const kObj = one(t.kase as { case_no?: string; title?: string } | null);
     const sgObj = one(t.stage as { seq?: number; name?: string } | null);
 
     rows.push({
@@ -1021,6 +1022,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       task_no: Number(t.task_no),
       case_id: t.case_id ? String(t.case_id) : null,
       case_no: kObj?.case_no || null,
+      case_title: kObj?.title || null,
       stage_id: t.stage_id ? String(t.stage_id) : null,
       stage_seq: sgObj?.seq !== undefined ? Number(sgObj.seq) : null,
       stage_name: sgObj?.name || null,

@@ -211,7 +211,7 @@ export function DailyTrackerClient({
       if (!pass(kind, r.origin)) return false;
       if (!pass(link, workLinkOf(r))) return false;
       if (query) {
-        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
+        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_title || ""} ${r.case_no || ""} ${r.stage_name || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -233,7 +233,7 @@ export function DailyTrackerClient({
       if (!pass(link, workLinkOf(r))) return false;
       const query = q.trim().toLowerCase();
       if (query) {
-        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_no || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
+        const hay = `${r.activity_title} ${r.task_no ? `t-${r.task_no}` : ""} ${r.project_name} ${r.sub_project_name || ""} ${r.case_title || ""} ${r.case_no || ""} ${r.stage_name || ""} ${r.user_name} ${WORK_ORIGIN_LABEL[r.origin]} ${workLinkLabel(r)}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -683,20 +683,22 @@ export function DailyTrackerClient({
                         <td className="px-3 py-2.5 font-semibold text-heading whitespace-nowrap">
                           {r.project_name}
                         </td>
-                        <td className="max-w-[170px] break-words px-3 py-2.5 font-medium text-primary">
-                          {r.case_no ? (
-                            <Link href={`/liaison/cases/${r.case_id}`} className="hover:underline">
-                              {r.case_no}
+                        <td className="max-w-[200px] break-words px-3 py-2.5 font-medium text-primary">
+                          {r.case_title || r.case_no ? (
+                            <Link
+                              href={`/liaison/cases/${r.case_id}`}
+                              className="hover:underline"
+                              title={r.case_no || undefined}
+                            >
+                              {r.case_title || r.case_no}
                             </Link>
                           ) : (
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="max-w-[170px] break-words px-3 py-2.5 text-info-text">
+                        <td className="max-w-[190px] break-words px-3 py-2.5 text-info-text">
                           {r.stage_name ? (
                             r.stage_name
-                          ) : r.stage_seq ? (
-                            `Step ${r.stage_seq}`
                           ) : (
                             <span className="text-muted">—</span>
                           )}
