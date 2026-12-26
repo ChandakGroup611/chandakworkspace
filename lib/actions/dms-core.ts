@@ -640,6 +640,7 @@ export async function fetchFolderDocumentsAction(params: {
   limit?: number;
   offset?: number;
   searchQuery?: string;
+  searchScope?: "THIS" | "SUBFOLDERS" | "ALL";
   docTypeId?: string;
   statusFilter?: string;
 }): Promise<{
@@ -658,58 +659,168 @@ export async function fetchFolderDocumentsAction(params: {
 
     const limit = Math.min(Math.max(params.limit || 50, 1), 200);
     const offset = Math.max(params.offset || 0, 0);
+    const qLower = (params.searchQuery || "").trim().toLowerCase();
+    const effectiveScope: "THIS" | "SUBFOLDERS" | "ALL" = qLower
+      ? params.searchScope || "SUBFOLDERS"
+      : "THIS";
 
-    const { data: tagRows } = await supabaseAdmin
-      .from("dms_document_folder_tags")
-      .select("document_id")
-      .eq("folder_id", params.folderId)
-      .limit(200);
-    const taggedIds = (tagRows || []).map((t: any) => t.document_id).filter(Boolean).slice(0, 200);
+    // Build folder scope IDs (supports THIS folder, + SUBFOLDERS, or ALL DMS)
+    let scopedFolderIds: string[] = [params.folderId];
+    const folderNameMap = new Map<string, string>();
+    if (effectiveScope === "SUBFOLDERS" || effectiveScope === "ALL") {
+      const { data: allFolders } = await supabaseAdmin
+        .from("dms_folders")
+        .select("id, parent_id, name")
+        .is("deleted_at", null);
+      const rowsF = allFolders || [];
+      for (const f of rowsF) folderNameMap.set(String(f.id), String(f.name || ""));
+      if (effectiveScope === "SUBFOLDERS") {
+        const childrenByParent = new Map<string, string[]>();
+        for (const f of rowsF) {
+          const pid = f.parent_id ? String(f.parent_id) : "";
+          if (!pid) continue;
+          const arr = childrenByParent.get(pid) || [];
+          arr.push(String(f.id));
+          childrenByParent.set(pid, arr);
+        }
+        const seen = new Set<string>([params.folderId]);
+        const stack = [params.folderId];
+        while (stack.length > 0) {
+          const cur = stack.pop()!;
+          for (const ch of childrenByParent.get(cur) || []) {
+            if (!seen.has(ch)) {
+              seen.add(ch);
+              stack.push(ch);
+            }
+          }
+        }
+        scopedFolderIds = Array.from(seen);
+      }
+    }
 
-    const q = (params.searchQuery || "").trim().replace(/[%_,()*\\]/g, " ").trim();
+    const { data: tagRows } = effectiveScope === "ALL"
+      ? { data: [] as any[] }
+      : await supabaseAdmin
+          .from("dms_document_folder_tags")
+          .select("document_id")
+          .in("folder_id", scopedFolderIds)
+          .limit(300);
+    const taggedIds = Array.from(
+      new Set((tagRows || []).map((t: any) => String(t.document_id)).filter(Boolean))
+    ).slice(0, 300);
 
-    // Page through SQL chunks until we satisfy offset + limit (supports folders > 1,000 docs)
-    const batchSize = Math.max(limit * 2, 200);
-    let sqlOffset = 0;
     const visible: any[] = [];
     let exhausted = false;
 
-    while (visible.length < offset + limit) {
+    if (!qLower) {
+      // Standard browse mode (fast paginated SQL, zero .or() conflict)
+      const batchSize = Math.max(limit * 2, 200);
+      let sqlOffset = 0;
+      while (visible.length < offset + limit) {
+        let qBuilder = supabaseAdmin
+          .from("dms_documents")
+          .select(`${DOC_SELECT}, is_private`)
+          .is("deleted_at", null)
+          .order("updated_at", { ascending: false });
+        if (taggedIds.length > 0) {
+          qBuilder = qBuilder.or(`folder_id.eq.${params.folderId},id.in.(${taggedIds.join(",")})`);
+        } else {
+          qBuilder = qBuilder.eq("folder_id", params.folderId);
+        }
+        if (isUuid(params.docTypeId)) qBuilder = qBuilder.eq("doc_type_id", params.docTypeId);
+        if (params.statusFilter && ["PENDING", "APPROVED", "REJECTED"].includes(params.statusFilter)) {
+          qBuilder = qBuilder.eq("approval_status", params.statusFilter);
+        }
+        const { data: chunk, error } = await qBuilder.range(sqlOffset, sqlOffset + batchSize - 1);
+        if (error) throw error;
+        const chunkRows = chunk || [];
+        if (chunkRows.length === 0) {
+          exhausted = true;
+          break;
+        }
+        const rights = await documentRightsMany(actor, chunkRows.map((r: any) => r.id));
+        for (const r of chunkRows) {
+          if (rights.get(r.id)?.view && (!r.is_private || r.created_by === actor.id || actor.base.admin)) {
+            visible.push({ ...r, _rights: rights.get(r.id) });
+          }
+        }
+        if (chunkRows.length < batchSize) {
+          exhausted = true;
+          break;
+        }
+        sqlOffset += batchSize;
+      }
+    } else {
+      // Unified string search mode — NEVER overwrites folder .or()!
+      // Searches title, filename, reference_number, status, doc-set type, folder name, uploader, AND all custom index fields.
       let qBuilder = supabaseAdmin
         .from("dms_documents")
         .select(`${DOC_SELECT}, is_private`)
         .is("deleted_at", null)
         .order("updated_at", { ascending: false });
-      if (taggedIds.length > 0) {
-        qBuilder = qBuilder.or(`folder_id.eq.${params.folderId},id.in.(${taggedIds.join(",")})`);
-      } else {
-        qBuilder = qBuilder.eq("folder_id", params.folderId);
+      if (effectiveScope !== "ALL") {
+        if (taggedIds.length > 0) {
+          qBuilder = qBuilder.or(`folder_id.in.(${scopedFolderIds.join(",")}),id.in.(${taggedIds.join(",")})`);
+        } else {
+          qBuilder = qBuilder.in("folder_id", scopedFolderIds);
+        }
       }
       if (isUuid(params.docTypeId)) qBuilder = qBuilder.eq("doc_type_id", params.docTypeId);
       if (params.statusFilter && ["PENDING", "APPROVED", "REJECTED"].includes(params.statusFilter)) {
         qBuilder = qBuilder.eq("approval_status", params.statusFilter);
       }
-      if (q) qBuilder = qBuilder.or(`title.ilike.%${q}%,original_file_name.ilike.%${q}%,reference_number.ilike.%${q}%`);
 
-      const { data: chunk, error } = await qBuilder.range(sqlOffset, sqlOffset + batchSize - 1);
+      const { data: candidates, error } = await qBuilder.range(0, 999);
       if (error) throw error;
-      const chunkRows = chunk || [];
-      if (chunkRows.length === 0) {
-        exhausted = true;
-        break;
+      const candRows = candidates || [];
+      const candIds = candRows.map((r: any) => String(r.id));
+
+      const [rights, candNames, candFieldsRes] = await Promise.all([
+        documentRightsMany(actor, candIds),
+        namesFor(candRows.map((r: any) => r.created_by)),
+        candIds.length > 0
+          ? supabaseAdmin
+              .from("dms_field_values")
+              .select("document_id, text_value, number_value, date_value, json_value")
+              .in("document_id", candIds)
+          : Promise.resolve({ data: [] as any[] }),
+      ]);
+
+      const fieldTextByDoc = new Map<string, string>();
+      for (const fv of candFieldsRes.data || []) {
+        const docId = String(fv.document_id);
+        const val =
+          fv.text_value ??
+          (fv.number_value !== null ? String(fv.number_value) : null) ??
+          fv.date_value ??
+          (fv.json_value !== null ? (fv.json_value ? "yes" : "no") : "");
+        if (!val) continue;
+        fieldTextByDoc.set(docId, `${fieldTextByDoc.get(docId) || ""} ${String(val)}`);
       }
 
-      const rights = await documentRightsMany(actor, chunkRows.map((r: any) => r.id));
-      for (const r of chunkRows) {
-        if (rights.get(r.id)?.view && (!r.is_private || r.created_by === actor.id || actor.base.admin)) {
-          visible.push({ ...r, _rights: rights.get(r.id) });
+      for (const r of candRows) {
+        const rt = rights.get(r.id);
+        if (!rt?.view || (r.is_private && r.created_by !== actor.id && !actor.base.admin)) continue;
+        const dtObj = Array.isArray(r.dms_doc_types) ? r.dms_doc_types[0] : r.dms_doc_types;
+        const haystack = [
+          r.title,
+          r.original_file_name,
+          r.reference_number,
+          r.approval_status,
+          dtObj?.name,
+          dtObj?.code,
+          folderNameMap.get(String(r.folder_id)),
+          candNames.get(String(r.created_by)),
+          fieldTextByDoc.get(String(r.id)),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (haystack.includes(qLower)) {
+          visible.push({ ...r, _rights: rt });
         }
       }
-      if (chunkRows.length < batchSize) {
-        exhausted = true;
-        break;
-      }
-      sqlOffset += batchSize;
+      exhausted = true;
     }
 
     const page = visible.slice(offset, offset + limit);

@@ -127,6 +127,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [listIndexFields, setListIndexFields] = useState<{ id: string; label: string; groupName: string }[]>([]);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState<boolean>(false);
   const [docSearchQuery, setDocSearchQuery] = useState<string>("");
+  const [docSearchScope, setDocSearchScope] = useState<"THIS" | "SUBFOLDERS" | "ALL">("SUBFOLDERS");
   const [docTypeFilter, setDocTypeFilter] = useState<string>("ALL");
   const [selectedDocIds, setSelectedDocIds] = useState<Set<string>>(new Set());
   const [zipBusy, setZipBusy] = useState(false);
@@ -243,9 +244,9 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
 
   const currentSubfolders = useMemo(() => {
     const list = selectedFolder ? selectedFolder.children || [] : folders;
-    const q = folderSearchQuery.trim().toLowerCase();
+    const q = (folderSearchQuery || docSearchQuery).trim().toLowerCase();
     return q ? list.filter((f) => f.name.toLowerCase().includes(q)) : list;
-  }, [folders, selectedFolder, folderSearchQuery]);
+  }, [folders, selectedFolder, folderSearchQuery, docSearchQuery]);
 
   const displayedDocuments = useMemo(
     () => (favouritesOnly ? documents.filter((d) => favouriteIds.has(d.id)) : documents),
@@ -390,6 +391,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
       const res = await fetchFolderDocumentsAction({
         folderId: selectedFolder.id,
         searchQuery: docSearchQuery,
+        searchScope: docSearchScope,
         docTypeId: docTypeFilter === "ALL" ? undefined : docTypeFilter,
       });
       if (res.success && res.documents) {
@@ -408,7 +410,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
     } finally {
       setIsLoadingDocuments(false);
     }
-  }, [selectedFolder, docSearchQuery, docTypeFilter]);
+  }, [selectedFolder, docSearchQuery, docSearchScope, docTypeFilter]);
 
   useEffect(() => {
     loadFolderDocuments();
@@ -1637,15 +1639,51 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                 </div>
               )}
 
-              <div className="relative flex-1 sm:flex-none sm:w-60 min-w-[180px]">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={docSearchQuery}
-                  onChange={(e) => setDocSearchQuery(e.target.value)}
-                  placeholder="Search in folder…"
-                  className="h-9 w-full text-xs rounded-lg bg-surface border border-border pl-8 pr-3 text-foreground focus:ring-1 focus:ring-ring"
-                />
+              <div className="flex flex-1 flex-wrap items-center gap-2 sm:flex-none">
+                <div className="relative flex-1 sm:w-72 min-w-[200px]">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={docSearchQuery}
+                    onChange={(e) => setDocSearchQuery(e.target.value)}
+                    placeholder="Search folder, doc, ref, type, field…"
+                    className="h-9 w-full text-xs rounded-lg bg-surface border border-border pl-8 pr-7 text-foreground focus:ring-1 focus:ring-ring"
+                  />
+                  {docSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setDocSearchQuery("")}
+                      aria-label="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                {docSearchQuery.trim().length > 0 && (
+                  <div className="inline-flex h-9 items-center rounded-lg border border-border bg-sunken p-0.5 text-xs font-medium">
+                    {(
+                      [
+                        { id: "THIS", label: "This folder" },
+                        { id: "SUBFOLDERS", label: "+ Subfolders" },
+                        { id: "ALL", label: "All DMS" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDocSearchScope(opt.id)}
+                        className={`h-8 rounded-md px-2.5 whitespace-nowrap cursor-pointer transition-colors ${
+                          docSearchScope === opt.id
+                            ? "bg-primary text-primary-foreground font-semibold"
+                            : "text-subtle hover:text-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {selectedFolder && (
