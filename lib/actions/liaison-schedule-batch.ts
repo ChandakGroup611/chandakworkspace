@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { getSessionUser } from "@/lib/auth/session";
+import { getSessionUser } from "@/lib/permissions/authorize";
 import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { canLiaison } from "@/lib/permissions/modules/liaison";
 import { todayIST, formatTenantDate } from "@/lib/utils/date-utils";
