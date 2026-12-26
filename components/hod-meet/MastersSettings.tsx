@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Card, fieldClass } from "@/components/hod-meet/bits";
 import { saveHodMasters, type HodMasters } from "@/lib/actions/hod-meet";
 
@@ -116,6 +116,16 @@ export function MastersSettings({ data }: { data: HodMasters }) {
           <span>
             Keep task dates inside the project&apos;s start and end dates
             <span className="block text-[12.5px] text-subtle">When on, a task can&apos;t start before the project starts or be due after it ends. Existing tasks are not changed; the rule applies when dates are set or moved.</span>
+          </span>
+        </label>
+      </Card>
+
+      <Card title="Status changes">
+        <label className="flex items-start gap-2 text-[13.5px]">
+          <input type="checkbox" className="mt-1 h-4 w-4" checked={data.statusReasonOn} disabled={!data.canEdit || pending} onChange={(e) => save({ statusReasonOn: e.target.checked }, e.target.checked ? "A reason is now asked for On hold and Cancelled" : "No reason asked for status changes")} />
+          <span>
+            Ask for a reason when a task goes On hold or Cancelled
+            <span className="block text-[12.5px] text-subtle">Off by default, as in Zoho, where the status changes straight away. When on, the reason is saved as an update on the task.</span>
           </span>
         </label>
       </Card>

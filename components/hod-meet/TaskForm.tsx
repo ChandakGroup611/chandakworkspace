@@ -4,11 +4,11 @@ import { useHodLists, withCurrent } from "@/components/hod-meet/ListsContext";
 import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Field, fieldClass } from "@/components/hod-meet/bits";
 import { createHodTask, getHodLookups, listHodMainTasks, listHodTeams, updateHodTask, type HodLookups } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, cleanTags, durationDays } from "@/lib/hod-meet/constants";
+import { cleanTags, durationDays } from "@/lib/hod-meet/constants";
 import { addDaysYYYYMMDD } from "@/lib/utils/date-utils";
 
 export interface TaskFormValues {
@@ -23,6 +23,8 @@ export interface TaskFormValues {
   helper_ids: string[];
   start_date: string;
   due_date: string;
+  /** The first due date, kept when the date was moved (Zoho's Due date beside its Updated due date). */
+  original_due_date?: string | null;
   weight?: number;
   tags?: string[];
   completion_pct?: number | null;
@@ -32,14 +34,17 @@ export interface TaskFormValues {
 
 /** Full-page form for a new task or editing one (owner picker reads only people with Leadership Action Meeting access to the project). */
 export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }: { mode: "new" | "edit"; taskId?: string; initial: TaskFormValues; projects: HodLookups["projects"]; parentLabel?: string | null; place?: { near: string; where: "above" | "below" } | null }) {
-  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES, reasonStatuses: REASON_STATUSES = [] } = useHodLists();
   const router = useRouter();
   const [v, setV] = useState<TaskFormValues>(initial);
   const [lookups, setLookups] = useState<Pick<HodLookups, "people" | "tasklists">>({ people: [], tasklists: [] });
   const [dueReason, setDueReason] = useState("");
   const [pending, start] = useTransition();
   const set = <K extends keyof TaskFormValues>(k: K, val: TaskFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
-  const dueChanged = mode === "edit" && v.due_date !== initial.due_date;
+  // a slip: a set date moved to another date (setting a first date or clearing it needs no reason)
+  const dueChanged = mode === "edit" && !!initial.due_date && !!v.due_date && v.due_date !== initial.due_date;
+  const firstDue = initial.original_due_date && initial.original_due_date !== initial.due_date ? initial.original_due_date : null;
+  const dueLabel = firstDue || dueChanged ? "Updated due date" : "Due date";
   const [tagText, setTagText] = useState((initial.tags || []).join(", "));
   const [mains, setMains] = useState<{ id: string; code: string; title: string }[]>([]);
   const duration = durationDays(v.start_date, v.due_date);
@@ -72,7 +77,6 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
     if (!v.project_id) return toast.error("Pick a project.");
     if (!v.title.trim()) return toast.error("Write the task title.");
     if (!v.owner_id) return toast.error("Pick an owner.");
-    if (!v.due_date) return toast.error("Pick a due date.");
     if (dueChanged && !dueReason.trim()) return toast.error("Write the reason for the new due date.");
     start(async () => {
       const input = {
@@ -172,7 +176,7 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
         <h2 className="mb-3 text-[15px] font-semibold text-heading">People</h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Field label="Owner" required hint="The one person accountable for the task.">
+          <Field label="Owner" required hint="The first owner. Shown first in lists.">
             <select value={v.owner_id} onChange={(e) => setV((x) => ({ ...x, owner_id: e.target.value, helper_ids: x.helper_ids.filter((h) => h !== e.target.value) }))} className={fieldClass} disabled={!v.project_id}>
               <option value="">Pick the owner</option>
               {peopleOptions.map((p) => (
@@ -181,7 +185,7 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
               {v.owner_id && !peopleOptions.some((p) => p.id === v.owner_id) && <option value={v.owner_id}>Current owner</option>}
             </select>
           </Field>
-          <Field label="Helpers" hint="Can post updates and change the status.">
+          <Field label="Other owners" hint="Owners too, as in Zoho: same rights and the same reminders.">
             <div className="max-h-44 overflow-y-auto rounded-md border border-border p-2">
               {peopleOptions.filter((p) => p.id !== v.owner_id).length === 0 ? (
                 <span className="text-[12.5px] text-muted">{v.project_id ? "No one else has access to this project." : "Pick a project first."}</span>
@@ -219,7 +223,12 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
           <Field label="Start date">
             <input type="date" value={v.start_date} onChange={(e) => set("start_date", e.target.value)} className={fieldClass} />
           </Field>
-          <Field label="Due date" required>
+          {firstDue && (
+            <Field label="Due date" hint="The first date. It stays as it was when the date is moved.">
+              <input type="date" value={firstDue} readOnly disabled className={fieldClass} />
+            </Field>
+          )}
+          <Field label={dueLabel} hint={mode === "new" ? "Optional, as in Zoho." : undefined}>
             <input type="date" value={v.due_date} min={v.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} className={fieldClass} />
           </Field>
           <Field label="Duration (calendar days)" hint="Start to due, both days counted. Changing it moves the due date. The task page shows working days.">

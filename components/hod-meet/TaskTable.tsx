@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Columns3, Plus } from "lucide-react";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
-import { RowLink } from "@/components/liaison/RowLink";
+import { RowLink } from "@/components/hod-meet/shared/RowLink";
 import { DueBadge, HodStatus, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { InlineField, InlineSelect } from "@/components/hod-meet/InlineTaskCells";
 import { TaskRowMenu } from "@/components/hod-meet/TaskRowMenu";
@@ -32,13 +32,13 @@ const COLUMNS = [
   { id: "status", label: "Status" },
   { id: "priority", label: "Priority" },
   { id: "start", label: "Start" },
-  { id: "due", label: "Due" },
+  { id: "due", label: "Due date (current)" },
   { id: "late", label: "Days late" },
   { id: "duration", label: "Duration" },
   { id: "done", label: "% done" },
   { id: "tags", label: "Tags" },
   { id: "team", label: "Team" },
-  { id: "first_due", label: "First due date" },
+  { id: "first_due", label: "Due date (first)" },
   { id: "completed", label: "Completed on" },
   { id: "reason", label: "Why the due date moved" },
 ] as const;
@@ -150,7 +150,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
             <tr>
               <Th id="task" label="Task" />
               {show("project") && <Th id="project" label="Project" />}
-              {show("owner") && <Th id="owner" label="Owner" />}
+              {show("owner") && <Th id="owner" label="Owners" />}
               {show("status") && <Th id="status" label="Status" />}
               {show("priority") && <Th id="priority" label="Priority" />}
               {show("start") && <Th id="start" label="Start" />}
@@ -160,7 +160,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               {show("done") && <Th id="done" label="% done" className="text-right" />}
               {show("tags") && <Th id="tags" label="Tags" />}
               {show("team") && <Th id="team" label="Team" />}
-              {show("first_due") && <Th id="first_due" label="First due date" />}
+              {show("first_due") && <Th id="first_due" label="Due date (first)" />}
               {show("completed") && <Th id="completed" label="Completed on" />}
               {show("reason") && <Th id="reason" label="Why the due date moved" />}
               <th className="w-10 px-1 py-2"><span className="sr-only">Actions</span></th>

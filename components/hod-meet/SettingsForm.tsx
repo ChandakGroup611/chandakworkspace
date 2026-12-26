@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Field, fieldClass } from "@/components/hod-meet/bits";
 import { saveHodSettings } from "@/lib/actions/hod-meet";
 import type { HodSettings } from "@/lib/hod-meet/constants";

@@ -1,9 +1,47 @@
 import React from "react";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { hodStatusStyle } from "@/lib/hod-meet/constants";
-import { todayIST } from "@/lib/utils/date-utils";
+import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 
-export { Card, Field, fieldClass, fmtDate, fmtDateTime } from "@/components/liaison/bits";
+/* Own copies (this module must not depend on other modules). */
+export function fmtDate(d: string | null | undefined): string {
+  return d ? formatTenantDate(d) : "—";
+}
+
+export function fmtDateTime(d: string | null | undefined): string {
+  return d ? formatTenantDate(d, { withTime: true }) : "—";
+}
+
+
+export function Card({ title, action, children, className = "", id }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
+  return (
+    <section id={id} className={`rounded-xl border border-border bg-surface shadow-sm ${className}`}>
+      {(title || action) && (
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+          {title && <h2 className="text-[14.5px] font-semibold text-heading">{title}</h2>}
+          {action}
+        </div>
+      )}
+      <div className="px-4 py-3">{children}</div>
+    </section>
+  );
+}
+
+export const fieldClass =
+  "h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] text-foreground sm:h-9 sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30";
+
+export function Field({ label, required, hint, children, className = "" }: { label: string; required?: boolean; hint?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <label className={`flex flex-col gap-1 ${className}`}>
+      <span className="text-[12px] font-medium text-subtle">
+        {label}
+        {required && <span className="text-danger-text"> *</span>}
+      </span>
+      {children}
+      {hint && <span className="text-[11.5px] text-muted">{hint}</span>}
+    </label>
+  );
+}
 
 export function HodStatus({ status }: { status: string }) {
   return (

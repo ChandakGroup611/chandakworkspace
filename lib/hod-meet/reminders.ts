@@ -12,14 +12,19 @@ import { DEFAULT_HOD_SETTINGS, DONE_STATUSES } from "@/lib/hod-meet/constants";
  *  - each project owner gets one notice listing tasks in their projects overdue by at least
  *    M days (setting, default 7): the escalation Zoho never had.
  * In-app always; by email too when Leadership Action Meeting settings turn email alerts on.
- * A lock row in meet_activity_log makes sure it runs once a day across server processes.
+ * A row in hod_job_runs makes sure it runs once a day across server processes.
+ * Nothing runs while the module is switched off on the platform.
  */
-const LOCK_ID = "00000000-0000-0000-0000-0000000011b1";
 const MANAGER_AFTER_DAYS = 3;
 
 export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skipped?: string; recipients?: number }> {
   const istHour = new Date(now.getTime() + 5.5 * 3600 * 1000).getUTCHours();
   if (istHour < 9) return { skipped: "Before 9 AM" };
+  // the platform's module switch: off means no reminders, digests or exports
+  const { isModuleDisabled } = await import("@/lib/module-gate");
+  if (isModuleDisabled("HOD_MEET")) return { skipped: "Module is switched off" };
+  const { data: mod } = await supabaseAdmin.from("modules_master").select("is_active").eq("code", "HOD_MEET").maybeSingle();
+  if (mod && mod.is_active === false) return { skipped: "Module is switched off" };
   const { data: settingsRow, error: settingsError } = await supabaseAdmin
     .from("hod_settings")
     .select("reminders_on, email_alerts, remind_days_before, escalate_after_days")
@@ -30,18 +35,9 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
   if (!settings.reminders_on) return { skipped: "Reminders are off" };
 
   const today = todayIST();
-  const dayStart = new Date(`${today}T00:00:00+05:30`).toISOString();
-  const { data: done } = await supabaseAdmin
-    .from("meet_activity_log")
-    .select("id")
-    .eq("entity_type", "system")
-    .eq("entity_id", LOCK_ID)
-    .eq("action", "hod_meet_reminders")
-    .gte("created_at", dayStart)
-    .limit(1)
-    .maybeSingle();
-  if (done) return { skipped: "Already ran today" };
-  await supabaseAdmin.from("meet_activity_log").insert({ entity_type: "system", entity_id: LOCK_ID, action: "hod_meet_reminders", channel: "system" });
+  // The daily jobs run once a day across server processes: the first to add today's row wins.
+  const { error: lockErr } = await supabaseAdmin.from("hod_job_runs").insert({ job: "daily_reminders", run_on: today });
+  if (lockErr) return { skipped: lockErr.code === "23505" ? "Already ran today" : lockErr.message };
   try {
     await runHodDigestsAndExports(today, settings.email_alerts !== false);
   } catch {
@@ -133,17 +129,25 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     if (!b[k].includes(line)) b[k].push(line);
     per.set(u, b);
   };
+  // Zoho reminds every owner of a task, so the other owners (hod_task_helpers) get the same notice
+  const others = new Map<string, string[]>();
+  const tids = tasks.map((t) => t.id);
+  for (let i = 0; i < tids.length; i += 300) {
+    const { data: hs } = await supabaseAdmin.from("hod_task_helpers").select("task_id, user_id").in("task_id", tids.slice(i, i + 300));
+    (hs || []).forEach((h: { task_id: string; user_id: string }) => others.set(h.task_id, [...(others.get(h.task_id) || []), h.user_id]));
+  }
   for (const t of tasks) {
     const p = pmap.get(t.project_id);
     if (!p || p.status !== "Active") continue;
+    const ownersOf = [t.owner_id, ...(others.get(t.id) || [])];
     const line = `${t.code} ${t.title} · ${p.name} (due ${formatTenantDate(t.due_date)})`;
     if (t.due_date < today) {
-      add(t.owner_id, "overdue", line);
+      ownersOf.forEach((u) => add(u, "overdue", line));
       const mgr = t.owner_id ? managerOf.get(t.owner_id) : undefined;
       if (t.due_date <= managerBefore && mgr && mgr !== t.owner_id && canSee(mgr, t.project_id)) add(mgr, "team", line);
       if (t.due_date <= escalateBefore && p.owner_id && p.owner_id !== t.owner_id) add(p.owner_id, "escalated", line);
-    } else if (t.due_date === today) add(t.owner_id, "today", line);
-    else if (t.due_date === soonDay) add(t.owner_id, "soon", line);
+    } else if (t.due_date === today) ownersOf.forEach((u) => add(u, "today", line));
+    else if (t.due_date === soonDay) ownersOf.forEach((u) => add(u, "soon", line));
   }
 
   const { data: prefs } = await supabaseAdmin.from("hod_settings").select("alert_prefs").eq("id", 1).maybeSingle();

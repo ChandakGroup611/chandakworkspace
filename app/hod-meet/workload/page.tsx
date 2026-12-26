@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import ListFilters from "@/components/meet/lists/ListFilters";
+import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { getHodWorkload } from "@/lib/actions/hod-meet";
@@ -70,7 +70,7 @@ export default async function HodWorkloadPage({ searchParams }: { searchParams: 
               ))}
             </tbody>
           </table>
-          <p className="border-t border-border px-3 py-2 text-[12px] text-muted">Darker cells have more tasks due. Weeks run Monday to Sunday. Helpers are not counted, only owners.</p>
+          <p className="border-t border-border px-3 py-2 text-[12px] text-muted">Darker cells have more tasks due. Weeks run Monday to Sunday. Each task counts once, under its first owner.</p>
         </div>
       )}
     </div>

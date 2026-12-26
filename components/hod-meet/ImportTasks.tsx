@@ -4,10 +4,10 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "react-toastify";
 import { Download, Upload } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Card, fieldClass } from "@/components/hod-meet/bits";
-import { downloadWorkbook } from "@/components/liaison/excel";
+import { downloadWorkbook } from "@/components/hod-meet/shared/excel";
 import { importHodTasks, type HodImportRow } from "@/lib/actions/hod-meet";
 import { useHodLists } from "@/components/hod-meet/ListsContext";
 
@@ -158,7 +158,7 @@ export function ImportTasks({ projects, initialProject }: { projects: { id: stri
         <ol className="list-decimal space-y-1.5 pl-4 text-[13px] text-subtle">
           <li>Download the template and fill one row per task.</li>
           <li>Owner is the person&apos;s email or full name. They must already have Leadership Action Meeting access to the project. Left empty, you are the owner.</li>
-          <li>Due date is required. Dates can be 07 Dec 2026, 07-12-2026 or 2026-12-07.</li>
+          <li>Due date is optional. Dates can be 07 Dec 2026, 07-12-2026 or 2026-12-07.</li>
           <li>A task list that doesn&apos;t exist yet is created.</li>
           <li>Priority: {PRIORITIES.join(", ")}. Status: {TASK_STATUSES.join(", ")}.</li>
           <li>Each owner gets one alert for all their new tasks.</li>

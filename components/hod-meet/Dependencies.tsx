@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Card, HodStatus, fieldClass, fmtDate } from "@/components/hod-meet/bits";
 import { addHodDependency, removeHodDependency, setHodDependency, type HodDepTask } from "@/lib/actions/hod-meet";
 import { DEP_TYPES, depLabel, isDone } from "@/lib/hod-meet/constants";

@@ -6,10 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { promptAction } from "@/components/ui/feedback/confirm";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { DueBadge, HodStatus, ownerLabel } from "@/components/hod-meet/bits";
 import { setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { undoToast } from "@/components/hod-meet/undo";
 
 const BUCKETS = ["Not started", "Under half", "Half or more", "Done"];
@@ -24,7 +24,7 @@ function bucket(r: HodTaskRow, status: string) {
  * status menu (phone) to move it. The server checks who may change it; On hold and Cancelled ask why.
  */
 export function TaskBoard({ rows, showProject = true, groupBy = "status" }: { rows: HodTaskRow[]; showProject?: boolean; groupBy?: "status" | "priority" | "progress" }) {
-  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES, reasonStatuses: REASON_STATUSES = [] } = useHodLists();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [local, setLocal] = useState<Record<string, string>>({});

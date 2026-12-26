@@ -7,8 +7,8 @@ import { CalendarClock } from "lucide-react";
 import { promptAction } from "@/components/ui/feedback/confirm";
 import { addHodScheduledExport } from "@/lib/actions/hod-meet";
 import { Download } from "lucide-react";
-import { downloadWorkbook } from "@/components/liaison/excel";
-import { showActionError } from "@/components/liaison/actionError";
+import { downloadWorkbook } from "@/components/hod-meet/shared/excel";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { daysLate, durationDays, isDone, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { useHodLists } from "@/components/hod-meet/ListsContext";
@@ -44,12 +44,12 @@ export function ExportTasksButton({ rows, fileLabel, autoStart = false }: { rows
                 { header: "Project", key: "project", width: 30 },
                 { header: "Task list", key: "list", width: 22 },
                 { header: "Owner", key: "owner", width: 24 },
-                { header: "Helpers", key: "helpers", width: 30 },
+                { header: "Other owners", key: "helpers", width: 30 },
                 { header: "Status", key: "status", width: 14 },
                 { header: "Priority", key: "priority", width: 10 },
                 { header: "Start", key: "start", width: 13 },
-                { header: "Due", key: "due", width: 13 },
-                { header: "First due date", key: "first", width: 14 },
+                { header: "Due date", key: "first", width: 13 },
+                { header: "Updated due date", key: "due", width: 15 },
                 { header: "Times moved", key: "moved", width: 12 },
                 { header: "Last reason", key: "reason", width: 36 },
                 { header: "Done on", key: "done", width: 13 },
@@ -72,8 +72,9 @@ export function ExportTasksButton({ rows, fileLabel, autoStart = false }: { rows
                 status: r.status,
                 priority: r.priority,
                 start: r.start_date ? fmtDate(r.start_date) : "",
-                due: r.due_date ? fmtDate(r.due_date) : "",
-                first: r.original_due_date ? fmtDate(r.original_due_date) : "",
+                // Zoho's columns: Due date is the first date; Updated due date is filled once the date has moved
+                first: r.original_due_date || r.due_date ? fmtDate((r.original_due_date || r.due_date) as string) : "",
+                due: r.due_date && r.original_due_date && r.original_due_date !== r.due_date ? fmtDate(r.due_date) : "",
                 moved: r.due_change_count,
                 reason: r.last_due_change_reason || "",
                 done: r.completed_on ? fmtDate(r.completed_on) : "",

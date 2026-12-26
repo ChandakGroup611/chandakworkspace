@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { X } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Card, fieldClass } from "@/components/hod-meet/bits";
 import { deleteHodScheduledExport, saveHodMyDigest, type HodMyPrefs } from "@/lib/actions/hod-meet";
 

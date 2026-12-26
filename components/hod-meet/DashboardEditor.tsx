@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Card, fieldClass } from "@/components/hod-meet/bits";
 import { deleteHodDashboard, saveHodDashboard, type HodDashboard, type HodDashboardWidget } from "@/lib/actions/hod-meet";

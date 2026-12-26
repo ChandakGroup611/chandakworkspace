@@ -4,7 +4,7 @@ import React, { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Camera } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Card, fieldClass, fmtDateTime } from "@/components/hod-meet/bits";
 import { addHodPhoto, type HodPhoto } from "@/lib/actions/hod-meet";
 

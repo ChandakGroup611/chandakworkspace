@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import ListFilters from "@/components/meet/lists/ListFilters";
+import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { fmtDateTime } from "@/components/hod-meet/bits";

@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import ListFilters from "@/components/meet/lists/ListFilters";
+import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { TaskTable, type TaskGroupBy } from "@/components/hod-meet/TaskTable";

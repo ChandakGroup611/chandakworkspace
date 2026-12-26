@@ -7,11 +7,11 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { CheckInCard } from "@/components/hod-meet/CheckIn";
 import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
 import { addHodComment, changeHodTaskDue, deleteHodTask, editHodComment, getHodFileLink, previewHodShift, restoreHodTask, setHodTaskStatus, uploadHodFile, type HodShiftRow, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, daysLate, durationDays, isDone } from "@/lib/hod-meet/constants";
+import { daysLate, durationDays, isDone } from "@/lib/hod-meet/constants";
 import { MoveTask } from "@/components/hod-meet/MoveTask";
 import { TaskStepper } from "@/components/hod-meet/TaskStepper";
 import { todayIST } from "@/lib/utils/date-utils";
@@ -20,7 +20,7 @@ import { undoToast } from "@/components/hod-meet/undo";
 type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
 export function TaskRecord({ data, followers, files, checklist, repeat, deps, photos, more, reminders }: { data: HodTaskDetail; reminders?: React.ReactNode; photos?: React.ReactNode; more?: React.ReactNode; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode; deps?: React.ReactNode }) {
-  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES, reasonStatuses: REASON_STATUSES = [] } = useHodLists();
   const router = useRouter();
   const { task: t, can } = data;
   const [pending, start] = useTransition();
@@ -244,8 +244,15 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
           {(t.tags || []).map((g) => <Link key={g} href={`/hod-meet/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[12px] text-subtle hover:text-foreground">{g}</Link>)}
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-[13px] sm:grid-cols-4 lg:grid-cols-7">
-          <div><dt className="text-[12px] text-muted">Owner</dt><dd className="font-medium">{ownerLabel(t)}</dd></div>
-          <div><dt className="text-[12px] text-muted">Due</dt><dd className="tabular-nums">{fmtDate(t.due_date)}{t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">First due {fmtDate(t.original_due_date)}</span>}</dd></div>
+          <div><dt className="text-[12px] text-muted">Owners</dt><dd className="font-medium">{[ownerLabel(t), ...t.helper_names].join(", ")}</dd></div>
+          {t.original_due_date && t.original_due_date !== t.due_date ? (
+            <>
+              <div><dt className="text-[12px] text-muted">Due date</dt><dd className="tabular-nums">{fmtDate(t.original_due_date)}</dd></div>
+              <div><dt className="text-[12px] text-muted">Updated due date</dt><dd className="tabular-nums">{fmtDate(t.due_date)}{t.last_due_change_reason && <span className="block text-[12px] text-warning-text">{t.last_due_change_reason}</span>}</dd></div>
+            </>
+          ) : (
+            <div><dt className="text-[12px] text-muted">Due date</dt><dd className="tabular-nums">{fmtDate(t.due_date)}</dd></div>
+          )}
           <div><dt className="text-[12px] text-muted">Task list</dt><dd>{t.tasklist_name || "—"}</dd></div>
           <div><dt className="text-[12px] text-muted">Priority</dt><dd>{t.priority === "None" ? "—" : t.priority}</dd></div>
           <div><dt className="text-[12px] text-muted">Start</dt><dd className="tabular-nums">{fmtDate(t.start_date)}</dd></div>
@@ -409,8 +416,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
         <div className="space-y-4">
           <Card title="People">
             <dl className="space-y-2 text-[13.5px]">
-              <div><dt className="text-[12px] text-muted">Owner</dt><dd>{ownerLabel(t)}</dd></div>
-              <div><dt className="text-[12px] text-muted">Helpers</dt><dd>{t.helper_names.length ? t.helper_names.join(", ") : "—"}</dd></div>
+              <div><dt className="text-[12px] text-muted">Owners</dt><dd>{[ownerLabel(t), ...t.helper_names].join(", ")}</dd></div>
               {t.legacy_owner_names.length > 1 || (t.owner_name && t.legacy_owner_names.length > 0) ? (
                 <div><dt className="text-[12px] text-muted">Also owned in Zoho (no account here)</dt><dd className="text-subtle">{t.legacy_owner_names.join(", ")}</dd></div>
               ) : null}

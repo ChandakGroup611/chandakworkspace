@@ -6,12 +6,12 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { toast } from "react-toastify";
 import { promptAction } from "@/components/ui/feedback/confirm";
-import { showActionError } from "@/components/liaison/actionError";
-import { downloadWorkbook } from "@/components/liaison/excel";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
+import { downloadWorkbook } from "@/components/hod-meet/shared/excel";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import { DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
 import { addHodComment, createHodTask, getHodTask, setHodTaskStatus, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
+import { isDone, type HodPerson, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
 type Minute = { code: string; title: string; project: string; kind: "Decision" | "Action" | "Status"; text: string; owner: string; due: string };
@@ -22,7 +22,7 @@ type Minute = { code: string; title: string; project: string; kind: "Decision" |
  * J / K or the arrow buttons move between tasks.
  */
 export function MeetingMode({ rows, people }: { rows: HodTaskRow[]; people: HodPerson[] }) {
-  const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
+  const { statuses: TASK_STATUSES, priorities: PRIORITIES, reasonStatuses: REASON_STATUSES = [] } = useHodLists();
   const [i, setI] = useState(0);
   const [detail, setDetail] = useState<HodTaskDetail | null>(null);
   const [pending, start] = useTransition();

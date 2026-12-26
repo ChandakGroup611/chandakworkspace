@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
 import { confirmAction } from "@/components/ui/feedback/confirm";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { fieldClass, fmtDate } from "@/components/hod-meet/bits";
 import { addHodHolidays, removeHodHoliday, saveHodWorkingDays, type HodCalendarSettings } from "@/lib/actions/hod-meet";
 import { HOLIDAY_SUGGESTIONS } from "@/lib/hod-meet/workdays";

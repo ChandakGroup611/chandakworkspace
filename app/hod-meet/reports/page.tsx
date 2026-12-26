@@ -1,5 +1,5 @@
 import React from "react";
-import ListFilters from "@/components/meet/lists/ListFilters";
+import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { BarBlock, Kpi, Matrix, Weekly } from "@/components/hod-meet/ReportBlocks";

@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Card, Field, fieldClass } from "@/components/hod-meet/bits";
 import { deleteHodTeam, saveHodTeam, type HodTeam } from "@/lib/actions/hod-meet";

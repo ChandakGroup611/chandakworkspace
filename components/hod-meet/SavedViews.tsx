@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
 import { Bookmark, X } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { fieldClass } from "@/components/hod-meet/bits";
 import { deleteHodView, saveHodView, type HodSavedView } from "@/lib/actions/hod-meet";

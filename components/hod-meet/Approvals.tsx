@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Field, fieldClass, fmtDate } from "@/components/hod-meet/bits";
 import { deleteHodApproval, saveHodApproval, type HodApproval, type HodApprovalInput } from "@/lib/actions/hod-meet";

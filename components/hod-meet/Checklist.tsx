@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { X } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Card, Progress, fieldClass, fmtDate, fmtDateTime } from "@/components/hod-meet/bits";
 import { addHodChecklistItems, setHodChecklistItem, setHodTaskRepeat, type HodChecklistItem } from "@/lib/actions/hod-meet";
 import { REPEAT_OPTIONS } from "@/lib/hod-meet/constants";

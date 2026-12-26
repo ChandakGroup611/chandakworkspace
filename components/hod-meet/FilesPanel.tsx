@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Download, Paperclip, Trash2 } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Card, fmtDateTime } from "@/components/hod-meet/bits";
 import { deleteHodFile, getHodFileLink, uploadHodFile, type HodFile } from "@/lib/actions/hod-meet";

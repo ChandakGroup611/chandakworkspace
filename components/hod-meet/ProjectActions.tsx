@@ -4,7 +4,7 @@ import React, { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { promptAction } from "@/components/ui/feedback/confirm";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { addHodTaskList, saveHodGroup } from "@/lib/actions/hod-meet";
 
 export function AddTaskListButton({ projectId }: { projectId: string }) {

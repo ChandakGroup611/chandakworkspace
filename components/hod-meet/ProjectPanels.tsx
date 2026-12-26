@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { Card, Field, HodStatus, fieldClass, fmtDate, fmtDateTime } from "@/components/hod-meet/bits";
 import {
   addHodProjectUpdate,

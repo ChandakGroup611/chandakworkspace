@@ -4,7 +4,7 @@ import React, { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Maximize2, Minimize2, Printer } from "lucide-react";
-import { showActionError } from "@/components/liaison/actionError";
+import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { fmtDateTime } from "@/components/hod-meet/bits";
 import { setHodBaseline } from "@/lib/actions/hod-meet";
