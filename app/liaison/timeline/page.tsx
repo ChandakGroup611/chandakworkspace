@@ -20,7 +20,7 @@ export default async function LiaisonTimelinePage({
   const canCreateTemplate = ctx.data.permissions.includes("LIAISON_TEMPLATE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Timeline" description="Every milestone and its stages on a calendar, plus your open tasks." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
+      <PageHeader title="Timeline" description="Every milestone and its stages on a calendar." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
       <TimelineExplorer
         timelines={res.data.timelines}
         calendar={res.data.calendar}

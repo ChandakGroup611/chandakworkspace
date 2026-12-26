@@ -487,7 +487,10 @@ export async function getLiaisonCommandCenterData(
       tone: "info" as const,
       typeLabel: "New Milestone",
       requesterName: m.owner_id ? userNameMap.get(String(m.owner_id)) || "User" : "User",
-      approverName: "L1 Approver",
+      approverName: (() => {
+        const l1Id = m.owner_id ? userMgrMap.get(String(m.owner_id)) : null;
+        return (l1Id && userNameMap.get(l1Id)) || "L1 Approver";
+      })(),
       ageDays: Math.max(0, diffDaysIso(String(m.created_at), today)),
     })),
   ];

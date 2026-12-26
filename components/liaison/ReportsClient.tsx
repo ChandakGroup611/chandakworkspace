@@ -1131,6 +1131,8 @@ export function ReportsClient({
               ))}
               {range === "this_month" && (
                 <input
+                  id="reports-month"
+                  name="month"
                   type="month"
                   value={month}
                   onChange={(e) => setMonth(e.target.value)}
@@ -1140,6 +1142,8 @@ export function ReportsClient({
               {range === "custom" && (
                 <div className="flex items-center gap-1.5">
                   <input
+                    id="reports-from"
+                    name="from"
                     type="date"
                     value={customFrom}
                     onChange={(e) => setCustomFrom(e.target.value)}
@@ -1147,6 +1151,8 @@ export function ReportsClient({
                   />
                   <span className="text-[12px] text-muted">to</span>
                   <input
+                    id="reports-to"
+                    name="to"
                     type="date"
                     value={customTo}
                     onChange={(e) => setCustomTo(e.target.value)}
@@ -1188,6 +1194,8 @@ export function ReportsClient({
               aria-hidden
             />
             <input
+              id="reports-search"
+              name="q"
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -1263,6 +1271,8 @@ export function ReportsClient({
           {tab === "stages" && (
             <label className="flex items-center gap-2 whitespace-nowrap px-1 text-[13px]">
               <input
+                id="reports-only-late"
+                name="onlyLate"
                 type="checkbox"
                 className="h-4 w-4 accent-primary"
                 checked={onlyLate}
@@ -1401,6 +1411,8 @@ export function ReportsClient({
                                     {x.key === "hierarchy" ? "Filter status" : `Filter ${x.header}`}
                                   </div>
                                   <input
+                                    id={`reports-hdr-search-${col.key}`}
+                                    name={`headerFilterSearch-${col.key}`}
                                     type="text"
                                     value={headerFilterSearch}
                                     onChange={(e) => setHeaderFilterSearch(e.target.value)}
