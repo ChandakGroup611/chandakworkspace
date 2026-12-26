@@ -74,10 +74,13 @@ function inProjectScope(ctx: { projectIds: string[] | null }, projectId: string)
 }
 
 async function readCalendarForProject(): Promise<WorkingCalendarInfo> {
-  const { data } = await supabaseAdmin.from("liaison_settings").select("value").eq("key", "calendar").maybeSingle();
-  const raw = (data?.value || {}) as Record<string, unknown>;
-  const weekly_off = Array.isArray(raw.weekly_off) ? raw.weekly_off.map(Number) : [0];
-  const holidaysRaw = Array.isArray(raw.holidays) ? raw.holidays : [];
+  const { data } = await supabaseAdmin
+    .from("liaison_settings")
+    .select("weekly_off, holidays")
+    .eq("id", 1)
+    .maybeSingle();
+  const weekly_off = Array.isArray(data?.weekly_off) ? data.weekly_off.map(Number) : [0];
+  const holidaysRaw = Array.isArray(data?.holidays) ? data.holidays : [];
   const holidays: string[] = [];
   const holiday_names: Record<string, string> = {};
   for (const h of holidaysRaw) {
@@ -381,7 +384,10 @@ export async function listPendingScheduleBatchRequests(): Promise<Result<Pending
   });
   if (!batchReqs.length) return ok([]);
 
-  const calendar = await readCalendarForProject();
+  const [calendar, extSettings] = await Promise.all([
+    readCalendarForProject(),
+    readExtendedSettingsRaw(),
+  ]);
   const reqIds = batchReqs.map((r) => String(r.id));
   const allCaseIds = Array.from(
     new Set(
@@ -481,6 +487,8 @@ export async function listPendingScheduleBatchRequests(): Promise<Result<Pending
         created_at: String(r.created_at),
         payload: p,
         calendar,
+        self_extend_max_days: extSettings.self_extend_max_days,
+        manager_extend_max_days: extSettings.manager_extend_max_days,
         steps: stepMap.get(String(r.id)) || [],
         version_map,
         available_versions: Array.from(verNums).sort((a, b) => a - b),

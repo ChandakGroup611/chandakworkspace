@@ -744,6 +744,21 @@ export async function resolveApproverUserId(
     includeSuperAdmins: true,
     entityScope: projectId ? { projectId } : undefined,
   });
+  const scopedIds = new Set(scoped.map((u) => u.id));
+
+  // Respect Workspace User L1 (manager_id) / L2 (level2_manager_id) hierarchy when eligible in Liaison scope
+  if (requesterId && approverType !== "PROJECT_HEAD") {
+    const { getRequesterManagerChain } = await import("@/lib/liaison/milestone-versions");
+    const chain = await getRequesterManagerChain(requesterId);
+    const preferredId =
+      approverType === "LIAISON_MANAGEMENT"
+        ? (chain.l2Id || chain.l3Id || null)
+        : (chain.l1Id || null);
+    if (preferredId && preferredId !== requesterId && scopedIds.has(preferredId)) {
+      return preferredId;
+    }
+  }
+
   const targetRole = approverType === "LIAISON_MANAGEMENT" ? "LIAISON_MANAGEMENT" : "LIAISON_MANAGER";
   const match = scoped.find((u) => u.role_code === targetRole && u.id !== requesterId);
   if (match) return match.id;

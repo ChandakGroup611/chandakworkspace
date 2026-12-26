@@ -91,6 +91,9 @@ export interface PendingScheduleBatchRow {
   created_at: string;
   payload: ScheduleBatchPayload;
   calendar: WorkingCalendarInfo;
+  /** Live Liaison Approval Settings thresholds (core_module_settings). */
+  self_extend_max_days?: number;
+  manager_extend_max_days?: number;
   steps: {
     id: string;
     step_seq: number;

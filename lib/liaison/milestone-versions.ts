@@ -113,6 +113,25 @@ export async function snapshotMilestoneVersion(params: {
   }
 }
 
+/** Fetches the requester's Workspace-level L1/L2/L3 reporting managers from user_master. */
+export async function getRequesterManagerChain(requesterId: string): Promise<{
+  l1Id: string | null;
+  l2Id: string | null;
+  l3Id: string | null;
+}> {
+  if (!requesterId) return { l1Id: null, l2Id: null, l3Id: null };
+  const { data } = await supabaseAdmin
+    .from("user_master")
+    .select("manager_id, level2_manager_id, level3_manager_id")
+    .eq("id", requesterId)
+    .maybeSingle();
+  return {
+    l1Id: data?.manager_id ? String(data.manager_id) : null,
+    l2Id: data?.level2_manager_id ? String(data.level2_manager_id) : null,
+    l3Id: data?.level3_manager_id ? String(data.level3_manager_id) : null,
+  };
+}
+
 /** Fetches all versions for a given milestone (newest first). */
 export async function fetchMilestoneVersionsForCase(caseId: string): Promise<MilestoneVersionRow[]> {
   try {

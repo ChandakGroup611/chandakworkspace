@@ -143,7 +143,8 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
     [live.chain, holSet, offSet]
   );
 
-  const escalates = live.maxShiftDays > 10 && req.total_steps === 1;
+  const mgrMaxDays = req.manager_extend_max_days ?? 10;
+  const escalates = live.maxShiftDays > mgrMaxDays && req.total_steps === 1;
   const isAdjusted = apDays !== p.trigger_requested_days;
 
   const toggleExp = (id: string) => {
@@ -228,7 +229,7 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
           <>
             <span className="text-muted">→</span>
             <span className="inline-flex items-center gap-1 rounded-full border border-danger-border bg-danger-soft px-2.5 py-0.5 font-semibold text-danger-text">
-              ↑ Auto-Escalates to L2 (+{live.maxShiftDays}d &gt; 10d)
+              ↑ Auto-Escalates to L2 (+{live.maxShiftDays}d &gt; {mgrMaxDays}d)
             </span>
           </>
         )}
@@ -248,7 +249,7 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
         </div>
         <div className="rounded-lg border border-border bg-surface px-3 py-1.5">
           <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Max Shift</div>
-          <div className={`text-[14.5px] font-extrabold tabular-nums ${live.maxShiftDays > 10 ? "text-danger-text" : live.maxShiftDays > 0 ? "text-warning-text" : "text-success-text"}`}>
+          <div className={`text-[14.5px] font-extrabold tabular-nums ${live.maxShiftDays > mgrMaxDays ? "text-danger-text" : live.maxShiftDays > 0 ? "text-warning-text" : "text-success-text"}`}>
             {live.maxShiftDays > 0 ? `+${live.maxShiftDays}d` : "0d"}
           </div>
         </div>
