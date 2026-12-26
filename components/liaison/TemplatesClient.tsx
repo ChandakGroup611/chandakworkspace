@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Archive, ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import {
   Dialog,
@@ -231,7 +231,7 @@ export function TemplatesClient({
                         <Pencil className="h-4 w-4" />
                       </Link>
                     )}
-                    {canArchive && <AppButton size="icon" variant="ghost" aria-label={`Archive ${t.name}`} disabled={pending} onClick={() => archive(t)}><Trash2 className="h-4 w-4" /></AppButton>}
+                    {canArchive && <AppButton size="icon" variant="ghost" aria-label={`Archive ${t.name}`} title={`Archive ${t.name}`} disabled={pending} onClick={() => archive(t)}><Archive className="h-4 w-4" /></AppButton>}
                   </div>
                 </div>
                 {pack ? (

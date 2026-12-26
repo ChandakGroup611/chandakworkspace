@@ -666,7 +666,7 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
   return (
     <select
       aria-label="Milestone status"
-      className={`${fieldClass.replace("w-full", "")} w-44`}
+      className={`${fieldClass.replace("w-full", "")} w-auto min-w-[128px] max-w-[180px] pr-7 text-sm font-medium`}
       value={status}
       disabled={pending}
       onChange={async (e) => {
