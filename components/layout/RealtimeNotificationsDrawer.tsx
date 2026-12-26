@@ -355,7 +355,7 @@ export default function RealtimeNotificationsDrawer() {
       >
         <Bell className={`h-4 w-4 ${unreadCount > 0 ? "text-primary" : "text-muted"}`} />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-primary-foreground shadow-xs ring-2 ring-surface font-mono leading-none z-10">
+          <span className="absolute top-0 right-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-primary-foreground shadow-xs ring-2 ring-surface font-mono leading-none z-10">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}

@@ -433,21 +433,21 @@ export function PerformanceClient({
             ) : (
               <>
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full text-[13px]">
-                    <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-border bg-sunken text-left text-xs font-medium text-muted">
                       <tr>
-                        <th className="px-3 py-2.5">Person</th>
-                        <th className="px-2.5 py-2.5" title="Open tasks against capacity">Workload</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Open tasks past their due date">Overdue</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Tasks closed in the period">Closed</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Closed by the first due date">On time, first plan</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Closed by the approved, extended due date">With extensions</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Average days from start to done / days planned">Days taken / planned</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Due date extensions on closed tasks">Extensions</th>
-                        <th className="px-2.5 py-2.5 text-right" title="Closed work not sent back by an approver">Approved first time</th>
-                        <th className="px-2.5 py-2.5 text-right" title={`Working days with a daily log, of ${data.workingDays}`}>Days logged</th>
-                        <th className="px-2.5 py-2.5">Rating</th>
-                        <th className="px-3 py-2.5 text-right">By project</th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Person</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5" title="Open tasks against capacity">Workload</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Open tasks past their due date">Overdue</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Tasks closed in the period">Closed</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Closed by the first due date">On time (1st)</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Closed by the approved, extended due date">On time (ext)</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Average days from start to done / days planned">Days / plan</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Due date extensions on closed tasks">Ext.</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Closed work not sent back by an approver">1st approval</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title={`Working days with a daily log, of ${data.workingDays}`}>Days logged</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5">Rating</th>
+                        <th className="whitespace-nowrap px-3 py-2.5 text-right">By project</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">

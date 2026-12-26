@@ -34,7 +34,13 @@ function YesNo({ value, onChange, disabled, label }: { value: boolean; onChange:
           aria-checked={value === v}
           disabled={disabled}
           onClick={() => onChange(v)}
-          className={`min-h-[44px] px-5 text-[13.5px] font-medium sm:min-h-[36px] ${value === v ? "bg-primary text-primary-foreground" : "bg-surface text-subtle hover:bg-surface-hover"} disabled:cursor-not-allowed`}
+          className={`min-h-[44px] px-5 text-sm font-medium sm:min-h-[36px] ${
+            value === v
+              ? v
+                ? "bg-success text-success-foreground font-semibold"
+                : "bg-sunken text-foreground font-semibold ring-1 ring-inset ring-border"
+              : "bg-surface text-muted hover:bg-surface-hover"
+          } disabled:cursor-not-allowed`}
         >
           {v ? "Yes" : "No"}
         </button>

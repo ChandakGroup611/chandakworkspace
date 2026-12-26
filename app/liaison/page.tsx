@@ -106,7 +106,7 @@ export default async function LiaisonHomePage({ searchParams }: { searchParams: 
         })}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {d.view === "user" ? (
           <Card title="My open tasks" action={<Link href={d.links.mine} className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
             <TaskList rows={d.myTasks} empty="Nothing open on your name." />
