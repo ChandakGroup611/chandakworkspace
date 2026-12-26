@@ -130,9 +130,24 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
   const [listIndexFields, setListIndexFields] = useState<{ id: string; label: string; groupName: string }[]>([]);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState<boolean>(false);
   const [docSearchQuery, setDocSearchQuery] = useState<string>("");
+  const [debouncedDocSearchQuery, setDebouncedDocSearchQuery] = useState<string>("");
   const [docSearchScope, setDocSearchScope] = useState<"THIS" | "SUBFOLDERS" | "ALL">("SUBFOLDERS");
   const [quickChips, setQuickChips] = useState<DmsQuickSearchChip[]>([]);
   const [savingChip, setSavingChip] = useState(false);
+  const docsRequestIdRef = useRef<number>(0);
+
+  // Debounce search query so typing doesn't fire a server action per keystroke
+  useEffect(() => {
+    const trimmed = docSearchQuery.trim();
+    if (!trimmed) {
+      setDebouncedDocSearchQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedDocSearchQuery(trimmed);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [docSearchQuery]);
 
   useEffect(() => {
     getDmsQuickChipsAction().then((list) => {
@@ -435,17 +450,20 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
     }
   }, [view, selectedFolder?.id, selectedDoc?.id, router, searchParams]);
 
-  // Load Documents whenever selectedFolder changes or search triggers
+  // Load Documents whenever selectedFolder ID changes or debounced search triggers
+  const selectedFolderId = selectedFolder?.id ?? null;
   const loadFolderDocuments = useCallback(async () => {
-    if (!selectedFolder) return;
+    if (!selectedFolderId) return;
+    const reqId = ++docsRequestIdRef.current;
     setIsLoadingDocuments(true);
     try {
       const res = await fetchFolderDocumentsAction({
-        folderId: selectedFolder.id,
-        searchQuery: docSearchQuery,
+        folderId: selectedFolderId,
+        searchQuery: debouncedDocSearchQuery,
         searchScope: docSearchScope,
         docTypeId: docTypeFilter === "ALL" ? undefined : docTypeFilter,
       });
+      if (reqId !== docsRequestIdRef.current) return;
       if (res.success && res.documents) {
         setDocuments(res.documents);
         setListIndexFields(res.listFields || []);
@@ -458,11 +476,15 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
         setDocsError(res.error || "Could not load documents.");
       }
     } catch (err) {
-      console.error("Failed to load folder documents:", err);
+      if (reqId === docsRequestIdRef.current) {
+        console.error("Failed to load folder documents:", err);
+      }
     } finally {
-      setIsLoadingDocuments(false);
+      if (reqId === docsRequestIdRef.current) {
+        setIsLoadingDocuments(false);
+      }
     }
-  }, [selectedFolder, docSearchQuery, docSearchScope, docTypeFilter]);
+  }, [selectedFolderId, debouncedDocSearchQuery, docSearchScope, docTypeFilter]);
 
   useEffect(() => {
     loadFolderDocuments();
@@ -2285,7 +2307,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                       </span>
                     </th>
                   ))}
-                  <th className="py-2.5 px-3 text-right">Action</th>
+                  <th className="py-2.5 px-3 text-right sticky right-0 z-10 bg-sunken border-l border-border shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -2324,7 +2346,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         setPanelInitialEditing(false);
                         setSelectedDoc(doc);
                       }}
-                      className="hover:bg-surface/50 cursor-pointer transition-colors"
+                      className="group hover:bg-surface/50 cursor-pointer transition-colors"
                     >
                       <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
                         <input
@@ -2459,7 +2481,7 @@ export const DmsFolderRepository: React.FC<DmsFolderRepositoryProps> = ({
                         return <td key={col.key} className="py-2.5 px-3 text-xs text-muted-foreground">—</td>;
                       })}
 
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-2.5 px-3 text-right sticky right-0 z-10 bg-elevated group-hover:bg-surface border-l border-border shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]">
                         <div className="relative flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"

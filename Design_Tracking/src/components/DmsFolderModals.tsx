@@ -599,11 +599,13 @@ export function DmsFolderInfoAuditDrawer({
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<FolderInfoAndAudit | null>(null);
   const [error, setError] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
   const [auditFilter, setAuditFilter] = useState<"ALL" | "OPENS" | "CHANGES">("ALL");
 
   useEffect(() => {
     let live = true;
     setLoading(true);
+    setError("");
     fetchFolderInfoAndAuditAction(folderId).then((res) => {
       if (!live) return;
       setLoading(false);
@@ -613,7 +615,7 @@ export function DmsFolderInfoAuditDrawer({
     return () => {
       live = false;
     };
-  }, [folderId]);
+  }, [folderId, retryTick]);
 
   const filteredLogs = useMemo(() => {
     const entries = data?.auditEntries || [];
@@ -672,7 +674,12 @@ export function DmsFolderInfoAuditDrawer({
       {loading ? (
         <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading folder details &amp; activity log…" /></div>
       ) : error ? (
-        <div className="rounded-lg border border-danger-border bg-danger-soft p-3 text-xs text-danger-text">{error}</div>
+        <div className="rounded-lg border border-danger-border bg-danger-soft p-3 text-xs text-danger-text flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <AppButton size="sm" variant="outline" onClick={() => setRetryTick((t) => t + 1)}>
+            Retry
+          </AppButton>
+        </div>
       ) : data ? (
         <div className="space-y-4 text-xs">
           <div className="flex items-center justify-between gap-2">

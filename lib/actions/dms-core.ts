@@ -654,8 +654,6 @@ export async function fetchFolderDocumentsAction(params: {
   try {
     const actor = await dmsActor();
     if (!isUuid(params.folderId)) return { success: true, documents: [], totalCount: 0 };
-    const fr = await folderRights(actor, params.folderId);
-    if (!fr.view) return { success: false, error: "You don't have access to this folder.", documents: [] };
 
     const limit = Math.min(Math.max(params.limit || 50, 1), 200);
     const offset = Math.max(params.offset || 0, 0);
@@ -664,15 +662,38 @@ export async function fetchFolderDocumentsAction(params: {
       ? params.searchScope || "SUBFOLDERS"
       : "THIS";
 
+    // Start independent folder rights + field metadata queries in parallel
+    const metaPromise = Promise.all([
+      resolveUserDesignDepartmentId(actor.id),
+      supabaseAdmin
+        .from("dms_field_groups")
+        .select("id, name, is_common, is_active")
+        .is("deleted_at", null)
+        .eq("is_active", true),
+      supabaseAdmin.from("dms_field_group_departments").select("field_group_id, department_id"),
+      supabaseAdmin
+        .from("dms_field_definitions")
+        .select("id, field_group_id, field_label, sort_order, is_active, show_in_list")
+        .is("deleted_at", null)
+        .eq("is_active", true)
+        .eq("show_in_list", true)
+        .order("sort_order", { ascending: true })
+        .order("field_label", { ascending: true }),
+    ]);
+
+    const [fr, allFoldersRes] = await Promise.all([
+      folderRights(actor, params.folderId),
+      effectiveScope === "SUBFOLDERS" || effectiveScope === "ALL"
+        ? supabaseAdmin.from("dms_folders").select("id, parent_id, name").is("deleted_at", null)
+        : Promise.resolve({ data: null as any[] | null }),
+    ]);
+    if (!fr.view) return { success: false, error: "You don't have access to this folder.", documents: [] };
+
     // Build folder scope IDs (supports THIS folder, + SUBFOLDERS, or ALL DMS)
     let scopedFolderIds: string[] = [params.folderId];
     const folderNameMap = new Map<string, string>();
     if (effectiveScope === "SUBFOLDERS" || effectiveScope === "ALL") {
-      const { data: allFolders } = await supabaseAdmin
-        .from("dms_folders")
-        .select("id, parent_id, name")
-        .is("deleted_at", null);
-      const rowsF = allFolders || [];
+      const rowsF = allFoldersRes.data || [];
       for (const f of rowsF) folderNameMap.set(String(f.id), String(f.name || ""));
       if (effectiveScope === "SUBFOLDERS") {
         const childrenByParent = new Map<string, string[]>();
@@ -714,7 +735,7 @@ export async function fetchFolderDocumentsAction(params: {
 
     if (!qLower) {
       // Standard browse mode (fast paginated SQL, zero .or() conflict)
-      const batchSize = Math.max(limit * 2, 200);
+      const batchSize = Math.max(limit, 60);
       let sqlOffset = 0;
       while (visible.length < offset + limit) {
         let qBuilder = supabaseAdmin
@@ -826,28 +847,14 @@ export async function fetchFolderDocumentsAction(params: {
     const page = visible.slice(offset, offset + limit);
     const pageDocIds = page.map((r: any) => String(r.id));
 
-    const [names, userDeptId, listGroupRes, listDeptMapsRes, listFieldDefsRes] = await Promise.all([
+    const [names, [userDeptId, listGroupRes, listDeptMapsRes, listFieldDefsRes]] = await Promise.all([
       namesFor(
         page.flatMap((r: any) => {
           const l = Array.isArray(r.dms_document_locks) ? r.dms_document_locks[0] : r.dms_document_locks;
           return [r.created_by, l?.locked_by];
         })
       ),
-      resolveUserDesignDepartmentId(actor.id),
-      supabaseAdmin
-        .from("dms_field_groups")
-        .select("id, name, is_common, is_active")
-        .is("deleted_at", null)
-        .eq("is_active", true),
-      supabaseAdmin.from("dms_field_group_departments").select("field_group_id, department_id"),
-      supabaseAdmin
-        .from("dms_field_definitions")
-        .select("id, field_group_id, field_label, sort_order, is_active, show_in_list")
-        .is("deleted_at", null)
-        .eq("is_active", true)
-        .eq("show_in_list", true)
-        .order("sort_order", { ascending: true })
-        .order("field_label", { ascending: true }),
+      metaPromise,
     ]);
 
     const deptIdsByGroup = new Map<string, string[]>();

@@ -202,8 +202,6 @@ interface UnifiedAuthData {
   const { data, isLoading } = useQuery({
     queryKey: ['global_auth_context'],
     queryFn: async (): Promise<UnifiedAuthData> => {
-      console.count('[PROFILER] loadAuthContext_executed');
-      
       let profileData: any = null;
       let secondaryRoles: any[] = [];
       let snapshotPerms: string[] = [];

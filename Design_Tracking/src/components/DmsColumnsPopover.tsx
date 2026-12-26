@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Lock, RotateCcw, Search, X } from "lucide-react";
 import type { DmsColumnPrefItem } from "@/lib/actions/dms-column-prefs";
 
@@ -72,6 +72,15 @@ export function DmsColumnsPopover({
       });
   }, [layout, metaByKey, search]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -86,7 +95,7 @@ export function DmsColumnsPopover({
       <div
         role="dialog"
         aria-label="Customize columns"
-        className="fixed inset-x-3 bottom-3 max-h-[calc(100dvh-2rem)] sm:inset-auto sm:right-0 sm:top-full sm:bottom-auto sm:mt-1.5 sm:w-[340px] sm:max-h-[70vh] z-50 flex flex-col rounded-xl border border-border bg-elevated shadow-xl overflow-hidden text-xs"
+        className="fixed inset-x-3 bottom-3 max-h-[calc(100dvh-2rem)] sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:bottom-auto sm:mt-1.5 sm:w-[340px] sm:max-h-[70vh] z-50 flex flex-col rounded-xl border border-border bg-elevated shadow-xl overflow-hidden text-xs"
       >
         <div className="p-3 border-b border-border bg-surface space-y-2.5 shrink-0">
           <div className="flex items-center justify-between gap-2">

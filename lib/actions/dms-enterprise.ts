@@ -508,20 +508,22 @@ export async function fetchFolderInfoAndAuditAction(
     if (wsFoldersError) throw wsFoldersError;
 
     const rootPath = String(f.path || "");
-    const subtreeFolders = (wsFolders || []).filter((x: any) => {
-      const xp = String(x.path || "");
-      return xp === rootPath || xp.startsWith(`${rootPath}.`);
-    });
-    const subtreeIds = subtreeFolders.map((x: any) => x.id as string);
+    const subtreeFolders = rootPath
+      ? (wsFolders || []).filter((x: any) => {
+          const xp = String(x.path || "");
+          return xp === rootPath || xp.startsWith(`${rootPath}.`);
+        })
+      : [{ id: folderId, parent_id: null, path: "" }];
+    const subtreeIds = Array.from(new Set([folderId, ...subtreeFolders.map((x: any) => String(x.id))]));
     const directSubfolders = subtreeFolders.filter((x: any) => x.parent_id === folderId).length;
     const totalSubfolders = Math.max(0, subtreeIds.length - 1);
 
-    const [docsRes, permsRes, docTypesRes] = await Promise.all([
+    const [docsRes, permsRes, docTypeLinksRes] = await Promise.all([
       fetchAllRows(() =>
         supabaseAdmin
           .from("dms_documents")
           .select("id, folder_id, approval_status, file_size_bytes, deleted_at, purged_at")
-          .in("folder_id", subtreeIds.length > 0 ? subtreeIds : [folderId])
+          .in("folder_id", subtreeIds)
           .order("id")
       ),
       supabaseAdmin
@@ -530,12 +532,34 @@ export async function fetchFolderInfoAndAuditAction(
         .eq("folder_id", folderId),
       supabaseAdmin
         .from("dms_folder_doc_types")
-        .select("dms_doc_types(name, code)")
+        .select("doc_type_id")
         .eq("folder_id", folderId),
     ]);
-    if (docsRes.error) throw docsRes.error;
-    if (permsRes.error) throw permsRes.error;
-    if (docTypesRes.error) throw docTypesRes.error;
+    if (docsRes.error) {
+      console.error("[DMS] fetchFolderInfoAndAuditAction docsRes error:", docsRes.error);
+    }
+    if (permsRes.error) {
+      console.error("[DMS] fetchFolderInfoAndAuditAction permsRes error:", permsRes.error);
+    }
+    if (docTypeLinksRes.error) {
+      console.error("[DMS] fetchFolderInfoAndAuditAction docTypeLinksRes error:", docTypeLinksRes.error);
+    }
+
+    const docTypeIds = Array.from(
+      new Set((docTypeLinksRes.data || []).map((r: any) => String(r.doc_type_id || "")).filter(isUuid))
+    );
+    let docTypeRows: any[] = [];
+    if (docTypeIds.length > 0) {
+      const dtRes = await supabaseAdmin
+        .from("dms_doc_types")
+        .select("id, name, code")
+        .in("id", docTypeIds);
+      if (dtRes.error) {
+        console.error("[DMS] fetchFolderInfoAndAuditAction dms_doc_types error:", dtRes.error);
+      } else {
+        docTypeRows = dtRes.data || [];
+      }
+    }
 
     const allDocs = docsRes.data || [];
     const liveDocs = allDocs.filter((d: any) => !d.deleted_at);
@@ -544,12 +568,15 @@ export async function fetchFolderInfoAndAuditAction(
     const directDocIds = allDocs.filter((d: any) => d.folder_id === folderId).map((d: any) => d.id as string);
 
     const auditEntityIds = [folderId, ...directDocIds.slice(0, 150)];
-    const { data: auditRows } = await supabaseAdmin
+    const { data: auditRows, error: auditErr } = await supabaseAdmin
       .from("dms_audit_logs")
       .select("id, action, entity_type, entity_id, actor_id, actor_email, details, created_at")
       .in("entity_id", auditEntityIds)
       .order("created_at", { ascending: false })
       .limit(150);
+    if (auditErr) {
+      console.error("[DMS] fetchFolderInfoAndAuditAction auditErr:", auditErr);
+    }
 
     const userIdsToResolve = [
       f.created_by,
@@ -558,11 +585,8 @@ export async function fetchFolderInfoAndAuditAction(
     ].filter(Boolean);
     const names = await namesFor(userIdsToResolve);
 
-    const linkedDocTypes = (docTypesRes.data || [])
-      .map((r: any) => {
-        const dt = Array.isArray(r.dms_doc_types) ? r.dms_doc_types[0] : r.dms_doc_types;
-        return dt ? `${dt.name} (${dt.code})` : null;
-      })
+    const linkedDocTypes = docTypeRows
+      .map((dt: any) => (dt?.name ? `${dt.name}${dt.code ? ` (${dt.code})` : ""}` : null))
       .filter((x: any): x is string => Boolean(x));
 
     return {
