@@ -2,17 +2,32 @@ import React from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { ReportsClient } from "@/components/liaison/ReportsClient";
+import { ExecutiveReportsTabs } from "@/components/liaison/ExecutiveReportsTabs";
 import { getLiaisonReports } from "@/lib/actions/liaison";
+import { getLiaisonCommandCenterData } from "@/lib/actions/liaison-command-center";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison reports · Chandak Workspace" };
 
-export default async function LiaisonReportsPage({ searchParams }: { searchParams: Promise<{ tab?: string; returnTo?: string }> }) {
-  const [{ tab, returnTo }, res] = await Promise.all([searchParams, getLiaisonReports()]);
+export default async function LiaisonReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; returnTo?: string }>;
+}) {
+  const [{ tab, returnTo }, res, ccRes] = await Promise.all([
+    searchParams,
+    getLiaisonReports(),
+    getLiaisonCommandCenterData(),
+  ]);
   if (!res.success) return <ErrorState message={res.error} />;
   return (
     <div className="w-full space-y-3 pb-6">
-      <PageHeader title="Reports" description="Daily activity, stage delays, letters and timelines." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]} />
+      <PageHeader
+        title="Reports"
+        description="Daily activity, stage delays, letters, escalations, version drift, authority aging and compliance."
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]}
+      />
+      {ccRes.success && <ExecutiveReportsTabs data={ccRes.data} />}
       <ReportsClient data={res.data} initialTab={tab} returnTo={returnTo} />
     </div>
   );
