@@ -7,8 +7,9 @@ import { toast } from "react-toastify";
 import { showActionError } from "@/components/liaison/actionError";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { Field, fieldClass } from "@/components/hod-meet/bits";
-import { createHodTask, getHodLookups, updateHodTask, type HodLookups } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES } from "@/lib/hod-meet/constants";
+import { createHodTask, getHodLookups, listHodMainTasks, listHodTeams, updateHodTask, type HodLookups } from "@/lib/actions/hod-meet";
+import { REASON_STATUSES, cleanTags, durationDays } from "@/lib/hod-meet/constants";
+import { addDaysYYYYMMDD } from "@/lib/utils/date-utils";
 
 export interface TaskFormValues {
   project_id: string;
@@ -23,6 +24,10 @@ export interface TaskFormValues {
   start_date: string;
   due_date: string;
   weight?: number;
+  tags?: string[];
+  completion_pct?: number | null;
+  follow_up?: boolean;
+  team_id?: string | null;
 }
 
 /** Full-page form for a new task or editing one (owner picker reads only people with Leadership Action Meeting access to the project). */
@@ -35,6 +40,21 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
   const [pending, start] = useTransition();
   const set = <K extends keyof TaskFormValues>(k: K, val: TaskFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
   const dueChanged = mode === "edit" && v.due_date !== initial.due_date;
+  const [tagText, setTagText] = useState((initial.tags || []).join(", "));
+  const [mains, setMains] = useState<{ id: string; code: string; title: string }[]>([]);
+  const duration = durationDays(v.start_date, v.due_date);
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    listHodTeams().then((r) => r.success && r.data.ready && setTeams(r.data.teams.map((t) => ({ id: t.id, name: t.name }))));
+  }, []);
+  useEffect(() => {
+    if (mode !== "edit" || !v.project_id) return;
+    let live = true;
+    listHodMainTasks(v.project_id).then((r) => live && r.success && setMains(r.data.filter((m) => m.id !== taskId)));
+    return () => {
+      live = false;
+    };
+  }, [mode, v.project_id, taskId]);
 
   useEffect(() => {
     if (!v.project_id) return;
@@ -67,6 +87,10 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         start_date: v.start_date || null,
         due_date: v.due_date || null,
         weight: v.weight ?? 1,
+        tags: cleanTags(tagText),
+        completion_pct: v.completion_pct ?? null,
+        follow_up: !!v.follow_up,
+        team_id: v.team_id || null,
       };
       if (mode === "new") {
         const r = await createHodTask({ ...input, status: v.status, place: place || null });
@@ -118,13 +142,26 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
               ))}
             </select>
           </Field>
-          {parentLabel && (
-            <Field label="Sub-task of" className="md:col-span-2">
-              <input value={parentLabel} disabled className={fieldClass} />
+          {mode === "edit" ? (
+            <Field label="Sub-task of" className="md:col-span-2" hint="Pick a main task to make this a sub-task, or None to make it a main task.">
+              <select value={v.parent_task_id} onChange={(e) => set("parent_task_id", e.target.value)} className={fieldClass}>
+                <option value="">None (main task)</option>
+                {v.parent_task_id && !mains.some((m) => m.id === v.parent_task_id) && <option value={v.parent_task_id}>{parentLabel || "Current main task"}</option>}
+                {mains.map((m) => <option key={m.id} value={m.id}>{m.code} {m.title}</option>)}
+              </select>
             </Field>
+          ) : (
+            parentLabel && (
+              <Field label="Sub-task of" className="md:col-span-2">
+                <input value={parentLabel} disabled className={fieldClass} />
+              </Field>
+            )
           )}
           <Field label="Title" required className="md:col-span-2">
             <input value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={300} className={fieldClass} />
+          </Field>
+          <Field label="Tags" className="md:col-span-2" hint="Separate with commas, e.g. RERA, MOEF. Up to 10.">
+            <input value={tagText} onChange={(e) => setTagText(e.target.value)} maxLength={330} className={fieldClass} placeholder="Add tags" />
           </Field>
           <Field label="Description" className="md:col-span-2">
             <textarea value={v.description} onChange={(e) => set("description", e.target.value)} rows={4} className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30" />
@@ -164,6 +201,15 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
               )}
             </div>
           </Field>
+          {teams.length > 0 && (
+            <Field label="Team" hint="The team this task belongs to. Shows in the team filter.">
+              <select value={v.team_id || ""} onChange={(e) => set("team_id", e.target.value || null)} className={fieldClass}>
+                <option value="">No team</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                {v.team_id && !teams.some((t) => t.id === v.team_id) && <option value={v.team_id}>Current team</option>}
+              </select>
+            </Field>
+          )}
         </div>
       </section>
 
@@ -175,6 +221,24 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
           </Field>
           <Field label="Due date" required>
             <input type="date" value={v.due_date} min={v.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} className={fieldClass} />
+          </Field>
+          <Field label="Duration (days)" hint="Start to due, both days counted. Changing it moves the due date.">
+            <input
+              type="number"
+              min={1}
+              max={3650}
+              disabled={!v.start_date}
+              value={duration ?? ""}
+              placeholder={v.start_date ? "" : "Set a start date"}
+              onChange={(e) => {
+                const n = Math.round(Number(e.target.value));
+                if (v.start_date && n >= 1) set("due_date", addDaysYYYYMMDD(v.start_date, n - 1) || v.due_date);
+              }}
+              className={fieldClass}
+            />
+          </Field>
+          <Field label="Completion %" hint="Optional. Leave empty to use the checklist and sub-tasks.">
+            <input type="number" min={0} max={100} value={v.completion_pct ?? ""} onChange={(e) => set("completion_pct", e.target.value === "" ? null : Math.max(0, Math.min(100, Number(e.target.value))))} className={fieldClass} />
           </Field>
           <Field label="Weight" hint="Counts when the project measures progress by weight. 1 is normal.">
             <input type="number" min={0} max={100} value={v.weight ?? 1} onChange={(e) => set("weight", Number(e.target.value))} className={fieldClass} />
@@ -193,6 +257,9 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
               ))}
             </select>
           </Field>
+          <label className="flex min-h-10 items-center gap-2 self-end text-[13.5px]">
+            <input type="checkbox" checked={!!v.follow_up} onChange={(e) => set("follow_up", e.target.checked)} /> Follow-up required
+          </label>
           {dueChanged && (
             <Field label="Reason for the new due date" required className="md:col-span-4">
               <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} className={fieldClass} placeholder="Why is the date changing?" />

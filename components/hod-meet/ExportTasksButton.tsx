@@ -10,7 +10,7 @@ import { Download } from "lucide-react";
 import { downloadWorkbook } from "@/components/liaison/excel";
 import { showActionError } from "@/components/liaison/actionError";
 import { fmtDate, ownerLabel } from "@/components/hod-meet/bits";
-import type { HodTaskRow } from "@/lib/hod-meet/constants";
+import { daysLate, durationDays, isDone, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { useHodLists } from "@/components/hod-meet/ListsContext";
 import { todayIST } from "@/lib/utils/date-utils";
 
@@ -54,6 +54,11 @@ export function ExportTasksButton({ rows, fileLabel, autoStart = false }: { rows
                 { header: "Last reason", key: "reason", width: 36 },
                 { header: "Done on", key: "done", width: 13 },
                 { header: "Updates", key: "updates", width: 9 },
+                { header: "Days overdue", key: "late", width: 12 },
+                { header: "Duration (days)", key: "dur", width: 14 },
+                { header: "Completion %", key: "pct", width: 12 },
+                { header: "Tags", key: "tags", width: 24 },
+                { header: "Follow-up", key: "fu", width: 10 },
                 { header: "Weight", key: "weight", width: 8 },
                 ...fields.map((f) => ({ header: f.label, key: `cf_${f.id}`, width: 18 })),
               ],
@@ -73,6 +78,11 @@ export function ExportTasksButton({ rows, fileLabel, autoStart = false }: { rows
                 reason: r.last_due_change_reason || "",
                 done: r.completed_on ? fmtDate(r.completed_on) : "",
                 updates: r.comment_count,
+                late: daysLate(r.due_date, todayIST(), isDone(r.status)) || "",
+                dur: durationDays(r.start_date, r.due_date) ?? "",
+                pct: r.completion_pct ?? (isDone(r.status) ? 100 : ""),
+                tags: (r.tags || []).join(", "),
+                fu: r.follow_up ? "Yes" : "",
                 weight: r.weight ?? 1,
                 ...Object.fromEntries(fields.map((f) => [`cf_${f.id}`, r.custom?.[f.id] || ""])),
               })),

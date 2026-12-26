@@ -4,19 +4,22 @@ import { useHodLists, withCurrent } from "@/components/hod-meet/ListsContext";
 import React, { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Paperclip, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { showActionError } from "@/components/liaison/actionError";
 import { CheckInCard } from "@/components/hod-meet/CheckIn";
 import { Card, DueBadge, HodStatus, fieldClass, fmtDate, fmtDateTime, ownerLabel } from "@/components/hod-meet/bits";
-import { addHodComment, changeHodTaskDue, deleteHodTask, previewHodShift, restoreHodTask, setHodTaskStatus, type HodShiftRow, type HodTaskDetail } from "@/lib/actions/hod-meet";
-import { REASON_STATUSES, isDone } from "@/lib/hod-meet/constants";
+import { addHodComment, changeHodTaskDue, deleteHodTask, editHodComment, getHodFileLink, previewHodShift, restoreHodTask, setHodTaskStatus, uploadHodFile, type HodShiftRow, type HodTaskDetail } from "@/lib/actions/hod-meet";
+import { REASON_STATUSES, daysLate, durationDays, isDone } from "@/lib/hod-meet/constants";
+import { MoveTask } from "@/components/hod-meet/MoveTask";
+import { TaskStepper } from "@/components/hod-meet/TaskStepper";
+import { todayIST } from "@/lib/utils/date-utils";
 import { undoToast } from "@/components/hod-meet/undo";
 
 type Tab = "activity" | "dates" | "subtasks" | "timeline";
 
-export function TaskRecord({ data, followers, files, checklist, repeat, deps, photos, more }: { data: HodTaskDetail; photos?: React.ReactNode; more?: React.ReactNode; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode; deps?: React.ReactNode }) {
+export function TaskRecord({ data, followers, files, checklist, repeat, deps, photos, more, reminders }: { data: HodTaskDetail; reminders?: React.ReactNode; photos?: React.ReactNode; more?: React.ReactNode; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode; deps?: React.ReactNode }) {
   const { statuses: TASK_STATUSES, priorities: PRIORITIES } = useHodLists();
   const router = useRouter();
   const { task: t, can } = data;
@@ -25,10 +28,14 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
   const [nextStatus, setNextStatus] = useState(t.status);
   const [tab, setTab] = useState<Tab>("activity");
   const done = isDone(t.status);
+  const [attach, setAttach] = useState<File | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const late = daysLate(t.due_date, todayIST(), done);
+  const duration = durationDays(t.start_date, t.due_date);
 
   const feed = useMemo(() => {
     const items = [
-      ...data.comments.map((c) => ({ key: `c-${c.id}`, at: c.created_at, who: c.author_name, kind: "update" as const, text: c.body })),
+      ...data.comments.map((c) => ({ key: `c-${c.id}`, at: c.created_at, who: c.author_name, kind: "update" as const, text: c.body, comment: c })),
       ...data.activity
         .filter((a) => a.action !== "created" || true)
         .map((a) => ({
@@ -61,7 +68,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
   const post = async () => {
     const text = body.trim();
     const statusChanged = nextStatus !== t.status;
-    if (!text && !statusChanged) return;
+    if (!text && !statusChanged && !attach) return;
     if (statusChanged && REASON_STATUSES.includes(nextStatus) && !text) {
       toast.error(`Write the reason for ${nextStatus.toLowerCase()} in the update.`);
       return;
@@ -75,10 +82,20 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
         const r = await setHodTaskStatus(t.id, nextStatus, REASON_STATUSES.includes(nextStatus) ? text : undefined);
         if (!r.success) return showActionError(r.error);
       }
-      if (text && !(statusChanged && REASON_STATUSES.includes(nextStatus))) {
-        const r = await addHodComment(t.id, text);
+      let fileId: string | null = null;
+      if (attach) {
+        const fd = new FormData();
+        fd.set("taskId", t.id);
+        fd.set("file", attach);
+        const up = await uploadHodFile(fd);
+        if (!up.success) return showActionError(up.error);
+        fileId = up.data.id;
+      }
+      if ((text || fileId) && !(statusChanged && REASON_STATUSES.includes(nextStatus))) {
+        const r = await addHodComment(t.id, text || `Added a file: ${attach?.name}`, { fileId });
         if (!r.success) return showActionError(r.error);
       }
+      setAttach(null);
       if (statusChanged) {
         const prev = t.status;
         undoToast(`Status changed to ${nextStatus}`, () => setHodTaskStatus(t.id, prev, REASON_STATUSES.includes(prev) ? "Undo of a status change" : undefined), () => router.refresh());
@@ -155,6 +172,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
               · Sub-task of <Link href={`/hod-meet/tasks/${data.parent.id}`} className="hover:underline">{data.parent.code}</Link>
             </span>
           )}
+          <TaskStepper id={t.id} />
         </div>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <h1 className="min-w-0 basis-full text-[22px] font-semibold leading-tight text-heading sm:basis-auto sm:flex-1 sm:text-[24px]">{t.title}</h1>
@@ -164,6 +182,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
                 Change due date
               </button>
             )}
+            {can.edit && !data.parent && <MoveTask taskId={t.id} code={t.code} projectId={t.project_id} />}
             {can.edit && (
               <Link href={`/hod-meet/tasks/${t.id}/edit`} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">
                 <Pencil className="h-3.5 w-3.5" /> Edit
@@ -219,13 +238,19 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <HodStatus status={t.status} />
           <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
+          {late > 0 && <span className="text-[12.5px] font-semibold text-danger-text">{late} day{late === 1 ? "" : "s"} overdue</span>}
+          {t.team_name && <span className="text-[12.5px] text-subtle">Team: {t.team_name}</span>}
+          {t.follow_up && <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[12px] text-warning-text">Follow-up required</span>}
+          {(t.tags || []).map((g) => <Link key={g} href={`/hod-meet/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[12px] text-subtle hover:text-foreground">{g}</Link>)}
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-[13px] sm:grid-cols-5">
+        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-[13px] sm:grid-cols-4 lg:grid-cols-7">
           <div><dt className="text-[12px] text-muted">Owner</dt><dd className="font-medium">{ownerLabel(t)}</dd></div>
           <div><dt className="text-[12px] text-muted">Due</dt><dd className="tabular-nums">{fmtDate(t.due_date)}{t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">First due {fmtDate(t.original_due_date)}</span>}</dd></div>
           <div><dt className="text-[12px] text-muted">Task list</dt><dd>{t.tasklist_name || "—"}</dd></div>
           <div><dt className="text-[12px] text-muted">Priority</dt><dd>{t.priority === "None" ? "—" : t.priority}</dd></div>
           <div><dt className="text-[12px] text-muted">Start</dt><dd className="tabular-nums">{fmtDate(t.start_date)}</dd></div>
+          <div><dt className="text-[12px] text-muted">Duration</dt><dd className="tabular-nums">{duration ? `${duration} day${duration === 1 ? "" : "s"}` : "—"}</dd></div>
+          <div><dt className="text-[12px] text-muted">Completion</dt><dd className="tabular-nums">{t.completion_pct !== null && t.completion_pct !== undefined ? `${t.completion_pct}%` : done ? "100%" : "—"}</dd></div>
         </dl>
       </section>
 
@@ -254,8 +279,19 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
               placeholder={REASON_STATUSES.includes(nextStatus) && nextStatus !== t.status ? `Reason for ${nextStatus.toLowerCase()}` : "Write an update. Type @ and a name to alert someone."}
               className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
-            <div className="mt-2 flex justify-end">
-              <button type="button" onClick={post} disabled={pending || (!body.trim() && nextStatus === t.status)} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 sm:h-9">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              {attach ? (
+                <span className="inline-flex items-center gap-1 text-[12.5px] text-subtle">
+                  <Paperclip className="h-3.5 w-3.5" /> {attach.name}
+                  <button type="button" aria-label="Remove file" onClick={() => setAttach(null)} className="inline-flex h-8 w-8 items-center justify-center rounded text-muted hover:text-danger-text"><X className="h-4 w-4" /></button>
+                </span>
+              ) : (
+                <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] text-muted hover:bg-surface-hover hover:text-foreground">
+                  <Paperclip className="h-3.5 w-3.5" /> Attach a file
+                  <input type="file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f && f.size > 20 * 1024 * 1024) { toast.error("Files can be up to 20 MB."); return; } setAttach(f || null); e.target.value = ""; }} />
+                </label>
+              )}
+              <button type="button" onClick={post} disabled={pending || (!body.trim() && nextStatus === t.status && !attach)} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50 sm:h-9">
                 {nextStatus !== t.status ? "Change status" : "Post update"}
               </button>
             </div>
@@ -290,7 +326,42 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
                           <span className="font-medium">{f.who}</span>
                           <span className="text-[12px] text-muted">{fmtDateTime(f.at)}</span>
                         </div>
-                        <p className={`mt-0.5 whitespace-pre-line ${f.kind === "change" ? "text-subtle" : "text-foreground"}`}>{f.text}</p>
+                        {"comment" in f && f.comment && editing?.id === f.comment.id ? (
+                          <div className="mt-1 space-y-2">
+                            <textarea value={editing.text} onChange={(e) => setEditing({ id: editing.id, text: e.target.value })} rows={3} aria-label="Edit update" className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px]" />
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => setEditing(null)} className="inline-flex h-9 items-center rounded-md border border-border px-3 text-[13px]">Cancel</button>
+                              <button type="button" disabled={pending} onClick={() => run(() => editHodComment(editing.id, editing.text), "Update saved", () => setEditing(null))} className="inline-flex h-9 items-center rounded-md bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Save</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className={`mt-0.5 whitespace-pre-line ${f.kind === "change" ? "text-subtle" : "text-foreground"}`}>{f.text}</p>
+                        )}
+                        {"comment" in f && f.comment && (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-3 text-[12px] text-muted">
+                            {f.comment.file && (
+                              <button type="button" onClick={async () => { const r = await getHodFileLink(f.comment!.file!.id); if (!r.success) return showActionError(r.error); window.open(r.data.url, "_blank", "noopener"); }} className="inline-flex items-center gap-1 text-primary hover:underline">
+                                <Paperclip className="h-3 w-3" /> {f.comment.file.name}
+                              </button>
+                            )}
+                            {f.comment.edited_at && <span>Edited</span>}
+                            {f.comment.canChange && editing?.id !== f.comment.id && (
+                              <>
+                                <button type="button" onClick={() => setEditing({ id: f.comment!.id, text: f.comment!.body })} className="hover:text-foreground hover:underline">Edit</button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!(await confirmAction({ title: "Delete this update?", description: "It leaves the activity list. The change is kept in the task's history.", confirmLabel: "Delete", tone: "danger" }))) return;
+                                    run(() => editHodComment(f.comment!.id, null), "Update deleted");
+                                  }}
+                                  className="hover:text-danger-text hover:underline"
+                                >
+                                  Delete
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -346,6 +417,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
             </dl>
           </Card>
           {data.checkInReady && <CheckInCard taskId={t.id} health={t.health} note={t.health_note} at={t.health_at} canCheckIn={can.status && !done} />}
+          {reminders}
           {repeat}
           {followers}
           <Card title="Record">

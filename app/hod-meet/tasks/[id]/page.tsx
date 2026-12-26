@@ -7,7 +7,8 @@ import { ChecklistCard, RepeatCard } from "@/components/hod-meet/Checklist";
 import { DependenciesCard } from "@/components/hod-meet/Dependencies";
 import { PhotosCard } from "@/components/hod-meet/Photos";
 import { CustomFieldsCard } from "@/components/hod-meet/CustomFields";
-import { getHodDependencies, getHodFollowers, getHodLookups, getHodTask, getHodSetup, listHodChecklist, listHodFiles, listHodPhotos } from "@/lib/actions/hod-meet";
+import { RemindersCard } from "@/components/hod-meet/Reminders";
+import { getHodDependencies, getHodFollowers, getHodLookups, getHodTask, getHodSetup, listHodChecklist, listHodFiles, listHodPhotos, listHodReminders } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const res = await getHodTask(id);
   if (!res.success) return <ErrorState message={res.error} />;
-  const [fol, lookups, filesRes, checkRes, depRes, photoRes, setupRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id }), listHodChecklist(id), getHodDependencies(id), listHodPhotos(id), getHodSetup()]);
+  const [fol, lookups, filesRes, checkRes, depRes, photoRes, setupRes, remRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id }), listHodChecklist(id), getHodDependencies(id), listHodPhotos(id), getHodSetup(), listHodReminders(id)]);
   const followers = fol.success ? (
     <FollowersCard
       taskId={id}
@@ -43,5 +44,6 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
     ) : null;
   const photos = photoRes.success && photoRes.data.ready ? <PhotosCard taskId={id} photos={photoRes.data.photos} canAdd={photoRes.data.canAdd} /> : null;
   const more = setupRes.success && setupRes.data.customFields.length ? <CustomFieldsCard taskId={id} fields={setupRes.data.customFields} values={res.data.task.custom || {}} canEdit={res.data.can.edit || res.data.can.due} /> : null;
-  return <TaskRecord data={res.data} followers={followers} files={files} checklist={checklist} repeat={repeat} deps={deps} photos={photos} more={more} />;
+  const reminders = remRes.success && remRes.data.ready ? <RemindersCard taskId={id} reminders={remRes.data.reminders} due={res.data.task.due_date} /> : null;
+  return <TaskRecord data={res.data} followers={followers} files={files} checklist={checklist} repeat={repeat} deps={deps} photos={photos} more={more} reminders={reminders} />;
 }

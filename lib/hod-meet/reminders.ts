@@ -196,6 +196,22 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
   const { data: ap } = await supabaseAdmin.from("hod_settings").select("alert_prefs").eq("id", 1).maybeSingle();
   const modeOf = (id: string) => String((ap?.alert_prefs as Record<string, string> | null)?.[id] || "both");
   const digestMode = modeOf("HOD_MEET_DIGEST");
+  const remindMode = modeOf("HOD_MEET_TASK_REMINDER");
+  // personal reminders people set on a task ("remind me on 10 Jan")
+  if (remindMode !== "off") {
+    const { data: rem, error: re } = await supabaseAdmin.from("hod_task_reminders").select("id, task_id, user_id, note").eq("is_deleted", false).is("sent_at", null).lte("remind_on", today).limit(1000);
+    if (!re && rem?.length) {
+      const ids = Array.from(new Set(rem.map((r: { task_id: string }) => r.task_id)));
+      const { data: ts } = await supabaseAdmin.from("hod_tasks").select("id, code, title, due_date, status, is_deleted").in("id", ids);
+      const tm = new Map((ts || []).map((t: { id: string; code: string; title: string; due_date: string | null; status: string; is_deleted: boolean }) => [t.id, t]));
+      for (const r of rem as { id: string; task_id: string; user_id: string; note: string | null }[]) {
+        await supabaseAdmin.from("hod_task_reminders").update({ sent_at: new Date().toISOString() }).eq("id", r.id);
+        const t = tm.get(r.task_id);
+        if (!t || t.is_deleted) continue;
+        await dispatchNotification(r.user_id, `Reminder: ${t.code} ${t.title}`, [r.note, `Status: ${t.status}`, t.due_date ? `Due ${formatTenantDate(t.due_date)}` : "No due date"].filter(Boolean).join("\n"), `/hod-meet/tasks/${t.id}`, "HOD_MEET", "HOD_MEET_TASK_REMINDER", { _disableEmail: !emailOn || remindMode === "app" });
+      }
+    }
+  }
   const exportMode = modeOf("HOD_MEET_EXPORT");
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
   const { data: prefs, error } = await supabaseAdmin.from("hod_user_prefs").select("user_id, digest, digest_day, digest_items, last_digest_on").neq("digest", "off");

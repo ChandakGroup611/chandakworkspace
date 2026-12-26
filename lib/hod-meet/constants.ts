@@ -37,6 +37,7 @@ export const HOD_ALERT_EVENTS: { id: string; label: string }[] = [
   { id: "HOD_MEET_TASK_HEALTH", label: "A check-in says at risk or blocked" },
   { id: "HOD_MEET_DAILY_REMINDER", label: "Daily reminder of due and overdue tasks" },
   { id: "HOD_MEET_DIGEST", label: "Personal daily or weekly digest" },
+  { id: "HOD_MEET_TASK_REMINDER", label: "A reminder someone set on a task" },
   { id: "HOD_MEET_EXPORT", label: "Scheduled export ready" },
 ];
 
@@ -155,6 +156,36 @@ export interface HodTaskRow {
   baseline_start?: string | null;
   baseline_due?: string | null;
   custom?: Record<string, string>;
+  tags?: string[];
+  /** Completion % the owner sets (Zoho's field); null when not set. */
+  completion_pct?: number | null;
+  follow_up?: boolean;
+  team_id?: string | null;
+  team_name?: string | null;
+}
+
+/** Calendar days from start to due, counting both ends; null without both dates. */
+export function durationDays(start: string | null | undefined, due: string | null | undefined): number | null {
+  if (!start || !due) return null;
+  const d = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1;
+  return d > 0 ? d : null;
+}
+
+/** Days past the due date for an open task (0 when not late). */
+export function daysLate(due: string | null | undefined, today: string, done: boolean): number {
+  if (!due || done || due >= today) return 0;
+  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`)) / 86400000);
+}
+
+/** Tags are short, lower-case-insensitive labels; keep them tidy and unique. */
+export function cleanTags(input: unknown): string[] {
+  const arr = Array.isArray(input) ? input : String(input || "").split(",");
+  const out: string[] = [];
+  for (const raw of arr) {
+    const t = String(raw || "").replace(/^#/, "").replace(/\s+/g, " ").trim().slice(0, 30);
+    if (t && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.slice(0, 10);
 }
 
 /** How often a repeating task comes back. */

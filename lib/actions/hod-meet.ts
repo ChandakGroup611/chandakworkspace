@@ -26,7 +26,7 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
-import { REPEAT_OPTIONS } from "@/lib/hod-meet/constants";
+import { REPEAT_OPTIONS, cleanTags } from "@/lib/hod-meet/constants";
 import { DEFAULT_WEEKLY_OFF, readWeeklyOff, workingDayGap, type HodCalendar, type WeeklyOff } from "@/lib/hod-meet/workdays";
 import {
   DEFAULT_HOD_SETTINGS,
@@ -189,7 +189,7 @@ async function logActivity(taskId: string, ctx: HodContext, action: string, fiel
 }
 
 const TASK_COLS =
-  "id, code, title, status, priority, project_id, tasklist_id, parent_task_id, owner_id, legacy_owner_names, start_date, due_date, original_due_date, due_change_count, last_due_change_reason, completed_on, updated_at, sort_order, weight, baseline_start, baseline_due, custom";
+  "id, code, title, status, priority, project_id, tasklist_id, parent_task_id, owner_id, legacy_owner_names, start_date, due_date, original_due_date, due_change_count, last_due_change_reason, completed_on, updated_at, sort_order, weight, baseline_start, baseline_due, custom, tags, completion_pct, follow_up, team_id, created_by";
 
 type RawTask = {
   id: string;
@@ -214,6 +214,11 @@ type RawTask = {
   baseline_start?: string | null;
   baseline_due?: string | null;
   custom?: Record<string, unknown> | null;
+  tags?: string[] | null;
+  completion_pct?: number | null;
+  follow_up?: boolean | null;
+  team_id?: string | null;
+  created_by?: string | null;
 };
 
 /* Working-day calendar (needs migration 20261224180000; until then day counts stay in calendar days). */
@@ -287,6 +292,12 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     (data || []).forEach((l: { id: string; name: string }) => lists.set(l.id, l.name));
   }
   const names = await nameMap([...rows.map((r) => r.owner_id), ...helpers.map((h) => h.user_id)]);
+  const teamIds = Array.from(new Set(rows.map((r) => r.team_id).filter(Boolean))) as string[];
+  const teamName = new Map<string, string>();
+  if (teamIds.length) {
+    const { data: tms } = await supabaseAdmin.from("hod_teams").select("id, name").in("id", teamIds);
+    (tms || []).forEach((x: { id: string; name: string }) => teamName.set(x.id, x.name));
+  }
   const helperNames = new Map<string, string[]>();
   helpers.forEach((h) => helperNames.set(h.task_id, [...(helperNames.get(h.task_id) || []), names.get(h.user_id) || "—"]));
   return rows.map((r) => ({
@@ -326,6 +337,11 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     baseline_start: r.baseline_start || null,
     baseline_due: r.baseline_due || null,
     custom: (r.custom as Record<string, string>) || {},
+    tags: r.tags || [],
+    completion_pct: r.completion_pct ?? null,
+    follow_up: !!r.follow_up,
+    team_id: r.team_id || null,
+    team_name: r.team_id ? teamName.get(r.team_id) || null : null,
   }));
 }
 
@@ -765,6 +781,9 @@ export interface HodTaskFilters {
   q?: string;
   health?: string; // risk (at risk or blocked) | blocked | stale (no check-in in 7 days)
   team?: string; // team id: tasks owned by or helped by its members
+  tag?: string;
+  followup?: string; // "1": only tasks marked for follow-up
+  priority?: string;
 }
 
 export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result<HodTaskRow[]>> {
@@ -788,6 +807,17 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
       rows = rows.filter((t) => ids.has(t.id));
     } else if (owner === "unassigned") {
       rows = rows.filter((t) => !t.owner_id);
+    } else if (owner === "created") {
+      rows = rows.filter((t) => t.created_by === ctx.userId);
+    } else if (owner === "reports") {
+      // look up only the owners of these tasks, by id, and keep those who report to me
+      const ownerIds = Array.from(new Set(rows.map((t) => t.owner_id).filter(Boolean))) as string[];
+      const ids = new Set<string>();
+      for (let i = 0; i < ownerIds.length; i += 300) {
+        const { data: rep } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 300));
+        (rep || []).forEach((r: { id: string; manager_id: string | null }) => r.manager_id === ctx.userId && ids.add(r.id));
+      }
+      rows = rows.filter((t) => t.owner_id && ids.has(t.owner_id));
     } else if (owner !== "all") {
       const uid = owner === "me" ? ctx.userId : owner;
       const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("task_id").eq("user_id", uid);
@@ -795,11 +825,12 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
       rows = rows.filter((t) => t.owner_id === uid || helperTaskIds!.has(t.id));
     }
     if (filters.team) {
+      const direct = rows.filter((t) => t.team_id === filters.team).map((t) => t.id);
       const { data: tm } = await supabaseAdmin.from("hod_teams").select("member_ids, lead_id").eq("id", filters.team).maybeSingle();
       const members = new Set([...(((tm?.member_ids as string[]) || []).map(String)), ...(tm?.lead_id ? [String(tm.lead_id)] : [])]);
       const { data: hh } = members.size ? await supabaseAdmin.from("hod_task_helpers").select("task_id").in("user_id", [...members]) : { data: [] };
       const helped = new Set((hh || []).map((x: { task_id: string }) => x.task_id));
-      rows = rows.filter((t) => (t.owner_id && members.has(t.owner_id)) || helped.has(t.id));
+      rows = rows.filter((t) => direct.includes(t.id) || (t.owner_id && members.has(t.owner_id)) || helped.has(t.id));
     }
     if (filters.due === "overdue") rows = rows.filter((t) => !isDone(t.status) && t.due_date && t.due_date < today);
     else if (filters.due === "today") rows = rows.filter((t) => t.due_date === today);
@@ -807,7 +838,10 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
     else if (filters.due === "none") rows = rows.filter((t) => !t.due_date);
     else if (filters.due === "slipped") rows = rows.filter((t) => (t.due_change_count || 0) > 0);
     const q = (filters.q || "").trim().toLowerCase();
-    if (q) rows = rows.filter((t) => t.title.toLowerCase().includes(q) || t.code.toLowerCase().includes(q));
+    if (q) rows = rows.filter((t) => t.title.toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || (t.tags || []).some((g) => g.toLowerCase().includes(q)));
+    if (filters.tag) rows = rows.filter((t) => (t.tags || []).some((g) => g.toLowerCase() === filters.tag!.toLowerCase()));
+    if (filters.followup === "1") rows = rows.filter((t) => !!t.follow_up);
+    if (filters.priority) rows = rows.filter((t) => t.priority === filters.priority);
     rows.sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || a.code.localeCompare(b.code));
     const pm = new Map(projects.map((p) => [p.id, { code: p.code, name: p.name }]));
     let out = await decorateTasks(rows.slice(0, 1500), pm);
@@ -828,7 +862,7 @@ export interface HodTaskDetail {
   task: HodTaskRow & { description: string | null; created_by_name: string | null; created_at: string; milestone_name: string | null; helper_ids: string[] };
   subtasks: HodTaskRow[];
   parent: { id: string; code: string; title: string } | null;
-  comments: { id: string; author_name: string; body: string; created_at: string; mine: boolean }[];
+  comments: { id: string; author_name: string; body: string; created_at: string; mine: boolean; edited_at: string | null; file: { id: string; name: string } | null; canChange: boolean }[];
   dueChanges: { id: string; old_date: string | null; new_date: string | null; reason: string; changed_by_name: string | null; changed_at: string }[];
   activity: { id: string; action: string; field: string | null; old_value: string | null; new_value: string | null; actor_name: string | null; created_at: string }[];
   can: { edit: boolean; status: boolean; due: boolean; comment: boolean; delete: boolean; addSubtask: boolean };
@@ -853,7 +887,7 @@ export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
   const [{ data: p }, { data: helpers }, { data: comments }, { data: dues }, { data: acts }, { data: subs }, { data: ms }, { data: parent }] = await Promise.all([
     supabaseAdmin.from("hod_projects").select("id, code, name").eq("id", t.project_id).maybeSingle(),
     supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", id),
-    supabaseAdmin.from("hod_task_comments").select("id, author_id, author_name, body, created_at").eq("task_id", id).eq("is_deleted", false).order("created_at", { ascending: false }),
+    supabaseAdmin.from("hod_task_comments").select("*").eq("task_id", id).eq("is_deleted", false).order("created_at", { ascending: false }),
     supabaseAdmin.from("hod_task_due_changes").select("id, old_date, new_date, reason, changed_by_name, changed_at").eq("task_id", id).order("changed_at", { ascending: false }),
     supabaseAdmin.from("hod_task_activity").select("id, action, field, old_value, new_value, actor_name, created_at").eq("task_id", id).order("created_at", { ascending: false }).limit(200),
     supabaseAdmin.from("hod_tasks").select(TASK_COLS).eq("parent_task_id", id).eq("is_deleted", false).order("sort_order"),
@@ -868,6 +902,10 @@ export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
   const isHelper = helperIds.includes(ctx.userId);
   const editor = mayEditTask(ctx, t);
   const { error: healthMissing } = await supabaseAdmin.from("hod_tasks").select("health").eq("id", id).maybeSingle();
+  const fileIds = (comments || []).map((c: { file_id?: string | null }) => c.file_id).filter(Boolean) as string[];
+  const { data: cf } = fileIds.length ? await supabaseAdmin.from("hod_files").select("id, file_name").in("id", fileIds).eq("is_deleted", false) : { data: [] };
+  const fileName = new Map((cf || []).map((f: { id: string; file_name: string }) => [f.id, f.file_name]));
+  const adminNow = has(ctx, "HOD_MEET_MANAGE");
   const rp = await supabaseAdmin.from("hod_tasks").select("repeat_every, repeat_until").eq("id", id).maybeSingle();
   return ok({
     checkInReady: !healthMissing,
@@ -883,12 +921,15 @@ export async function getHodTask(id: string): Promise<Result<HodTaskDetail>> {
     },
     subtasks,
     parent: (parent as { id: string; code: string; title: string } | null) || null,
-    comments: (comments || []).map((c: { id: string; author_id: string | null; author_name: string | null; body: string; created_at: string }) => ({
+    comments: (comments || []).map((c: { id: string; author_id: string | null; author_name: string | null; body: string; created_at: string; edited_at?: string | null; file_id?: string | null }) => ({
       id: c.id,
       author_name: c.author_name || "—",
       body: c.body,
       created_at: c.created_at,
       mine: c.author_id === ctx.userId,
+      edited_at: c.edited_at || null,
+      file: c.file_id && fileName.has(c.file_id) ? { id: c.file_id, name: fileName.get(c.file_id)! } : null,
+      canChange: adminNow || (c.author_id === ctx.userId && Date.now() - Date.parse(c.created_at) <= 7 * 86400000),
     })),
     dueChanges: (dues || []) as HodTaskDetail["dueChanges"],
     activity: (acts || []) as HodTaskDetail["activity"],
@@ -921,6 +962,10 @@ export interface HodTaskInput {
   due_date?: string | null;
   /** Share of the project's progress when it counts by weight (default 1). */
   weight?: number;
+  tags?: string[];
+  completion_pct?: number | null;
+  follow_up?: boolean;
+  team_id?: string | null;
   /** Required when an existing task's due date changes. */
   due_reason?: string | null;
   /** Values the editor started from. Fields left as they were are not saved, and a field someone else changed meanwhile comes back as a clash. */
@@ -1048,6 +1093,10 @@ export async function createHodTask(input: HodTaskInput, opts: { quiet?: boolean
         created_by: ctx.userId,
         created_by_name: ctx.name,
         ...(input.weight !== undefined && input.weight !== 1 ? { weight: Math.max(0, Math.min(100, Math.round(Number(input.weight) || 0))) } : {}),
+        ...(input.tags && cleanTags(input.tags).length ? { tags: cleanTags(input.tags) } : {}),
+        ...(input.completion_pct !== undefined && input.completion_pct !== null && (input.completion_pct as unknown) !== "" ? { completion_pct: Math.max(0, Math.min(100, Math.round(Number(input.completion_pct) || 0))) } : {}),
+        ...(input.follow_up ? { follow_up: true } : {}),
+        ...(input.team_id ? { team_id: input.team_id } : {}),
       })
       .select("id")
       .single();
@@ -1073,6 +1122,11 @@ const FIELD_LABEL: Record<string, string> = {
   start_date: "Start date",
   due_date: "Due date",
   weight: "Weight",
+  tags: "Tags",
+  completion_pct: "Completion %",
+  follow_up: "Follow-up required",
+  team_id: "Team",
+  parent_task_id: "Sub-task of",
 };
 
 /** Full edit (title, owner, helpers, list, dates, priority). Needs HOD_MEET_TASK_EDIT. */
@@ -1090,7 +1144,7 @@ export async function updateHodTask(id: string, input: Partial<HodTaskInput>): P
     const { data: hr } = await supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", id);
     const nowVals: Record<string, unknown> = { ...t, helper_ids: (hr || []).map((h: { user_id: string }) => h.user_id) };
     const conflicts: { field: string; theirs: unknown; yours: unknown }[] = [];
-    for (const k of ["title", "description", "priority", "owner_id", "tasklist_id", "start_date", "due_date", "status", "helper_ids", "weight"]) {
+    for (const k of ["title", "description", "priority", "owner_id", "tasklist_id", "parent_task_id", "start_date", "due_date", "status", "helper_ids", "weight", "tags", "completion_pct", "follow_up", "team_id"]) {
       if (!(k in input.base)) continue;
       if ((patch as Record<string, unknown>)[k] === undefined) continue;
       const mine = norm((patch as Record<string, unknown>)[k]);
@@ -1142,6 +1196,54 @@ export async function updateHodTask(id: string, input: Partial<HodTaskInput>): P
       update.weight = w;
       changes.push(["weight", t.weight ?? 1, w]);
     }
+  }
+  if (patch.tags !== undefined) {
+    const tags = cleanTags(patch.tags);
+    const was = ((t.tags as string[]) || []).join(", ");
+    if (tags.join(", ") !== was) {
+      update.tags = tags;
+      changes.push(["tags", was || null, tags.join(", ") || null]);
+    }
+  }
+  if (patch.completion_pct !== undefined) {
+    const raw = patch.completion_pct;
+    const c = raw === null || (raw as unknown) === "" ? null : Math.round(Number(raw));
+    if (c !== null && !(c >= 0 && c <= 100)) return fail("Completion % must be from 0 to 100.");
+    if (c !== ((t.completion_pct as number | null) ?? null)) {
+      update.completion_pct = c;
+      changes.push(["completion_pct", t.completion_pct ?? null, c]);
+    }
+  }
+  if (patch.team_id !== undefined && (patch.team_id || null) !== ((t.team_id as string | null) || null)) {
+    const names = new Map<string, string>();
+    const ids = [patch.team_id, t.team_id].filter(Boolean) as string[];
+    if (ids.length) {
+      const { data: tms } = await supabaseAdmin.from("hod_teams").select("id, name, is_deleted").in("id", ids);
+      (tms || []).forEach((x: { id: string; name: string }) => names.set(x.id, x.name));
+      if (patch.team_id && !(tms || []).some((x: { id: string; is_deleted: boolean }) => x.id === patch.team_id && !x.is_deleted)) return fail("Team not found.");
+    }
+    update.team_id = patch.team_id || null;
+    changes.push(["team_id", t.team_id ? names.get(t.team_id as string) || "—" : null, patch.team_id ? names.get(patch.team_id) || "—" : null]);
+  }
+  if (patch.follow_up !== undefined && !!patch.follow_up !== !!t.follow_up) {
+    update.follow_up = !!patch.follow_up;
+    changes.push(["follow_up", t.follow_up ? "Yes" : "No", patch.follow_up ? "Yes" : "No"]);
+  }
+  if (patch.parent_task_id !== undefined && (patch.parent_task_id || null) !== ((t.parent_task_id as string | null) || null)) {
+    const np = patch.parent_task_id || null;
+    let label: string | null = null;
+    if (np) {
+      if (np === id) return fail("A task can't be its own sub-task.");
+      const { data: par } = await supabaseAdmin.from("hod_tasks").select("id, code, title, project_id, parent_task_id").eq("id", np).eq("is_deleted", false).maybeSingle();
+      if (!par || par.project_id !== t.project_id) return fail("Pick a task in the same project.");
+      if (par.parent_task_id) return fail("A sub-task can't have its own sub-tasks. Pick a main task.");
+      const { count } = await supabaseAdmin.from("hod_tasks").select("id", { count: "exact", head: true }).eq("parent_task_id", id).eq("is_deleted", false);
+      if (count) return fail("This task has sub-tasks of its own, so it can't become a sub-task.");
+      label = `${par.code} ${par.title}`;
+    }
+    const { data: oldPar } = t.parent_task_id ? await supabaseAdmin.from("hod_tasks").select("code, title").eq("id", t.parent_task_id).maybeSingle() : { data: null };
+    update.parent_task_id = np;
+    changes.push(["parent_task_id", oldPar ? `${oldPar.code} ${oldPar.title}` : "None (main task)", label || "None (main task)"]);
   }
   for (const k of ["title", "description", "priority", "owner_id", "tasklist_id", "start_date"] as const) {
     if (patch[k] === undefined) continue;
@@ -1278,7 +1380,7 @@ export async function changeHodTaskDue(id: string, newDate: string, reason: stri
   return ok({ moved, skipped });
 }
 
-export async function addHodComment(id: string, body: string): Promise<Result<undefined>> {
+export async function addHodComment(id: string, body: string, opts: { fileId?: string | null } = {}): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   const text = (body || "").trim();
@@ -1287,7 +1389,13 @@ export async function addHodComment(id: string, body: string): Promise<Result<un
   const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, project_id").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!t) return fail("Task not found.");
   if (!inScope(ctx, t.project_id)) return fail("This task is in a project you can't see.");
-  const { error } = await supabaseAdmin.from("hod_task_comments").insert({ task_id: id, author_id: ctx.userId, author_name: ctx.name, body: text });
+  let fileId: string | null = null;
+  if (opts.fileId) {
+    const { data: f } = await supabaseAdmin.from("hod_files").select("id, task_id").eq("id", opts.fileId).eq("is_deleted", false).maybeSingle();
+    if (!f || f.task_id !== id) return fail("The attached file was not found on this task.");
+    fileId = f.id as string;
+  }
+  const { error } = await supabaseAdmin.from("hod_task_comments").insert({ task_id: id, author_id: ctx.userId, author_name: ctx.name, body: text, ...(fileId ? { file_id: fileId } : {}) });
   if (error) return fail(error.message);
   await alertTaskPeople(id, ctx, "new update", `${ctx.name}: ${text.slice(0, 300)}`, "HOD_MEET_TASK_COMMENT", await mentionedIds(t.project_id as string, text));
   revalidatePath(`/hod-meet/tasks/${id}`);
@@ -1367,10 +1475,11 @@ async function followerIds(taskId: string): Promise<string[]> {
  */
 async function alertTaskPeople(taskId: string, ctx: HodContext, title: string, message: string, event: string, extra: string[] = []) {
   try {
-    const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, code, project_id, owner_id").eq("id", taskId).maybeSingle();
+    const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, code, project_id, owner_id, created_by").eq("id", taskId).maybeSingle();
     if (!t) return;
     const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("user_id").eq("task_id", taskId);
-    const ids = new Set<string>([t.owner_id as string, ...(h || []).map((x: { user_id: string }) => x.user_id), ...(await followerIds(taskId)), ...extra].filter(Boolean));
+    // like Zoho: the person who added the task hears about it too
+    const ids = new Set<string>([t.owner_id as string, t.created_by as string, ...(h || []).map((x: { user_id: string }) => x.user_id), ...(await followerIds(taskId)), ...extra].filter(Boolean));
     ids.delete(ctx.userId);
     if (!ids.size) return;
     const allowed = new Set((await getModuleScopedUsers("HOD_MEET", { entityScope: { projectId: t.project_id as string } })).map((u) => u.id));
@@ -2315,7 +2424,7 @@ export interface HodSavedView {
   owner_name: string | null;
 }
 
-const VIEW_KEYS = ["owner", "status", "project", "group", "due", "q", "health", "view", "team", "by"];
+const VIEW_KEYS = ["owner", "status", "project", "group", "due", "q", "health", "view", "team", "by", "tag", "followup", "sort", "cols"];
 
 function cleanViewQuery(query: string): string {
   const src = new URLSearchParams(query.replace(/^\?/, ""));
@@ -4010,4 +4119,159 @@ export async function deleteHodDashboard(id: string): Promise<Result<undefined>>
   if (error) return fail(error.message);
   revalidatePath("/hod-meet/dashboards");
   return ok(undefined);
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Editing updates, moving tasks, personal reminders                   */
+/* ------------------------------------------------------------------ */
+
+/** The author can fix or remove their own update within 7 days; admins any time. */
+export async function editHodComment(commentId: string, body: string | null): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const { data: c } = await supabaseAdmin.from("hod_task_comments").select("id, task_id, author_id, body, created_at").eq("id", commentId).eq("is_deleted", false).maybeSingle();
+  if (!c) return fail("Update not found.");
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("project_id").eq("id", c.task_id).maybeSingle();
+  if (!t || !inScope(ctx, t.project_id as string)) return fail("This task is in a project you can't see.");
+  const admin = has(ctx, "HOD_MEET_MANAGE");
+  if (!admin && c.author_id !== ctx.userId) return fail("You can change only your own updates.");
+  if (!admin && Date.now() - Date.parse(c.created_at as string) > 7 * 86400000) return fail("Updates can be changed for 7 days after posting.");
+  if (body === null) {
+    const { error } = await supabaseAdmin.from("hod_task_comments").update({ is_deleted: true }).eq("id", commentId);
+    if (error) return fail(error.message);
+    await logActivity(c.task_id as string, ctx, "deleted an update", "Update", String(c.body).slice(0, 300), null);
+  } else {
+    const text = body.trim();
+    if (!text) return fail("Write the update, or delete it.");
+    if (text.length > 5000) return fail("Keep the update under 5,000 characters.");
+    if (text === c.body) return ok(undefined);
+    const { error } = await supabaseAdmin.from("hod_task_comments").update({ body: text, edited_at: new Date().toISOString() }).eq("id", commentId);
+    if (error) return fail(/edited_at/.test(error.message) ? "Editing updates isn't set up in the database yet." : error.message);
+    await logActivity(c.task_id as string, ctx, "edited an update", "Update", String(c.body).slice(0, 300), text.slice(0, 300));
+  }
+  revalidatePath(`/hod-meet/tasks/${c.task_id}`);
+  return ok(undefined);
+}
+
+/** Moves a main task and its sub-tasks to another project; they get the new project's task numbers. */
+export async function moveHodTaskToProject(id: string, projectId: string, tasklistId: string | null): Promise<Result<{ code: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_TASK_EDIT")) return fail("You can't move tasks.");
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("id, code, title, project_id, parent_task_id, owner_id").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (!t) return fail("Task not found.");
+  if (t.parent_task_id) return fail("Move the main task; its sub-tasks go with it.");
+  if (t.project_id === projectId) return fail("The task is already in this project.");
+  if (!inScope(ctx, t.project_id as string) || !inScope(ctx, projectId)) return fail("You can move tasks only between projects you can see.");
+  const { data: target } = await supabaseAdmin.from("hod_projects").select("id, name, is_archived, is_deleted").eq("id", projectId).maybeSingle();
+  if (!target || target.is_deleted) return fail("Project not found.");
+  if (target.is_archived) return fail("That project is archived.");
+  if (tasklistId) {
+    const { data: l } = await supabaseAdmin.from("hod_tasklists").select("project_id").eq("id", tasklistId).eq("is_deleted", false).maybeSingle();
+    if (!l || l.project_id !== projectId) return fail("Task list not found in that project.");
+  }
+  const { data: subs } = await supabaseAdmin.from("hod_tasks").select("id, code, owner_id").eq("parent_task_id", id).eq("is_deleted", false);
+  const all = [t, ...((subs || []) as { id: string; code: string; owner_id: string | null }[])];
+  const ids = all.map((x) => x.id);
+  const { data: hr } = await supabaseAdmin.from("hod_task_helpers").select("user_id").in("task_id", ids);
+  const people = [...all.map((x) => x.owner_id), ...(hr || []).map((h: { user_id: string }) => h.user_id)].filter(Boolean) as string[];
+  const chk = await assertUsersHaveModuleAccess("HOD_MEET", Array.from(new Set(people)), { entityScope: { projectId }, label: "Owner or helper" });
+  if (!chk.ok) return fail(`${chk.error} Give them access to that project first, or change the owner.`);
+  // links to tasks that stay behind can't cross projects
+  const { data: deps } = await supabaseAdmin.from("hod_task_dependencies").select("id, task_id, depends_on_id").or(`task_id.in.(${ids.join(",")}),depends_on_id.in.(${ids.join(",")})`);
+  const cut = (deps || []).filter((d: { task_id: string; depends_on_id: string }) => !(ids.includes(d.task_id) && ids.includes(d.depends_on_id))).map((d: { id: string }) => d.id);
+  if (cut.length) await supabaseAdmin.from("hod_task_dependencies").delete().in("id", cut);
+  const now = new Date().toISOString();
+  let newCode = t.code as string;
+  for (const x of all) {
+    const code = await nextTaskCode(projectId);
+    if (x.id === id) newCode = code;
+    const row: Record<string, unknown> = { project_id: projectId, code, updated_at: now };
+    row.tasklist_id = tasklistId;
+    const { error } = await supabaseAdmin.from("hod_tasks").update(row).eq("id", x.id);
+    if (error) return fail(error.message);
+    await logActivity(x.id, ctx, "moved", "Project", `${x.code}`, `${code} in ${target.name}`);
+  }
+  await supabaseAdmin.from("hod_files").update({ project_id: projectId }).in("task_id", ids);
+  await audit(ctx, "Tasks", "Moved task to another project", `${t.code} → ${newCode} (${target.name})${cut.length ? `, ${cut.length} link${cut.length === 1 ? "" : "s"} removed` : ""}`, projectId);
+  await alertTaskPeople(id, ctx, "moved", `${ctx.name} moved ${t.code} ${t.title} to ${target.name} as ${newCode}.`, "HOD_MEET_TASK_UPDATED");
+  revalidatePath(`/hod-meet/tasks/${id}`);
+  revalidatePath(`/hod-meet/projects/${projectId}`);
+  revalidatePath(`/hod-meet/projects/${t.project_id}`);
+  return ok({ code: newCode });
+}
+
+/** Projects (and their task lists) the person can move a task into. */
+export async function getHodMoveTargets(): Promise<Result<{ id: string; name: string; lists: { id: string; name: string }[] }[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const ps = (await scopedProjects(ctx)).filter((p) => !p.is_archived);
+  const { data: ls } = await supabaseAdmin.from("hod_tasklists").select("id, name, project_id").in("project_id", ps.length ? ps.map((p) => p.id) : ["00000000-0000-0000-0000-000000000000"]).eq("is_deleted", false).order("sort_order");
+  return ok(ps.map((p) => ({ id: p.id, name: p.name, lists: (ls || []).filter((l: { project_id: string }) => l.project_id === p.id).map((l: { id: string; name: string }) => ({ id: l.id, name: l.name })) })));
+}
+
+export interface HodReminder {
+  id: string;
+  remind_on: string;
+  note: string | null;
+  sent: boolean;
+}
+
+/** Your own reminders on one task (others can't see them). */
+export async function listHodReminders(taskId: string): Promise<Result<{ ready: boolean; reminders: HodReminder[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const { data, error } = await supabaseAdmin.from("hod_task_reminders").select("id, remind_on, note, sent_at").eq("task_id", taskId).eq("user_id", ctx.userId).eq("is_deleted", false).order("remind_on");
+  if (error) return ok({ ready: false, reminders: [] });
+  return ok({ ready: true, reminders: (data || []).map((r: { id: string; remind_on: string; note: string | null; sent_at: string | null }) => ({ id: r.id, remind_on: r.remind_on, note: r.note, sent: !!r.sent_at })) });
+}
+
+export async function addHodReminder(taskId: string, remindOn: string, note: string): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const { data: t } = await supabaseAdmin.from("hod_tasks").select("project_id").eq("id", taskId).eq("is_deleted", false).maybeSingle();
+  if (!t || !inScope(ctx, t.project_id as string)) return fail("Task not found.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(remindOn || "")) return fail("Pick a date.");
+  if (remindOn < todayIST()) return fail("Pick today or a later date.");
+  const n = String(note || "").trim().slice(0, 300) || null;
+  const { count } = await supabaseAdmin.from("hod_task_reminders").select("id", { count: "exact", head: true }).eq("task_id", taskId).eq("user_id", ctx.userId).eq("is_deleted", false).is("sent_at", null);
+  if ((count || 0) >= 5) return fail("You can keep up to 5 reminders on one task.");
+  const { error } = await supabaseAdmin.from("hod_task_reminders").insert({ task_id: taskId, user_id: ctx.userId, remind_on: remindOn, note: n });
+  if (error) return fail(/hod_task_reminders/.test(error.message) ? "Reminders aren't set up in the database yet." : error.message);
+  revalidatePath(`/hod-meet/tasks/${taskId}`);
+  return ok(undefined);
+}
+
+export async function deleteHodReminder(id: string): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const { data, error } = await supabaseAdmin.from("hod_task_reminders").update({ is_deleted: true }).eq("id", id).eq("user_id", ctx.userId).select("task_id").maybeSingle();
+  if (error) return fail(error.message);
+  if (data) revalidatePath(`/hod-meet/tasks/${data.task_id}`);
+  return ok(undefined);
+}
+
+/** Main tasks of a project, for the "Sub-task of" picker. */
+export async function listHodMainTasks(projectId: string): Promise<Result<{ id: string; code: string; title: string }[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!inScope(ctx, projectId)) return fail("Project not found.");
+  const { data } = await supabaseAdmin.from("hod_tasks").select("id, code, title").eq("project_id", projectId).eq("is_deleted", false).is("parent_task_id", null).order("sort_order").limit(1000);
+  return ok((data || []) as { id: string; code: string; title: string }[]);
+}
+
+/** Every tag used on tasks the person can see, most used first. */
+export async function getHodTagList(): Promise<Result<string[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  try {
+    const projects = await scopedProjects(ctx);
+    const rows = await tasksOfProjects(projects.map((p) => p.id));
+    const c = new Map<string, number>();
+    rows.forEach((t) => (t.tags || []).forEach((g) => c.set(g, (c.get(g) || 0) + 1)));
+    return ok([...c].sort((a, b) => b[1] - a[1]).map(([g]) => g).slice(0, 200));
+  } catch {
+    return ok([]);
+  }
 }
