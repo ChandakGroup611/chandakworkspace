@@ -17,6 +17,7 @@ import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
+import { snapshotMilestoneVersion } from "@/lib/liaison/milestone-versions";
 import {
   DEFAULT_EXTENDED_SETTINGS,
   TASK_TYPES,
@@ -2198,6 +2199,28 @@ export async function decideWorkflowApprovalRequest(
       if (reqStart) {
         effectivePayload.requested_duration_days = Math.max(1, diffCalendarDays(reqStart, cleanApprovedEnd));
       }
+      const origEndForDays = typeof effectivePayload.original_end_date === "string" ? effectivePayload.original_end_date : null;
+      if (origEndForDays) {
+        effectivePayload.approved_days = Math.max(0, diffCalendarDays(origEndForDays, cleanApprovedEnd));
+      }
+    } else if (effectivePayload.kind === "CASE_TARGET_EXTENSION") {
+      const origReqEnd = String(
+        effectivePayload.original_requested_end_date || effectivePayload.requested_due_date || effectivePayload.extended_end_date || ""
+      );
+      const curDue = String(effectivePayload.current_due_date || effectivePayload.original_end_date || "");
+      const origEnd = String(effectivePayload.original_end_date || curDue || cleanApprovedEnd);
+      if (origEnd && cleanApprovedEnd < origEnd) {
+        return fail(`Approved due date cannot be earlier than original date ${formatTenantDate(origEnd)}.`);
+      }
+      effectivePayload.original_requested_end_date = origReqEnd;
+      effectivePayload.requested_due_date = cleanApprovedEnd;
+      effectivePayload.extended_end_date = cleanApprovedEnd;
+      effectivePayload.approved_end_date = cleanApprovedEnd;
+      effectivePayload.approved_days = Math.max(0, diffCalendarDays(origEnd, cleanApprovedEnd));
+      effectivePayload.extended_days = effectivePayload.approved_days;
+      effectivePayload.date_modified_by_approver = Boolean(origReqEnd && cleanApprovedEnd !== origReqEnd);
+      effectivePayload.approved_by_name = ctx.name;
+      effectivePayload.approver_decision_note = cleanNote || null;
     } else if (reqRow.task_id && effectivePayload.extended_end_date) {
       const origReqEnd = String(
         effectivePayload.original_requested_end_date || effectivePayload.requested_due_date || effectivePayload.extended_end_date
@@ -2356,6 +2379,23 @@ export async function decideWorkflowApprovalRequest(
         nextCasePatch.target_date = env.maxStageEnd;
       }
       await supabaseAdmin.from("liaison_cases").update(nextCasePatch).eq("id", targetCaseId);
+      const { data: verCase } = await supabaseAdmin
+        .from("liaison_cases")
+        .select("current_version_no")
+        .eq("id", targetCaseId)
+        .maybeSingle();
+      const nextVer = Number((verCase as { current_version_no?: number } | null)?.current_version_no || 1) + 1;
+      const reqDays = typeof payload.add_days === "number" ? payload.add_days : typeof payload.delta_days === "number" ? payload.delta_days : null;
+      const apprDays = typeof payload.approved_days === "number" ? payload.approved_days : reqDays;
+      await snapshotMilestoneVersion({
+        caseId: targetCaseId,
+        versionNo: nextVer,
+        reason: cleanNote || reqRow.reason || `Stage extension approved (${reqRow.title})`,
+        requestedDays: reqDays,
+        approvedDays: apprDays,
+        approvedBy: ctx.userId,
+        approvedByName: ctx.name,
+      });
       await supabaseAdmin.from("liaison_audit_logs").insert({
         entity_type: "case",
         entity_id: targetCaseId,
@@ -2373,6 +2413,75 @@ export async function decideWorkflowApprovalRequest(
       revalidatePath(`/liaison/cases/${targetCaseId}`);
       revalidatePath(`/liaison/milestones/${targetCaseId}/edit`);
       revalidatePath("/liaison/milestones");
+      revalidatePath("/liaison/timeline");
+      revalidatePath("/liaison/reports");
+    }
+  } else if (reqType === "DUE_DATE_EXTENSION" && payload.kind === "CASE_TARGET_EXTENSION") {
+    const targetCaseId = (reqRow.case_id || payload.case_id) as string | null;
+    const approvedEnd = String(payload.approved_end_date || payload.extended_end_date || payload.requested_due_date || "");
+    if (targetCaseId && approvedEnd) {
+      const { data: cRow } = await supabaseAdmin
+        .from("liaison_cases")
+        .select("start_date, target_date, end_date, original_start_date, original_end_date, extension_count, current_version_no")
+        .eq("id", targetCaseId)
+        .maybeSingle();
+      const origStart = String(cRow?.original_start_date || cRow?.start_date || todayIST());
+      const origEnd = String(payload.original_end_date || cRow?.original_end_date || cRow?.end_date || cRow?.target_date || approvedEnd);
+      const reqDays = typeof payload.add_days === "number" ? payload.add_days : typeof payload.delta_days === "number" ? payload.delta_days : null;
+      const approvedDays = Math.max(0, diffCalendarDays(origEnd, approvedEnd));
+      const nextCount = Number(cRow?.extension_count || 0) + 1;
+      const nextVer = Number((cRow as { current_version_no?: number } | null)?.current_version_no || 1) + 1;
+
+      await supabaseAdmin
+        .from("liaison_cases")
+        .update({
+          target_date: approvedEnd,
+          end_date: approvedEnd,
+          original_start_date: origStart,
+          original_end_date: origEnd,
+          extended_start_date: todayIST(),
+          extended_end_date: approvedEnd,
+          extended_days: approvedDays,
+          extension_count: nextCount,
+          last_extended_at: nowIso,
+          last_extended_by: ctx.userId,
+          updated_at: nowIso,
+        })
+        .eq("id", targetCaseId);
+
+      await snapshotMilestoneVersion({
+        caseId: targetCaseId,
+        versionNo: nextVer,
+        reason: cleanNote || reqRow.reason || `Target date extension approved (+${approvedDays}d)`,
+        requestedDays: reqDays,
+        approvedDays,
+        approvedBy: ctx.userId,
+        approvedByName: ctx.name,
+      });
+
+      const revisedNote =
+        payload.date_modified_by_approver && typeof payload.original_requested_end_date === "string"
+          ? ` (Revised by ${ctx.name} from ${formatTenantDate(payload.original_requested_end_date)})`
+          : "";
+      await supabaseAdmin.from("liaison_audit_logs").insert({
+        entity_type: "case",
+        entity_id: targetCaseId,
+        case_id: targetCaseId,
+        action: "Target date extended",
+        field_label: "Target date",
+        old_display: formatTenantDate(origEnd),
+        new_display: `${formatTenantDate(approvedEnd)} (+${approvedDays}d vs original)${revisedNote} · v${nextVer}`,
+        reason: cleanNote || reqRow.reason || null,
+        actor_id: ctx.userId,
+        actor_name: ctx.name,
+        actor_role: ctx.roleName,
+      });
+
+      revalidatePath(`/liaison/cases/${targetCaseId}`);
+      revalidatePath(`/liaison/milestones/${targetCaseId}/edit`);
+      revalidatePath("/liaison/milestones");
+      revalidatePath("/liaison/timeline");
+      revalidatePath("/liaison/reports");
     }
   } else if (reqType === "DUE_DATE_EXTENSION" && reqRow.task_id && payload.extended_end_date) {
     const extEnd = String(payload.extended_end_date);

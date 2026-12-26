@@ -635,6 +635,8 @@ export function TimelineExplorer({
   const [caseScope, setCaseScope] = useState<"open" | "all">(initialFilters?.scope === "open" ? "open" : "all");
   const [projectsPicked, setProjectsPicked] = useState<string[]>(() => splitIds(initialFilters?.project || ""));
   const [ownersPicked, setOwnersPicked] = useState<string[]>(() => splitIds(initialFilters?.owner || ""));
+  const [versionPick, setVersionPick] = useState<string>("latest");
+  const [comparePick, setComparePick] = useState<string>("none");
   const project = joinIds(projectsPicked);
   const owner = joinIds(ownersPicked);
 
@@ -663,6 +665,55 @@ export function TimelineExplorer({
       pass(projectsPicked, t.project_name) &&
       (ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER))
   );
+  const availableVersionNos = useMemo(() => {
+    const nums = new Set<number>([1]);
+    for (const c of cases) {
+      if (c.current_version_no) nums.add(c.current_version_no);
+      for (const v of c.versions || []) nums.add(v.version_no);
+    }
+    return Array.from(nums).sort((a, b) => a - b);
+  }, [cases]);
+  const versionedScope = useMemo(() => {
+    if (versionPick === "latest") return inScope;
+    const targetNo = Number(versionPick);
+    return inScope.map((c) => {
+      const snap = (c.versions || []).find((v) => v.version_no === targetNo);
+      if (!snap) return c;
+      const snapEnd = snap.target_date || snap.end_date || c.target_date;
+      return {
+        ...c,
+        start_date: snap.start_date || c.start_date,
+        target_date: snapEnd,
+        original_end_date: snapEnd,
+        extended_days: 0,
+      };
+    });
+  }, [inScope, versionPick]);
+  const compareRows = useMemo(() => {
+    if (comparePick === "none") return [];
+    const baseNo = Number(comparePick);
+    const curNo = versionPick === "latest" ? null : Number(versionPick);
+    return inScope.map((c) => {
+      const baseSnap = (c.versions || []).find((v) => v.version_no === baseNo);
+      const curSnap = curNo ? (c.versions || []).find((v) => v.version_no === curNo) : null;
+      const baseEnd = baseSnap?.target_date || baseSnap?.end_date || c.original_end_date || c.target_date;
+      const curEnd = curSnap?.target_date || curSnap?.end_date || c.target_date;
+      const baseStart = baseSnap?.start_date || c.start_date;
+      const deltaDays = baseEnd && curEnd ? diff(baseEnd, curEnd) : 0;
+      return {
+        id: c.id,
+        case_no: c.case_no,
+        title: c.title,
+        project_name: c.project_name,
+        baseNo,
+        curNo: curNo ?? (c.current_version_no || 1),
+        baseStart,
+        baseEnd,
+        curEnd,
+        deltaDays,
+      };
+    });
+  }, [inScope, comparePick, versionPick]);
   const withStages = inScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
   const [picked, setPicked] = useState("");
   const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
@@ -878,6 +929,36 @@ export function TimelineExplorer({
                 ))}
               </select>
             )}
+            {view === "milestones" && availableVersionNos.length > 0 && (
+              <>
+                <select
+                  aria-label="Version"
+                  value={versionPick}
+                  onChange={(e) => setVersionPick(e.target.value)}
+                  className={`${fieldCls} border-primary/40 text-primary font-medium`}
+                >
+                  <option value="latest">Version: Current (Latest)</option>
+                  {availableVersionNos.map((n) => (
+                    <option key={n} value={String(n)}>
+                      Version: v{n}{n === 1 ? " Baseline" : ""}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Compare with"
+                  value={comparePick}
+                  onChange={(e) => setComparePick(e.target.value)}
+                  className={`${fieldCls} border-primary/40 text-primary font-medium`}
+                >
+                  <option value="none">Compare with: None</option>
+                  {availableVersionNos.map((n) => (
+                    <option key={n} value={String(n)}>
+                      Compare with: v{n}{n === 1 ? " Baseline" : ""}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -970,10 +1051,62 @@ export function TimelineExplorer({
         </DialogContent>
       </Dialog>
       <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+        {view === "milestones" && comparePick !== "none" && compareRows.length > 0 && (() => {
+          const dated = compareRows.filter((r) => r.baseStart && r.baseEnd && r.curEnd);
+          const minD = dated.map((r) => r.baseStart as string).sort()[0];
+          const maxD = dated.flatMap((r) => [r.baseEnd as string, r.curEnd as string]).sort().slice(-1)[0];
+          const totalSpan = minD && maxD ? Math.max(1, diff(minD, maxD)) : 1;
+          const pct = (d: string) => (minD ? Math.max(0, Math.min(100, (diff(minD, d) / totalSpan) * 100)) : 0);
+          return (
+            <div className="mb-5 space-y-2.5 rounded-xl border border-border bg-sunken/30 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <strong className="text-heading">Version comparison (v{comparePick} → {versionPick === "latest" ? "Current" : `v${versionPick}`})</strong>
+                <div className="flex flex-wrap items-center gap-3 text-muted">
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3.5 rounded-sm bg-subtle/50" /> v{comparePick} baseline</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3.5 rounded-sm bg-primary" /> {versionPick === "latest" ? "Current" : `v${versionPick}`}</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3.5 rounded-sm border border-warning-border bg-warning" /> Extension delta (+days)</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {dated.slice(0, 25).map((r) => {
+                  const left = pct(r.baseStart as string);
+                  const baseW = Math.max(1.5, pct(r.baseEnd as string) - left);
+                  const deltaW = r.deltaDays > 0 ? Math.max(1.5, pct(r.curEnd as string) - (left + baseW)) : 0;
+                  return (
+                    <div key={r.id} className="grid grid-cols-1 items-center gap-2 rounded-lg border border-border bg-surface p-2.5 sm:grid-cols-[220px_1fr_130px]">
+                      <div className="min-w-0">
+                        <div className="truncate text-[12.5px] font-semibold text-heading">{r.case_no} · {r.title}</div>
+                        <div className="text-[11.5px] text-muted">{r.project_name} · v{r.baseNo} → v{r.curNo}</div>
+                      </div>
+                      <div className="relative h-8 overflow-hidden rounded-md bg-sunken">
+                        <div className="absolute top-1 h-2.5 rounded-sm bg-subtle/50" style={{ left: `${left}%`, width: `${baseW}%` }} title={`v${r.baseNo}: ${shortY(r.baseStart ?? null)} → ${shortY(r.baseEnd ?? null)}`} />
+                        <div className="absolute top-4 h-3 rounded-sm bg-primary" style={{ left: `${left}%`, width: `${baseW}%` }} title={`v${r.curNo}: ${shortY(r.baseStart ?? null)} → ${shortY(r.curEnd ?? null)}`} />
+                        {deltaW > 0 && (
+                          <div className="absolute top-4 h-3 rounded-r-sm border border-warning-border border-l-0 bg-warning" style={{ left: `${left + baseW}%`, width: `${deltaW}%` }} title={`+${r.deltaDays} days extended`} />
+                        )}
+                      </div>
+                      <div className="text-left sm:text-right">
+                        {r.deltaDays > 0 ? (
+                          <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text tabular-nums">
+                            +{r.deltaDays}d (v{r.baseNo} → v{r.curNo})
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success-text">
+                            On v{r.baseNo} baseline
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
         {view === "milestones" &&
-          (inScope.length ? (
+          (versionedScope.length ? (
             <CasesOverviewTimeline
-              timelines={inScope}
+              timelines={versionedScope}
               calendar={calendar}
               readOnly={readOnly}
               backHref={(() => {

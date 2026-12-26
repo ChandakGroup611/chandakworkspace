@@ -1715,15 +1715,45 @@ export function MilestoneEditorPage({
               </div>
             )}
             {milestone && (
-              <div className="flex items-center gap-2 text-[12.5px] text-muted">
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
                 Status <StatusBadge status={milestone.status} />
+                {milestone.approval_status === "PENDING" && (
+                  <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
+                    Pending approval
+                  </span>
+                )}
+                {milestone.approval_status === "APPROVED" && (
+                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    Approved · v{milestone.current_version_no || 1}
+                  </span>
+                )}
+                {milestone.approval_status === "REJECTED" && (
+                  <span className="inline-flex items-center rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger-text">
+                    Rejected
+                  </span>
+                )}
               </div>
+            )}
+            {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false && (
+              <p className="rounded-lg border border-warning-border bg-warning-soft/60 px-2.5 py-2 text-[12px] font-medium text-warning-text">
+                Approved (v{milestone.current_version_no || 1}) — Fields are read-only for your role. Use &ldquo;Extend due date…&rdquo; to request a schedule change.
+              </p>
+            )}
+            {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved !== false && (
+              <p className="rounded-lg border border-success/40 bg-success/10 px-2.5 py-2 text-[12px] font-medium text-success-text">
+                Management / Super Admin — All fields are editable. Date changes create a new audited version.
+              </p>
             )}
             <div className="hidden gap-2 lg:flex">
               <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
                 Cancel
               </AppButton>
-              <AppButton className="flex-1" onClick={save} isLoading={saving}>
+              <AppButton
+                className="flex-1"
+                onClick={save}
+                isLoading={saving}
+                disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
+              >
                 {milestone ? "Save" : "Create milestone"}
               </AppButton>
             </div>
@@ -1732,12 +1762,88 @@ export function MilestoneEditorPage({
         )}
       </div>
 
+      {milestone && milestone.versions && milestone.versions.length > 0 && (
+        <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/40 px-4 py-3">
+            <h2 className="text-[14.5px] font-semibold text-heading">
+              Milestone version history ({milestone.case_no})
+            </h2>
+            <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-primary">
+              Current: v{milestone.current_version_no || milestone.versions[0]?.version_no || 1} (Active)
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-[12.5px]">
+              <thead>
+                <tr className="border-b border-border bg-sunken/60 text-[11.5px] font-semibold text-muted">
+                  <th className="px-4 py-2">Version</th>
+                  <th className="px-3 py-2">Start → End</th>
+                  <th className="px-3 py-2">Days (Req / Appr)</th>
+                  <th className="px-3 py-2">Approved by</th>
+                  <th className="px-3 py-2">Reason</th>
+                  <th className="px-4 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {milestone.versions.map((v, idx) => {
+                  const isActive = idx === 0;
+                  const isBaseline = v.version_no === 1;
+                  return (
+                    <tr key={v.id} className="hover:bg-surface-hover/50">
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            isActive
+                              ? "border-primary/30 bg-primary/10 text-primary"
+                              : "border-info-border bg-info-soft text-info-text"
+                          }`}
+                        >
+                          v{v.version_no}{isBaseline ? " Baseline" : isActive ? " (Current)" : ""}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 tabular-nums text-foreground">
+                        {v.start_date ? fmtDate(v.start_date) : "—"} → <strong>{v.target_date || v.end_date ? fmtDate(String(v.target_date || v.end_date)) : "—"}</strong>
+                      </td>
+                      <td className="px-3 py-2.5 tabular-nums text-subtle">
+                        {v.requested_days != null || v.approved_days != null
+                          ? `${v.requested_days != null ? `+${v.requested_days}d` : "—"} / ${v.approved_days != null ? `+${v.approved_days}d` : "—"}`
+                          : "—"}
+                      </td>
+                      <td className="px-3 py-2.5 text-subtle">
+                        {v.approved_by_name || "System"} · {fmtDate(String(v.approved_at || v.created_at).slice(0, 10))}
+                      </td>
+                      <td className="px-3 py-2.5 text-subtle">{v.reason || "—"}</td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            isActive
+                              ? "border-success/40 bg-success/10 text-success-text"
+                              : "border-border bg-sunken text-muted"
+                          }`}
+                        >
+                          {isActive ? "Active" : isBaseline ? "Frozen" : "Superseded"}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {!selectedPack && (
       <div className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-surface px-4 py-3 lg:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}>
         <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
           Cancel
         </AppButton>
-        <AppButton className="flex-1" onClick={save} isLoading={saving}>
+        <AppButton
+          className="flex-1"
+          onClick={save}
+          isLoading={saving}
+          disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
+        >
           {milestone ? "Save" : "Create milestone"}
         </AppButton>
       </div>

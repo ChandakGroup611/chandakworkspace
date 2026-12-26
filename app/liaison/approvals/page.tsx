@@ -5,8 +5,9 @@ import { StageApprovals } from "@/components/liaison/StageApprovals";
 import { ApprovalReview, type ReviewItem } from "@/components/liaison/ApprovalReview";
 import { ApprovalsExportButton } from "@/components/liaison/ApprovalsExportButton";
 import { WorkflowApprovalsPanel } from "@/components/liaison/WorkflowApprovalsPanel";
+import { MilestoneApprovalsPanel } from "@/components/liaison/MilestoneApprovalsPanel";
 import { todayIST } from "@/lib/utils/date-utils";
-import { getLiaisonContext, listLiaisonStageApprovals, listLiaisonTasks } from "@/lib/actions/liaison";
+import { getLiaisonContext, listLiaisonStageApprovals, listLiaisonTasks, listPendingApprovalMilestones } from "@/lib/actions/liaison";
 import { listWorkflowApprovalRequests } from "@/lib/actions/liaison-daily";
 
 export const dynamic = "force-dynamic";
@@ -15,23 +16,26 @@ export const metadata = { title: "Approvals · Liaison · Chandak Workspace" };
 /** Everything waiting for the signed-in user's decision: milestone stages before their task is made, and tasks before they are done. */
 export default async function LiaisonApprovalsPage({ searchParams }: { searchParams: Promise<{ review?: string; filter?: string }> }) {
   const sp = await searchParams;
-  const [ctx, stages, tasks, wfRes] = await Promise.all([
+  const [ctx, stages, tasks, wfRes, pendingMsRes] = await Promise.all([
     getLiaisonContext(),
     listLiaisonStageApprovals(),
     listLiaisonTasks({ approval: "pending", status: "open" }),
     listWorkflowApprovalRequests("All"),
+    listPendingApprovalMilestones(),
   ]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   const wfRequests = wfRes.success ? wfRes.data : [];
+  const pendingMilestones = pendingMsRes.success ? pendingMsRes.data : [];
   const me = ctx.data.userId;
   const perms = ctx.data.permissions;
   const admin = perms.includes("LIAISON_MANAGE");
+  const canApproveMilestones = admin || perms.includes("LIAISON_APPROVE") || perms.includes("LIAISON_STAGE_APPROVE");
   const canApproveTasks = admin || perms.includes("LIAISON_TASK_APPROVE");
   const canExport = admin || perms.includes("LIAISON_EXPORT");
   const myTasks = tasks.success && canApproveTasks ? tasks.data.filter((t) => t.reviewer_id === me || (admin && t.owner_id !== me)) : [];
   const mine = stages.success ? stages.data.mine : [];
   const sentBack = stages.success ? stages.data.sent_back : [];
-  const nothing = !mine.length && !sentBack.length && !myTasks.length && !wfRequests.length;
+  const nothing = !mine.length && !sentBack.length && !myTasks.length && !wfRequests.length && !pendingMilestones.length;
   const today = todayIST();
   // One list for both kinds; the open one is reviewed beside it (laptop) or in a sheet (phone).
   const items: ReviewItem[] = [
@@ -72,6 +76,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
         </div>
       ) : (
         <>
+          <MilestoneApprovalsPanel milestones={pendingMilestones} canApprove={canApproveMilestones} />
           {items.length > 0 && <ApprovalReview items={items} selected={sp.review || null} />}
           <WorkflowApprovalsPanel requests={wfRequests} initialFilter={sp.filter} />
           <StageApprovals mine={[]} sentBack={sentBack} />

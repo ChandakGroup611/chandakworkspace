@@ -20,6 +20,16 @@ const TYPE_LABEL: Record<WorkflowTriggerType, string> = {
   TASK_COMPLETION: "Task completion",
 };
 
+function addCalendarDays(iso: string, days: number): string {
+  const dt = new Date(`${iso}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function diffDays(a: string, b: string): number {
+  return Math.round((new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000);
+}
+
 export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: LiaisonApprovalRequest[]; initialFilter?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -39,10 +49,14 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
     return requests.filter((r) => r.request_type === filter);
   }, [requests, filter]);
 
-  async function act(req: LiaisonApprovalRequest, decision: "Approved" | "Rejected", chosenEnd?: string) {
+  async function act(req: LiaisonApprovalRequest, decision: "Approved" | "Rejected", chosenEnd?: string, isAdjusted?: boolean) {
     const note = (notes[req.id] || "").trim();
     if (decision === "Rejected" && !note) {
       toast.error("Write what needs to change before sending back.");
+      return;
+    }
+    if (decision === "Approved" && isAdjusted && !note) {
+      toast.error("Add an approver remark when reducing or increasing requested days.");
       return;
     }
     if (decision === "Approved") {
@@ -245,54 +259,130 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
 
                 {req.status === "Pending" && req.can_act && (() => {
                   const defaultTarget = isBoundary ? reqEnd : reqDue;
+                  const origRef =
+                    typeof p.original_end_date === "string"
+                      ? p.original_end_date
+                      : curDue || reqStart || defaultTarget || "";
+                  const reqDays =
+                    origRef && defaultTarget ? Math.max(1, diffDays(origRef, defaultTarget)) : addDays ?? 1;
                   const chosenEnd = approveDates[req.id] || defaultTarget || "";
-                  const minTarget = isBoundary ? (reqStart || undefined) : (curDue || undefined);
+                  const chosenDays =
+                    origRef && chosenEnd ? Math.max(1, diffDays(origRef, chosenEnd)) : reqDays;
+                  const minTarget = isBoundary ? (reqStart || undefined) : (origRef || curDue || undefined);
                   const isRevised = Boolean(defaultTarget && chosenEnd && chosenEnd !== defaultTarget);
+                  const deltaLabel =
+                    chosenDays < reqDays
+                      ? `Reduced from +${reqDays}d`
+                      : chosenDays > reqDays
+                        ? `Increased from +${reqDays}d`
+                        : "Matches request";
                   return (
-                    <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
-                      {req.request_type === "DUE_DATE_EXTENSION" && defaultTarget && (
-                        <div className="flex items-center gap-1.5">
-                          <label className="text-[11.5px] font-medium text-subtle">Approve until:</label>
-                          <input
-                            type="date"
-                            value={chosenEnd}
-                            min={minTarget}
-                            onChange={(e) => setApproveDates((prev) => ({ ...prev, [req.id]: e.target.value }))}
-                            className={`h-9 rounded-md border px-2 text-xs tabular-nums ${
-                              isRevised
-                                ? "border-info-border bg-info-soft/50 font-semibold text-info-text"
-                                : "border-border bg-surface text-foreground"
-                            }`}
-                          />
-                          {isRevised && <AppBadge variant="info">Revised</AppBadge>}
+                    <div className="space-y-2 rounded-lg border border-border bg-sunken/30 p-3">
+                      {req.request_type === "DUE_DATE_EXTENSION" && defaultTarget && origRef && (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:items-end">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                              <span className="font-medium text-subtle">Approved days</span>
+                              <span
+                                className={`font-semibold ${
+                                  chosenDays < reqDays
+                                    ? "text-warning-text"
+                                    : chosenDays > reqDays
+                                      ? "text-info-text"
+                                      : "text-success-text"
+                                }`}
+                              >
+                                {deltaLabel}
+                              </span>
+                            </div>
+                            <input
+                              type="number"
+                              min={1}
+                              max={365}
+                              value={chosenDays}
+                              onChange={(e) => {
+                                const d = Math.max(1, Number(e.target.value) || 1);
+                                setApproveDates((prev) => ({
+                                  ...prev,
+                                  [req.id]: addCalendarDays(origRef, d),
+                                }));
+                              }}
+                              className={`${fieldClass} w-full tabular-nums`}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11.5px] font-medium text-subtle">
+                              Approved due date {p.kind === "CASE_TARGET_EXTENSION" || isBoundary ? "(new version)" : ""}
+                            </label>
+                            <input
+                              type="date"
+                              value={chosenEnd}
+                              min={minTarget}
+                              onChange={(e) => setApproveDates((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                              className={`${fieldClass} w-full tabular-nums ${
+                                isRevised
+                                  ? "border-info-border bg-info-soft/50 font-semibold text-info-text"
+                                  : ""
+                              }`}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                            {Array.from(new Set([Math.max(1, reqDays - 2), reqDays, reqDays + 5])).map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() =>
+                                  setApproveDates((prev) => ({
+                                    ...prev,
+                                    [req.id]: addCalendarDays(origRef, preset),
+                                  }))
+                                }
+                                className={`min-h-8 rounded-md border px-2 text-[11px] font-medium ${
+                                  chosenDays === preset
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border bg-surface text-subtle hover:bg-surface-hover"
+                                }`}
+                              >
+                                +{preset}d{preset === reqDays ? " (req)" : ""}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
-                      <input
-                        type="text"
-                        value={notes[req.id] || ""}
-                        onChange={(e) => setNotes((p) => ({ ...p, [req.id]: e.target.value }))}
-                        placeholder="Review note (required if sending back)..."
-                        className={`${fieldClass} flex-1`}
-                      />
-                      <div className="flex shrink-0 items-center gap-2">
-                        <AppButton
-                          size="sm"
-                          variant="outline"
-                          disabled={pending}
-                          onClick={() => act(req, "Rejected")}
-                          leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                        >
-                          Send back
-                        </AppButton>
-                        <AppButton
-                          size="sm"
-                          variant="primary"
-                          isLoading={pending}
-                          onClick={() => act(req, "Approved", chosenEnd || undefined)}
-                          leftIcon={<Check className="h-3.5 w-3.5" />}
-                        >
-                          Approve
-                        </AppButton>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                        <input
+                          type="text"
+                          value={notes[req.id] || ""}
+                          onChange={(e) => setNotes((p) => ({ ...p, [req.id]: e.target.value }))}
+                          placeholder={
+                            isRevised
+                              ? "Approver remark (required because days were adjusted)..."
+                              : "Review note (required if sending back)..."
+                          }
+                          className={`${fieldClass} flex-1`}
+                        />
+                        <div className="flex shrink-0 items-center gap-2">
+                          <AppButton
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() => act(req, "Rejected")}
+                            leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                          >
+                            Send back
+                          </AppButton>
+                          <AppButton
+                            size="sm"
+                            variant="primary"
+                            isLoading={pending}
+                            onClick={() => act(req, "Approved", chosenEnd || undefined, isRevised)}
+                            leftIcon={<Check className="h-3.5 w-3.5" />}
+                          >
+                            {req.request_type === "DUE_DATE_EXTENSION" && defaultTarget
+                              ? `Approve (+${chosenDays}d)`
+                              : "Approve"}
+                          </AppButton>
+                        </div>
                       </div>
                     </div>
                   );
