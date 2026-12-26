@@ -1268,12 +1268,17 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
         const st = l.stage_id ? stMap.get(String(l.stage_id)) : undefined;
         const extEnd = c?.extended_end_date ? String(c.extended_end_date) : null;
         const extDays = Number(c?.extended_days || 0);
-        const dueDate = extEnd || (c?.target_date ? String(c.target_date) : null);
+        const baseDue = c?.target_date ? String(c.target_date) : null;
+        const dueDate = extEnd || baseDue;
+        const logDate = String(l.log_date || today);
         const sla = dueDate
           ? computeDateSla({
-              originalDue: dueDate,
-              extendedDue: extEnd,
-              referenceDate: String(l.log_date || today),
+              startDate: logDate,
+              dueDate,
+              originalEndDate: baseDue,
+              extendedDays: extDays,
+              isDone: ["Closed", "Completed", "Done"].includes(String(c?.status || "")),
+              today,
             })
           : { label: "On time" as SlaHealthLabel };
         const fallbackNote = l.note ? String(l.note) : null;
