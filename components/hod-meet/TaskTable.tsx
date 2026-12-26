@@ -33,7 +33,7 @@ const COLUMNS = [
   { id: "priority", label: "Priority" },
   { id: "start", label: "Start" },
   { id: "due", label: "Due" },
-  { id: "late", label: "Days overdue" },
+  { id: "late", label: "Days late" },
   { id: "duration", label: "Duration" },
   { id: "done", label: "% done" },
   { id: "tags", label: "Tags" },
@@ -84,7 +84,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
         case "start": return t.start_date || "9999";
         case "due": return t.due_date || "9999";
         case "late": return daysLate(t.due_date, today, isDone(t.status));
-        case "duration": return durationDays(t.start_date, t.due_date) ?? 99999;
+        case "duration": return t.work_duration ?? durationDays(t.start_date, t.due_date) ?? 99999;
         case "done": return pctOf(t) ?? -1;
         case "tags": return (t.tags || []).join(",").toLowerCase() || "~";
         case "team": return (t.team_name || "~").toLowerCase();
@@ -155,7 +155,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               {show("priority") && <Th id="priority" label="Priority" />}
               {show("start") && <Th id="start" label="Start" />}
               {show("due") && <Th id="due" label="Due" />}
-              {show("late") && <Th id="late" label="Days overdue" className="text-right" />}
+              {show("late") && <Th id="late" label="Days late" className="text-right" />}
               {show("duration") && <Th id="duration" label="Duration" className="text-right" />}
               {show("done") && <Th id="done" label="% done" className="text-right" />}
               {show("tags") && <Th id="tags" label="Tags" />}
@@ -177,8 +177,9 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
             )}
             {g.rows.map((t) => {
               const done = isDone(t.status);
-              const late = daysLate(t.due_date, today, done);
-              const dur = durationDays(t.start_date, t.due_date);
+              // same count as the due badge: working days when the calendar is on
+              const late = !done && t.work_days !== null && t.work_days !== undefined ? Math.max(0, -t.work_days) : daysLate(t.due_date, today, done);
+              const dur = t.work_duration ?? durationDays(t.start_date, t.due_date);
               const pct = pctOf(t);
               return (
                 <RowLink key={t.id} href={`/hod-meet/tasks/${t.id}`}>
@@ -217,7 +218,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                   {show("start") && <td className="whitespace-nowrap px-3 py-2 tabular-nums text-subtle">{inlineEdit ? <InlineField taskId={t.id} kind="start" value={t.start_date} label={<span>{fmtDate(t.start_date)}</span>} /> : fmtDate(t.start_date)}</td>}
                   {show("due") && (
                     <td className="whitespace-nowrap px-3 py-2">
-                      {inlineEdit ? <InlineField taskId={t.id} kind="due" value={t.due_date} label={<span className="tabular-nums">{fmtDate(t.due_date)}</span>} /> : <span className="block tabular-nums">{fmtDate(t.due_date)}</span>}
+                      {inlineEdit ? <span className="block"><InlineField taskId={t.id} kind="due" value={t.due_date} label={<span className="tabular-nums">{fmtDate(t.due_date)}</span>} /></span> : <span className="block tabular-nums">{fmtDate(t.due_date)}</span>}
                       <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
                       {t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">Moved {t.due_change_count === 1 ? "once" : `${t.due_change_count} times`}</span>}
                     </td>

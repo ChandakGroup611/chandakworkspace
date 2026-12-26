@@ -31,7 +31,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
   const [attach, setAttach] = useState<File | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const late = daysLate(t.due_date, todayIST(), done);
-  const duration = durationDays(t.start_date, t.due_date);
+  const duration = t.work_duration ?? durationDays(t.start_date, t.due_date);
 
   const feed = useMemo(() => {
     const items = [
@@ -238,7 +238,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <HodStatus status={t.status} />
           <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
-          {late > 0 && <span className="text-[12.5px] font-semibold text-danger-text">{late} day{late === 1 ? "" : "s"} overdue</span>}
+          {late > 0 && t.work_days == null && <span className="text-[12.5px] font-semibold text-danger-text">{late} day{late === 1 ? "" : "s"} overdue</span>}
           {t.team_name && <span className="text-[12.5px] text-subtle">Team: {t.team_name}</span>}
           {t.follow_up && <span className="rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[12px] text-warning-text">Follow-up required</span>}
           {(t.tags || []).map((g) => <Link key={g} href={`/hod-meet/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[12px] text-subtle hover:text-foreground">{g}</Link>)}
@@ -249,7 +249,7 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
           <div><dt className="text-[12px] text-muted">Task list</dt><dd>{t.tasklist_name || "—"}</dd></div>
           <div><dt className="text-[12px] text-muted">Priority</dt><dd>{t.priority === "None" ? "—" : t.priority}</dd></div>
           <div><dt className="text-[12px] text-muted">Start</dt><dd className="tabular-nums">{fmtDate(t.start_date)}</dd></div>
-          <div><dt className="text-[12px] text-muted">Duration</dt><dd className="tabular-nums">{duration ? `${duration} day${duration === 1 ? "" : "s"}` : "—"}</dd></div>
+          <div><dt className="text-[12px] text-muted">Duration</dt><dd className="tabular-nums">{duration ? `${duration} ${t.work_duration != null ? "working " : ""}day${duration === 1 ? "" : "s"}` : "—"}</dd></div>
           <div><dt className="text-[12px] text-muted">Completion</dt><dd className="tabular-nums">{t.completion_pct !== null && t.completion_pct !== undefined ? `${t.completion_pct}%` : done ? "100%" : "—"}</dd></div>
         </dl>
       </section>

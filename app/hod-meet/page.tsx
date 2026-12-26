@@ -3,8 +3,9 @@ import Link from "next/link";
 import { ChevronRight, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { Card, Progress } from "@/components/hod-meet/bits";
-import { getHodHome } from "@/lib/actions/hod-meet";
+import { Card, Progress, fmtDate } from "@/components/hod-meet/bits";
+import { getHodHome, type HodHomeItem } from "@/lib/actions/hod-meet";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Leadership Action Meeting · Chandak Workspace" };
@@ -19,12 +20,38 @@ function Tile({ label, value, note, href, tone }: { label: string; value: number
   );
 }
 
+/** A short list of tasks for the home page, like Zoho's "My tasks" widgets. */
+function TaskList({ title, items, href, empty, showOwner, today }: { title: string; items: HodHomeItem[]; href: string; empty: string; showOwner?: boolean; today: string }) {
+  return (
+    <Card title={title} action={<Link href={href} className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
+      {items.length === 0 ? (
+        <p className="text-[13px] text-muted">{empty}</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {items.map((t) => (
+            <li key={t.id}>
+              <Link href={`/hod-meet/tasks/${t.id}`} className="flex items-start gap-2 py-1.5 hover:bg-surface-hover">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13.5px] font-medium text-foreground">{t.title}</span>
+                  <span className="block truncate text-[12px] text-muted">{t.code} · {t.project_name}{showOwner && t.owner_name ? ` · ${t.owner_name}` : ""}</span>
+                </span>
+                <span className={`shrink-0 text-[12px] tabular-nums ${t.due_date && t.due_date < today ? "font-medium text-danger-text" : "text-subtle"}`}>{t.due_date ? fmtDate(t.due_date) : "No date"}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export default async function HodMeetHome() {
   const res = await getHodHome();
   if (!res.success) return <ErrorState message={res.error} />;
   const h = res.data;
   const canAdd = h.context.permissions.includes("HOD_MEET_TASK_CREATE") || h.context.permissions.includes("HOD_MEET_MANAGE");
   const first = h.context.name.split(" ")[0];
+  const today = todayIST();
   return (
     <div className="w-full space-y-4 pb-6">
       <PageHeader
@@ -44,6 +71,32 @@ export default async function HodMeetHome() {
         <Tile label="Overdue" value={h.overdue} note={`of ${h.open} open tasks`} href="/hod-meet/tasks?due=overdue" tone={h.overdue ? "danger" : undefined} />
         <Tile label="Due in 7 days" value={h.dueWeek} note={`${h.noDueDate} open with no due date`} href="/hod-meet/tasks?due=week" tone={h.dueWeek ? "warning" : undefined} />
         <Tile label="Closed in 30 days" value={h.closedMonth} note={`${h.slipped} open tasks had their due date moved`} href="/hod-meet/tasks?status=Closed" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <TaskList title="My tasks" items={h.lists.mine} href="/hod-meet/tasks?owner=me" empty="No open tasks on your name." today={today} />
+        <TaskList title="Due today" items={h.lists.dueToday} href="/hod-meet/tasks?owner=me&due=today" empty="Nothing of yours is due today." today={today} />
+        <TaskList title="My overdue" items={h.lists.myOverdue} href="/hod-meet/tasks?owner=me&due=overdue" empty="Nothing of yours is overdue. Keep it up." today={today} />
+        <Card title={`My milestones · ${h.milestonesOpen} open, ${h.milestonesClosed} completed in all`} action={<Link href="/hod-meet/milestones?owner=me" className="text-[13px] font-medium text-primary hover:underline">View all →</Link>}>
+          {h.lists.milestones.length === 0 ? (
+            <p className="text-[13px] text-muted">No open milestones on your name.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {h.lists.milestones.map((m) => (
+                <li key={m.id}>
+                  <Link href={`/hod-meet/projects/${m.project_id}?tab=milestones`} className="flex items-start gap-2 py-1.5 hover:bg-surface-hover">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-medium">{m.name}</span>
+                      <span className="block truncate text-[12px] text-muted">{m.project_name}</span>
+                    </span>
+                    <span className={`shrink-0 text-[12px] tabular-nums ${m.end_date && m.end_date < today ? "font-medium text-danger-text" : "text-subtle"}`}>{m.end_date ? fmtDate(m.end_date) : "No date"}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        {h.lists.team.length > 0 && <TaskList title="My team's tasks" items={h.lists.team} href="/hod-meet/tasks?owner=reports" empty="" showOwner today={today} />}
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">

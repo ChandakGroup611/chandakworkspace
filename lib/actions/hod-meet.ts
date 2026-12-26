@@ -27,7 +27,7 @@ import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permiss
 import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { REPEAT_OPTIONS, cleanTags } from "@/lib/hod-meet/constants";
-import { DEFAULT_WEEKLY_OFF, readWeeklyOff, workingDayGap, type HodCalendar, type WeeklyOff } from "@/lib/hod-meet/workdays";
+import { DEFAULT_WEEKLY_OFF, readWeeklyOff, workingDayGap, workingDuration, type HodCalendar, type WeeklyOff } from "@/lib/hod-meet/workdays";
 import {
   DEFAULT_HOD_SETTINGS,
   DONE_STATUSES,
@@ -325,6 +325,7 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     updated_at: r.updated_at,
     comment_count: counts.get(r.id) || 0,
     work_days: cals.on && r.due_date ? workingDayGap(today, r.due_date, calendarFor(cals, companyOf.get(r.project_id))) : null,
+    work_duration: cals.on && r.start_date && r.due_date ? workingDuration(r.start_date, r.due_date, calendarFor(cals, companyOf.get(r.project_id))) : null,
     health: health.get(r.id)?.health || null,
     health_note: health.get(r.id)?.health_note || null,
     health_at: health.get(r.id)?.health_at || null,
@@ -430,6 +431,24 @@ export interface HodHome {
   overdueByOwner: { owner_id: string | null; name: string; overdue: number; open: number }[];
   groups: { id: string | null; name: string; projects: HodProjectRow[] }[];
   slipped: number;
+  lists: {
+    mine: HodHomeItem[];
+    dueToday: HodHomeItem[];
+    myOverdue: HodHomeItem[];
+    team: HodHomeItem[];
+    milestones: { id: string; name: string; project_id: string; project_name: string; end_date: string | null }[];
+  };
+  milestonesOpen: number;
+  milestonesClosed: number;
+}
+
+export interface HodHomeItem {
+  id: string;
+  code: string;
+  title: string;
+  project_name: string;
+  due_date: string | null;
+  owner_name?: string | null;
 }
 
 export async function getHodHome(): Promise<Result<HodHome>> {
@@ -480,7 +499,38 @@ export async function getHodHome(): Promise<Result<HodHome>> {
       ...groups.map((g) => ({ id: g.id as string | null, name: g.name, projects: projectRows.filter((p) => p.group_id === g.id) })),
       { id: null, name: "Not in a group", projects: projectRows.filter((p) => !p.group_id || !groups.some((g) => g.id === p.group_id)) },
     ].filter((g) => g.projects.length > 0);
+    const pname = new Map(projects.map((p) => [p.id, p.name as string]));
+    const item = (t: RawTask): HodHomeItem => ({ id: t.id, code: t.code, title: t.title, project_name: pname.get(t.project_id) || "", due_date: t.due_date, owner_name: t.owner_id ? names.get(t.owner_id) || null : null });
+    const byDue = (a: RawTask, b: RawTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999");
+    const mineOpen = open.filter((t) => t.owner_id === ctx.userId).sort(byDue);
+    // my team = people whose reporting manager is me, looked up only among these owners, by id
+    const ownerIds = Array.from(new Set(open.map((t) => t.owner_id).filter((x) => x && x !== ctx.userId))) as string[];
+    const reports = new Set<string>();
+    for (let i = 0; i < ownerIds.length; i += 300) {
+      const { data: um } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 300));
+      (um || []).forEach((u: { id: string; manager_id: string | null }) => u.manager_id === ctx.userId && reports.add(u.id));
+    }
+    const pids = projects.map((p) => p.id);
+    const msRows: { id: string; name: string; project_id: string; status: string; end_date: string | null; owner_id: string | null }[] = [];
+    for (let i = 0; i < pids.length; i += 100) {
+      const { data: ms } = await supabaseAdmin.from("hod_milestones").select("id, name, project_id, status, end_date, owner_id").in("project_id", pids.slice(i, i + 100)).eq("is_deleted", false);
+      msRows.push(...((ms || []) as typeof msRows));
+    }
+    const msDone = (s: string) => /complet|closed|done/i.test(s);
     return ok({
+      lists: {
+        mine: mineOpen.slice(0, 8).map(item),
+        dueToday: mineOpen.filter((t) => t.due_date === today).slice(0, 8).map(item),
+        myOverdue: mineOpen.filter((t) => t.due_date && t.due_date < today).slice(0, 8).map(item),
+        team: open.filter((t) => t.owner_id && reports.has(t.owner_id)).sort(byDue).slice(0, 8).map(item),
+        milestones: msRows
+          .filter((m) => m.owner_id === ctx.userId && !msDone(m.status))
+          .sort((a, b) => (a.end_date || "9999").localeCompare(b.end_date || "9999"))
+          .slice(0, 8)
+          .map((m) => ({ id: m.id, name: m.name, project_id: m.project_id, project_name: pname.get(m.project_id) || "", end_date: m.end_date })),
+      },
+      milestonesOpen: msRows.filter((m) => !msDone(m.status)).length,
+      milestonesClosed: msRows.filter((m) => msDone(m.status)).length,
       context: ctx,
       open: open.length,
       overdue: open.filter((t) => t.due_date && t.due_date < today).length,
@@ -536,6 +586,18 @@ export async function listHodProjects(filters: { group?: string; status?: string
           progress: s.pct,
         };
       });
+    const msCount = new Map<string, { total: number; open: number }>();
+    const rp = rows.map((r) => r.id);
+    for (let i = 0; i < rp.length; i += 100) {
+      const { data: ms } = await supabaseAdmin.from("hod_milestones").select("project_id, status").in("project_id", rp.slice(i, i + 100)).eq("is_deleted", false);
+      (ms || []).forEach((m: { project_id: string; status: string }) => {
+        const c = msCount.get(m.project_id) || { total: 0, open: 0 };
+        c.total++;
+        if (m.status !== "Completed") c.open++;
+        msCount.set(m.project_id, c);
+      });
+    }
+    rows.forEach((r) => Object.assign(r, { milestones_total: msCount.get(r.id)?.total || 0, milestones_open: msCount.get(r.id)?.open || 0 }));
     return ok({ groups, rows });
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't load projects.");
@@ -4050,9 +4112,11 @@ export async function getHodReports(filters: { project?: string; group?: string 
       blocks: [
         { id: "status", title: "Tasks by status", bars: statuses.map((s) => ({ label: s, value: byStatus.get(s) || 0, href: qs(`status=${encodeURIComponent(s)}`) })) },
         { id: "owner", title: "Open tasks by owner", bars: topOwners.map((n) => ({ label: n, value: ownersOpen.get(n) || 0, parts: [{ label: "Overdue", value: ownersOver.get(n) || 0 }], href: ownerIds.get(n) ? qs(`owner=${ownerIds.get(n)}`) : undefined })) },
-        { id: "priority", title: "Open tasks by priority", bars: cfg.priorities.map((p) => ({ label: p, value: byPriority.get(p) || 0 })) },
+        { id: "priority", title: "Open tasks by priority", bars: cfg.priorities.map((p) => ({ label: p, value: byPriority.get(p) || 0, href: qs(`priority=${encodeURIComponent(p)}`) })) },
         { id: "milestone", title: "Open tasks by milestone", bars: sorted(byMilestone).slice(0, 15).map(([label, value]) => ({ label, value })) },
         { id: "milestone_status", title: "Milestones by status", bars: sorted(msStatus).map(([label, value]) => ({ label, value })) },
+        { id: "pct", title: "Open tasks by % done", bars: ["0%", "1–25%", "26–50%", "51–75%", "76–99%"].map((label, i) => ({ label, value: open.filter((t) => { const v = t.completion_pct ?? 0; return i === 0 ? v === 0 : i === 1 ? v >= 1 && v <= 25 : i === 2 ? v > 25 && v <= 50 : i === 3 ? v > 50 && v <= 75 : v > 75; }).length })) },
+        { id: "tag", title: "Open tasks by tag", bars: sorted(count(open.flatMap((t) => (t.tags || []).map((g) => ({ ...t, _tag: g }))) as RawTask[], (t) => (t as RawTask & { _tag: string })._tag)).slice(0, 15).map(([label, value]) => ({ label, value, href: qs(`tag=${encodeURIComponent(label)}`) })) },
         { id: "completion", title: "Completion by owner (% closed)", bars: sorted(ownersAll).slice(0, 15).map(([n, total]) => ({ label: n, value: Math.round(((ownersDone.get(n) || 0) / total) * 100) })) },
       ],
       matrix: { rows: topOwners, cols: statuses.filter((s) => !isDone(s)), cells: topOwners.map((n) => statuses.filter((s) => !isDone(s)).map((s) => open.filter((t) => ownerName(t) === n && t.status === s).length)) },
@@ -4273,5 +4337,199 @@ export async function getHodTagList(): Promise<Result<string[]>> {
     return ok([...c].sort((a, b) => b[1] - a[1]).map(([g]) => g).slice(0, 200));
   } catch {
     return ok([]);
+  }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Milestones across projects, one feed, calendar                      */
+/* ------------------------------------------------------------------ */
+
+export interface HodMilestoneRow {
+  id: string;
+  name: string;
+  project_id: string;
+  project_name: string;
+  status: string;
+  owner_name: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  done: number;
+  open: number;
+  pct: number;
+  /** Days past the end date while still active; negative = days left. */
+  late: number | null;
+}
+
+export async function listHodMilestonesAll(filters: { status?: string; owner?: string; project?: string } = {}): Promise<Result<HodMilestoneRow[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  try {
+    const today = todayIST();
+    let projects = (await scopedProjects(ctx)).filter((p) => !p.is_archived);
+    if (filters.project) projects = projects.filter((p) => p.id === filters.project);
+    const pids = projects.map((p) => p.id);
+    const pname = new Map(projects.map((p) => [p.id, p.name as string]));
+    const ms: { id: string; name: string; project_id: string; status: string; owner_id: string | null; start_date: string | null; end_date: string | null }[] = [];
+    const lists: { id: string; milestone_id: string | null }[] = [];
+    for (let i = 0; i < pids.length; i += 100) {
+      const part = pids.slice(i, i + 100);
+      const [a, b] = await Promise.all([
+        supabaseAdmin.from("hod_milestones").select("id, name, project_id, status, owner_id, start_date, end_date").in("project_id", part).eq("is_deleted", false),
+        supabaseAdmin.from("hod_tasklists").select("id, milestone_id").in("project_id", part).eq("is_deleted", false),
+      ]);
+      ms.push(...((a.data || []) as typeof ms));
+      lists.push(...((b.data || []) as typeof lists));
+    }
+    const tasks = await tasksOfProjects(pids);
+    const listMs = new Map(lists.map((l) => [l.id, l.milestone_id]));
+    const counts = new Map<string, { done: number; open: number }>();
+    for (const t of tasks) {
+      const m = t.tasklist_id ? listMs.get(t.tasklist_id) : null;
+      if (!m || t.status === "Cancelled") continue;
+      const c = counts.get(m) || { done: 0, open: 0 };
+      if (isDone(t.status)) c.done++;
+      else c.open++;
+      counts.set(m, c);
+    }
+    const names = await nameMap(ms.map((m) => m.owner_id));
+    const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
+    let rows: HodMilestoneRow[] = ms.map((m) => {
+      const c = counts.get(m.id) || { done: 0, open: 0 };
+      const total = c.done + c.open;
+      return {
+        id: m.id,
+        name: m.name,
+        project_id: m.project_id,
+        project_name: pname.get(m.project_id) || "",
+        status: m.status,
+        owner_name: m.owner_id ? names.get(m.owner_id) || null : null,
+        start_date: m.start_date,
+        end_date: m.end_date,
+        done: c.done,
+        open: c.open,
+        pct: m.status === "Completed" ? 100 : total ? Math.round((c.done / total) * 100) : 0,
+        late: m.end_date && m.status !== "Completed" ? dayDiff(today, m.end_date) : null,
+      };
+    });
+    if (filters.status === "active") rows = rows.filter((r) => r.status !== "Completed");
+    else if (filters.status === "completed") rows = rows.filter((r) => r.status === "Completed");
+    else if (filters.status === "late") rows = rows.filter((r) => (r.late ?? 0) > 0);
+    if (filters.owner === "me") {
+      const mine = new Set(ms.filter((m) => m.owner_id === ctx.userId).map((m) => m.id));
+      rows = rows.filter((r) => mine.has(r.id));
+    }
+    rows.sort((a, b) => (a.status === "Completed" ? 1 : 0) - (b.status === "Completed" ? 1 : 0) || (a.end_date || "9999").localeCompare(b.end_date || "9999"));
+    return ok(rows);
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Couldn't load milestones.");
+  }
+}
+
+export interface HodFeedItem {
+  key: string;
+  at: string;
+  who: string;
+  kind: "post" | "update" | "change";
+  text: string;
+  project_id: string;
+  project_name: string;
+  task?: { id: string; code: string; title: string } | null;
+}
+
+/** Project posts, task updates and task changes from every project you can see, newest first. */
+export async function listHodFeedAll(filters: { project?: string; kind?: string; before?: string } = {}): Promise<Result<HodFeedItem[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  try {
+    let projects = await scopedProjects(ctx);
+    if (filters.project) projects = projects.filter((p) => p.id === filters.project);
+    const pids = projects.map((p) => p.id);
+    if (!pids.length) return ok([]);
+    const pname = new Map(projects.map((p) => [p.id, p.name as string]));
+    const before = filters.before || new Date(Date.now() + 60000).toISOString();
+    const LIMIT = 80;
+    const tasks = await tasksOfProjects(pids);
+    const tmap = new Map(tasks.map((t) => [t.id, t]));
+    const tids = tasks.map((t) => t.id);
+    const out: HodFeedItem[] = [];
+    if (!filters.kind || filters.kind === "post") {
+      for (let i = 0; i < pids.length; i += 100) {
+        const { data } = await supabaseAdmin.from("hod_project_updates").select("id, project_id, author_name, body, created_at").in("project_id", pids.slice(i, i + 100)).eq("is_deleted", false).lt("created_at", before).order("created_at", { ascending: false }).limit(LIMIT);
+        (data || []).forEach((r: { id: string; project_id: string; author_name: string | null; body: string; created_at: string }) => out.push({ key: `p-${r.id}`, at: r.created_at, who: r.author_name || "—", kind: "post", text: r.body, project_id: r.project_id, project_name: pname.get(r.project_id) || "" }));
+      }
+    }
+    const taskRef = (id: string) => {
+      const t = tmap.get(id);
+      return t ? { id: t.id, code: t.code, title: t.title } : null;
+    };
+    for (let i = 0; i < tids.length; i += 300) {
+      const part = tids.slice(i, i + 300);
+      if (!filters.kind || filters.kind === "update") {
+        const { data } = await supabaseAdmin.from("hod_task_comments").select("id, task_id, author_name, body, created_at").in("task_id", part).eq("is_deleted", false).lt("created_at", before).order("created_at", { ascending: false }).limit(LIMIT);
+        (data || []).forEach((r: { id: string; task_id: string; author_name: string | null; body: string; created_at: string }) => {
+          const t = tmap.get(r.task_id);
+          if (t) out.push({ key: `c-${r.id}`, at: r.created_at, who: r.author_name || "—", kind: "update", text: r.body, project_id: t.project_id, project_name: pname.get(t.project_id) || "", task: taskRef(r.task_id) });
+        });
+      }
+      if (!filters.kind || filters.kind === "change") {
+        const { data } = await supabaseAdmin.from("hod_task_activity").select("id, task_id, action, field, old_value, new_value, actor_name, created_at").in("task_id", part).neq("action", "commented").lt("created_at", before).order("created_at", { ascending: false }).limit(LIMIT);
+        (data || []).forEach((r: { id: string; task_id: string; action: string; field: string | null; old_value: string | null; new_value: string | null; actor_name: string | null; created_at: string }) => {
+          const t = tmap.get(r.task_id);
+          if (!t) return;
+          const label = r.field ? FIELD_LABEL[r.field] || r.field.replace(/_/g, " ") : "";
+          const text = r.action === "created" ? "Added the task" : r.field ? `${label}: ${r.old_value || "—"} → ${r.new_value || "—"}` : r.action.replace(/_/g, " ");
+          out.push({ key: `a-${r.id}`, at: r.created_at, who: r.actor_name || "—", kind: "change", text, project_id: t.project_id, project_name: pname.get(t.project_id) || "", task: taskRef(r.task_id) });
+        });
+      }
+    }
+    out.sort((a, b) => b.at.localeCompare(a.at));
+    return ok(out.slice(0, LIMIT));
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Couldn't load the feed.");
+  }
+}
+
+export interface HodCalendarItem {
+  id: string;
+  kind: "task" | "milestone";
+  title: string;
+  code?: string;
+  date: string;
+  project_name: string;
+  owner_name: string | null;
+  done: boolean;
+  late: boolean;
+}
+
+/** Task due dates and milestone end dates in one month (YYYY-MM). owner: "all", "me" or a user id. */
+export async function listHodCalendar(month: string, owner = "me", status = "open"): Promise<Result<{ items: HodCalendarItem[]; people: HodPerson[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!/^\d{4}-\d{2}$/.test(month)) return fail("Pick a month.");
+  try {
+    const today = todayIST();
+    const from = `${month}-01`;
+    const to = `${month}-31`;
+    const projects = (await scopedProjects(ctx)).filter((p) => !p.is_archived);
+    const pids = projects.map((p) => p.id);
+    const pname = new Map(projects.map((p) => [p.id, p.name as string]));
+    const uid = owner === "me" ? ctx.userId : owner === "all" ? null : owner;
+    const tasks = (await tasksOfProjects(pids)).filter((t) => t.due_date && t.due_date >= from && t.due_date <= to && (!uid || t.owner_id === uid) && (status === "all" || !isDone(t.status)));
+    const ms: { id: string; name: string; project_id: string; status: string; owner_id: string | null; end_date: string | null }[] = [];
+    for (let i = 0; i < pids.length; i += 100) {
+      const { data } = await supabaseAdmin.from("hod_milestones").select("id, name, project_id, status, owner_id, end_date").in("project_id", pids.slice(i, i + 100)).eq("is_deleted", false).gte("end_date", from).lte("end_date", to);
+      ms.push(...((data || []) as typeof ms));
+    }
+    const msShown = ms.filter((m) => (!uid || m.owner_id === uid) && (status === "all" || m.status !== "Completed"));
+    const names = await nameMap([...tasks.map((t) => t.owner_id), ...msShown.map((m) => m.owner_id)]);
+    const lookups = await getHodLookups();
+    const items: HodCalendarItem[] = [
+      ...tasks.map((t) => ({ id: t.id, kind: "task" as const, title: t.title, code: t.code, date: t.due_date as string, project_name: pname.get(t.project_id) || "", owner_name: t.owner_id ? names.get(t.owner_id) || null : null, done: isDone(t.status), late: !isDone(t.status) && (t.due_date as string) < today })),
+      ...msShown.map((m) => ({ id: m.project_id, kind: "milestone" as const, title: m.name, date: m.end_date as string, project_name: pname.get(m.project_id) || "", owner_name: m.owner_id ? names.get(m.owner_id) || null : null, done: m.status === "Completed", late: m.status !== "Completed" && (m.end_date as string) < today })),
+    ].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+    return ok({ items: items.slice(0, 2000), people: lookups.success ? lookups.data.people : [] });
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Couldn't load the calendar.");
   }
 }

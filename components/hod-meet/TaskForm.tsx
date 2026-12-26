@@ -222,7 +222,7 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
           <Field label="Due date" required>
             <input type="date" value={v.due_date} min={v.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} className={fieldClass} />
           </Field>
-          <Field label="Duration (days)" hint="Start to due, both days counted. Changing it moves the due date.">
+          <Field label="Duration (calendar days)" hint="Start to due, both days counted. Changing it moves the due date. The task page shows working days.">
             <input
               type="number"
               min={1}

@@ -79,7 +79,7 @@ export function ExportTasksButton({ rows, fileLabel, autoStart = false }: { rows
                 done: r.completed_on ? fmtDate(r.completed_on) : "",
                 updates: r.comment_count,
                 late: daysLate(r.due_date, todayIST(), isDone(r.status)) || "",
-                dur: durationDays(r.start_date, r.due_date) ?? "",
+                dur: r.work_duration ?? durationDays(r.start_date, r.due_date) ?? "",
                 pct: r.completion_pct ?? (isDone(r.status) ? 100 : ""),
                 tags: (r.tags || []).join(", "),
                 fu: r.follow_up ? "Yes" : "",

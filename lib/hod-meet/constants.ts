@@ -162,6 +162,8 @@ export interface HodTaskRow {
   follow_up?: boolean;
   team_id?: string | null;
   team_name?: string | null;
+  /** Working days from start to due, when the working-day calendar is on. */
+  work_duration?: number | null;
 }
 
 /** Calendar days from start to due, counting both ends; null without both dates. */
@@ -214,6 +216,8 @@ export interface HodProjectRow {
   open: number;
   overdue: number;
   progress: number;
+  milestones_total?: number;
+  milestones_open?: number;
 }
 
 export const PROGRESS_METHODS = [

@@ -21,7 +21,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   LayoutDashboard, Ticket, FileCheck2, ShieldAlert, Settings, Database, FolderKanban,
-  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart, Upload, History, Gauge, LayoutTemplate, Stamp, UsersRound,
+  ChevronsLeft, ShieldCheck, ChevronsRight, Workflow, UserCheck, Users, ChevronDown, BookOpen, LineChart, Upload, History, Gauge, LayoutTemplate, Stamp, CalendarDays, Rss, UsersRound,
   Trash2, LifeBuoy, Car, Wrench, Package, Calendar, Layers, PlusCircle, Clock, Settings2,
   FileText, CheckCircle2, RotateCcw, Building2, Send, HelpCircle, Key, FolderTree, X, Tag,
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag,
@@ -349,6 +349,9 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Home", href: "/hod-meet", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
       { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },
       { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
+      { label: "Milestones", href: "/hod-meet/milestones", icon: Flag, permission: "HOD_MEET_VIEW" },
+      { label: "Calendar", href: "/hod-meet/calendar", icon: CalendarDays, permission: "HOD_MEET_VIEW" },
+      { label: "Feed", href: "/hod-meet/feed", icon: Rss, permission: "HOD_MEET_VIEW" },
       { label: "Portfolio", href: "/hod-meet/portfolio", icon: BarChart3, permission: "HOD_MEET_VIEW" },
       { label: "Slippage", href: "/hod-meet/slippage", icon: LineChart, permission: "HOD_MEET_VIEW" },
       { label: "Workload", href: "/hod-meet/workload", icon: Gauge, permission: "HOD_MEET_VIEW" },

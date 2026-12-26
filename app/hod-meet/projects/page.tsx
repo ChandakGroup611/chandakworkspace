@@ -15,6 +15,13 @@ import { todayIST } from "@/lib/utils/date-utils";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Leadership Action Meeting projects · Chandak Workspace" };
 
+/** "95 days to go" or "12 days past the end date", as Zoho shows next to the end date. */
+function EndNote({ end, status }: { end: string | null; status: string }) {
+  if (!end || status === "Completed") return null;
+  const d = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${todayIST()}T00:00:00Z`)) / 86400000);
+  return <span className={`block text-[11.5px] ${d < 0 ? "text-danger-text" : "text-muted"}`}>{d === 0 ? "Ends today" : d > 0 ? `${d} day${d === 1 ? "" : "s"} to go` : `${-d} day${d === -1 ? "" : "s"} past the end date`}</span>;
+}
+
 function Rows({ rows }: { rows: HodProjectRow[] }) {
   return (
     <>
@@ -25,8 +32,10 @@ function Rows({ rows }: { rows: HodProjectRow[] }) {
               <th className="px-3 py-1.5 font-medium">Project</th>
               <th className="px-3 py-1.5 font-medium">Owner</th>
               <th className="px-3 py-1.5 font-medium">Dates</th>
+              <th className="px-3 py-1.5 font-medium">Tasks closed</th>
               <th className="px-3 py-1.5 text-right font-medium">Open</th>
               <th className="px-3 py-1.5 text-right font-medium">Overdue</th>
+              <th className="px-3 py-1.5 font-medium">Milestones</th>
               <th className="px-3 py-1.5 font-medium">Progress</th>
             </tr>
           </thead>
@@ -40,9 +49,19 @@ function Rows({ rows }: { rows: HodProjectRow[] }) {
                   {p.stage && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11.5px] text-subtle">{p.stage}</span>}
                 </td>
                 <td className="px-3 py-2 text-subtle">{p.owner_name || "—"}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-[12.5px] tabular-nums text-subtle">{p.start_date || p.end_date ? `${fmtDate(p.start_date)} to ${fmtDate(p.end_date)}` : "No dates"}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-[12.5px] tabular-nums text-subtle">
+                  {p.start_date || p.end_date ? `${fmtDate(p.start_date)} to ${fmtDate(p.end_date)}` : "No dates"}
+                  <EndNote end={p.end_date} status={p.status} />
+                </td>
+                <td className="px-3 py-2">
+                  <span className="flex items-center gap-2 text-[12px] tabular-nums text-subtle" title={`${p.done} closed of ${p.total}`}>
+                    <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-success" style={{ width: `${p.total ? Math.round((p.done / p.total) * 100) : 0}%` }} /></span>
+                    {p.done}/{p.total}
+                  </span>
+                </td>
                 <td className="px-3 py-2 text-right tabular-nums">{p.open}</td>
                 <td className={`px-3 py-2 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : "text-muted"}`}>{p.overdue}</td>
+                <td className="px-3 py-2 text-[12.5px] tabular-nums text-subtle">{p.milestones_total ? `${p.milestones_open} open of ${p.milestones_total}` : "—"}</td>
                 <td className="px-3 py-2"><Progress value={p.progress} /></td>
               </RowLink>
             ))}
