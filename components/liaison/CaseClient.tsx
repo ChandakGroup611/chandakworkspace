@@ -323,7 +323,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                           try {
                             const res = await extendLiaisonCaseTargetDate(c.id, extDate, extReason);
                             if (!res.success) return setError(res.error);
-                            toast.success("Case target date extended");
+                            toast.success(res.data.message || "Milestone target date extended");
                             setOpen(false);
                             router.refresh();
                           } finally {
@@ -1107,7 +1107,7 @@ function StageDialog({
                         try {
                           const res = await extendLiaisonStagePlanEnd(stage.id, extDate, extReason);
                           if (!res.success) return setError(res.error);
-                          toast.success("Stage plan end extended");
+                          toast.success(res.data.message || "Stage plan end extended");
                           onClose();
                           router.refresh();
                         } finally {

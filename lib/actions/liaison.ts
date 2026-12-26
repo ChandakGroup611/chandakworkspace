@@ -5116,7 +5116,7 @@ export async function extendLiaisonCaseTargetDate(
   id: string,
   extendedEndDate: string,
   reason?: string
-): Promise<Result<{ id: string }>> {
+): Promise<Result<{ id: string; auto_approved?: boolean; approval_tier?: string; message?: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
@@ -5138,6 +5138,46 @@ export async function extendLiaisonCaseTargetDate(
 
   const nowIso = new Date().toISOString();
   const cleanReason = (reason || "").trim() || null;
+
+  // Enforce existing Settings → extension_policy approval tiers (Self / L1 Manager / L2 Management)
+  const extPolicy = await getLiaisonExtensionPolicyInfo(c.project_id);
+  const gov = resolveLiaisonExtensionGovernance(ext.extended_days, extPolicy.settings, extPolicy.hasCustomWorkflow);
+  if (gov.requiresWorkflow) {
+    const tierLabel = gov.tier === "MANAGEMENT" ? "L2 · Management" : "L1 · Liaison manager";
+    const { error: reqErr } = await supabaseAdmin.from("liaison_approval_requests").insert({
+      project_id: c.project_id,
+      case_id: id,
+      request_type: "DUE_DATE_EXTENSION",
+      status: "Pending",
+      current_step: 1,
+      requester_id: ctx.userId,
+      reason: cleanReason || `Milestone ${c.case_no} target date extension (+${ext.extended_days}d)`,
+      payload: {
+        kind: "CASE_TARGET_EXTENSION",
+        case_id: id,
+        case_no: c.case_no,
+        original_end_date: ext.original_end_date,
+        current_due_date: c.target_date,
+        requested_due_date: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        added_days: ext.added_days,
+        tier: gov.tier,
+        tier_label: tierLabel,
+      },
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+    if (reqErr) return fail(reqErr.message);
+    revalidatePath("/liaison/approvals");
+    revalidatePath(`/liaison/cases/${id}`);
+    return ok({
+      id,
+      auto_approved: false,
+      approval_tier: gov.tier,
+      message: `Extension (+${ext.extended_days}d) submitted for ${tierLabel} approval.`,
+    });
+  }
+
   const { error } = await supabaseAdmin
     .from("liaison_cases")
     .update({
@@ -5185,7 +5225,7 @@ export async function extendLiaisonStagePlanEnd(
   stageId: string,
   extendedEndDate: string,
   reason?: string
-): Promise<Result<{ id: string }>> {
+): Promise<Result<{ id: string; auto_approved?: boolean; approval_tier?: string; message?: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: s } = await supabaseAdmin.from("liaison_case_stages").select("*").eq("id", stageId).maybeSingle();
@@ -5208,6 +5248,49 @@ export async function extendLiaisonStagePlanEnd(
 
   const nowIso = new Date().toISOString();
   const cleanReason = (reason || "").trim() || null;
+
+  // Enforce existing Settings → extension_policy approval tiers (Self / L1 Manager / L2 Management)
+  const extPolicy = await getLiaisonExtensionPolicyInfo(c.project_id);
+  const gov = resolveLiaisonExtensionGovernance(ext.extended_days, extPolicy.settings, extPolicy.hasCustomWorkflow);
+  if (gov.requiresWorkflow) {
+    const tierLabel = gov.tier === "MANAGEMENT" ? "L2 · Management" : "L1 · Liaison manager";
+    const { error: reqErr } = await supabaseAdmin.from("liaison_approval_requests").insert({
+      project_id: c.project_id,
+      case_id: s.case_id,
+      request_type: "DUE_DATE_EXTENSION",
+      status: "Pending",
+      current_step: 1,
+      requester_id: ctx.userId,
+      reason: cleanReason || `Stage ${s.seq} (${s.name}) plan end extension (+${ext.extended_days}d)`,
+      payload: {
+        kind: "STAGE_BOUNDARY_EXTENSION",
+        case_id: s.case_id,
+        stage_id: stageId,
+        stage_name: s.name,
+        original_end_date: ext.original_end_date,
+        current_due_date: s.planned_end,
+        requested_due_date: ext.extended_end_date,
+        requested_start: s.planned_start,
+        requested_end: ext.extended_end_date,
+        extended_days: ext.extended_days,
+        added_days: ext.added_days,
+        tier: gov.tier,
+        tier_label: tierLabel,
+      },
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+    if (reqErr) return fail(reqErr.message);
+    revalidatePath("/liaison/approvals");
+    revalidatePath(`/liaison/cases/${s.case_id}`);
+    return ok({
+      id: stageId,
+      auto_approved: false,
+      approval_tier: gov.tier,
+      message: `Extension (+${ext.extended_days}d) submitted for ${tierLabel} approval.`,
+    });
+  }
+
   const { error } = await supabaseAdmin
     .from("liaison_case_stages")
     .update({
