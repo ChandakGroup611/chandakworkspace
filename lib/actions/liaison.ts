@@ -7903,7 +7903,7 @@ export async function bulkDecideLiaisonMilestones(
 
   const { data: rows, error: loadErr } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, approval_status, created_by")
+    .select("id, case_no, title, project_id, owner_id, approval_status, created_by, project:liaison_projects(name)")
     .in("id", uniqueIds)
     .eq("is_deleted", false);
   if (loadErr) return fail(loadErr.message);
@@ -7957,6 +7957,40 @@ export async function bulkDecideLiaisonMilestones(
         reason: cleanNote || null,
       },
     ]);
+    const recipientIds = Array.from(
+      new Set([r.owner_id, r.created_by].map((v) => (v ? String(v) : "")).filter((id) => id && id !== ctx.userId))
+    );
+    if (recipientIds.length) {
+      try {
+        const { dispatchNotification } = await import("@/lib/actions/notifications");
+        const projName = String(((r as Record<string, unknown>).project as { name?: string } | null)?.name || "");
+        const eventCode = decision === "APPROVED" ? "LIAISON_MILESTONE_APPROVED" : "LIAISON_MILESTONE_REJECTED";
+        const decisionLabel = decision === "APPROVED" ? "Approved (v1 Baseline)" : "Rejected";
+        await Promise.all(
+          recipientIds.map((uid) =>
+            dispatchNotification(
+              uid,
+              `Milestone ${decision === "APPROVED" ? "approved" : "rejected"}: ${r.case_no}`,
+              `${ctx.name} ${decision === "APPROVED" ? "approved" : "rejected"} "${r.title}".${cleanNote ? ` Remark: ${cleanNote}` : ""}`,
+              `/liaison/milestones/${r.id}`,
+              "LIAISON",
+              eventCode,
+              {
+                case_no: String(r.case_no || ""),
+                milestone_title: String(r.title || ""),
+                project_name: projName,
+                decision: decisionLabel,
+                approver_name: ctx.name,
+                remark: cleanNote || (decision === "APPROVED" ? "Approved" : ""),
+                version: decision === "APPROVED" ? "v1" : "",
+              }
+            )
+          )
+        );
+      } catch {
+        // Non-blocking notification
+      }
+    }
     updated += 1;
   }
 

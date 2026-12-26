@@ -540,6 +540,7 @@ export async function decideScheduleBatchRequest(
   const nowIso = new Date().toISOString();
 
   if (decision === "Rejected" || decision === "SendBack") {
+    const decisionLabel = decision === "Rejected" ? "Rejected" : "Sent back";
     await supabaseAdmin
       .from("liaison_approval_requests")
       .update({
@@ -550,9 +551,32 @@ export async function decideScheduleBatchRequest(
         updated_at: nowIso,
       })
       .eq("id", requestId);
+    if (reqRow.requester_id) {
+      try {
+        const { dispatchNotification } = await import("@/lib/actions/notifications");
+        await dispatchNotification(
+          String(reqRow.requester_id),
+          `Schedule batch ${decisionLabel.toLowerCase()}: ${p.project_name} (v${p.target_version_no})`,
+          `${ctx.name} ${decisionLabel.toLowerCase()} the schedule revision for ${p.project_name}: ${cleanNote}`,
+          `/liaison/projects/${p.project_id}/schedule`,
+          "LIAISON",
+          "LIAISON_BATCH_REJECTED",
+          {
+            project_name: p.project_name,
+            version: `v${p.target_version_no}`,
+            decision: decisionLabel,
+            approver_name: ctx.name,
+            remark: cleanNote,
+            milestone_count: String(p.items?.length || 0),
+          }
+        );
+      } catch {
+        // Non-blocking notification
+      }
+    }
     revalidatePath("/liaison/approvals");
     revalidatePath(`/liaison/projects/${p.project_id}/schedule`);
-    return ok({ status: decision === "Rejected" ? "Rejected" : "Sent back" });
+    return ok({ status: decisionLabel });
   }
 
   // Recompute exact cascade server-side with approver's final trigger days
@@ -683,6 +707,30 @@ export async function decideScheduleBatchRequest(
       updated_at: nowIso,
     })
     .eq("id", requestId);
+
+  if (reqRow.requester_id) {
+    try {
+      const { dispatchNotification } = await import("@/lib/actions/notifications");
+      await dispatchNotification(
+        String(reqRow.requester_id),
+        `Schedule batch approved: ${p.project_name} (v${p.target_version_no})`,
+        `${ctx.name} approved the schedule revision for ${p.project_name} as v${p.target_version_no}.${cleanNote ? ` Remark: ${cleanNote}` : ""}`,
+        `/liaison/projects/${p.project_id}/schedule`,
+        "LIAISON",
+        "LIAISON_BATCH_APPROVED",
+        {
+          project_name: p.project_name,
+          version: `v${p.target_version_no}`,
+          decision: "Approved",
+          approver_name: ctx.name,
+          remark: cleanNote || "Approved batch schedule revision",
+          milestone_count: String(computed.openImpactedCount),
+        }
+      );
+    } catch {
+      // Non-blocking notification
+    }
+  }
 
   revalidatePath("/liaison/approvals");
   revalidatePath("/liaison/milestones");

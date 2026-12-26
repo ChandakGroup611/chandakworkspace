@@ -37,6 +37,7 @@ export const VEHICLE_RECIPIENT_OPTIONS = [
 export function getRecipientsForModule(moduleName?: string): string[] {
   const mod = (moduleName || "").toLowerCase();
   if (mod === "meet") return [...MEET_RECIPIENTS];
+  if (mod.includes("liaison")) return [...LIAISON_RECIPIENTS];
   if (mod.includes("vehicle") || mod.includes("fleet")) {
     return VEHICLE_RECIPIENT_OPTIONS;
   }
@@ -85,8 +86,40 @@ export function getRecipientsForModule(moduleName?: string): string[] {
   ];
 }
 
+const LIAISON_EVENTS = [
+  "LIAISON_MILESTONE_APPROVED",
+  "LIAISON_MILESTONE_REJECTED",
+  "LIAISON_BATCH_APPROVED",
+  "LIAISON_BATCH_REJECTED",
+  "LIAISON_WORKFLOW_APPROVED",
+  "LIAISON_WORKFLOW_REJECTED",
+  "LIAISON_EXTENSION_REQUESTED",
+];
+
+const LIAISON_RECIPIENTS = [
+  "Milestone Owner",
+  "Requester",
+  "Approver (L1/L2)",
+];
+
+const LIAISON_MERGE_TAGS = [
+  "{{recipient_name}}",
+  "{{title}}",
+  "{{message}}",
+  "{{project_name}}",
+  "{{case_no}}",
+  "{{milestone_title}}",
+  "{{decision}}",
+  "{{approver_name}}",
+  "{{remark}}",
+  "{{version}}",
+  "{{milestone_count}}",
+  "{{link}}",
+];
+
 const MODULES = [
   "Meet",
+  "Liaison",
   "Task", 
   "Workspace", 
   "Ticket", 
@@ -129,6 +162,7 @@ export const VEHICLE_EVENTS = [
 export function getEventsForModule(moduleName?: string): string[] {
   const mod = (moduleName || "").toLowerCase();
   if (mod === "meet") return [...MEET_EVENTS];
+  if (mod.includes("liaison")) return [...LIAISON_EVENTS];
   if (mod.includes("vehicle") || mod.includes("fleet")) {
     return VEHICLE_EVENTS;
   }
@@ -421,6 +455,7 @@ const MERGE_TAGS = [
 
 export function getAvailableMergeTags(moduleName?: string): string[] {
   if (moduleName === "Meet") return MEET_MERGE_TAGS;
+  if (moduleName === "Liaison") return LIAISON_MERGE_TAGS;
   if (moduleName === "Vehicle" || moduleName === "Vehicle (FleetDesk)") {
     return VEHICLE_MERGE_TAGS;
   }
