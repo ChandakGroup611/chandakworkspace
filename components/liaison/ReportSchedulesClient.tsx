@@ -261,13 +261,22 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
             <Check label="All other open tasks" checked={f.tasks.open} onChange={(open) => set({ tasks: { ...f.tasks, open } })} />
           </div>
         )}
-        <Field label="The email's primary button opens" hint="Internal @chandakgroup.com users only. Sign in with Chandak Workspace to open live project, user, and approval drilldowns.">
-          <select className={`${fieldClass} sm:w-72`} value={f.link_view || "daily-tracker"} onChange={(e) => set({ link_view: e.target.value as ScheduleInput["link_view"] })}>
-            <option value="daily-tracker">Daily work tracker</option>
-            <option value="performance">User performance &amp; workload</option>
-            <option value="timeline">Timeline</option>
+        <Field
+          label="Default tab when clicking 'See Report'"
+          hint="Every email sends the minimal Daily/Weekly notice with a single 'See Report →' button. The opened HTML report includes side-by-side Daily Timeline and Daily Report tabs with shared Reports-module filters."
+        >
+          <select
+            id="schedule-link-view"
+            name="link_view"
+            className={`${fieldClass} sm:w-72`}
+            value={f.link_view || "timeline"}
+            onChange={(e) => set({ link_view: e.target.value as ScheduleInput["link_view"] })}
+          >
+            <option value="timeline">Daily Timeline (default)</option>
+            <option value="daily-tracker">Daily Report (default)</option>
             <option value="dashboard">Dashboard</option>
             <option value="list">Milestones list</option>
+            <option value="performance">User performance &amp; workload</option>
           </select>
         </Field>
       </div>

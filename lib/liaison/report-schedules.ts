@@ -817,214 +817,42 @@ function sectionTitle(text: string, sub?: string): string {
   return `<tr><td style="padding:26px 24px 10px;"><div style="font-size:16px;font-weight:700;color:#0f172a;">${text}</div>${sub ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${sub}</div>` : ""}</td></tr>`;
 }
 
-export function renderReportHtml(s: ReportSchedule, d: ReportData, site: string, projectNames: string[], ownerNames: string[] = [], snapshotUrl: string | null = null): string {
-  const link = (path: string, text: string) => `<a href="${site}${path}" style="color:#702963;font-weight:600;text-decoration:none;">${text}</a>`;
-  const behind = d.milestones.filter((m) => m.behind).length;
-  const done = d.milestones.filter((m) => m.status === "Closed").length;
-  const onTrack = d.milestones.length - behind - done - d.milestones.filter((m) => m.status === "Dropped").length;
-  const overdue = d.tasks.filter((t) => t.bucket === "Overdue").length;
-  const out: string[] = [];
+export function renderReportHtml(
+  s: ReportSchedule,
+  d: ReportData,
+  site: string,
+  _projectNames: string[],
+  _ownerNames: string[] = [],
+  snapshotUrl: string | null = null
+): string {
+  const freqLabel = s.frequency === "weekly" ? "Weekly" : s.frequency === "monthly" ? "Monthly" : "Daily";
+  const ctaUrl = snapshotUrl || `${site}/liaison/reports`;
+  const generatedDate = escapeHtml(formatTenantDate(d.today));
+  const excelNote = s.sections.attach_excel ? " · Excel workbook attached" : "";
 
-  // Header band (Chandak Classic plum)
-  out.push(`<tr><td bgcolor="#702963" style="background:#702963;padding:22px 24px;border-radius:14px 14px 0 0;">
-<div style="font-size:11px;letter-spacing:.08em;color:#f3e8ff;font-weight:700;">LIAISON TRACKER · @CHANDAKGROUP.COM INTERNAL</div>
-<div style="font-size:22px;font-weight:700;color:#ffffff;margin-top:4px;line-height:28px;">${escapeHtml(s.name)}</div>
-<div style="font-size:12.5px;color:#f1e8f5;margin-top:4px;">${escapeHtml(formatTenantDate(d.today))} · ${escapeHtml(filtersLine(s, projectNames, ownerNames))}</div>
-</td></tr>`);
-
-  // Clickable KPI tiles
-  const tile = (label: string, value: number | string, hex: string, href?: string) => {
-    const inner = `<div style="font-size:11.5px;color:#64748b;">${label}</div><div style="font-size:22px;font-weight:800;color:${hex};line-height:28px;margin-top:2px;">${value}</div>${href ? `<div style="font-size:11px;color:#702963;font-weight:600;margin-top:4px;">View details →</div>` : ""}`;
-    return `<td class="tile" width="25%" style="width:25%;padding:0 4px;vertical-align:top;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-top:3px solid ${hex};"><tr><td style="padding:10px 12px;">${href ? `<a href="${site}${href}" style="text-decoration:none;display:block;">${inner}</a>` : inner}</td></tr></table></td>`;
-  };
-
-  if (d.daily || d.extensions || d.performance) {
-    const tiles: string[] = [];
-    if (d.daily) {
-      tiles.push(tile("Daily activities", d.daily.total, "#0d1220", `/liaison/daily-tracker?date=${d.today}`));
-      tiles.push(tile("On time", d.daily.on_time, "#16a34a", `/liaison/daily-tracker?date=${d.today}&sla=On+time`));
-      tiles.push(tile("Extended", d.daily.extended, "#d97706", `/liaison/daily-tracker?date=${d.today}&sla=Extended`));
-      tiles.push(tile("Breached", d.daily.breached, "#dc2626", `/liaison/daily-tracker?date=${d.today}&sla=Breached`));
-    } else {
-      tiles.push(tile("Milestones", d.milestones.length, "#0d1220", "/liaison/milestones"));
-      tiles.push(tile("On track", Math.max(0, onTrack), STATUS_HEX["in-progress"], "/liaison/milestones"));
-      tiles.push(tile("Behind plan", behind, STATUS_HEX.behind, "/liaison/milestones"));
-      tiles.push(tile("Overdue tasks", overdue, STATUS_HEX.behind, "/liaison/tasks"));
-    }
-    out.push(`<tr><td style="padding:18px 20px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${tiles.join("")}</tr></table></td></tr>`);
-  } else {
-    out.push(`<tr><td style="padding:18px 20px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-${tile("Milestones", d.milestones.length, "#0f172a")}${tile("On track", Math.max(0, onTrack), STATUS_HEX["in-progress"])}${tile("Behind plan", behind, STATUS_HEX.behind)}${tile("Overdue tasks", overdue, STATUS_HEX.behind)}
-</tr></table></td></tr>`);
-  }
-
-  // Daily Work Summary by Project + Quick Anchor to Detail
-  if (d.daily) {
-    out.push(sectionTitle("Daily work summary by project", `${d.daily.total} activit${d.daily.total === 1 ? "y" : "ies"} · Click any project for live drilldown or jump to details below.`));
-    if (d.daily.projects.length === 0) {
-      out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No daily activities match this schedule.</p></td></tr>`);
-    } else {
-      out.push(`<tr><td style="padding:0 24px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
-<tr style="background:#f8fafc;"><th align="left" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Project</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Active</th><th align="right" style="padding:8px 10px;font-size:11px;color:#16a34a;text-transform:uppercase;">On time</th><th align="right" style="padding:8px 10px;font-size:11px;color:#d97706;text-transform:uppercase;">Ext</th><th align="right" style="padding:8px 10px;font-size:11px;color:#dc2626;text-transform:uppercase;">Breached</th><th align="right" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Detail</th></tr>
-${d.daily.projects
-  .map(
-    (p, i) => `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;font-weight:700;color:#0d1220;">${escapeHtml(p.project_name)}</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#0d1220;font-weight:600;">${p.total}</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#16a34a;font-weight:600;">${p.on_time}</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#d97706;font-weight:600;">${p.extended}</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#dc2626;font-weight:700;">${p.breached}</td>
-<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:12px;white-space:nowrap;">${link(`/liaison/daily-tracker?date=${d.today}&projectId=${p.project_id}`, "Open live →")} &nbsp;·&nbsp; <a href="#daily-details" style="color:#475569;text-decoration:none;">Table ↓</a></td></tr>`
-  )
-  .join("\n")}
-</table></td></tr>`);
-    }
-  }
-
-  // User Performance & Workload Summary
-  if (d.performance) {
-    out.push(sectionTitle("Officer workload & SLA summary", `Active task capacity: ${d.performance.capacity} · Overloaded: ${d.performance.overloaded_count}`));
-    if (d.performance.officers.length === 0) {
-      out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No scoped Liaison officers found.</p></td></tr>`);
-    } else {
-      out.push(`<tr><td style="padding:0 24px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
-<tr style="background:#f8fafc;"><th align="left" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Officer</th><th align="left" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Workload</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Closed</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Orig SLA</th><th align="right" style="padding:8px 10px;font-size:11px;color:#64748b;text-transform:uppercase;">Appr SLA</th><th align="right" style="padding:8px 12px;font-size:11px;color:#64748b;text-transform:uppercase;">Drilldown</th></tr>
-${d.performance.officers
-  .map((o, i) => {
-    const wHex = o.workload === "Overloaded" ? "#dc2626" : o.workload === "Loaded" ? "#d97706" : "#16a34a";
-    return `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;font-weight:700;color:#0d1220;">${escapeHtml(o.user_name)}</td>
-<td style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}white-space:nowrap;">${pill(`${o.workload} (${o.active_count}/${o.capacity})`, wHex)}</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#0d1220;">${o.completed}</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;color:#0d1220;">${o.orig_sla_pct}%</td>
-<td align="right" style="padding:9px 10px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:13px;font-weight:700;color:#0d1220;">${o.approved_sla_pct}%</td>
-<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}font-size:12px;white-space:nowrap;">${link(`/liaison/performance?userId=${o.user_id}&open=workload`, "Workload →")} &nbsp;·&nbsp; ${link(`/liaison/performance?userId=${o.user_id}&open=breakdown`, "Projects →")}</td></tr>`;
-  })
-  .join("\n")}
-</table></td></tr>`);
-    }
-  }
-
-  // Pending Extensions & Daily Work Sign-offs
-  if (d.extensions) {
-    out.push(`<tr id="extensions-details"><td style="padding:20px 24px 8px;"><div style="font-size:14px;font-weight:700;color:#0d1220;">Pending extensions &amp; workflow approvals (${d.extensions.length})</div><div style="font-size:12px;color:#64748b;margin-top:2px;">Click Review to approve or send back inside Chandak Workspace.</div></td></tr>`);
-    if (!d.extensions.length) {
-      out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No pending extension or daily sign-off requests.</p></td></tr>`);
-    } else {
-      out.push(`<tr><td style="padding:0 24px 8px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
-${d.extensions
-  .map(
-    (e, i) => `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;">
-<div style="font-size:13px;color:#0d1220;"><b style="color:#702963;">${escapeHtml(e.request_no)}</b> · ${escapeHtml(e.title)}</div>
-<div style="font-size:11.5px;color:#64748b;margin-top:2px;">${escapeHtml(e.requester_name)} · ${escapeHtml(e.project_name)} · Step ${e.current_step_seq}/${e.total_steps}${e.current_due && e.requested_due ? ` · ${date(e.current_due)} → ${date(e.requested_due)} (+${e.add_days || 0}d)` : ""}</div>
-${e.reason ? `<div style="font-size:12px;color:#475569;margin-top:3px;">${escapeHtml(e.reason)}</div>` : ""}</td>
-<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;white-space:nowrap;font-size:12px;">${link(`/liaison/approvals?filter=${encodeURIComponent(e.request_type)}`, "Review →")}</td></tr>`
-  )
-  .join("\n")}
-</table></td></tr>`);
-    }
-  }
-
-  // Detailed Daily Activities Table inside Email (#daily-details)
-  if (d.daily && d.daily.rows.length > 0) {
-    const shown = d.daily.rows.slice(0, 25);
-    out.push(`<tr id="daily-details"><td style="padding:20px 24px 8px;"><div style="font-size:14px;font-weight:700;color:#0d1220;">Daily activity details (${shown.length}${d.daily.rows.length > shown.length ? ` of ${d.daily.rows.length}` : ""})</div><div style="font-size:12px;color:#64748b;margin-top:2px;">Click any activity to inspect task history, sub-tasks, or request an extension.</div></td></tr>`);
-    out.push(`<tr><td style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e5eb;border-radius:10px;border-collapse:separate;">
-${shown
-  .map((r, i) => {
-    const slaHex = r.sla_label === "On time" ? "#16a34a" : r.sla_label === "Extended" ? "#d97706" : "#dc2626";
-    const taskLink = r.task_id ? `/liaison/tasks/${r.task_id}` : `/liaison/daily-tracker?date=${d.today}&projectId=${r.project_id}`;
-    return `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;">
-<div style="font-size:13px;color:#0d1220;line-height:18px;">${r.task_no ? `${link(taskLink, `T-${r.task_no}`)} ` : ""}<b>${escapeHtml(r.title)}</b></div>
-<div style="font-size:11.5px;color:#64748b;margin-top:2px;">${escapeHtml(r.project_name)} · ${escapeHtml(r.owner_name)} · ${date(r.start_date)} → ${date(r.due_date)}${r.extended_days > 0 ? ` (+${r.extended_days}d ext)` : ""} · ${r.tat_days}d / ${r.plan_days}d</div></td>
-<td align="right" style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;white-space:nowrap;">${pill(r.status, "#475569")} ${pill(r.sla_label, slaHex)}</td></tr>`;
-  })
-  .join("\n")}
-</table></td></tr>`);
-  }
-
-  const r = timelineRange(d);
-  if (s.sections.summary || s.sections.stages) {
-    out.push(sectionTitle("Milestone timeline", s.sections.stages ? "Each milestone with its stages. Red means behind plan." : "Red means behind plan."));
-    out.push(`<tr><td style="padding:0 24px 8px;">${legend()}</td></tr>`);
-    out.push(
-      `<tr><td style="padding:0 24px;">${
-        d.milestones.length && r ? timelineChart(d, r, s.sections.stages, link) : `<p style="font-size:13px;color:#64748b;margin:0;">${d.milestones.length ? "These milestones have no dates yet." : "No milestones match this schedule."}</p>`
-      }</td></tr>`
-    );
-  }
-
-  if (s.sections.summary && d.milestones.length) {
-    out.push(sectionTitle("Milestones"));
-    const cards = d.milestones.map((m) => {
-      const hex = milestoneTone(m, d.today).hex;
-      const next = m.stages.find((x) => x.status !== "Done" && x.status !== "Skipped");
-      return `<tr><td style="padding:0 24px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-left:4px solid ${hex};border-radius:10px;"><tr><td style="padding:12px 14px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="vertical-align:top;"><div style="font-size:12px;font-weight:700;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} <span style="color:#64748b;font-weight:500;">· ${escapeHtml(m.project)}</span></div>
-<div style="font-size:14.5px;font-weight:700;color:#0f172a;margin-top:2px;line-height:19px;">${escapeHtml(m.title)}</div></td>
-<td style="vertical-align:top;text-align:right;white-space:nowrap;padding-left:8px;">${pill(milestoneTone(m, d.today).label, hex)}</td>
-</tr></table>
-<div style="font-size:12px;color:#475569;margin-top:6px;line-height:18px;">Owner <b style="color:#0f172a;">${escapeHtml(m.owner)}</b> &nbsp;·&nbsp; ${date(m.start)} – ${date(m.end)}${m.total ? ` &nbsp;·&nbsp; ${m.done} of ${m.total} stages done` : " &nbsp;·&nbsp; No stages yet"}</div>
-${next ? `<div style="font-size:12px;color:#475569;margin-top:2px;">Now: <b style="color:#0f172a;">${escapeHtml(next.name)}</b>${next.end ? `, due ${date(next.end)}` : ""}${next.late_days ? ` <span style="color:#dc2626;font-weight:600;">· ${next.late_days} day${next.late_days === 1 ? "" : "s"} late</span>` : ""}</div>` : ""}
-${progressBar(m.done, m.total, hex)}
-</td></tr></table></td></tr>`;
-    });
-    out.push(cards.join("\n"));
-  }
-
-  if (s.sections.tasks) {
-    out.push(sectionTitle("Tasks", d.tasks.length ? `${overdue} overdue · ${d.tasks.filter((t) => t.bucket === "Due soon").length} due in the next 7 days` : undefined));
-    if (!d.tasks.length) out.push(`<tr><td style="padding:0 24px;"><p style="font-size:13px;color:#64748b;margin:0;">No tasks match this schedule.</p></td></tr>`);
-    for (const bucket of ["Overdue", "Due soon", "Open"] as const) {
-      const list = d.tasks.filter((t) => t.bucket === bucket);
-      if (!list.length) continue;
-      const hex = bucket === "Overdue" ? STATUS_HEX.behind : bucket === "Due soon" ? STATUS_HEX.waiting : STATUS_HEX["not-started"];
-      out.push(`<tr><td style="padding:4px 24px 12px;">
-<div style="font-size:12px;font-weight:700;color:${hex};margin-bottom:6px;">${bucket === "Due soon" ? "Due in the next 7 days" : bucket === "Open" ? "Other open tasks" : "Overdue"} (${list.length})</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;">
-${list
-  .map(
-    (t, i) => `<tr><td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}vertical-align:top;">
-<div style="font-size:13px;color:#0f172a;line-height:18px;">${link(`/liaison/tasks/${t.id}`, `T-${t.task_no}`)} <b>${escapeHtml(t.title)}</b></div>
-<div style="font-size:11.5px;color:#64748b;margin-top:2px;">${escapeHtml(t.owner)}${t.milestone ? ` · ${escapeHtml(t.milestone)}` : ""} · Due <span style="color:${bucket === "Overdue" ? "#dc2626" : "#334155"};font-weight:600;">${date(t.due)}</span></div></td>
-<td style="padding:9px 12px;${i ? "border-top:1px solid #eef2f6;" : ""}text-align:right;vertical-align:top;white-space:nowrap;">${pill(t.priority, PRIORITY_HEX[t.priority] || PRIORITY_HEX.Low)} ${statusPill(t.status)}</td></tr>`
-  )
-  .join("\n")}
-</table></td></tr>`);
-    }
-  }
-
-  const ctaUrl =
-    s.link_view === "daily-tracker"
-      ? `${site}/liaison/daily-tracker?date=${d.today}`
-      : s.link_view === "performance"
-        ? `${site}/liaison/performance`
-        : s.link_view === "dashboard"
-          ? `${site}/liaison`
-          : s.link_view === "list"
-            ? `${site}/liaison/milestones`
-            : snapshotUrl || `${site}/liaison/timeline`;
-  const ctaLabel =
-    s.link_view === "daily-tracker"
-      ? "Open Daily Work Tracker"
-      : s.link_view === "performance"
-        ? "Open User Performance & Workload"
-        : s.link_view === "dashboard"
-          ? "Open Liaison Dashboard"
-          : s.link_view === "list"
-            ? "Open Milestones List"
-            : "Open Timeline in Workspace";
-
-  out.push(`<tr><td style="padding:22px 24px 24px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#702963" style="background:#702963;border-radius:8px;"><a href="${ctaUrl}" style="display:inline-block;padding:10px 18px;font-size:13.5px;font-weight:700;color:#ffffff;text-decoration:none;">${ctaLabel}</a></td></tr></table>
-<div style="font-size:11.5px;color:#64748b;margin-top:8px;">Internal @chandakgroup.com access only. Sign in with your Chandak Workspace account to inspect live drilldowns.${s.sections.attach_excel ? " Full tabular Excel workbook (.xlsx) attached." : ""}</div>
-<div style="font-size:11.5px;color:#94a3b8;margin-top:10px;">Sent by Chandak Workspace, Liaison Tracker. ${link("/liaison/settings#email-reports", "Manage this schedule")}</div></td></tr>`);
-
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
-<style>@media (max-width:600px){.tile{display:inline-block!important;width:50%!important;box-sizing:border-box;padding-bottom:8px!important;}}</style></head>
-<body style="margin:0;padding:0;background:#eef2f7;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f7" style="background:#eef2f7;"><tr><td align="center" style="padding:20px 8px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:920px;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;">
-${out.join("\n")}
-</table></td></tr></table></body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:#f6f4f7;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f6f4f7" style="background:#f6f4f7;">
+  <tr><td align="center" style="padding:32px 12px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e5e0e6;overflow:hidden;">
+      <tr><td bgcolor="#702963" style="background:#702963;height:6px;font-size:0;line-height:0;">&nbsp;</td></tr>
+      <tr><td align="center" style="padding:40px 28px 36px;text-align:center;">
+        <div style="display:inline-block;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#702963;background:#f6eef5;padding:5px 12px;border-radius:999px;margin-bottom:16px;">Chandak Workspace &middot; Liaison Tracker</div>
+        <div style="font-size:20px;font-weight:700;color:#1c1520;line-height:28px;">Auto mailed Generate ${freqLabel} Liaison Tracker report.</div>
+        <div style="font-size:13px;color:#6b5f70;margin:10px 0 26px;">${freqLabel} schedule &middot; Generated ${generatedDate}${excelNote}</div>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
+          <tr><td bgcolor="#702963" style="background:#702963;border-radius:10px;">
+            <a href="${ctaUrl}" style="display:inline-block;padding:13px 28px;font-size:14.5px;font-weight:700;color:#ffffff;text-decoration:none;">See Report &rarr;</a>
+          </td></tr>
+        </table>
+      </td></tr>
+      <tr><td align="center" bgcolor="#faf9fb" style="background:#faf9fb;border-top:1px solid #e5e0e6;padding:14px 20px;font-size:11.5px;color:#6b5f70;">
+        Read-only responsive HTML report &middot; Valid for ${SNAPSHOT_DAYS} days
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body></html>`;
 }
 
 export interface EmailAttachment {
@@ -1182,13 +1010,10 @@ export function siteUrl(): string {
 /** The email exactly as it would go out now: subject and HTML body. */
 export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: number; withExcel?: boolean } = {}): Promise<{ subject: string; html: string; snapshotUrl: string | null; attachments: EmailAttachment[] }> {
   const data = await buildReportData(s);
-  const needsLegacySnapshot = !["daily-tracker", "performance"].includes(s.link_view);
-  const snapshotUrl = needsLegacySnapshot
-    ? await saveSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch((e) => {
-        console.warn("[liaison-reports] snapshot not saved:", e);
-        return null;
-      })
-    : null;
+  const snapshotUrl = await saveSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch((e) => {
+    console.warn("[liaison-reports] snapshot not saved:", e);
+    return null;
+  });
   let projectNames: string[] = [];
   if (s.filters.project_ids.length) {
     const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
@@ -1289,13 +1114,35 @@ export interface SnapshotTimeline {
   target_date: string | null;
   stages: SnapshotStage[];
 }
+export interface SnapshotDailyActivity {
+  id: string;
+  log_date: string;
+  project_name: string;
+  case_no: string;
+  case_title: string;
+  case_status: string | null;
+  stage_name: string | null;
+  stage_status: string | null;
+  user_name: string;
+  h1_kind: string | null;
+  h1_note: string | null;
+  h2_kind: string | null;
+  h2_note: string | null;
+  fd_kind: string | null;
+  fd_note: string | null;
+  sla_label: string;
+  extended_due: string | null;
+}
+
 export interface ReportSnapshot {
   name: string;
+  frequency?: Frequency;
   as_of: string;
   created_at: string;
   expires_at: string;
   calendar: { weekly_off: number[]; holidays: string[]; names: Record<string, string> };
   timelines: SnapshotTimeline[];
+  daily_activities?: SnapshotDailyActivity[];
   /** Milestones list rows, as the app's Milestones page shows them. */
   rows?: CaseRow[];
   view?: LinkView;
@@ -1329,11 +1176,14 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     return Array.from(new Set(cal.list.filter((h) => !h.region || (region && h.region === region)).map((h) => h.date))).sort();
   };
   const caseRows = await loadCaseRows(null, d.milestones.map((m) => m.id));
+  const dailyActivities = await loadSnapshotDailyActivities(s, d.today);
   const now = new Date();
   const snap: ReportSnapshot = {
     name: s.name,
+    frequency: s.frequency,
     view: s.link_view,
     rows: caseRows.rows,
+    daily_activities: dailyActivities,
     as_of: d.today,
     created_at: now.toISOString(),
     expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
@@ -1368,7 +1218,92 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     .from("core_module_settings")
     .insert({ module_key: SNAPSHOT_MODULE, key: token, value_json: snap, updated_by: null, updated_at: snap.created_at });
   if (error) throw new Error(error.message);
-  return `${siteUrl()}/share/${token}${s.link_view && s.link_view !== "timeline" ? `?view=${s.link_view}` : ""}`;
+  const viewQuery = s.link_view === "daily-tracker" ? "?view=report" : "";
+  return `${siteUrl()}/share/${token}${viewQuery}`;
+}
+
+async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Promise<SnapshotDailyActivity[]> {
+  try {
+    const since = addDaysYYYYMMDD(today, -90) || today;
+    let q = supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("id, log_date, project_id, case_id, stage_id, user_id, created_by, h1_kind, h1_note, h2_kind, h2_note, fd_kind, fd_note, work_kind, note")
+      .eq("is_deleted", false)
+      .gte("log_date", since)
+      .order("log_date", { ascending: false })
+      .limit(500);
+    if (s.filters.project_ids.length) q = q.in("project_id", s.filters.project_ids);
+    const { data: logs } = await q;
+    if (!logs || !logs.length) return [];
+
+    const projIds = Array.from(new Set(logs.map((l) => String(l.project_id || "")).filter(Boolean)));
+    const caseIds = Array.from(new Set(logs.map((l) => String(l.case_id || "")).filter(Boolean)));
+    const stageIds = Array.from(new Set(logs.map((l) => String(l.stage_id || "")).filter(Boolean)));
+    const userIds = Array.from(new Set(logs.map((l) => String(l.user_id || l.created_by || "")).filter(Boolean)));
+
+    const [pRes, cRes, stRes, uRes] = await Promise.all([
+      projIds.length
+        ? supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds).eq("is_deleted", false)
+        : Promise.resolve({ data: [] as Row[] }),
+      caseIds.length
+        ? supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, target_date, extended_end_date, extended_days").in("id", caseIds)
+        : Promise.resolve({ data: [] as Row[] }),
+      stageIds.length
+        ? supabaseAdmin.from("liaison_case_stages").select("id, name, status").in("id", stageIds)
+        : Promise.resolve({ data: [] as Row[] }),
+      userIds.length
+        ? supabaseAdmin.from("user_master").select("id, full_name").in("id", userIds)
+        : Promise.resolve({ data: [] as Row[] }),
+    ]);
+
+    const pMap = new Map(((pRes.data || []) as Row[]).map((p) => [String(p.id), String(p.name)]));
+    const cMap = new Map(((cRes.data || []) as Row[]).map((c) => [String(c.id), c]));
+    const stMap = new Map(((stRes.data || []) as Row[]).map((x) => [String(x.id), x]));
+    const uMap = new Map(((uRes.data || []) as Row[]).map((u) => [String(u.id), String(u.full_name || "—")]));
+
+    return (logs as Row[])
+      .filter((l) => !l.project_id || pMap.has(String(l.project_id)))
+      .map((l) => {
+        const c = l.case_id ? cMap.get(String(l.case_id)) : undefined;
+        const st = l.stage_id ? stMap.get(String(l.stage_id)) : undefined;
+        const extEnd = c?.extended_end_date ? String(c.extended_end_date) : null;
+        const extDays = Number(c?.extended_days || 0);
+        const dueDate = extEnd || (c?.target_date ? String(c.target_date) : null);
+        const sla = dueDate
+          ? computeDateSla({
+              originalDue: dueDate,
+              extendedDue: extEnd,
+              referenceDate: String(l.log_date || today),
+            })
+          : { label: "On time" as SlaHealthLabel };
+        const fallbackNote = l.note ? String(l.note) : null;
+        const fallbackKind = l.work_kind ? String(l.work_kind) : null;
+        const h1Note = l.h1_note ? String(l.h1_note) : !l.h2_note && !l.fd_note ? fallbackNote : null;
+        const h1Kind = l.h1_kind ? String(l.h1_kind) : h1Note ? fallbackKind : null;
+        return {
+          id: String(l.id),
+          log_date: String(l.log_date || today),
+          project_name: l.project_id ? pMap.get(String(l.project_id)) || "—" : "—",
+          case_no: c ? String(c.case_no || "") : "",
+          case_title: c ? String(c.title || "") : "",
+          case_status: c?.status ? String(c.status) : null,
+          stage_name: st?.name ? String(st.name) : null,
+          stage_status: st?.status ? String(st.status) : null,
+          user_name: uMap.get(String(l.user_id || l.created_by || "")) || "—",
+          h1_kind: h1Kind,
+          h1_note: h1Note,
+          h2_kind: l.h2_kind ? String(l.h2_kind) : null,
+          h2_note: l.h2_note ? String(l.h2_note) : null,
+          fd_kind: l.fd_kind ? String(l.fd_kind) : null,
+          fd_note: l.fd_note ? String(l.fd_note) : null,
+          sla_label: sla.label,
+          extended_due: extEnd && extDays > 0 ? `${formatTenantDate(extEnd)} (+${extDays}d)` : extEnd ? formatTenantDate(extEnd) : null,
+        };
+      });
+  } catch (e) {
+    console.warn("[liaison-reports] snapshot daily_activities skipped:", e);
+    return [];
+  }
 }
 
 /** The frozen copy behind a link, or null when the link is unknown or has expired. */

@@ -1,235 +1,539 @@
 "use client";
 
-import React, { useState } from "react";
-import { Clock, Eye, Search } from "lucide-react";
-import type { LinkView, ReportSnapshot } from "@/lib/liaison/report-schedules";
-import type { CaseTimelineData } from "@/lib/actions/liaison";
-import { EmptyState } from "@/components/ui/feedback/States";
-import { TimelineExplorer } from "./CaseTimeline";
-import { MilestoneRows } from "./MilestoneList";
-import { CaseProgress } from "./CaseProgress";
-import { Card, fmtDate } from "./bits";
+import React, { useMemo, useState } from "react";
+import { BarChart3, ClipboardList, RotateCcw, Search } from "lucide-react";
+import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
+import { AppBadge } from "@/components/ui/AppBadge";
+import { AppButton } from "@/components/ui/AppButton";
 
-const TABS: { id: LinkView; label: string }[] = [
-  { id: "dashboard", label: "Dashboard" },
-  { id: "list", label: "Milestones" },
-  { id: "timeline", label: "Timeline" },
-];
+type Tab = "timeline" | "report";
+type RangeKey = "7d" | "30d" | "all";
 
-/** Read-only copy of a report (dashboard, Milestones list and timeline), opened from the email without a login. */
-export function LiaisonReportSnapshot({ snapshot, initialView }: { snapshot: ReportSnapshot | null; initialView?: string }) {
-  const start = (TABS.some((t) => t.id === initialView) ? initialView : snapshot?.view || "timeline") as LinkView;
-  const [view, setView] = useState<LinkView>(start);
-  if (!snapshot) {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
-        <Clock className="h-10 w-10 text-muted" />
-        <h1 className="text-[18px] font-semibold text-heading">This link has expired</h1>
-        <p className="text-[13.5px] text-muted">Report links work for 30 days. The next report email has a fresh link, or ask the sender to send it again.</p>
-      </main>
-    );
-  }
-  return <SnapshotBody snapshot={snapshot} view={view} setView={setView} />;
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return "—";
+  const m = Number(iso.slice(5, 7)) - 1;
+  return `${iso.slice(8, 10)} ${SHORT_MONTHS[m] || ""} ${iso.slice(0, 4)}`;
 }
 
-const STATUS_FILTERS = [
-  { id: "", label: "Any status" },
-  { id: "open", label: "In progress (not closed)" },
-  { id: "behind", label: "Behind plan" },
-  { id: "authority", label: "With an authority" },
-  { id: "Closed", label: "Closed" },
-  { id: "Dropped", label: "Dropped" },
-];
-
-/** The copy with one filter bar (project, owner, status, search) that every tab follows. */
-function SnapshotBody({ snapshot, view, setView }: { snapshot: ReportSnapshot; view: LinkView; setView: (v: LinkView) => void }) {
-  const [project, setProject] = useState("");
-  const [owner, setOwner] = useState("");
-  const [status, setStatus] = useState("");
-  const [q, setQ] = useState("");
-  const allRows = snapshot.rows || [];
-  const allTimelines = snapshot.timelines as CaseTimelineData[];
-  const projects = Array.from(new Set(allTimelines.map((t) => t.project_name))).sort();
-  const owners = Array.from(new Set(allTimelines.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
-  const rowOf = new Map(allRows.map((r) => [r.id, r]));
-  const needle = q.trim().toLowerCase();
-  const keep = (t: CaseTimelineData) => {
-    const r = rowOf.get(t.id);
-    const st = t.status || r?.status || "";
-    const open = st !== "Closed" && st !== "Dropped";
-    if (project && t.project_name !== project) return false;
-    if (owner && (t.owner_name || "") !== owner) return false;
-    if (needle && !`${t.case_no} ${t.title}`.toLowerCase().includes(needle)) return false;
-    if (status === "open") return open;
-    if (status === "behind") return open && !!r && (r.overdue_stages > 0 || r.slip_days > 0);
-    if (status === "authority") return open && !!r?.ball_is_authority;
-    if (status) return st === status;
-    return true;
-  };
-  const timelines = allTimelines.filter(keep);
-  const ids = new Set(timelines.map((t) => t.id));
-  const rows = allRows.filter((r) => ids.has(r.id));
-  const filtered = !!(project || owner || status || needle);
-  const fieldCls = "h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:w-auto sm:text-[13.5px]";
-  const shown = { ...snapshot, timelines, rows } as ReportSnapshot;
-  return (
-    <main className="mx-auto w-full max-w-[1400px] space-y-4 px-3 py-5 sm:px-6 sm:py-8">
-      <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-[12px] font-semibold text-primary">Liaison Tracker · Chandak Workspace</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold leading-tight text-heading">{snapshot.name}</h1>
-          <p className="mt-1 text-[13px] text-muted">As of {fmtDate(snapshot.as_of)} · {filtered ? `${timelines.length} of ${allTimelines.length}` : timelines.length} milestone{allTimelines.length === 1 ? "" : "s"}</p>
-        </div>
-        <p className="inline-flex items-center gap-1.5 self-start rounded-md border border-border bg-surface px-2.5 py-1 text-[12px] text-subtle sm:self-auto">
-          <Eye className="h-3.5 w-3.5" /> Read only · link works until {fmtDate(snapshot.expires_at.slice(0, 10))}
-        </p>
-      </header>
-
-      <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-border bg-surface p-0.5 shadow-xs">
-        {TABS.filter((t) => t.id !== "list" || allRows.length).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={view === t.id}
-            onClick={() => setView(t.id)}
-            className={`h-10 rounded-md px-4 text-[14px] font-medium sm:h-9 sm:text-[13.5px] ${view === t.id ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover hover:text-foreground"}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <label className="relative block sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <input aria-label="Search milestone number or title" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search milestone number or title" className={`${fieldCls} pl-9 sm:w-64`} />
-        </label>
-        <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className={fieldCls}>
-          <option value="">Any project</option>
-          {projects.map((p) => (
-            <option key={p} value={p}>{p}</option>
-          ))}
-        </select>
-        <select aria-label="Milestone owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={fieldCls}>
-          <option value="">Any owner</option>
-          {owners.map((o) => (
-            <option key={o} value={o}>{o}</option>
-          ))}
-        </select>
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={fieldCls}>
-          {STATUS_FILTERS.map((f) => (
-            <option key={f.id} value={f.id}>{f.label}</option>
-          ))}
-        </select>
-        {filtered && (
-          <button type="button" onClick={() => { setProject(""); setOwner(""); setStatus(""); setQ(""); }} className="h-10 rounded-md px-3 text-[13.5px] font-medium text-primary hover:underline sm:h-9">
-            Clear filters
-          </button>
-        )}
-      </div>
-
-      {view === "dashboard" && <SnapshotDashboard snapshot={shown} />}
-      {view === "list" &&
-        (rows.length ? (
-          <div className="space-y-2">
-            <p className="text-[13px] text-muted">{rows.length} milestone{rows.length === 1 ? "" : "s"}</p>
-            <MilestoneRows rows={rows} linkable={false} />
-          </div>
-        ) : (
-          <div className="rounded-xl border border-border bg-surface"><EmptyState title="No milestones match" description="Change the filters to see more." /></div>
-        ))}
-      {view === "timeline" && <TimelineExplorer key={`${project}|${owner}|${status}|${needle}`} timelines={timelines} calendar={snapshot.calendar} readOnly />}
-    </main>
+function diffDays(a: string, b: string): number {
+  return Math.round(
+    (new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime() - new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime()) / 86400000
   );
 }
 
-/** The dashboard's milestone parts, from the copy: KPI tiles, what is behind, milestones in progress, projects. */
-function SnapshotDashboard({ snapshot }: { snapshot: ReportSnapshot }) {
-  const rows = snapshot.rows || [];
-  const timelines = snapshot.timelines as CaseTimelineData[];
-  const today = snapshot.as_of;
-  const isOpen = (s: string) => s !== "Closed" && s !== "Dropped";
-  const open = rows.filter((c) => isOpen(c.status));
-  const behind = open.filter((c) => c.overdue_stages > 0 || c.slip_days > 0);
-  const kpis = [
-    { label: "Milestones", value: rows.length, hint: "In this report", alarm: false },
-    { label: "In progress", value: open.length, hint: "Not closed or dropped", alarm: false },
-    { label: "Behind plan", value: behind.length, hint: "A step past its plan", alarm: behind.length > 0 },
-    { label: "With an authority", value: open.filter((c) => c.ball_is_authority).length, hint: "Waiting on an authority", alarm: false },
-    { label: "Closed", value: rows.filter((c) => c.status === "Closed").length, hint: "Finished", alarm: false },
-  ];
-  const lateSteps = timelines.flatMap((t) => t.stages.filter((st) => st.status !== "Done" && st.status !== "Skipped" && st.planned_end && st.planned_end < today).map((st) => ({ t, st })));
-  const projects = Array.from(new Set(rows.map((c) => c.project_name))).sort().map((name) => {
-    const list = rows.filter((c) => c.project_name === name);
-    return { name, total: list.length, open: list.filter((c) => isOpen(c.status)).length, behind: list.filter((c) => isOpen(c.status) && (c.overdue_stages > 0 || c.slip_days > 0)).length, closed: list.filter((c) => c.status === "Closed").length, tasks: list.reduce((n, c) => n + c.open_tasks, 0) };
-  });
+function statusVariant(status: string): "success" | "warning" | "danger" | "info" | "accent" | "neutral" {
+  const s = status.toLowerCase();
+  if (s.includes("closed") || s.includes("done") || s.includes("completed") || s.includes("on time")) return "success";
+  if (s.includes("behind") || s.includes("late") || s.includes("breach") || s.includes("dropped")) return "danger";
+  if (s.includes("pending") || s.includes("waiting") || s.includes("hold") || s.includes("extended")) return "warning";
+  if (s.includes("progress")) return "accent";
+  return "info";
+}
+
+function SessionCell({ kind, note }: { kind: string | null; note: string | null }) {
+  if (!kind && !note) return <span className="text-muted">—</span>;
+  return (
+    <div className="space-y-1">
+      {kind && (
+        <span className="inline-block rounded bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">
+          {kind}
+        </span>
+      )}
+      {note && <div className="whitespace-pre-wrap break-words text-[12px] text-foreground">{note}</div>}
+    </div>
+  );
+}
+
+export function LiaisonReportSnapshot({
+  snapshot,
+  initialView,
+}: {
+  snapshot: ReportSnapshot | null;
+  initialView?: string;
+}) {
+  const [tab, setTab] = useState<Tab>(
+    initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
+  );
+  const [range, setRange] = useState<RangeKey>("all");
+  const [search, setSearch] = useState("");
+  const [project, setProject] = useState("");
+  const [owner, setOwner] = useState("");
+  const [status, setStatus] = useState("");
+  const [session, setSession] = useState("");
+
+  const projects = useMemo(() => {
+    if (!snapshot) return [];
+    const set = new Set<string>();
+    for (const t of snapshot.timelines) if (t.project_name) set.add(t.project_name);
+    for (const a of snapshot.daily_activities || []) if (a.project_name && a.project_name !== "—") set.add(a.project_name);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [snapshot]);
+
+  const owners = useMemo(() => {
+    if (!snapshot) return [];
+    const set = new Set<string>();
+    for (const t of snapshot.timelines) if (t.owner_name) set.add(t.owner_name);
+    for (const a of snapshot.daily_activities || []) if (a.user_name && a.user_name !== "—") set.add(a.user_name);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [snapshot]);
+
+  const statuses = useMemo(() => {
+    if (!snapshot) return [];
+    const set = new Set<string>();
+    for (const t of snapshot.timelines) {
+      if (t.status) set.add(t.status);
+      for (const st of t.stages) if (st.status) set.add(st.status);
+    }
+    for (const a of snapshot.daily_activities || []) {
+      if (a.case_status) set.add(a.case_status);
+      if (a.stage_status) set.add(a.stage_status);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [snapshot]);
+
+  const filteredTimelines = useMemo(() => {
+    if (!snapshot) return [];
+    const q = search.trim().toLowerCase();
+    return snapshot.timelines.filter((t) => {
+      if (project && t.project_name !== project) return false;
+      if (owner && t.owner_name !== owner) return false;
+      if (status && t.status !== status && !t.stages.some((st) => st.status === status)) return false;
+      if (q) {
+        const hay = `${t.project_name} ${t.case_no} ${t.title} ${t.owner_name || ""} ${t.stages.map((x) => x.name).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [snapshot, project, owner, status, search]);
+
+  const filteredActivities = useMemo<SnapshotDailyActivity[]>(() => {
+    if (!snapshot) return [];
+    const q = search.trim().toLowerCase();
+    const ref = snapshot.as_of;
+    return (snapshot.daily_activities || []).filter((a) => {
+      if (range === "7d" && diffDays(a.log_date, ref) > 6) return false;
+      if (range === "30d" && diffDays(a.log_date, ref) > 29) return false;
+      if (project && a.project_name !== project) return false;
+      if (owner && a.user_name !== owner) return false;
+      if (status && a.case_status !== status && a.stage_status !== status) return false;
+      if (session === "1st" && !a.h1_note && !a.h1_kind) return false;
+      if (session === "2nd" && !a.h2_note && !a.h2_kind) return false;
+      if (session === "full" && !a.fd_note && !a.fd_kind) return false;
+      if (q) {
+        const hay = `${a.project_name} ${a.case_no} ${a.case_title} ${a.stage_name || ""} ${a.user_name} ${a.h1_note || ""} ${a.h2_note || ""} ${a.fd_note || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [snapshot, range, project, owner, status, session, search]);
+
+  const bounds = useMemo(() => {
+    const fallbackStart = snapshot?.as_of || "2026-12-01";
+    const fallbackEnd = snapshot?.as_of || "2027-01-31";
+    let min = fallbackStart;
+    let max = fallbackEnd;
+    for (const t of filteredTimelines) {
+      const ds = [
+        t.start_date,
+        t.target_date,
+        ...t.stages.flatMap((s) => [s.planned_start, s.planned_end, s.actual_end]),
+      ].filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}/.test(d)));
+      for (const d of ds) {
+        if (d < min) min = d;
+        if (d > max) max = d;
+      }
+    }
+    const span = Math.max(14, diffDays(min, max) + 1);
+    return { min, max, span };
+  }, [filteredTimelines, snapshot]);
+
+  const resetFilters = () => {
+    setRange("all");
+    setSearch("");
+    setProject("");
+    setOwner("");
+    setStatus("");
+    setSession("");
+  };
+
+  if (!snapshot) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-20 text-center">
+        <div className="rounded-2xl border border-border bg-surface p-8 shadow-sm">
+          <h1 className="text-lg font-bold text-heading">Report link expired or unavailable</h1>
+          <p className="mt-2 text-[13.5px] text-muted">
+            This read-only Liaison Tracker report link is invalid or older than 30 days. Open the latest email from Chandak Workspace for an updated link.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const freqLabel =
+    snapshot.frequency === "weekly" ? "Weekly" : snapshot.frequency === "monthly" ? "Monthly" : "Daily";
+  const todayPct = Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100));
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {kpis.map((k) => (
-          <div key={k.label} className={`rounded-xl border p-4 shadow-sm ${k.alarm ? "border-danger-border bg-danger-soft" : "border-border bg-surface"}`}>
-            <p className={`text-[12.5px] ${k.alarm ? "text-danger-text" : "text-subtle"}`}>{k.label}</p>
-            <p className={`mt-1 text-[28px] font-bold leading-tight tabular-nums ${k.alarm ? "text-danger-text" : "text-heading"}`}>{k.value}</p>
-            <p className={`text-[12px] ${k.alarm ? "text-danger-text" : "text-muted"}`}>{k.hint}</p>
+    <div className="min-h-screen bg-bg px-3 py-4 sm:px-6 sm:py-6">
+      <div className="mx-auto max-w-[1280px] overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+        {/* Header */}
+        <header className="bg-primary px-5 py-5 text-primary-foreground sm:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider opacity-85">
+                Chandak Workspace · Liaison Tracker
+              </div>
+              <h1 className="mt-1 text-xl font-bold leading-tight sm:text-2xl">
+                {snapshot.name || `${freqLabel} Liaison Tracker Report`}
+              </h1>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11.5px] font-semibold">
+              <span className="rounded-full bg-white/15 px-3 py-1">As of {fmtDate(snapshot.as_of)}</span>
+              <span className="rounded-full bg-white/20 px-3 py-1">Read-only snapshot</span>
+              <span className="rounded-full bg-white/15 px-3 py-1">
+                Expires {fmtDate(snapshot.expires_at.slice(0, 10))}
+              </span>
+            </div>
           </div>
-        ))}
-      </div>
+        </header>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Needs attention">
-          {lateSteps.length ? (
-            <ul className="-mx-1 divide-y divide-border">
-              {lateSteps.slice(0, 10).map(({ t, st }) => (
-                <li key={st.id} className="flex items-start justify-between gap-3 px-1 py-2.5">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13.5px] font-medium text-foreground">Step {st.seq}. {st.name}</span>
-                    <span className="block truncate text-[12px] text-muted">{t.case_no} · {t.title}</span>
-                  </span>
-                  <span className="shrink-0 rounded-full bg-danger-soft px-2 py-0.5 text-[12px] font-semibold text-danger-text">Plan {fmtDate(st.planned_end)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState compact title="Nothing is behind plan" />
-          )}
-        </Card>
-        <Card title="Milestones in progress">
-          <CaseProgress cases={timelines.filter((t) => isOpen(t.status || "") && t.stages.length > 0).slice(0, 8)} linkable={false} />
-        </Card>
-      </div>
+        {/* Side-by-side main options */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-sunken/60 px-4 py-3 sm:px-6">
+          <div role="tablist" aria-label="Report view" className="grid w-full max-w-md grid-cols-2 gap-2">
+            <AppButton
+              type="button"
+              role="tab"
+              aria-selected={tab === "timeline"}
+              variant={tab === "timeline" ? "primary" : "outline"}
+              size="md"
+              className="min-h-[44px] w-full justify-center font-bold"
+              leftIcon={<BarChart3 className="h-4 w-4" />}
+              onClick={() => setTab("timeline")}
+            >
+              Daily Timeline
+            </AppButton>
+            <AppButton
+              type="button"
+              role="tab"
+              aria-selected={tab === "report"}
+              variant={tab === "report" ? "primary" : "outline"}
+              size="md"
+              className="min-h-[44px] w-full justify-center font-bold"
+              leftIcon={<ClipboardList className="h-4 w-4" />}
+              onClick={() => setTab("report")}
+            >
+              Daily Report
+            </AppButton>
+          </div>
+          <div className="text-[12px] text-muted">
+            Read-only snapshot · Filters match the <strong className="text-foreground">Reports</strong> module
+          </div>
+        </div>
 
-      <Card title="Projects">
-        {projects.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
-                <tr>
-                  <th className="px-3 py-2 font-semibold">Project</th>
-                  <th className="px-3 py-2 text-right font-semibold">In progress</th>
-                  <th className="px-3 py-2 text-right font-semibold">Behind plan</th>
-                  <th className="px-3 py-2 text-right font-semibold">Open tasks</th>
-                  <th className="px-3 py-2 text-right font-semibold">Milestones closed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {projects.map((p) => (
-                  <tr key={p.name} className="border-b border-border last:border-0">
-                    <td className="py-2 pr-3 font-medium text-foreground">{p.name}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.open}</td>
-                    <td className={`py-2 pr-3 text-right tabular-nums ${p.behind ? "font-semibold text-danger-text" : ""}`}>{p.behind}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{p.tasks}</td>
-                    <td className="py-2 text-right tabular-nums">{p.closed} of {p.total}</td>
-                  </tr>
+        <main className="space-y-4 p-4 sm:p-6">
+          {/* Shared Reports-module filters */}
+          <div className="rounded-xl border border-border bg-surface p-3">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["7d", "7 days"],
+                    ["30d", "30 days"],
+                    ["all", "All dates"],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <AppButton
+                    key={k}
+                    type="button"
+                    size="sm"
+                    variant={range === k ? "primary" : "outline"}
+                    onClick={() => setRange(k)}
+                  >
+                    {lbl}
+                  </AppButton>
                 ))}
-              </tbody>
-            </table>
+              </div>
+              <AppButton
+                type="button"
+                size="sm"
+                variant="outline"
+                leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={resetFilters}
+              >
+                Reset filters
+              </AppButton>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted" aria-hidden />
+                <input
+                  id="snap-search"
+                  name="snap-search"
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search milestone, stage, note…"
+                  className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+                />
+              </div>
+              <select
+                id="snap-project"
+                name="snap-project"
+                value={project}
+                onChange={(e) => setProject(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+              >
+                <option value="">All projects</option>
+                {projects.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <select
+                id="snap-owner"
+                name="snap-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+              >
+                <option value="">All owners</option>
+                {owners.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+              <select
+                id="snap-status"
+                name="snap-status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+              >
+                <option value="">All statuses</option>
+                {statuses.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+              <select
+                id="snap-session"
+                name="snap-session"
+                value={session}
+                onChange={(e) => setSession(e.target.value)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
+              >
+                <option value="">All sessions</option>
+                <option value="1st">1st Half</option>
+                <option value="2nd">2nd Half</option>
+                <option value="full">Full Day</option>
+              </select>
+            </div>
+            <div className="mt-2 text-[12px] text-muted">
+              Showing{" "}
+              <strong className="text-foreground">
+                {tab === "timeline" ? filteredTimelines.length : filteredActivities.length}
+              </strong>{" "}
+              {tab === "timeline" ? "milestones" : "activity records"}
+            </div>
           </div>
-        ) : (
-          <EmptyState compact title="No projects in this report" />
-        )}
-      </Card>
+
+          {/* TAB 1: DAILY TIMELINE */}
+          {tab === "timeline" && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-[11.5px] text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-primary" /> Milestone bar
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-muted/60" /> Stage bar
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-0.5 bg-danger" /> As of ({fmtDate(snapshot.as_of)})
+                </span>
+                <span className="ml-auto tabular-nums">
+                  {fmtDate(bounds.min)} – {fmtDate(bounds.max)}
+                </span>
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-border">
+                <table className="w-full min-w-[820px] border-collapse text-left text-[12.5px]">
+                  <thead>
+                    <tr className="border-b border-border bg-sunken/70 text-[11.5px] uppercase tracking-wide text-muted">
+                      <th className="px-3 py-2.5">Project</th>
+                      <th className="px-3 py-2.5">Milestone / Stage</th>
+                      <th className="px-3 py-2.5">Owner</th>
+                      <th className="px-3 py-2.5">Planned dates</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="min-w-[280px] px-3 py-2.5">Timeline</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {filteredTimelines.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center text-muted">
+                          No milestones match the selected filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTimelines.map((t) => {
+                        const tStart = t.start_date || t.stages.map((s) => s.planned_start).find(Boolean) || snapshot.as_of;
+                        const tEnd = t.target_date || t.stages.map((s) => s.planned_end).filter(Boolean).slice(-1)[0] || tStart;
+                        const leftPct = Math.max(0, Math.min(98, (diffDays(bounds.min, tStart) / bounds.span) * 100));
+                        const widthPct = Math.max(2, Math.min(100 - leftPct, ((diffDays(tStart, tEnd) + 1) / bounds.span) * 100));
+                        return (
+                          <React.Fragment key={t.id}>
+                            <tr className="bg-surface">
+                              <td className="px-3 py-2.5 font-semibold text-heading">{t.project_name}</td>
+                              <td className="px-3 py-2.5">
+                                <div className="text-[11px] font-bold text-primary">{t.case_no}</div>
+                                <div className="font-semibold text-heading">{t.title}</div>
+                              </td>
+                              <td className="px-3 py-2.5 text-subtle">{t.owner_name || "—"}</td>
+                              <td className="px-3 py-2.5 tabular-nums text-subtle">
+                                {fmtDate(tStart)} – {fmtDate(tEnd)}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <AppBadge variant={statusVariant(t.status)}>{t.status}</AppBadge>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="relative h-5 w-full rounded bg-sunken">
+                                  <div
+                                    className="absolute top-1 h-3 rounded bg-primary"
+                                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                                    title={`${t.case_no}: ${fmtDate(tStart)} – ${fmtDate(tEnd)}`}
+                                  />
+                                  <div
+                                    className="absolute bottom-0 top-0 w-0.5 bg-danger"
+                                    style={{ left: `${todayPct}%` }}
+                                    title={`As of ${fmtDate(snapshot.as_of)}`}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                            {t.stages.map((st) => {
+                              const sStart = st.planned_start || tStart;
+                              const sEnd = st.planned_end || st.actual_end || sStart;
+                              const sLeft = Math.max(0, Math.min(98, (diffDays(bounds.min, sStart) / bounds.span) * 100));
+                              const sWidth = Math.max(2, Math.min(100 - sLeft, ((diffDays(sStart, sEnd) + 1) / bounds.span) * 100));
+                              return (
+                                <tr key={st.id} className="bg-sunken/30 text-[12px]">
+                                  <td className="px-3 py-2 text-muted">—</td>
+                                  <td className="py-2 pl-7 pr-3 text-subtle">
+                                    ↳ {st.seq}. {st.name}
+                                  </td>
+                                  <td className="px-3 py-2 text-muted">{st.responsible_party || "—"}</td>
+                                  <td className="px-3 py-2 tabular-nums text-muted">
+                                    {fmtDate(sStart)} – {fmtDate(sEnd)}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <AppBadge variant={statusVariant(st.status)}>{st.status}</AppBadge>
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    <div className="relative h-4 w-full rounded bg-sunken">
+                                      <div
+                                        className="absolute top-0.5 h-3 rounded bg-muted/60"
+                                        style={{ left: `${sLeft}%`, width: `${sWidth}%` }}
+                                        title={`${st.name}: ${fmtDate(sStart)} – ${fmtDate(sEnd)}`}
+                                      />
+                                      <div
+                                        className="absolute bottom-0 top-0 w-0.5 bg-danger/70"
+                                        style={{ left: `${todayPct}%` }}
+                                      />
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: DAILY REPORT */}
+          {tab === "report" && (
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full min-w-[860px] border-collapse text-left text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-border bg-sunken/70 text-[11.5px] uppercase tracking-wide text-muted">
+                    <th className="px-3 py-2.5">Date / SLA</th>
+                    <th className="px-3 py-2.5">Project</th>
+                    <th className="min-w-[210px] px-3 py-2.5">Milestone &amp; Stage</th>
+                    <th className="px-3 py-2.5">Owner</th>
+                    <th className="min-w-[160px] px-3 py-2.5">1st Half</th>
+                    <th className="min-w-[140px] px-3 py-2.5">2nd Half</th>
+                    <th className="min-w-[130px] px-3 py-2.5">Full Day</th>
+                    <th className="px-3 py-2.5">Original / Extended due</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {filteredActivities.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center text-muted">
+                        No daily activity records match the selected filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredActivities.map((a) => (
+                      <tr key={a.id} className="bg-surface align-top">
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <div className="font-semibold tabular-nums text-heading">{fmtDate(a.log_date)}</div>
+                          <div className="mt-1">
+                            <AppBadge variant={statusVariant(a.sla_label)}>{a.sla_label}</AppBadge>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-heading">{a.project_name}</td>
+                        <td className="px-3 py-2.5">
+                          {a.case_no || a.case_title ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-heading">
+                                {a.case_no ? `${a.case_no} · ` : ""}
+                                {a.case_title}
+                              </span>
+                              {a.case_status && <AppBadge variant={statusVariant(a.case_status)}>{a.case_status}</AppBadge>}
+                            </div>
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                          {a.stage_name && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-subtle">
+                              <span>↳ {a.stage_name}</span>
+                              {a.stage_status && (
+                                <AppBadge variant={statusVariant(a.stage_status)}>{a.stage_status}</AppBadge>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-subtle">{a.user_name}</td>
+                        <td className="px-3 py-2.5">
+                          <SessionCell kind={a.h1_kind} note={a.h1_note} />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <SessionCell kind={a.h2_kind} note={a.h2_note} />
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <SessionCell kind={a.fd_kind} note={a.fd_note} />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-subtle">
+                          {a.extended_due || "—"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
