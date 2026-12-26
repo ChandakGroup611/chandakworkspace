@@ -13,11 +13,13 @@ import {
   BookmarkCheck,
   Columns3,
   Download,
+  Filter,
   Flag,
   GanttChart,
   GripVertical,
   RotateCcw,
   Search,
+  X,
 } from "lucide-react";
 import { MultiPick, pass } from "@/components/ui/MultiPick";
 import { AppButton } from "@/components/ui/AppButton";
@@ -36,6 +38,8 @@ type Col<T> = {
   header: string;
   value: (r: T) => string | number;
   width?: number;
+  pxWidth?: number;
+  filterValues?: (r: T) => string[];
   cell?: (r: T) => React.ReactNode;
   num?: boolean;
 };
@@ -61,6 +65,24 @@ interface ColPref {
 
 const FILTER_STORAGE_KEY = "liaison_reports_daily_filter_v1";
 const COL_STORAGE_PREFIX = "liaison_reports_cols_v1_";
+const COL_WIDTHS_PREFIX = "liaison_reports_col_widths_v1_";
+
+function statusToneClass(status?: string | null): string {
+  const s = String(status || "").toLowerCase();
+  if (s.includes("complet") || s.includes("closed") || s.includes("approv") || s.includes("done")) {
+    return "bg-success-soft text-success-text border-success-border";
+  }
+  if (s.includes("delay") || s.includes("overdue") || s.includes("reject") || s.includes("breach")) {
+    return "bg-danger-soft text-danger-text border-danger-border";
+  }
+  if (s.includes("hold") || s.includes("wait") || s.includes("pending")) {
+    return "bg-warning-soft text-warning-text border-warning-border";
+  }
+  if (s.includes("progress") || s.includes("active") || s.includes("review")) {
+    return "bg-info-soft text-info-text border-info-border";
+  }
+  return "bg-sunken text-subtle border-border";
+}
 
 function addDaysIso(iso: string, delta: number): string {
   const dt = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
@@ -93,23 +115,80 @@ function buildColumns(today: string, selfReturn: string) {
     `${base}${base.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(selfReturn)}`;
 
   const daily: Col<LiaisonReports["daily_activities"][number]>[] = [
-    { key: "date", header: "Date", value: (r) => fmtDate(r.log_date), width: 13 },
     {
-      key: "hierarchy",
-      header: "Project / Milestone / Stage",
-      value: (r) => [r.project_name, r.case_title, r.stage_name].filter(Boolean).join(" / "),
+      key: "date",
+      header: "Date",
+      value: (r) => fmtDate(r.log_date),
+      filterValues: (r) => [fmtDate(r.log_date)],
+      width: 13,
+      pxWidth: 112,
+    },
+    {
+      key: "project",
+      header: "Project",
+      value: (r) => r.project_name || "—",
+      filterValues: (r) => (r.project_name ? [r.project_name] : ["—"]),
       cell: (r) => (
-        <div className="min-w-[180px] space-y-0.5">
-          <div className="font-semibold text-heading">{r.project_name}</div>
-          {r.case_title && (
-            <div className="text-[12px] font-medium text-primary">{r.case_title}</div>
-          )}
-          {r.stage_name && (
-            <div className="text-[12px] text-info-text">{r.stage_name}</div>
-          )}
+        <div className="min-w-0 break-words font-semibold text-heading leading-snug">
+          {r.project_name || "—"}
         </div>
       ),
-      width: 34,
+      width: 18,
+      pxWidth: 136,
+    },
+    {
+      key: "hierarchy",
+      header: "Milestone & Stage",
+      value: (r) => [r.case_title, r.stage_name].filter(Boolean).join(" / ") || "Project level",
+      filterValues: (r) => {
+        const vals: string[] = [];
+        if (r.case_status) vals.push(r.case_status);
+        if (r.stage_status) vals.push(r.stage_status);
+        if (vals.length === 0) vals.push("Project level");
+        return vals;
+      },
+      cell: (r) =>
+        r.case_title || r.stage_name ? (
+          <div className="min-w-0 space-y-2">
+            {r.case_title && (
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 break-words text-[12.5px] font-semibold leading-snug text-heading">
+                  {r.case_title}
+                </div>
+                {r.case_status && (
+                  <span
+                    className={`mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(
+                      r.case_status
+                    )}`}
+                  >
+                    {r.case_status}
+                  </span>
+                )}
+              </div>
+            )}
+            {r.stage_name && (
+              <div className="flex min-w-0 items-start justify-between gap-2 border-l-2 border-border pl-2.5">
+                <div className="min-w-0 flex-1 break-words text-[12px] leading-snug text-muted">
+                  <span className="font-medium text-subtle">Stage:</span>{" "}
+                  <span className="text-foreground">{r.stage_name}</span>
+                </div>
+                {r.stage_status && (
+                  <span
+                    className={`mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(
+                      r.stage_status
+                    )}`}
+                  >
+                    {r.stage_status}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <span className="text-[12px] text-muted">Project level</span>
+        ),
+      width: 42,
+      pxWidth: 330,
     },
     {
       key: "status",
@@ -120,16 +199,22 @@ function buildColumns(today: string, selfReturn: string) {
         if (r.stage_id && r.stage_status) parts.push(`Stage: ${r.stage_status}`);
         return parts.length ? parts.join(" | ") : "—";
       },
+      filterValues: (r) => {
+        const vals: string[] = [];
+        if (r.case_status) vals.push(r.case_status);
+        if (r.stage_status) vals.push(r.stage_status);
+        return vals.length ? vals : ["—"];
+      },
       cell: (r) =>
         r.case_id || r.stage_id ? (
           <div className="flex flex-col items-start gap-1">
             {r.case_id && r.case_status && (
-              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+              <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(r.case_status)}`}>
                 Milestone: {r.case_status}
               </span>
             )}
             {r.stage_id && r.stage_status && (
-              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-semibold text-info-text">
+              <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(r.stage_status)}`}>
                 Stage: {r.stage_status}
               </span>
             )}
@@ -138,6 +223,7 @@ function buildColumns(today: string, selfReturn: string) {
           <span className="text-[12px] text-muted">—</span>
         ),
       width: 24,
+      pxWidth: 165,
     },
     {
       key: "timeline",
@@ -180,25 +266,34 @@ function buildColumns(today: string, selfReturn: string) {
       },
       width: 24,
     },
-    { key: "owner", header: "Owner", value: (r) => r.user_name, width: 18 },
+    {
+      key: "owner",
+      header: "Owner",
+      value: (r) => r.user_name,
+      filterValues: (r) => (r.user_name ? [r.user_name] : ["—"]),
+      cell: (r) => <div className="min-w-0 break-words font-medium text-foreground">{r.user_name || "—"}</div>,
+      width: 18,
+      pxWidth: 140,
+    },
     {
       key: "h1",
       header: "1st Half",
       value: (r) => (r.h1_note ? (r.h1_cat ? `${r.h1_cat} · ${r.h1_note}` : r.h1_note) : "—"),
       cell: (r) =>
         r.h1_note ? (
-          <div className="max-w-[230px] space-y-1 break-words">
+          <div className="min-w-0 space-y-1 break-words">
             {r.h1_cat && (
-              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
+              <span className="inline-flex items-center rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">
                 {r.h1_cat}
               </span>
             )}
-            <div className="whitespace-pre-wrap text-sm text-foreground">{r.h1_note}</div>
+            <div className="whitespace-pre-wrap break-words text-[12.5px] leading-snug text-foreground">{r.h1_note}</div>
           </div>
         ) : (
-          <span className="text-sm text-muted">—</span>
+          <span className="text-[12.5px] text-muted">—</span>
         ),
       width: 30,
+      pxWidth: 230,
     },
     {
       key: "h2",
@@ -206,18 +301,19 @@ function buildColumns(today: string, selfReturn: string) {
       value: (r) => (r.h2_note ? (r.h2_cat ? `${r.h2_cat} · ${r.h2_note}` : r.h2_note) : "—"),
       cell: (r) =>
         r.h2_note ? (
-          <div className="max-w-[230px] space-y-1 break-words">
+          <div className="min-w-0 space-y-1 break-words">
             {r.h2_cat && (
-              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
+              <span className="inline-flex items-center rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">
                 {r.h2_cat}
               </span>
             )}
-            <div className="whitespace-pre-wrap text-sm text-foreground">{r.h2_note}</div>
+            <div className="whitespace-pre-wrap break-words text-[12.5px] leading-snug text-foreground">{r.h2_note}</div>
           </div>
         ) : (
-          <span className="text-sm text-muted">—</span>
+          <span className="text-[12.5px] text-muted">—</span>
         ),
       width: 30,
+      pxWidth: 230,
     },
     {
       key: "fd",
@@ -225,18 +321,19 @@ function buildColumns(today: string, selfReturn: string) {
       value: (r) => (r.fd_note ? (r.fd_cat ? `${r.fd_cat} · ${r.fd_note}` : r.fd_note) : "—"),
       cell: (r) =>
         r.fd_note ? (
-          <div className="max-w-[230px] space-y-1 break-words">
+          <div className="min-w-0 space-y-1 break-words">
             {r.fd_cat && (
-              <span className="inline-flex items-center rounded-full bg-sunken px-2 py-0.5 text-xs font-semibold text-subtle">
+              <span className="inline-flex items-center rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">
                 {r.fd_cat}
               </span>
             )}
-            <div className="whitespace-pre-wrap text-sm text-foreground">{r.fd_note}</div>
+            <div className="whitespace-pre-wrap break-words text-[12.5px] leading-snug text-foreground">{r.fd_note}</div>
           </div>
         ) : (
-          <span className="text-sm text-muted">—</span>
+          <span className="text-[12.5px] text-muted">—</span>
         ),
       width: 30,
+      pxWidth: 220,
     },
   ];
 
@@ -369,9 +466,13 @@ export function ReportsClient({
   const [sessions, setSessions] = useState<string[]>([]);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  // Per-tab custom column order & visibility
+  // Per-tab custom column order, visibility, Excel-style widths & header multi-select filters
   const [colPrefs, setColPrefs] = useState<Partial<Record<Key, ColPref>>>({});
+  const [colWidths, setColWidths] = useState<Partial<Record<Key, Record<string, number>>>>({});
   const [dragColKey, setDragColKey] = useState<string | null>(null);
+  const [resizingKey, setResizingKey] = useState<string | null>(null);
+  const [headerFilters, setHeaderFilters] = useState<Record<string, string[]>>({});
+  const [headerFilterSearch, setHeaderFilterSearch] = useState<string>("");
 
   // Inline Activity modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -401,11 +502,15 @@ export function ReportsClient({
         if (Array.isArray(f.sessions)) setSessions(f.sessions);
       }
       const loadedPrefs: Partial<Record<Key, ColPref>> = {};
+      const loadedWidths: Partial<Record<Key, Record<string, number>>> = {};
       for (const k of VISIBLE_TABS) {
         const rawC = localStorage.getItem(`${COL_STORAGE_PREFIX}${k}`);
         if (rawC) loadedPrefs[k] = JSON.parse(rawC) as ColPref;
+        const rawW = localStorage.getItem(`${COL_WIDTHS_PREFIX}${k}`);
+        if (rawW) loadedWidths[k] = JSON.parse(rawW) as Record<string, number>;
       }
       setColPrefs(loadedPrefs);
+      setColWidths(loadedWidths);
     } catch {
       // ignore corrupted storage
     }
@@ -457,6 +562,7 @@ export function ReportsClient({
     setLinks([]);
     setStatuses([]);
     setSessions([]);
+    setHeaderFilters({});
     try {
       localStorage.removeItem(FILTER_STORAGE_KEY);
     } catch {
@@ -499,7 +605,12 @@ export function ReportsClient({
   const orderedColsFor = (k: Key) => {
     const raw = allColsMap[k] as unknown as Col<Record<string, unknown>>[];
     const pref = colPrefs[k];
-    if (!pref) return { ordered: raw, visible: raw, hiddenSet: new Set<string>() };
+    if (!pref) {
+      // On daily report, hide redundant standalone status column by default since status sits inline beside Milestone & Stage
+      const defaultHidden = k === "daily" ? new Set<string>(["status"]) : new Set<string>();
+      const visible = raw.filter((c) => !defaultHidden.has(c.key));
+      return { ordered: raw, visible: visible.length ? visible : raw, hiddenSet: defaultHidden };
+    }
     const byKey = new Map(raw.map((c) => [c.key, c]));
     const ordered: Col<Record<string, unknown>>[] = [];
     for (const key of pref.order || []) {
@@ -658,11 +769,71 @@ export function ReportsClient({
       .sort((a, b) => (b.days_overdue ?? -1) - (a.days_overdue ?? -1)) as unknown as Record<string, unknown>[];
   };
 
+  const startColResize = (e: React.MouseEvent, colKey: string, defaultWidth: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startW = colWidths[tab]?.[colKey] ?? defaultWidth;
+    setResizingKey(colKey);
+    const onMove = (ev: MouseEvent) => {
+      const nextW = Math.max(90, Math.min(680, startW + (ev.clientX - startX)));
+      setColWidths((prev) => ({
+        ...prev,
+        [tab]: { ...(prev[tab] || {}), [colKey]: nextW },
+      }));
+    };
+    const onUp = (ev: MouseEvent) => {
+      const finalW = Math.max(90, Math.min(680, startW + (ev.clientX - startX)));
+      setResizingKey(null);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      setColWidths((prev) => {
+        const nextTab = { ...(prev[tab] || {}), [colKey]: finalW };
+        try {
+          localStorage.setItem(`${COL_WIDTHS_PREFIX}${tab}`, JSON.stringify(nextTab));
+        } catch {
+          // ignore
+        }
+        return { ...prev, [tab]: nextTab };
+      });
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const resetColWidths = () => {
+    setColWidths((prev) => {
+      const next = { ...prev };
+      delete next[tab];
+      return next;
+    });
+    try {
+      localStorage.removeItem(`${COL_WIDTHS_PREFIX}${tab}`);
+    } catch {
+      // ignore
+    }
+  };
+
   const allRows = rowsFor(tab);
   const query = q.trim().toLowerCase();
-  const rows = query
+  const baseSearchedRows = query
     ? allRows.filter((r) => orderedCols.some((col) => String(col.value(r) ?? "").toLowerCase().includes(query)))
     : allRows;
+
+  // Apply column header multi-select filters
+  const headerFilterCount = Object.values(headerFilters).filter((arr) => arr && arr.length > 0).length;
+  const rows = headerFilterCount
+    ? baseSearchedRows.filter((r) => {
+        for (const [colKey, selected] of Object.entries(headerFilters)) {
+          if (!selected || selected.length === 0) continue;
+          const col = orderedCols.find((c) => c.key === colKey);
+          if (!col || !col.filterValues) continue;
+          const vals = col.filterValues(r);
+          if (!vals.some((v) => selected.includes(v))) return false;
+        }
+        return true;
+      })
+    : baseSearchedRows;
 
   const activeFilterCount = [
     query,
@@ -673,6 +844,7 @@ export function ReportsClient({
     links.length,
     statuses.length,
     sessions.length,
+    headerFilterCount,
   ].filter(Boolean).length;
 
   async function exportAll() {
@@ -1034,28 +1206,176 @@ export function ReportsClient({
       ) : (
         <>
           <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm md:block">
-            <table className="w-full text-left text-[13px]">
+            {(headerFilterCount > 0 || (colWidths[tab] && Object.keys(colWidths[tab] || {}).length > 0)) && (
+              <div className="flex flex-wrap items-center justify-end gap-2 border-b border-border bg-sunken/40 px-3 py-1.5 text-[11.5px]">
+                {headerFilterCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setHeaderFilters({})}
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 font-semibold text-primary hover:bg-accent-soft cursor-pointer"
+                  >
+                    <X className="h-3 w-3" /> Clear header filters ({headerFilterCount})
+                  </button>
+                )}
+                {colWidths[tab] && Object.keys(colWidths[tab] || {}).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetColWidths}
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-0.5 font-semibold text-muted hover:text-foreground cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Reset widths
+                  </button>
+                )}
+              </div>
+            )}
+            <table className="w-max min-w-full table-fixed border-collapse text-left text-[13px]">
+              <colgroup>
+                {visibleCols.map((x) => {
+                  const defaultW = x.pxWidth ?? Math.max(115, (x.width || 18) * 7);
+                  const w = colWidths[tab]?.[x.key] ?? defaultW;
+                  return <col key={x.key} style={{ width: `${w}px` }} />;
+                })}
+              </colgroup>
               <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
                 <tr>
-                  {visibleCols.map((x) => (
-                    <th
-                      key={x.key}
-                      draggable
-                      onDragStart={() => setDragColKey(x.key)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => dropColOn(x.key)}
-                      onDragEnd={() => setDragColKey(null)}
-                      title="Drag to reorder column"
-                      className={`cursor-grab select-none px-3 py-2.5 font-semibold active:cursor-grabbing ${
-                        x.num ? "text-right" : ""
-                      } ${dragColKey === x.key ? "bg-accent-soft opacity-70" : ""}`}
-                    >
-                      <span className={`inline-flex items-center gap-1 ${x.num ? "justify-end" : ""}`}>
-                        <GripVertical className="h-3 w-3 text-muted/60" aria-hidden />
-                        {x.header}
-                      </span>
-                    </th>
-                  ))}
+                  {visibleCols.map((x) => {
+                    const defaultW = x.pxWidth ?? Math.max(115, (x.width || 18) * 7);
+                    const activeVals = headerFilters[x.key] || [];
+                    const hasFilter = activeVals.length > 0;
+                    const uniqueOpts = x.filterValues
+                      ? Array.from(new Set(baseSearchedRows.flatMap((row) => x.filterValues!(row)))).sort()
+                      : [];
+                    return (
+                      <th
+                        key={x.key}
+                        draggable={resizingKey !== x.key}
+                        onDragStart={() => setDragColKey(x.key)}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={() => dropColOn(x.key)}
+                        onDragEnd={() => setDragColKey(null)}
+                        title="Drag header to reorder · Drag right edge to resize"
+                        className={`relative select-none border-r border-border px-2.5 py-2.5 font-semibold last:border-r-0 ${
+                          x.num ? "text-right" : ""
+                        } ${dragColKey === x.key ? "bg-accent-soft opacity-70" : ""}`}
+                      >
+                        <div className={`flex items-center gap-1 min-w-0 ${x.num ? "justify-end" : "justify-between"}`}>
+                          <span className="inline-flex min-w-0 cursor-grab items-center gap-1 active:cursor-grabbing">
+                            <GripVertical className="h-3 w-3 shrink-0 text-muted/60" aria-hidden />
+                            <span className="truncate">{x.header}</span>
+                            {hasFilter && (
+                              <span className="shrink-0 text-[10.5px] font-bold text-primary">
+                                ({activeVals.length})
+                              </span>
+                            )}
+                          </span>
+                          {x.filterValues && (
+                            <Popover.Root onOpenChange={(o) => { if (o) setHeaderFilterSearch(""); }}>
+                              <Popover.Trigger asChild>
+                                <button
+                                  type="button"
+                                  onClick={(e) => e.stopPropagation()}
+                                  aria-label={`Filter ${x.header}`}
+                                  title={`Filter ${x.header}`}
+                                  className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors cursor-pointer ${
+                                    hasFilter
+                                      ? "bg-primary text-primary-foreground"
+                                      : "text-muted hover:bg-surface hover:text-primary"
+                                  }`}
+                                >
+                                  <Filter className="h-3 w-3" />
+                                </button>
+                              </Popover.Trigger>
+                              <Popover.Portal>
+                                <Popover.Content
+                                  side="bottom"
+                                  align="end"
+                                  sideOffset={6}
+                                  className="z-[95] w-60 rounded-xl border border-border bg-elevated p-2.5 shadow-xl text-xs"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <div className="mb-2 font-semibold text-foreground">
+                                    {x.key === "hierarchy" ? "Filter status" : `Filter ${x.header}`}
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={headerFilterSearch}
+                                    onChange={(e) => setHeaderFilterSearch(e.target.value)}
+                                    placeholder="Search options…"
+                                    className="mb-2 h-7 w-full rounded-md border border-border bg-surface px-2 text-xs text-foreground"
+                                  />
+                                  <div className="max-h-48 space-y-0.5 overflow-y-auto">
+                                    {uniqueOpts
+                                      .filter((opt) =>
+                                        !headerFilterSearch.trim()
+                                          ? true
+                                          : opt.toLowerCase().includes(headerFilterSearch.trim().toLowerCase())
+                                      )
+                                      .map((opt) => {
+                                        const checked = activeVals.includes(opt);
+                                        return (
+                                          <label
+                                            key={opt}
+                                            className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-sunken"
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={checked}
+                                              onChange={(e) => {
+                                                setHeaderFilters((prev) => {
+                                                  const cur = prev[x.key] || [];
+                                                  const next = e.target.checked
+                                                    ? Array.from(new Set([...cur, opt]))
+                                                    : cur.filter((v) => v !== opt);
+                                                  if (next.length === 0) {
+                                                    const copy = { ...prev };
+                                                    delete copy[x.key];
+                                                    return copy;
+                                                  }
+                                                  return { ...prev, [x.key]: next };
+                                                });
+                                              }}
+                                              className="h-3.5 w-3.5 accent-primary"
+                                            />
+                                            <span className="truncate text-foreground">{opt}</span>
+                                          </label>
+                                        );
+                                      })}
+                                  </div>
+                                  {hasFilter && (
+                                    <div className="mt-2 flex justify-end border-t border-border pt-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setHeaderFilters((prev) => {
+                                            const copy = { ...prev };
+                                            delete copy[x.key];
+                                            return copy;
+                                          })
+                                        }
+                                        className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                                      >
+                                        Clear filter
+                                      </button>
+                                    </div>
+                                  )}
+                                </Popover.Content>
+                              </Popover.Portal>
+                            </Popover.Root>
+                          )}
+                        </div>
+                        <div
+                          role="separator"
+                          aria-orientation="vertical"
+                          onMouseDown={(e) => startColResize(e, x.key, defaultW)}
+                          onClick={(e) => e.stopPropagation()}
+                          title="Drag to resize column"
+                          className={`absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40 ${
+                            resizingKey === x.key ? "bg-primary/60" : ""
+                          }`}
+                        />
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -1069,7 +1389,9 @@ export function ReportsClient({
                       {visibleCols.map((x) => (
                         <td
                           key={x.key}
-                          className={`px-3 py-2.5 align-top ${x.num ? "text-right tabular-nums" : ""}`}
+                          className={`border-r border-border/50 px-2.5 py-2.5 align-top break-words last:border-r-0 ${
+                            x.num ? "text-right tabular-nums" : ""
+                          }`}
                         >
                           {x.cell ? x.cell(r) : x.value(r) || "—"}
                         </td>
@@ -1080,7 +1402,9 @@ export function ReportsClient({
                       {visibleCols.map((x) => (
                         <td
                           key={x.key}
-                          className={`px-3 py-2.5 align-top ${x.num ? "text-right tabular-nums" : ""}`}
+                          className={`border-r border-border/50 px-2.5 py-2.5 align-top break-words last:border-r-0 ${
+                            x.num ? "text-right tabular-nums" : ""
+                          }`}
                         >
                           {x.cell ? x.cell(r) : x.value(r) || "—"}
                         </td>
