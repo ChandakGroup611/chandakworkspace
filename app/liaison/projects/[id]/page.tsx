@@ -51,7 +51,18 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
         <div className="min-w-0 space-y-4">
           <Card
             title={`Milestones (${cases.length})`}
-            action={can_add_case ? <Link href={`/liaison/milestones/new?project=${id}`} className="text-[13px] font-medium text-primary hover:underline">Create milestone</Link> : undefined}
+            action={
+              <span className="inline-flex flex-wrap items-center gap-3 text-[13px] font-medium">
+                <Link href={`/liaison/projects/${id}/schedule`} className="text-primary hover:underline">
+                  Edit linked schedule
+                </Link>
+                {can_add_case && (
+                  <Link href={`/liaison/milestones/new?project=${id}`} className="text-primary hover:underline">
+                    Create milestone
+                  </Link>
+                )}
+              </span>
+            }
           >
             {cases.length ? (
               <ul className="grid gap-3 sm:grid-cols-2">

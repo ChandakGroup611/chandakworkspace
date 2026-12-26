@@ -1,0 +1,309 @@
+/**
+ * Shared cascading date engine, working-day calendar math, and closed-item exclusion guards
+ * for Liaison Project Schedule Batch Editing, Approval, and Any-vs-Any Version Comparison.
+ * Zero DB dependencies — safe to use in both Server Actions and Client Components.
+ */
+
+export interface BatchStageItem {
+  id: string;
+  seq: number;
+  name: string;
+  status: string;
+  planned_start: string | null;
+  planned_end: string | null;
+  days: number;
+  closed: boolean;
+  shifted?: boolean;
+  stretched?: boolean;
+}
+
+export interface BatchMilestoneItem {
+  /** Real UUID for existing milestones, or "new-<n>" for newly added lines. */
+  id: string;
+  case_no: string;
+  title: string;
+  status: string;
+  owner_id: string | null;
+  owner_name: string;
+  /** Predecessor milestone ID in the linked schedule chain (derived from parent_case_id / order). */
+  dep_id: string | null;
+  /** Original parent_case_id from DB (preserved for sub-milestone visibility). */
+  parent_case_id: string | null;
+  base_start: string | null;
+  base_end: string | null;
+  base_days: number;
+  base_owner_id: string | null;
+  base_owner_name: string;
+  days: number;
+  start: string | null;
+  end: string | null;
+  closed: boolean;
+  added: boolean;
+  removed: boolean;
+  reordered: boolean;
+  activity_count: number;
+  stages: BatchStageItem[];
+  base_stages?: BatchStageItem[];
+  shift_days?: number;
+}
+
+export interface WorkingCalendarInfo {
+  weekly_off: number[];
+  holidays: string[];
+  holiday_names: Record<string, string>;
+}
+
+export interface ScheduleBatchPayload {
+  kind: "SCHEDULE_BATCH_REVISION";
+  project_id: string;
+  project_name: string;
+  base_version_no: number;
+  target_version_no: number;
+  base_start_date: string;
+  trigger_case_id: string;
+  trigger_case_no: string;
+  trigger_case_title: string;
+  trigger_requested_days: number;
+  trigger_approved_days?: number;
+  max_shift_days: number;
+  open_impacted_count: number;
+  closed_excluded_count: number;
+  open_stages_shifted: number;
+  reason: string;
+  items: BatchMilestoneItem[];
+  base_items: BatchMilestoneItem[];
+}
+
+export interface PendingScheduleBatchRow {
+  id: string;
+  request_no: string;
+  project_id: string;
+  project_name: string;
+  requester_id: string;
+  requester_name: string;
+  title: string;
+  reason: string | null;
+  status: "Pending" | "Approved" | "Rejected" | "Cancelled";
+  current_step_seq: number;
+  total_steps: number;
+  current_approver_id: string | null;
+  can_act: boolean;
+  created_at: string;
+  payload: ScheduleBatchPayload;
+  calendar: WorkingCalendarInfo;
+  steps: {
+    id: string;
+    step_seq: number;
+    step_label: string;
+    approver_name: string | null;
+    decision: string;
+  }[];
+  /** Version snapshots keyed by version number (e.g. 1, 2, 3) for Any-vs-Any comparison. */
+  version_map: Record<number, Record<string, { start: string | null; end: string | null; stages: BatchStageItem[] }>>;
+  available_versions: number[];
+}
+
+const CLOSED_MILESTONE_STATUSES = new Set(["closed", "dropped", "completed"]);
+const CLOSED_STAGE_STATUSES = new Set(["done", "closed", "skipped", "completed"]);
+
+export function isClosedMilestoneStatus(status: string | null | undefined): boolean {
+  return CLOSED_MILESTONE_STATUSES.has(String(status || "").trim().toLowerCase());
+}
+
+export function isClosedStageStatus(status: string | null | undefined): boolean {
+  return CLOSED_STAGE_STATUSES.has(String(status || "").trim().toLowerCase());
+}
+
+export function addIsoDays(iso: string, n: number): string {
+  const dt = new Date(`${iso}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + n);
+  return dt.toISOString().slice(0, 10);
+}
+
+export function diffIsoDays(a: string, b: string): number {
+  return Math.round(
+    (new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000
+  );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export function fmtShortDate(iso: string | null | undefined): string {
+  if (!iso || iso.length < 10) return "—";
+  const y = iso.slice(0, 4);
+  const m = Number(iso.slice(5, 7)) - 1;
+  const d = iso.slice(8, 10);
+  return `${d} ${MONTHS[m] || ""} ${y}`;
+}
+
+export function computeWorkingStats(
+  start: string | null,
+  end: string | null,
+  calendar: WorkingCalendarInfo
+): { cal: number; work: number; weeklyOffDays: number; hols: number } {
+  if (!start || !end || end < start) return { cal: 0, work: 0, weeklyOffDays: 0, hols: 0 };
+  const offSet = new Set(calendar.weekly_off || [0]);
+  const holSet = new Set(calendar.holidays || []);
+  let cal = 0;
+  let weeklyOffDays = 0;
+  let hols = 0;
+  // Cap loop to prevent runaway spans on bad dates
+  const span = Math.min(2000, diffIsoDays(start, end) + 1);
+  for (let i = 0; i < span; i++) {
+    const d = addIsoDays(start, i);
+    cal += 1;
+    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+    if (offSet.has(dow)) weeklyOffDays += 1;
+    else if (holSet.has(d)) hols += 1;
+  }
+  return { cal, work: Math.max(0, cal - weeklyOffDays - hols), weeklyOffDays, hols };
+}
+
+export function relinkBatchItems(items: BatchMilestoneItem[]): BatchMilestoneItem[] {
+  let prevId: string | null = null;
+  return items.map((it) => {
+    if (it.removed) return { ...it };
+    const next = { ...it, dep_id: prevId };
+    prevId = it.id;
+    return next;
+  });
+}
+
+function cascadeStages(
+  mStart: string,
+  mDays: number,
+  stages: BatchStageItem[],
+  shiftDelta: number,
+  milestoneClosed: boolean
+): BatchStageItem[] {
+  if (!stages.length) return [];
+  let cursor = mStart;
+  const out: BatchStageItem[] = stages.map((st) => {
+    const stClosed = isClosedStageStatus(st.status) || st.closed;
+    if (milestoneClosed || stClosed) {
+      const start = st.planned_start || cursor;
+      const end = st.planned_end || addIsoDays(start, Math.max(1, st.days) - 1);
+      cursor = addIsoDays(end, 1);
+      return {
+        ...st,
+        closed: true,
+        planned_start: start,
+        planned_end: end,
+        shifted: false,
+        stretched: false,
+      };
+    }
+    const start = cursor;
+    const dur = Math.max(1, Number(st.days) || 1);
+    const end = addIsoDays(start, dur - 1);
+    cursor = addIsoDays(end, 1);
+    return {
+      ...st,
+      closed: false,
+      planned_start: start,
+      planned_end: end,
+      days: dur,
+      shifted: shiftDelta !== 0,
+      stretched: false,
+    };
+  });
+
+  if (!milestoneClosed && out.length) {
+    const targetEnd = addIsoDays(mStart, Math.max(1, mDays) - 1);
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (!out[i].closed) {
+        if (out[i].planned_end && (out[i].planned_end as string) < targetEnd) {
+          out[i].planned_end = targetEnd;
+          out[i].days = Math.max(1, diffIsoDays(out[i].planned_start as string, targetEnd) + 1);
+          out[i].stretched = true;
+        }
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Computes the exact ripple-cascaded schedule across all milestones & open linked stages.
+ * Closed milestones and closed stages are strictly excluded and kept frozen.
+ */
+export function computeCascadeChain(
+  items: BatchMilestoneItem[],
+  baseStartDate: string,
+  triggerOverride?: { caseId: string; days: number }
+): {
+  chain: BatchMilestoneItem[];
+  maxShiftDays: number;
+  openImpactedCount: number;
+  closedCount: number;
+  openStagesShifted: number;
+} {
+  const byId = new Map<string, BatchMilestoneItem>();
+  const chain: BatchMilestoneItem[] = [];
+  let maxShiftDays = 0;
+  let openImpactedCount = 0;
+  let closedCount = 0;
+  let openStagesShifted = 0;
+
+  const relinked = relinkBatchItems(items);
+  for (const raw of relinked) {
+    const closed = isClosedMilestoneStatus(raw.status) || raw.closed;
+    if (closed) {
+      closedCount += 1;
+      const frozen: BatchMilestoneItem = {
+        ...raw,
+        closed: true,
+        start: raw.base_start || raw.start,
+        end: raw.base_end || raw.end,
+        days: raw.base_days || raw.days,
+        shift_days: 0,
+        stages: cascadeStages(raw.base_start || baseStartDate, raw.base_days || 1, raw.stages || [], 0, true),
+      };
+      byId.set(frozen.id, frozen);
+      chain.push(frozen);
+      continue;
+    }
+    if (raw.removed) {
+      openImpactedCount += 1;
+      chain.push({ ...raw, closed: false, start: null, end: null, shift_days: 0, stages: raw.stages || [] });
+      continue;
+    }
+
+    const prev = raw.dep_id ? byId.get(raw.dep_id) : null;
+    const start = prev && prev.end ? addIsoDays(prev.end, 1) : raw.base_start || baseStartDate;
+    const effectiveDays =
+      triggerOverride && raw.id === triggerOverride.caseId
+        ? Math.max(1, Number(triggerOverride.days) || 1)
+        : Math.max(1, Number(raw.days) || 1);
+    const end = addIsoDays(start, effectiveDays - 1);
+    const shiftDays = raw.base_end ? diffIsoDays(raw.base_end, end) : 0;
+    const startShift = raw.base_start ? diffIsoDays(raw.base_start, start) : 0;
+    if (!raw.added && shiftDays > maxShiftDays) maxShiftDays = shiftDays;
+
+    const stages = cascadeStages(start, effectiveDays, raw.stages || [], startShift, false);
+    const stShifted = stages.filter((s) => !s.closed && (s.shifted || s.stretched)).length;
+    openStagesShifted += stShifted;
+
+    const changed =
+      raw.added ||
+      raw.reordered ||
+      effectiveDays !== raw.base_days ||
+      shiftDays !== 0 ||
+      raw.owner_id !== raw.base_owner_id;
+    if (changed) openImpactedCount += 1;
+
+    const computed: BatchMilestoneItem = {
+      ...raw,
+      closed: false,
+      days: effectiveDays,
+      start,
+      end,
+      shift_days: shiftDays,
+      stages,
+    };
+    byId.set(computed.id, computed);
+    chain.push(computed);
+  }
+
+  return { chain, maxShiftDays, openImpactedCount, closedCount, openStagesShifted };
+}

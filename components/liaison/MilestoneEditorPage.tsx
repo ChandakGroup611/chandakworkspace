@@ -1734,6 +1734,14 @@ export function MilestoneEditorPage({
                 )}
               </div>
             )}
+            {milestone && d.project_id && (
+              <Link
+                href={`/liaison/projects/${d.project_id}/schedule`}
+                className="flex w-full items-center justify-center rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[12.5px] font-semibold text-primary hover:bg-primary/10"
+              >
+                Edit full linked schedule…
+              </Link>
+            )}
             {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false && (
               <p className="rounded-lg border border-warning-border bg-warning-soft/60 px-2.5 py-2 text-[12px] font-medium text-warning-text">
                 Approved (v{milestone.current_version_no || 1}) — Fields are read-only for your role. Use &ldquo;Extend due date…&rdquo; to request a schedule change.
