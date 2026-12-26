@@ -5377,13 +5377,44 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
       if (e) error = e.code === "23503" ? "Run the latest Liaison database script first, so the task's audit log can outlive it." : e.message;
       else await writeTaskAudit(ctx, item.id, Number(r.task_no) || null, [{ action: "Permanently deleted", field_label: "Task", old_display: String(r.title), new_display: "Permanently deleted", reason: why }]);
     } else if (item.kind === "cases") {
-      // Ensure any soft-deleted tasks/registers/files belonging to this case are purged first.
-      const softTables = ["liaison_tasks", "liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks", "liaison_files"];
+      // Block only if ACTIVE (non-deleted) records are still linked. Already soft-deleted child rows
+      // (including hidden payments/versions/daily logs) are cleaned up automatically so bulk purge
+      // from the Recycle Bin "All" tab succeeds cleanly in one click.
+      const softTables = [
+        "liaison_tasks",
+        "liaison_letters",
+        "liaison_case_documents",
+        "liaison_payments",
+        "liaison_followups",
+        "liaison_case_risks",
+        "liaison_files",
+      ];
       for (const tbl of softTables) {
-        const { count } = await supabaseAdmin.from(tbl).select("id", { count: "exact", head: true }).eq("case_id", item.id);
-        if ((count || 0) > 0) {
-          error = "Purge its removed tasks, files, or registers from the recycle bin first.";
+        const { count: activeCount } = await supabaseAdmin
+          .from(tbl)
+          .select("id", { count: "exact", head: true })
+          .eq("case_id", item.id)
+          .eq("is_deleted", false);
+        if ((activeCount || 0) > 0) {
+          error = "Restore or remove its active tasks, files, or registers first.";
           break;
+        }
+      }
+      if (!error) {
+        // Unlink child sub-milestones pointing to this milestone and clean soft-deleted children
+        await supabaseAdmin.from("liaison_cases").update({ parent_case_id: null }).eq("parent_case_id", item.id);
+        await supabaseAdmin.from("liaison_daily_work_logs").delete().eq("case_id", item.id).eq("is_deleted", true);
+        await supabaseAdmin.from("liaison_daily_work_logs").update({ case_id: null }).eq("case_id", item.id);
+        await supabaseAdmin.from("liaison_milestone_versions").delete().eq("case_id", item.id);
+        const { data: caseFiles } = await supabaseAdmin
+          .from("liaison_files")
+          .select("id, storage_path")
+          .eq("case_id", item.id)
+          .eq("is_deleted", true);
+        const filePaths = (caseFiles || []).map((f) => String(f.storage_path || "")).filter(Boolean);
+        if (filePaths.length) await supabaseAdmin.storage.from(LIAISON_BUCKET).remove(filePaths).catch(() => undefined);
+        for (const tbl of softTables) {
+          await supabaseAdmin.from(tbl).delete().eq("case_id", item.id).eq("is_deleted", true);
         }
       }
     } else if (item.kind === "templates") {

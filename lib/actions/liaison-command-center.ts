@@ -247,8 +247,9 @@ export async function getLiaisonCommandCenterData(
       .select("id, log_date, user_id, created_by, project_id, case_id")
       .eq("is_deleted", false)
       .in("project_id", inProj)
-      .gte("log_date", addDaysYYYYMMDD(today, -Math.max(dayWindow, 30)) || sevenDaysAgo)
-      .limit(3000),
+      .gte("log_date", addDaysYYYYMMDD(today, -Math.min(Math.max(dayWindow, 30), 90)) || sevenDaysAgo)
+      .order("log_date", { ascending: false })
+      .limit(5000),
     supabaseAdmin
       .from("liaison_settings")
       .select("weekly_off, holidays")

@@ -1256,7 +1256,7 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
     const since = addDaysYYYYMMDD(today, -90) || today;
     let q = supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("id, log_date, project_id, case_id, stage_id, user_id, created_by, h1_kind, h1_note, h2_kind, h2_note, fd_kind, fd_note, work_kind, note")
+      .select("id, log_date, project_id, case_id, stage_id, user_id, created_by, activity_title, activity_type, notes, first_half_log, second_half_log")
       .eq("is_deleted", false)
       .gte("log_date", since)
       .order("log_date", { ascending: false })
@@ -1310,10 +1310,12 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
               today,
             })
           : { label: "On time" as SlaHealthLabel };
-        const fallbackNote = l.note ? String(l.note) : null;
-        const fallbackKind = l.work_kind ? String(l.work_kind) : null;
-        const h1Note = l.h1_note ? String(l.h1_note) : !l.h2_note && !l.fd_note ? fallbackNote : null;
-        const h1Kind = l.h1_kind ? String(l.h1_kind) : h1Note ? fallbackKind : null;
+        const actType = l.activity_type ? String(l.activity_type) : null;
+        const h1Raw = l.first_half_log ? String(l.first_half_log) : null;
+        const h2Raw = l.second_half_log ? String(l.second_half_log) : null;
+        const notesRaw = l.notes ? String(l.notes) : null;
+        const titleRaw = l.activity_title ? String(l.activity_title) : null;
+        const fdRaw = !h1Raw && !h2Raw ? (notesRaw || titleRaw) : null;
         return {
           id: String(l.id),
           log_date: String(l.log_date || today),
@@ -1324,12 +1326,12 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
           stage_name: st?.name ? String(st.name) : null,
           stage_status: st?.status ? String(st.status) : null,
           user_name: uMap.get(String(l.user_id || l.created_by || "")) || "—",
-          h1_kind: h1Kind,
-          h1_note: h1Note,
-          h2_kind: l.h2_kind ? String(l.h2_kind) : null,
-          h2_note: l.h2_note ? String(l.h2_note) : null,
-          fd_kind: l.fd_kind ? String(l.fd_kind) : null,
-          fd_note: l.fd_note ? String(l.fd_note) : null,
+          h1_kind: h1Raw ? actType : null,
+          h1_note: h1Raw,
+          h2_kind: h2Raw ? actType : null,
+          h2_note: h2Raw,
+          fd_kind: fdRaw ? actType : null,
+          fd_note: fdRaw,
           sla_label: sla.label,
           extended_due: extEnd && extDays > 0 ? `${formatTenantDate(extEnd)} (+${extDays}d)` : extEnd ? formatTenantDate(extEnd) : null,
         };
