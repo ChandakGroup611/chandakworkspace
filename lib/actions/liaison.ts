@@ -5417,6 +5417,30 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
           await supabaseAdmin.from(tbl).delete().eq("case_id", item.id).eq("is_deleted", true);
         }
       }
+    } else if (item.kind === "projects") {
+      // Block only if ACTIVE (non-deleted) records still belong to this project.
+      // Hidden soft-deleted children (daily work logs, sub-projects, tasks, milestones)
+      // are cleaned up automatically so permanent delete succeeds cleanly.
+      const projTables = ["liaison_cases", "liaison_tasks", "liaison_daily_work_logs", "liaison_sub_projects"];
+      for (const tbl of projTables) {
+        const { count: activeCount } = await supabaseAdmin
+          .from(tbl)
+          .select("id", { count: "exact", head: true })
+          .eq("project_id", item.id)
+          .eq("is_deleted", false);
+        if ((activeCount || 0) > 0) {
+          error = "Restore or remove its active milestones, daily logs, or sub-projects first.";
+          break;
+        }
+      }
+      if (!error) {
+        await supabaseAdmin.from("liaison_approval_requests").delete().eq("project_id", item.id);
+        await supabaseAdmin.from("liaison_daily_work_logs").delete().eq("project_id", item.id).eq("is_deleted", true);
+        await supabaseAdmin.from("liaison_tasks").delete().eq("project_id", item.id).eq("is_deleted", true);
+        await supabaseAdmin.from("liaison_cases").update({ parent_case_id: null }).eq("project_id", item.id);
+        await supabaseAdmin.from("liaison_cases").delete().eq("project_id", item.id).eq("is_deleted", true);
+        await supabaseAdmin.from("liaison_sub_projects").delete().eq("project_id", item.id).eq("is_deleted", true);
+      }
     } else if (item.kind === "templates") {
       const { count } = await supabaseAdmin.from("liaison_cases").select("id", { count: "exact", head: true }).eq("template_id", item.id);
       if ((count || 0) > 0) error = `${count} ${count === 1 ? "case was" : "cases were"} opened from it, so it stays archived.`;
