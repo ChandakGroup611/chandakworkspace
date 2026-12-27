@@ -129,6 +129,27 @@ function extractUuidFromUrl(url: string | null | undefined, segmentPrefix: strin
   return UUID_STR_RE.test(rest) ? rest : null;
 }
 
+const NOTIF_RETENTION_DAYS = 30;
+const PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let lastNotifPruneAt = 0;
+
+/**
+ * Throttled retention cleanup (at most once every 6 hours per server process):
+ * physically removes already-read rows and unread notifications older than 30 days.
+ */
+function pruneExpiredNotifications(): void {
+  const now = Date.now();
+  if (now - lastNotifPruneAt < PRUNE_INTERVAL_MS) return;
+  lastNotifPruneAt = now;
+  const cutoffIso = new Date(now - NOTIF_RETENTION_DAYS * 86400000).toISOString();
+  void Promise.all([
+    supabaseAdmin.from("notification_queue").delete().eq("is_read", true),
+    supabaseAdmin.from("notification_queue").delete().lt("created_at", cutoffIso),
+    supabaseAdmin.from("task_notifications").delete().eq("is_read", true),
+    supabaseAdmin.from("task_notifications").delete().lt("created_at", cutoffIso),
+  ]).catch(() => {});
+}
+
 export async function fetchNotificationFeedAction(params?: {
   filter?: "ALL" | "UNREAD" | "CRITICAL";
   moduleFilter?: string;
@@ -174,6 +195,7 @@ export async function fetchNotificationFeedAction(params?: {
 
   const allRows: any[] = [];
   const seenTnIds = new Set<string>();
+  pruneExpiredNotifications();
 
   // Fetch both notification_queue and task_notifications in parallel for a complete unified feed
   let nqMetaQuery = supabaseAdmin
@@ -531,7 +553,7 @@ export async function markQueueNotificationReadAction(
   if (source === "task_notif") {
     await supabaseAdmin
       .from("task_notifications")
-      .update({ is_read: true })
+      .delete()
       .eq("id", notificationId)
       .eq("user_id", user.id);
     return;
@@ -539,14 +561,14 @@ export async function markQueueNotificationReadAction(
 
   const { data: notif } = await supabaseAdmin
     .from("notification_queue")
-    .select("target_user_id, recipient_id, entity_type, entity_id, action_type, actor, payload")
+    .select("target_user_id, recipient_id, payload")
     .eq("id", notificationId)
     .maybeSingle();
 
   if (!notif) {
     await supabaseAdmin
       .from("task_notifications")
-      .update({ is_read: true })
+      .delete()
       .eq("id", notificationId)
       .eq("user_id", user.id);
     return;
@@ -560,28 +582,15 @@ export async function markQueueNotificationReadAction(
     throw new Error("Unauthorized");
   }
 
-  await supabaseAdmin.from("notification_queue").update({ is_read: true }).eq("id", notificationId);
+  // Delete immediately on read so the notification tables stay lean.
+  await supabaseAdmin.from("notification_queue").delete().eq("id", notificationId);
   if ((notif as any).payload?.id) {
     await supabaseAdmin
       .from("task_notifications")
-      .update({ is_read: true })
+      .delete()
       .eq("id", (notif as any).payload.id)
       .eq("user_id", user.id);
   }
-
-  try {
-    await supabaseAdmin.from("notification_history").insert([
-      {
-        original_notification_id:
-          notificationId.length === 36 ? notificationId : "00000000-0000-0000-0000-000000000001",
-        entity_type: notif.entity_type || "task",
-        entity_id: notif.entity_id || "SYS",
-        action_type: notif.action_type || "read",
-        actor: notif.actor || "System",
-        target_user_id: notif.target_user_id || notif.recipient_id || user.id,
-      },
-    ]);
-  } catch {}
 }
 
 export async function markAllQueueNotificationsReadAction() {
@@ -595,14 +604,12 @@ export async function markAllQueueNotificationsReadAction() {
   await Promise.all([
     supabaseAdmin
       .from("notification_queue")
-      .update({ is_read: true })
-      .or(`target_user_id.eq.${user.id},recipient_id.eq.${user.id}`)
-      .eq("is_read", false),
+      .delete()
+      .or(`target_user_id.eq.${user.id},recipient_id.eq.${user.id}`),
     supabaseAdmin
       .from("task_notifications")
-      .update({ is_read: true })
-      .eq("user_id", user.id)
-      .eq("is_read", false),
+      .delete()
+      .eq("user_id", user.id),
   ]);
 
   try {
@@ -617,9 +624,8 @@ export async function markAllQueueNotificationsReadAction() {
     if (rCode === "SUPER_ADMIN") {
       await supabaseAdmin
         .from("notification_queue")
-        .update({ is_read: true })
-        .eq("target_user_id", "GLOBAL_OPS")
-        .eq("is_read", false);
+        .delete()
+        .eq("target_user_id", "GLOBAL_OPS");
     }
   } catch {}
 }
