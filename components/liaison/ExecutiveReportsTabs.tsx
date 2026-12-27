@@ -33,7 +33,7 @@ export function ExecutiveReportsTabs({ data }: { data: CommandCenterData }) {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(active ? "none" : t.id)}
-                className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium transition-colors sm:min-h-[36px] ${
+                className={`inline-flex h-[var(--control-h,36px)] shrink-0 items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors ${
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-surface text-subtle hover:bg-surface-hover"

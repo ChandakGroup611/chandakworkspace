@@ -995,7 +995,7 @@ export function ReportsClient({
               role="tab"
               aria-selected={tab === k}
               onClick={() => selectTab(k)}
-              className={`min-h-[40px] shrink-0 rounded-full border px-3.5 text-[13px] font-medium sm:min-h-[36px] ${
+              className={`inline-flex h-[var(--control-h,36px)] shrink-0 items-center rounded-full border px-3.5 text-[13px] font-medium transition-colors ${
                 tab === k
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-surface text-subtle hover:bg-surface-hover"
@@ -1120,7 +1120,7 @@ export function ReportsClient({
                   key={preset.id}
                   type="button"
                   onClick={() => setRange(preset.id)}
-                  className={`h-8 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
+                  className={`inline-flex h-[var(--control-h,36px)] items-center rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
                     range === preset.id
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-surface text-subtle hover:bg-surface-hover"
@@ -1136,7 +1136,7 @@ export function ReportsClient({
                   type="month"
                   value={month}
                   onChange={(e) => setMonth(e.target.value)}
-                  className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                  className="h-[var(--control-h,36px)] rounded-md border border-border bg-surface px-2 text-[12.5px]"
                 />
               )}
               {range === "custom" && (
@@ -1147,7 +1147,7 @@ export function ReportsClient({
                     type="date"
                     value={customFrom}
                     onChange={(e) => setCustomFrom(e.target.value)}
-                    className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                    className="h-[var(--control-h,36px)] rounded-md border border-border bg-surface px-2 text-[12.5px]"
                   />
                   <span className="text-[12px] text-muted">to</span>
                   <input
@@ -1156,7 +1156,7 @@ export function ReportsClient({
                     type="date"
                     value={customTo}
                     onChange={(e) => setCustomTo(e.target.value)}
-                    className="h-8 rounded-md border border-border bg-surface px-2 text-[12px]"
+                    className="h-[var(--control-h,36px)] rounded-md border border-border bg-surface px-2 text-[12.5px]"
                   />
                 </div>
               )}
@@ -1164,20 +1164,20 @@ export function ReportsClient({
             <div className="flex flex-wrap items-center gap-1.5">
               <AppButton
                 type="button"
-                size="sm"
+                size="md"
                 variant="outline"
                 onClick={saveCurrentFilter}
-                leftIcon={<BookmarkCheck className="h-3.5 w-3.5" />}
+                leftIcon={<BookmarkCheck className="h-4 w-4" />}
               >
                 {savedNotice ? "Saved!" : "Save filter"}
               </AppButton>
               {activeFilterCount > 0 && (
                 <AppButton
                   type="button"
-                  size="sm"
+                  size="md"
                   variant="outline"
                   onClick={resetFilters}
-                  leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                  leftIcon={<RotateCcw className="h-4 w-4" />}
                 >
                   Reset
                 </AppButton>
@@ -1200,7 +1200,7 @@ export function ReportsClient({
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={`Search ${TITLES[tab].tab.toLowerCase()}...`}
-              className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13px] text-foreground focus:border-primary focus:outline-none sm:h-9"
+              className="h-[var(--control-h,36px)] w-full rounded-[var(--radius-button)] border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none"
             />
           </label>
 
