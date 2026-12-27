@@ -974,13 +974,15 @@ export function MilestoneEditorPage({
                   ))}
                 </select>
               </Field>
-              <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+              <div className="grid gap-4 sm:col-span-2 sm:grid-cols-4">
                 <Field
                   label={isEditingMilestone ? "Start date (Frozen)" : "Start date"}
                   required
                   hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : isEditingMilestone ? "Locked after creation" : undefined}
                 >
                   <input
+                    id="milestone-start-date"
+                    name="start_date"
                     type="date"
                     min={parentMinStart}
                     disabled={isEditingMilestone}
@@ -989,17 +991,59 @@ export function MilestoneEditorPage({
                     value={d.start_date}
                     onChange={(e) => {
                       const nextStart = e.target.value;
-                      setBaselineBounds((b) => ({ ...b, start: nextStart || b.start }));
-                      setD((p) => ({ ...p, start_date: nextStart }));
+                      const currentDays = computeInclusiveDurationDays(d.start_date, d.end_date);
+                      const nextEnd = nextStart && currentDays && currentDays > 0
+                        ? addDaysYYYYMMDD(nextStart, currentDays - 1) || d.end_date
+                        : d.end_date;
+                      setBaselineBounds((b) => ({
+                        start: nextStart || b.start,
+                        end: nextEnd || b.end,
+                      }));
+                      setD((p) => ({ ...p, start_date: nextStart, end_date: nextEnd }));
+                    }}
+                  />
+                </Field>
+                <Field
+                  label={isEditingMilestone ? "Days (Frozen)" : "Days"}
+                  hint="Inclusive duration"
+                >
+                  <input
+                    id="milestone-duration-days"
+                    name="duration_days"
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    disabled={isEditingMilestone || !d.start_date}
+                    placeholder="e.g. 15"
+                    className={`${fieldClass} tabular-nums ${isEditingMilestone || !d.start_date ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    value={
+                      d.start_date && d.end_date && d.end_date >= d.start_date
+                        ? String(computeInclusiveDurationDays(d.start_date, d.end_date) || "")
+                        : ""
+                    }
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (!raw) {
+                        setD((p) => ({ ...p, end_date: "" }));
+                        return;
+                      }
+                      const days = Math.max(1, Math.floor(Number(raw)));
+                      if (!Number.isFinite(days) || !d.start_date) return;
+                      const nextEnd = addDaysYYYYMMDD(d.start_date, days - 1) || "";
+                      setBaselineBounds((b) => ({ ...b, end: nextEnd || b.end }));
+                      setD((p) => ({ ...p, end_date: nextEnd }));
                     }}
                   />
                 </Field>
                 <Field
                   label={isEditingMilestone ? "End / Due date (Frozen)" : "End date"}
                   required
-                  hint={isEditingMilestone ? "Use Extend due date below to move" : "When it must be achieved. Moving stages past this date requests approval."}
+                  hint={isEditingMilestone ? "Use Extend due date below to move" : "Auto-updates when Days changes."}
                 >
                   <input
+                    id="milestone-end-date"
+                    name="end_date"
                     type="date"
                     min={d.start_date || undefined}
                     disabled={isEditingMilestone}

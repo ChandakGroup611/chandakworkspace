@@ -4,12 +4,12 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowLeft, ArrowRight, CalendarClock } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { requestLiaisonDateExtension } from "@/lib/actions/liaison-daily";
-import { diffCalendarDays } from "@/lib/liaison/constants";
+import { addDaysYYYYMMDD, diffCalendarDays } from "@/lib/liaison/constants";
 import { Field, fieldClass, fmtDate } from "./bits";
 
 export interface ExtendDueDateTaskInfo {
@@ -129,11 +129,30 @@ export function ExtendDueDateForm({ task }: { task: ExtendDueDateTaskInfo }) {
               className={`${fieldClass} ${!extendOptIn ? "cursor-not-allowed bg-sunken opacity-60" : ""}`}
             />
           </Field>
-          <Field label="Requested extension">
-            <div className="flex h-10 items-center gap-2 rounded-md border border-border bg-sunken px-3 text-[13.5px] font-semibold tabular-nums text-heading sm:h-9">
-              <CalendarClock className="h-4 w-4 text-primary" />
-              {deltaDays > 0 ? `+${deltaDays} day${deltaDays === 1 ? "" : "s"}` : "Select a date after current due date"}
-            </div>
+          <Field label="Extension days" hint="Auto-calculates new due date.">
+            <input
+              id="extend-due-days"
+              name="extension_days"
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              disabled={!extendOptIn}
+              placeholder="e.g. 7"
+              value={deltaDays > 0 ? String(deltaDays) : ""}
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                if (!raw) {
+                  setRequestedDueDate(task.due_date);
+                  return;
+                }
+                const days = Math.max(1, Math.floor(Number(raw)));
+                if (!Number.isFinite(days)) return;
+                const nextDue = addDaysYYYYMMDD(task.due_date, days);
+                if (nextDue) setRequestedDueDate(nextDue);
+              }}
+              className={`${fieldClass} tabular-nums ${!extendOptIn ? "cursor-not-allowed bg-sunken opacity-60" : ""}`}
+            />
           </Field>
         </div>
 
