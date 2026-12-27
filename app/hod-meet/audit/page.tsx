@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
@@ -12,6 +13,7 @@ export const metadata = { title: "Audit log · Leadership Action Meeting · Chan
 const AREAS = ["Tasks", "Project", "Files", "Import", "Settings", "Holidays", "Masters", "Groups", "Reassign", "Recycle bin"];
 
 export default async function HodAuditPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_AUDIT_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const days = [7, 30, 90, 365].includes(Number(sp.days)) ? Number(sp.days) : 30;
   const [res, lookups] = await Promise.all([getHodAuditLog({ project: sp.project, area: sp.area, days }), getHodLookups()]);

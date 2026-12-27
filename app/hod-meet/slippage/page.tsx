@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Slippage · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodSlippagePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_SLIPPAGE_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const open = sp.show !== "all";
   const res = await getHodSlippage({ open, project: sp.project });

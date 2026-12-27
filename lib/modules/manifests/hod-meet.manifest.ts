@@ -7,9 +7,11 @@ import type { ModuleManifest } from "../types";
  * A task's owner can always post updates and change its status, whatever their role
  * (in Zoho, 7 "Read Only" users owned 116 open tasks they could not update).
  */
-const VIEW = ["HOD_MEET_VIEW"];
+/** One view permission per sidebar page (owner, 27 Dec 2026), so access and roles can be set page by page. Home, Tasks and Projects use HOD_MEET_VIEW. */
+const PAGE_VIEWS = ["HOD_MEET_MILESTONES_VIEW", "HOD_MEET_CALENDAR_VIEW", "HOD_MEET_APPROVALS_VIEW", "HOD_MEET_MEETING_VIEW", "HOD_MEET_FEED_VIEW", "HOD_MEET_DASHBOARDS_VIEW", "HOD_MEET_PORTFOLIO_VIEW", "HOD_MEET_SLIPPAGE_VIEW", "HOD_MEET_WORKLOAD_VIEW", "HOD_MEET_REPORTS_VIEW", "HOD_MEET_TEAMS_VIEW", "HOD_MEET_TEMPLATES_VIEW"];
+const VIEW = ["HOD_MEET_VIEW", ...PAGE_VIEWS];
 const MEMBER = [...VIEW, "HOD_MEET_TASK_CREATE", "HOD_MEET_TASK_EDIT"];
-const MANAGER = [...MEMBER, "HOD_MEET_TASK_DELETE", "HOD_MEET_PROJECT_EDIT", "HOD_MEET_EXPORT"];
+const MANAGER = [...MEMBER, "HOD_MEET_TASK_DELETE", "HOD_MEET_PROJECT_EDIT", "HOD_MEET_EXPORT", "HOD_MEET_AUDIT_VIEW"];
 const ADMIN = [...MANAGER, "HOD_MEET_PROJECT_CREATE", "HOD_MEET_PROJECT_DELETE", "HOD_MEET_MANAGE"];
 
 const hodMeetManifest: ModuleManifest = {
@@ -42,25 +44,62 @@ const hodMeetManifest: ModuleManifest = {
     { code: "HOD_MEET_PROJECT_DELETE", name: "Delete projects", category: "DELETE", isSensitive: true },
     { code: "HOD_MEET_EXPORT", name: "Export to Excel", category: "EXPORT" },
     { code: "HOD_MEET_MANAGE", name: "Access settings and reminders", category: "ADMINISTER", isSensitive: true },
+    { code: "HOD_MEET_MILESTONES_VIEW", name: "Open Milestones", category: "VIEW" },
+    { code: "HOD_MEET_CALENDAR_VIEW", name: "Open Calendar", category: "VIEW" },
+    { code: "HOD_MEET_APPROVALS_VIEW", name: "Open Approvals", category: "VIEW" },
+    { code: "HOD_MEET_MEETING_VIEW", name: "Open Review meeting", category: "VIEW" },
+    { code: "HOD_MEET_FEED_VIEW", name: "Open Feed", category: "VIEW" },
+    { code: "HOD_MEET_DASHBOARDS_VIEW", name: "Open Dashboards", category: "VIEW" },
+    { code: "HOD_MEET_PORTFOLIO_VIEW", name: "Open Portfolio", category: "VIEW" },
+    { code: "HOD_MEET_SLIPPAGE_VIEW", name: "Open Slippage", category: "VIEW" },
+    { code: "HOD_MEET_WORKLOAD_VIEW", name: "Open Workload", category: "VIEW" },
+    { code: "HOD_MEET_REPORTS_VIEW", name: "Open Reports", category: "VIEW" },
+    { code: "HOD_MEET_TEAMS_VIEW", name: "Open Teams", category: "VIEW" },
+    { code: "HOD_MEET_TEMPLATES_VIEW", name: "Open Templates", category: "VIEW" },
+    { code: "HOD_MEET_AUDIT_VIEW", name: "Open Audit log", category: "VIEW" },
   ],
+  // Mirrors the sidebar: one group per sidebar section, one row per page.
   submodules: [
     {
-      code: "HOD_MEET_WORK",
-      name: "Projects and tasks",
+      code: "HOD_MEET_REVIEW",
+      name: "Leadership review",
       routePrefix: "/hod-meet",
       transactions: [
-        {
-          code: "HOD_MEET_PROJECTS",
-          name: "Project groups, projects, milestones and task lists",
-          routePath: "/hod-meet/projects",
-          actions: { view: VIEW, create: ["HOD_MEET_PROJECT_CREATE"], edit: ["HOD_MEET_PROJECT_EDIT"], delete: ["HOD_MEET_PROJECT_DELETE"] },
-        },
-        {
-          code: "HOD_MEET_TASKS",
-          name: "Tasks, updates and due date changes",
-          routePath: "/hod-meet/tasks",
-          actions: { view: VIEW, create: ["HOD_MEET_TASK_CREATE"], edit: ["HOD_MEET_TASK_EDIT"], delete: ["HOD_MEET_TASK_DELETE"], export: ["HOD_MEET_EXPORT"] },
-        },
+        { code: "HOD_MEET_HOME", name: "Home", routePath: "/hod-meet", actions: { view: ["HOD_MEET_VIEW"] } },
+        { code: "HOD_MEET_TASKS", name: "Tasks", routePath: "/hod-meet/tasks", actions: { view: ["HOD_MEET_VIEW"], create: ["HOD_MEET_TASK_CREATE"], edit: ["HOD_MEET_TASK_EDIT"], delete: ["HOD_MEET_TASK_DELETE"], export: ["HOD_MEET_EXPORT"] } },
+        { code: "HOD_MEET_PROJECTS", name: "Projects", routePath: "/hod-meet/projects", actions: { view: ["HOD_MEET_VIEW"], create: ["HOD_MEET_PROJECT_CREATE"], edit: ["HOD_MEET_PROJECT_EDIT"], delete: ["HOD_MEET_PROJECT_DELETE"] } },
+        { code: "HOD_MEET_MILESTONES", name: "Milestones", routePath: "/hod-meet/milestones", actions: { view: ["HOD_MEET_MILESTONES_VIEW"], edit: ["HOD_MEET_PROJECT_EDIT"] } },
+        { code: "HOD_MEET_CALENDAR", name: "Calendar", routePath: "/hod-meet/calendar", actions: { view: ["HOD_MEET_CALENDAR_VIEW"] } },
+        { code: "HOD_MEET_APPROVALS", name: "Approvals", routePath: "/hod-meet/approvals", actions: { view: ["HOD_MEET_APPROVALS_VIEW"], edit: ["HOD_MEET_PROJECT_EDIT"] } },
+        { code: "HOD_MEET_MEETING", name: "Review meeting", routePath: "/hod-meet/meeting", actions: { view: ["HOD_MEET_MEETING_VIEW"] } },
+        { code: "HOD_MEET_FEED", name: "Feed", routePath: "/hod-meet/feed", actions: { view: ["HOD_MEET_FEED_VIEW"] } },
+      ],
+    },
+    {
+      code: "HOD_MEET_INSIGHTS",
+      name: "Insights",
+      routePrefix: "/hod-meet",
+      transactions: [
+        { code: "HOD_MEET_DASHBOARDS", name: "Dashboards", routePath: "/hod-meet/dashboards", actions: { view: ["HOD_MEET_DASHBOARDS_VIEW"] } },
+        { code: "HOD_MEET_PORTFOLIO", name: "Portfolio", routePath: "/hod-meet/portfolio", actions: { view: ["HOD_MEET_PORTFOLIO_VIEW"] } },
+        { code: "HOD_MEET_SLIPPAGE", name: "Slippage", routePath: "/hod-meet/slippage", actions: { view: ["HOD_MEET_SLIPPAGE_VIEW"] } },
+        { code: "HOD_MEET_WORKLOAD", name: "Workload", routePath: "/hod-meet/workload", actions: { view: ["HOD_MEET_WORKLOAD_VIEW"] } },
+        { code: "HOD_MEET_REPORTS", name: "Reports", routePath: "/hod-meet/reports", actions: { view: ["HOD_MEET_REPORTS_VIEW"], export: ["HOD_MEET_EXPORT"] } },
+      ],
+    },
+    {
+      code: "HOD_MEET_SETUP",
+      name: "Setup",
+      routePrefix: "/hod-meet",
+      transactions: [
+        { code: "HOD_MEET_IMPORT", name: "Import tasks", routePath: "/hod-meet/import", actions: { create: ["HOD_MEET_TASK_CREATE"] } },
+        { code: "HOD_MEET_REASSIGN", name: "Reassign tasks", routePath: "/hod-meet/reassign", actions: { edit: ["HOD_MEET_TASK_EDIT"] } },
+        { code: "HOD_MEET_BIN", name: "Recycle bin", routePath: "/hod-meet/bin", actions: { delete: ["HOD_MEET_TASK_DELETE"] } },
+        { code: "HOD_MEET_TEAMS", name: "Teams", routePath: "/hod-meet/teams", actions: { view: ["HOD_MEET_TEAMS_VIEW"], edit: ["HOD_MEET_MANAGE"] } },
+        { code: "HOD_MEET_TEMPLATES", name: "Templates", routePath: "/hod-meet/templates", actions: { view: ["HOD_MEET_TEMPLATES_VIEW"], create: ["HOD_MEET_PROJECT_CREATE"] } },
+        { code: "HOD_MEET_SETTINGS", name: "Settings", routePath: "/hod-meet/settings", actions: { edit: ["HOD_MEET_MANAGE"] } },
+        { code: "HOD_MEET_ACCESS", name: "Access and roles", routePath: "/hod-meet/settings/rbac", actions: { edit: ["HOD_MEET_MANAGE"] } },
+        { code: "HOD_MEET_AUDIT", name: "Audit log", routePath: "/hod-meet/audit", actions: { view: ["HOD_MEET_AUDIT_VIEW"] } },
       ],
     },
   ],

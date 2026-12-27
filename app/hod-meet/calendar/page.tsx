@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Flag } from "lucide-react";
 import ListFilters from "@/components/hod-meet/shared/ListFilters";
@@ -31,6 +32,7 @@ function Item({ it }: { it: HodCalendarItem }) {
 }
 
 export default async function HodCalendarPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_CALENDAR_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const today = todayIST();
   const month = /^\d{4}-\d{2}$/.test(sp.month || "") ? sp.month! : today.slice(0, 7);

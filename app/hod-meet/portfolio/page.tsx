@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
@@ -67,6 +68,7 @@ function Breakdown({ rows }: { rows: { label: string; projects: number; open: nu
 }
 
 export default async function HodPortfolioPage() {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_PORTFOLIO_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const res = await getHodPortfolio();
   if (!res.success) return <ErrorState message={res.error} />;
   const d = res.data;

@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -12,6 +13,7 @@ export const metadata = { title: "Feed · Leadership Action Meeting · Chandak W
 const KIND_LABEL = { post: "Project post", update: "Task update", change: "Change" } as const;
 
 export default async function HodFeedPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_FEED_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const [res, lookups] = await Promise.all([listHodFeedAll({ project: sp.project, kind: sp.kind, before: sp.before }), getHodLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;

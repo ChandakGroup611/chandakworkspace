@@ -2677,7 +2677,7 @@ export interface HodAuditRow {
 export async function getHodAuditLog(filters: { project?: string; area?: string; days?: number } = {}): Promise<Result<{ rows: HodAuditRow[]; ready: boolean }>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
-  if (!has(ctx, "HOD_MEET_PROJECT_EDIT")) return fail("Only project managers and admins can see the audit log.");
+  if (!has(ctx, "HOD_MEET_AUDIT_VIEW") && !has(ctx, "HOD_MEET_PROJECT_EDIT")) return fail("You don't have access to the audit log.");
   const days = Math.min(Math.max(Number(filters.days) || 30, 1), 365);
   const since = new Date(Date.now() - days * 86400000).toISOString();
   const projects = await scopedProjects(ctx);

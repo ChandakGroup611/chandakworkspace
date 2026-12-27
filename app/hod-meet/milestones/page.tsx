@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -18,6 +19,7 @@ function EndNote({ m }: { m: HodMilestoneRow }) {
 }
 
 export default async function HodMilestonesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_MILESTONES_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const status = sp.status || "active";
   const [res, lookups] = await Promise.all([listHodMilestonesAll({ status, owner: sp.owner, project: sp.project }), getHodLookups()]);

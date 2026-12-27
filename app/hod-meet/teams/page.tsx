@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TeamsList } from "@/components/hod-meet/Teams";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Teams · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodTeamsPage() {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_TEAMS_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const [res, lookups] = await Promise.all([listHodTeams(), getHodLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const l = lookups.success ? lookups.data : { projects: [], people: [] };

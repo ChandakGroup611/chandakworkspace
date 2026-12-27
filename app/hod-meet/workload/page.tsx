@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -21,6 +22,7 @@ function Cell({ n, max, href, danger }: { n: number; max: number; href: string; 
 }
 
 export default async function HodWorkloadPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_WORKLOAD_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const res = await getHodWorkload({ project: sp.project, group: sp.group });
   if (!res.success) return <ErrorState message={res.error} />;
