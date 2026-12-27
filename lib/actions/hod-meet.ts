@@ -168,7 +168,8 @@ async function nameMap(ids: (string | null | undefined)[]): Promise<Map<string, 
 }
 
 /** Projects the person can see (not deleted), with group names. */
-async function scopedProjects(ctx: HodContext) {
+const scopedProjects = cache(scopedProjectsUncached);
+async function scopedProjectsUncached(ctx: HodContext) {
   let q = supabaseAdmin
     .from("hod_projects")
     .select("*")
@@ -180,7 +181,8 @@ async function scopedProjects(ctx: HodContext) {
   return data || [];
 }
 
-async function readGroups(): Promise<HodGroup[]> {
+const readGroups = cache(readGroupsUncached);
+async function readGroupsUncached(): Promise<HodGroup[]> {
   const { data } = await supabaseAdmin.from("hod_groups").select("id, name, sort_order").eq("is_deleted", false).order("sort_order").order("name");
   return (data || []) as HodGroup[];
 }
@@ -247,7 +249,8 @@ interface HodCalendars {
   byCompany: Map<string, string[]>;
 }
 
-async function loadCalendars(): Promise<HodCalendars> {
+const loadCalendars = cache(loadCalendarsUncached);
+async function loadCalendarsUncached(): Promise<HodCalendars> {
   const off: HodCalendars = { on: false, patterns: DEFAULT_WEEKLY_OFF, byCompany: new Map() };
   const { data: st, error } = await supabaseAdmin.from("hod_settings").select("weekly_off, working_days_on").eq("id", 1).maybeSingle();
   if (error || !st || st.working_days_on === false) return off;
@@ -276,39 +279,39 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     if (done) e.done++;
     m.set(k, e);
   };
-  if (cals.on) {
-    const pids = Array.from(new Set(rows.map((r) => r.project_id)));
-    const { data: pc } = await supabaseAdmin.from("hod_projects").select("id, company_id").in("id", pids);
-    (pc || []).forEach((p: { id: string; company_id: string | null }) => companyOf.set(p.id, p.company_id));
-  }
   const ids = rows.map((r) => r.id);
   const listIds = Array.from(new Set(rows.map((r) => r.tasklist_id).filter(Boolean) as string[]));
   const helpers: { task_id: string; user_id: string }[] = [];
   const counts = new Map<string, number>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const part = ids.slice(i, i + 200);
-    const [h, c] = await Promise.all([
-      supabaseAdmin.from("hod_task_helpers").select("task_id, user_id").in("task_id", part),
-      supabaseAdmin.from("hod_task_comments").select("task_id").eq("is_deleted", false).in("task_id", part),
-    ]);
-    helpers.push(...((h.data || []) as { task_id: string; user_id: string }[]));
-    const hc = await supabaseAdmin.from("hod_tasks").select("id, health, health_note, health_at").in("id", part);
-    if (!hc.error) (hc.data || []).forEach((x: { id: string; health: string | null; health_note: string | null; health_at: string | null }) => health.set(x.id, x));
-    (c.data || []).forEach((x: { task_id: string }) => counts.set(x.task_id, (counts.get(x.task_id) || 0) + 1));
-    const [sb, ck, rp] = await Promise.all([
-      supabaseAdmin.from("hod_tasks").select("parent_task_id, status").eq("is_deleted", false).in("parent_task_id", part),
-      supabaseAdmin.from("hod_task_checklist").select("task_id, is_done").in("task_id", part),
-      supabaseAdmin.from("hod_tasks").select("id, repeat_every").in("id", part),
-    ]);
-    (sb.data || []).forEach((x: { parent_task_id: string; status: string }) => bump(subs, x.parent_task_id, isDone(x.status)));
-    if (!ck.error) (ck.data || []).forEach((x: { task_id: string; is_done: boolean }) => bump(checks, x.task_id, x.is_done));
-    if (!rp.error) (rp.data || []).forEach((x: { id: string; repeat_every: string | null }) => repeat.set(x.id, x.repeat_every));
-  }
   const lists = new Map<string, string>();
-  for (let i = 0; i < listIds.length; i += 200) {
-    const { data } = await supabaseAdmin.from("hod_tasklists").select("id, name").in("id", listIds.slice(i, i + 200));
-    (data || []).forEach((l: { id: string; name: string }) => lists.set(l.id, l.name));
-  }
+  // every part and every lookup at the same time (they were one after another: about 14 round trips for 600 tasks)
+  const parts: string[][] = [];
+  for (let i = 0; i < ids.length; i += 200) parts.push(ids.slice(i, i + 200));
+  const listParts: string[][] = [];
+  for (let i = 0; i < listIds.length; i += 200) listParts.push(listIds.slice(i, i + 200));
+  const pids = Array.from(new Set(rows.map((r) => r.project_id)));
+  await Promise.all([
+    cals.on
+      ? supabaseAdmin.from("hod_projects").select("id, company_id").in("id", pids).then(({ data: pc }) => (pc || []).forEach((p: { id: string; company_id: string | null }) => companyOf.set(p.id, p.company_id)))
+      : Promise.resolve(),
+    ...listParts.map((part) => supabaseAdmin.from("hod_tasklists").select("id, name").in("id", part).then(({ data }) => (data || []).forEach((l: { id: string; name: string }) => lists.set(l.id, l.name)))),
+    ...parts.map(async (part) => {
+      const [h, c, hc, sb, ck, rp] = await Promise.all([
+        supabaseAdmin.from("hod_task_helpers").select("task_id, user_id").in("task_id", part),
+        supabaseAdmin.from("hod_task_comments").select("task_id").eq("is_deleted", false).in("task_id", part),
+        supabaseAdmin.from("hod_tasks").select("id, health, health_note, health_at").in("id", part),
+        supabaseAdmin.from("hod_tasks").select("parent_task_id, status").eq("is_deleted", false).in("parent_task_id", part),
+        supabaseAdmin.from("hod_task_checklist").select("task_id, is_done").in("task_id", part),
+        supabaseAdmin.from("hod_tasks").select("id, repeat_every").in("id", part),
+      ]);
+      helpers.push(...((h.data || []) as { task_id: string; user_id: string }[]));
+      if (!hc.error) (hc.data || []).forEach((x: { id: string; health: string | null; health_note: string | null; health_at: string | null }) => health.set(x.id, x));
+      (c.data || []).forEach((x: { task_id: string }) => counts.set(x.task_id, (counts.get(x.task_id) || 0) + 1));
+      (sb.data || []).forEach((x: { parent_task_id: string; status: string }) => bump(subs, x.parent_task_id, isDone(x.status)));
+      if (!ck.error) (ck.data || []).forEach((x: { task_id: string; is_done: boolean }) => bump(checks, x.task_id, x.is_done));
+      if (!rp.error) (rp.data || []).forEach((x: { id: string; repeat_every: string | null }) => repeat.set(x.id, x.repeat_every));
+    }),
+  ]);
   const names = await nameMap([...rows.map((r) => r.owner_id), ...helpers.map((h) => h.user_id)]);
   const teamIds = Array.from(new Set(rows.map((r) => r.team_id).filter(Boolean))) as string[];
   const teamName = new Map<string, string>();

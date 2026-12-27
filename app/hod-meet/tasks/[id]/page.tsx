@@ -1,4 +1,4 @@
-import React from "react";
+import React, { cache } from "react";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TaskRecord } from "@/components/hod-meet/TaskRecord";
 import { FollowersCard } from "@/components/hod-meet/FollowersCard";
@@ -12,15 +12,18 @@ import { getHodDependencies, getHodFollowers, getHodLookups, getHodTask, getHodS
 
 export const dynamic = "force-dynamic";
 
+// the title and the page both need the record: load it once per request
+const load = cache(getHodTask);
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const r = await getHodTask(id);
+  const r = await load(id);
   return { title: `${r.success ? `${r.data.task.code} ${r.data.task.title}` : "Task"} · Leadership Action Meeting · Chandak Workspace` };
 }
 
 export default async function HodTaskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const res = await getHodTask(id);
+  const res = await load(id);
   if (!res.success) return <ErrorState message={res.error} />;
   const [fol, lookups, filesRes, checkRes, depRes, photoRes, setupRes, remRes] = await Promise.all([getHodFollowers(id), res.data.can.edit ? getHodLookups(res.data.task.project_id) : Promise.resolve(null), listHodFiles({ taskId: id }), listHodChecklist(id), getHodDependencies(id), listHodPhotos(id), getHodSetup(), listHodReminders(id)]);
   const followers = fol.success ? (

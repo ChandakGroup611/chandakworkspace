@@ -1,4 +1,4 @@
-import React from "react";
+import React, { cache } from "react";
 import { FilesPanel } from "@/components/hod-meet/FilesPanel";
 import { SaveAsTemplateButton } from "@/components/hod-meet/Templates";
 import { ApprovalsTable } from "@/components/hod-meet/Approvals";
@@ -21,9 +21,12 @@ import { isDone } from "@/lib/hod-meet/constants";
 
 export const dynamic = "force-dynamic";
 
+// the title and the page both need the record: load it once per request
+const load = cache(getHodProject);
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const r = await getHodProject(id);
+  const r = await load(id);
   return { title: `${r.success ? r.data.project.name : "Project"} · Leadership Action Meeting · Chandak Workspace` };
 }
 
@@ -40,7 +43,7 @@ const TABS = [
 export default async function HodProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const [res, extrasRes, lookups, companyRes, filesRes, statusList, apprRes] = await Promise.all([getHodProject(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null), getHodLists(), sp.tab === "approvals" ? listHodApprovals({ project: id }) : Promise.resolve(null)]);
+  const [res, extrasRes, lookups, companyRes, filesRes, statusList, apprRes] = await Promise.all([load(id), getHodProjectExtras(id), getHodLookups(id), getHodProjectCompany(id), sp.tab === "files" ? listHodFiles({ projectId: id }) : Promise.resolve(null), getHodLists(), sp.tab === "approvals" ? listHodApprovals({ project: id }) : Promise.resolve(null)]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { project: p, tasklists, milestones, tasks, can, groups } = res.data;
   const extras = extrasRes.success ? extrasRes.data : null;
