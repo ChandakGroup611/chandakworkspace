@@ -6,7 +6,9 @@ import { toast } from "react-toastify";
 import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
 import { Card, fieldClass, fmtDate } from "@/components/hod-meet/bits";
-import { applyHodTemplate, deleteHodTemplate, saveHodProjectAsTemplate, type HodTemplate } from "@/lib/actions/hod-meet";
+import { applyHodTemplate, deleteHodTemplate, getHodTemplateBody, saveHodProjectAsTemplate, type HodTemplate, type TplBody } from "@/lib/actions/hod-meet";
+import { TemplateBuilder } from "@/components/hod-meet/TemplateBuilder";
+import { Plus } from "lucide-react";
 import type { HodGroup, HodPerson } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
@@ -79,7 +81,25 @@ export function TemplateList({ templates, canEdit, projects, groups, people }: {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // "new" = build one from scratch; a template id = change that one
+  const [building, setBuilding] = useState<string | null>(null);
+  const [initial, setInitial] = useState<{ name: string; description: string | null; body: TplBody } | undefined>(undefined);
+  const edit = (id: string) =>
+    start(async () => {
+      const r = await getHodTemplateBody(id);
+      if (!r.success) return showActionError(r.error);
+      setInitial(r.data);
+      setBuilding(id);
+    });
   return (
+    <div className="space-y-3">
+      {canEdit && !building && (
+        <button type="button" onClick={() => { setInitial(undefined); setBuilding("new"); }} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+          <Plus className="h-4 w-4" /> New template
+        </button>
+      )}
+      {building && <TemplateBuilder key={building} id={building === "new" ? null : building} initial={building === "new" ? undefined : initial} onDone={() => setBuilding(null)} />}
+      {templates.length === 0 && !building && <p className="text-[13.5px] text-muted">No templates yet. Build one with New template, or open a project and choose Save as template.</p>}
     <div className="grid gap-3 lg:grid-cols-2">
       {templates.map((t) => (
         <Card key={t.id} title={t.name}>
@@ -88,6 +108,7 @@ export function TemplateList({ templates, canEdit, projects, groups, people }: {
           {canEdit && open !== t.id && (
             <div className="mt-3 flex gap-2">
               <button type="button" onClick={() => setOpen(t.id)} className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground sm:h-9">Use</button>
+              <button type="button" disabled={pending} onClick={() => edit(t.id)} className="inline-flex h-10 items-center rounded-md border border-border px-3 text-[13.5px] sm:h-9">Edit</button>
               <button
                 type="button"
                 disabled={pending}
@@ -108,6 +129,7 @@ export function TemplateList({ templates, canEdit, projects, groups, people }: {
           {open === t.id && <UseForm t={t} projects={projects} groups={groups} people={people} onDone={() => setOpen(null)} />}
         </Card>
       ))}
+    </div>
     </div>
   );
 }

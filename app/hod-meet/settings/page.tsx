@@ -9,6 +9,7 @@ import { BackupCard } from "@/components/hod-meet/BackupButton";
 import { ReasonTypesSettings } from "@/components/hod-meet/ReasonTypesSettings";
 import { SetupSettings } from "@/components/hod-meet/SetupSettings";
 import { MyAlerts } from "@/components/hod-meet/MyAlerts";
+import { SettingsSections } from "@/components/hod-meet/SettingsSections";
 import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodMyPrefs, getHodSettings, getHodSetup } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
@@ -25,13 +26,17 @@ export default async function HodSettingsPage() {
         breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Settings" }]}
         actions={can_edit ? <Link href="/hod-meet/settings/rbac" className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Access and roles</Link> : undefined}
       />
-      {mine.success && <MyAlerts prefs={mine.data} />}
-      <SettingsForm initial={s} canEdit={can_edit} />
-      {cal.success && <WorkingDaysSettings data={cal.data} />}
-      {reasons.success && <ReasonTypesSettings key={reasons.data.types.join("|")} types={reasons.data.types} ready={reasons.data.ready} canEdit={reasons.data.canEdit} />}
-      {masters.success && <MastersSettings data={masters.data} />}
-      {setup.success && <SetupSettings stages={setup.data.stages} customFields={setup.data.customFields} canEdit={setup.data.canEdit} />}
-      {reasons.success && reasons.data.canEdit && <BackupCard />}
+      <SettingsSections
+        sections={[
+          ...(mine.success ? [{ id: "alerts", title: "My alerts", hint: "What you hear about, and how often", content: <MyAlerts prefs={mine.data} /> }] : []),
+          { id: "general", title: "General", hint: "Module-wide rules", content: <SettingsForm initial={s} canEdit={can_edit} /> },
+          ...(cal.success ? [{ id: "calendar", title: "Working days and holidays", content: <WorkingDaysSettings data={cal.data} /> }] : []),
+          ...(reasons.success ? [{ id: "reasons", title: "Reasons for moving a due date", content: <ReasonTypesSettings key={reasons.data.types.join("|")} types={reasons.data.types} ready={reasons.data.ready} canEdit={reasons.data.canEdit} /> }] : []),
+          ...(masters.success ? [{ id: "lists", title: "Statuses, priorities and alerts", content: <MastersSettings data={masters.data} /> }] : []),
+          ...(setup.success ? [{ id: "setup", title: "Project stages and custom fields", content: <SetupSettings stages={setup.data.stages} customFields={setup.data.customFields} canEdit={setup.data.canEdit} /> }] : []),
+          ...(reasons.success && reasons.data.canEdit ? [{ id: "backup", title: "Backup", content: <BackupCard /> }] : []),
+        ]}
+      />
     </div>
   );
 }

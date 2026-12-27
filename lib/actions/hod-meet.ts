@@ -3636,7 +3636,7 @@ function day(d: string) {
 /* Phase 2: project templates                                          */
 /* ------------------------------------------------------------------ */
 
-interface TplTask {
+export interface TplTask {
   title: string;
   description: string | null;
   priority: string;
@@ -3646,7 +3646,7 @@ interface TplTask {
   checklist: string[];
   subtasks: TplTask[];
 }
-interface TplBody {
+export interface TplBody {
   lists: { name: string; tasks: TplTask[] }[];
   milestones: { name: string; start: number | null; end: number | null }[];
 }
@@ -3736,6 +3736,64 @@ export async function saveHodProjectAsTemplate(projectId: string, name: string, 
   await audit(ctx, "Templates", "Saved project as template", `${n} (${raw.length} tasks)`, projectId);
   revalidatePath("/hod-meet/templates");
   return ok({ id: data.id as string });
+}
+
+/** A template's task lists, tasks and milestones, for the template editor. */
+export async function getHodTemplateBody(id: string): Promise<Result<{ name: string; description: string | null; body: TplBody }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_PROJECT_CREATE")) return fail("Only people who can add projects can edit templates.");
+  const { data, error } = await supabaseAdmin.from("hod_templates").select("name, description, body").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (error || !data) return fail("Template not found.");
+  const body = (data.body || {}) as Partial<TplBody>;
+  return ok({ name: data.name as string, description: (data.description as string | null) || null, body: { lists: body.lists || [], milestones: body.milestones || [] } });
+}
+
+/** Creates a template from scratch (id null) or saves changes to one. Day numbers count from the project start (day 0). */
+export async function saveHodTemplate(id: string | null, input: { name: string; description?: string | null; body: TplBody }): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_PROJECT_CREATE")) return fail("Only people who can add projects can make templates.");
+  const n = String(input.name || "").trim();
+  if (!n || n.length > 120) return fail("Give the template a name of up to 120 characters.");
+  const num = (v: unknown, allowNull: boolean): number | null => {
+    if (v === null || v === undefined || v === "") return allowNull ? null : 0;
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(-3650, Math.min(3650, x)) : allowNull ? null : 0;
+  };
+  let count = 0;
+  const cleanTask = (t: Partial<TplTask>): TplTask | null => {
+    const title = String(t.title || "").trim().slice(0, 300);
+    if (!title) return null;
+    count++;
+    return {
+      title,
+      description: String(t.description || "").trim().slice(0, 5000) || null,
+      priority: String(t.priority || "None").slice(0, 40),
+      start: num(t.start, true),
+      due: num(t.due, false) as number,
+      checklist: (t.checklist || []).map((c) => String(c || "").trim().slice(0, 300)).filter(Boolean).slice(0, 100),
+      subtasks: (t.subtasks || []).map(cleanTask).filter(Boolean) as TplTask[],
+    };
+  };
+  const body: TplBody = {
+    lists: (input.body?.lists || [])
+      .map((l) => ({ name: String(l.name || "").trim().slice(0, 120), tasks: (l.tasks || []).map(cleanTask).filter(Boolean) as TplTask[] }))
+      .filter((l) => l.name || l.tasks.length),
+    milestones: (input.body?.milestones || [])
+      .map((m) => ({ name: String(m.name || "").trim().slice(0, 200), start: num(m.start, true), end: num(m.end, true) }))
+      .filter((m) => m.name),
+  };
+  if (count === 0) return fail("Add at least one task to the template.");
+  if (count > 2000) return fail("A template can hold up to 2,000 tasks.");
+  const row = { name: n, description: String(input.description || "").trim().slice(0, 1000) || null, body, task_count: count };
+  const res = id
+    ? await supabaseAdmin.from("hod_templates").update(row).eq("id", id).eq("is_deleted", false).select("id").single()
+    : await supabaseAdmin.from("hod_templates").insert({ ...row, created_by: ctx.userId, created_by_name: ctx.name }).select("id").single();
+  if (res.error) return fail(/hod_templates/.test(res.error.message) ? "Templates aren't set up in the database yet." : res.error.message);
+  await audit(ctx, "Templates", id ? "Changed template" : "Created template", `${n} (${count} tasks)`);
+  revalidatePath("/hod-meet/templates");
+  return ok({ id: res.data.id as string });
 }
 
 export async function deleteHodTemplate(id: string): Promise<Result<undefined>> {

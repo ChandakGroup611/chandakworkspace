@@ -11,8 +11,22 @@ import { downloadWorkbook } from "@/components/hod-meet/shared/excel";
 import { importHodTasks, type HodImportRow } from "@/lib/actions/hod-meet";
 import { useHodLists } from "@/components/hod-meet/ListsContext";
 
+/** What each column means, shown on the page and in the template's "How to fill" sheet. */
+function columnHelp(statuses: string[], priorities: string[]): { column: string; required: string; write: string }[] {
+  return [
+    { column: "Title *", required: "Required", write: "The task name, up to 300 characters." },
+    { column: "Task list", required: "Optional", write: "Name of the task list. A list that doesn't exist yet is created. Empty: no task list." },
+    { column: "Owner (email or name)", required: "Optional", write: "Email or full name of someone with access to this project. Empty: you are the owner." },
+    { column: "Start date", required: "Optional", write: "07 Dec 2026, 07-12-2026 or 2026-12-07." },
+    { column: "Due date", required: "Optional", write: "Same formats as the start date. Empty: no due date." },
+    { column: "Priority", required: "Optional", write: `One of: ${priorities.join(", ")}. Empty: None.` },
+    { column: "Status", required: "Optional", write: `One of: ${statuses.join(", ")}. Empty: Open.` },
+    { column: "Description", required: "Optional", write: "Any notes." },
+  ];
+}
+
 const COLS: { key: keyof HodImportRow; header: string; aliases: string[] }[] = [
-  { key: "title", header: "Title", aliases: ["title", "task", "task name", "name"] },
+  { key: "title", header: "Title *", aliases: ["title *", "title*", "title", "task", "task name", "name"] },
   { key: "task_list", header: "Task list", aliases: ["task list", "tasklist", "list"] },
   { key: "owner", header: "Owner (email or name)", aliases: ["owner", "owner (email or name)", "owner email", "assigned to", "assignee"] },
   { key: "start_date", header: "Start date", aliases: ["start date", "start"] },
@@ -155,6 +169,15 @@ export function ImportTasks({ projects, initialProject }: { projects: { id: stri
         </div>
       </Card>
       <Card title="How it works">
+        <p className="mb-2 text-[13px] text-subtle">Pick the project first, then upload the file. The project is not a column: one file fills one project.</p>
+        <table className="mb-3 w-full text-[12.5px]">
+          <thead><tr className="text-left text-muted"><th className="py-1 font-medium">Column</th><th className="py-1 font-medium">Needed</th></tr></thead>
+          <tbody className="divide-y divide-border">
+            {columnHelp(TASK_STATUSES, PRIORITIES).map((c) => (
+              <tr key={c.column} title={c.write}><td className="py-1 pr-2">{c.column}</td><td className={`py-1 ${c.required === "Required" ? "font-semibold text-danger-text" : "text-muted"}`}>{c.required}</td></tr>
+            ))}
+          </tbody>
+        </table>
         <ol className="list-decimal space-y-1.5 pl-4 text-[13px] text-subtle">
           <li>Download the template and fill one row per task.</li>
           <li>Owner is the person&apos;s email or full name. They must already have Leadership Action Meeting access to the project. Left empty, you are the owner.</li>
@@ -171,6 +194,11 @@ export function ImportTasks({ projects, initialProject }: { projects: { id: stri
                 name: "Tasks",
                 columns: COLS.map((c) => ({ header: c.header, key: c.key, width: c.key === "title" || c.key === "description" ? 36 : 20 })),
                 rows: [{ title: "Submit revised plan to authority", task_list: "Approvals", owner: "name@chandakgroup.com", start_date: "2027-01-04", due_date: "2027-01-20", priority: "High", status: "Open", description: "" }],
+              },
+              {
+                name: "How to fill",
+                columns: [{ header: "Column", key: "column", width: 26 }, { header: "Needed", key: "required", width: 12 }, { header: "What to write", key: "write", width: 80 }],
+                rows: columnHelp(TASK_STATUSES, PRIORITIES),
               },
             ])
           }
