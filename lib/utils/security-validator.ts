@@ -5,10 +5,13 @@
 
 // 1. DANGEROUS EXTENSION BLOCKLIST
 const BANNED_EXTENSIONS = new Set([
-  'exe', 'bat', 'cmd', 'sh', 'php', 'phtml', 'php3', 'php4', 'php5', 'phps',
-  'vbs', 'vbe', 'js', 'jse', 'ws', 'wsf', 'wsc', 'wsh', 'ps1', 'ps1xml', 'ps2',
+  'exe', 'bat', 'cmd', 'sh', 'bash', 'zsh', 'php', 'phtml', 'php3', 'php4', 'php5', 'phps',
+  'vbs', 'vbe', 'js', 'jse', 'mjs', 'cjs', 'ws', 'wsf', 'wsc', 'wsh', 'ps1', 'ps1xml', 'ps2',
   'msh', 'msh1', 'msh2', 'mshxml', 'msh1xml', 'msh2xml', 'scr', 'pif', 'com',
-  'dll', 'msi', 'hta', 'cpl', 'jar', 'gadget', 'inf', 'reg', 'jsp', 'asp', 'aspx', 'cgi'
+  'dll', 'msi', 'msp', 'hta', 'cpl', 'jar', 'apk', 'gadget', 'inf', 'reg', 'lnk', 'scf',
+  'jsp', 'asp', 'aspx', 'cgi', 'py', 'rb', 'pl', 'xhtml', 'shtml',
+  'docm', 'dotm', 'pptm', 'potm', 'ppam',
+  'iso', 'img', 'vhd', 'vhdx', 'dmg', 'app', 'pkg'
 ]);
 
 // 2. SAFE MAGIC BYTE SIGNATURES

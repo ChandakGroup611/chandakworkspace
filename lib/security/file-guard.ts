@@ -12,6 +12,11 @@ export const DANGEROUS_EXTENSIONS = new Set([
   "vbs", "vbe", "js", "jse", "ws", "wsf", "wsc", "wsh", "hta", "cpl", "msc", "inf", "reg", "scf", "lnk",
   // Dangerous System Binaries & Drivers
   "dll", "sys", "drv", "bin", "jar", "apk",
+  // Server-side & scriptable web formats
+  "php", "phtml", "php3", "php4", "php5", "phps", "jsp", "asp", "aspx", "cgi",
+  "mjs", "cjs", "py", "rb", "pl", "xhtml", "shtml",
+  // Word / PowerPoint macro-enabled templates & docs
+  "docm", "dotm", "pptm", "potm", "ppam",
   // Disk Images (often used for ransomware payload container smuggling)
   "iso", "img", "vhd", "vhdx"
 ]);
