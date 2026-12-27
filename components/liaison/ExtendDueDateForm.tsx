@@ -9,7 +9,8 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { requestLiaisonDateExtension } from "@/lib/actions/liaison-daily";
-import { addDaysYYYYMMDD, diffCalendarDays } from "@/lib/liaison/constants";
+import { diffCalendarDays } from "@/lib/liaison/constants";
+import { addDaysYYYYMMDD } from "@/lib/utils/date-utils";
 import { Field, fieldClass, fmtDate } from "./bits";
 
 export interface ExtendDueDateTaskInfo {
