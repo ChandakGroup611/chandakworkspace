@@ -10760,7 +10760,7 @@ export default function FleetDeskHost({
                       size="sm"
                       disabled={fetchingPortal || !newVehiclePlate.trim()}
                       onClick={() => handlePortalAutoFetch()}
-                      className="shrink-0 h-9 px-4 gap-1.5 text-xs font-semibold border border-border hover:border-theme-btn-primary text-foreground bg-surface shadow-xs"
+                      className="shrink-0 h-[var(--control-h,36px)] px-4 gap-1.5 text-xs font-semibold border border-border hover:border-theme-btn-primary text-foreground bg-surface shadow-xs"
                       title="Fetch vehicle specifications from RTO government portal"
                     >
                       {fetchingPortal ? (
@@ -10855,7 +10855,7 @@ export default function FleetDeskHost({
                       <MapPin className="h-3.5 w-3.5 text-success-text shrink-0" />
                       <span>State / UT</span>
                     </label>
-                    <div className="h-9 px-3 rounded-lg border border-border bg-surface flex items-center justify-between text-xs font-semibold text-foreground shadow-2xs">
+                    <div className="h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface flex items-center justify-between text-xs font-semibold text-foreground shadow-2xs">
                       <span className="truncate">{newPlateInfo.stateName || "State / UT"}</span>
                       <span className="px-2 py-0.5 rounded bg-info-soft text-info-text font-mono font-bold text-xs shrink-0 ml-1">
                         {newPlateInfo.stateCode || "IN"}
@@ -10869,7 +10869,7 @@ export default function FleetDeskHost({
                       <Hash className="h-3.5 w-3.5 text-theme-icon shrink-0" />
                       <span>RTO district code</span>
                     </label>
-                    <div className="h-9 px-3 rounded-lg border border-border bg-surface flex items-center justify-between text-xs font-semibold text-foreground shadow-2xs">
+                    <div className="h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface flex items-center justify-between text-xs font-semibold text-foreground shadow-2xs">
                       <span className="font-mono">{newPlateInfo.districtCode || "—"}</span>
                       <span className="text-xs text-muted-foreground truncate ml-1">{newPlateInfo.districtCity || "Passing Zone"}</span>
                     </div>
@@ -10881,7 +10881,7 @@ export default function FleetDeskHost({
                       <FileText className="h-3.5 w-3.5 text-warning-text shrink-0" />
                       <span>Registration series & sequence breakdown</span>
                     </label>
-                    <div className="h-9 px-3 rounded-lg border border-border bg-surface flex items-center justify-between text-xs font-semibold text-foreground font-mono shadow-2xs">
+                    <div className="h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface flex items-center justify-between text-xs font-semibold text-foreground font-mono shadow-2xs">
                       <span>Series: <strong className="text-foreground">{newPlateInfo.series || "Standard"}</strong></span>
                       <span className="px-2 py-0.5 rounded bg-sunken bg-surface border border-border text-xs font-bold">
                         Number: {newPlateInfo.vehicleNumber || "—"}
@@ -10895,7 +10895,7 @@ export default function FleetDeskHost({
                       <ShieldCheck className="h-3.5 w-3.5 text-info-text shrink-0" />
                       <span>High security registration plate (HSRP)</span>
                     </label>
-                    <label className="h-9 px-3 rounded-lg border border-border bg-surface flex items-center gap-2.5 cursor-pointer text-xs font-medium text-foreground hover:bg-sunken dark:hover:bg-surface transition-colors shadow-2xs">
+                    <label className="h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface flex items-center gap-2.5 cursor-pointer text-xs font-medium text-foreground hover:bg-sunken dark:hover:bg-surface transition-colors shadow-2xs">
                       <input 
                         type="checkbox" 
                         checked={newVehicleHsrp} 
@@ -11238,7 +11238,7 @@ export default function FleetDeskHost({
                     <Building2 className="h-3.5 w-3.5 text-info-text" />
                     <span>RTO passing authority (from section 1)</span>
                   </label>
-                  <div className="h-9 px-3 rounded-lg border border-border bg-sunken dark:bg-sunken flex items-center text-xs font-medium text-foreground truncate">
+                  <div className="h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-sunken dark:bg-sunken flex items-center text-xs font-medium text-foreground truncate">
                     {newVehicleRtoOffice || "Resolved under Section 1 above"}
                   </div>
                 </div>
@@ -11489,7 +11489,7 @@ export default function FleetDeskHost({
                           setNewVehicleGstPercent(val);
                           syncNewVehicleOnRoad({ gstPercent: val });
                         }}
-                        className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                        className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                       >
                         <option value={28}>28% (Standard Passenger / ICE)</option>
                         <option value={18}>18% (Commercial / Heavy Vehicles)</option>
@@ -11528,7 +11528,7 @@ export default function FleetDeskHost({
                           setNewVehicleCessPercent(val);
                           syncNewVehicleOnRoad({ cessPercent: val });
                         }}
-                        className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                        className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                       >
                         <option value={0}>0% (EV / standard commercial / none)</option>
                         <option value={1}>1% (Small Petrol &lt; 1200cc, &lt; 4m)</option>
@@ -11606,7 +11606,7 @@ export default function FleetDeskHost({
                                 setNewVehiclePreGstVatPercent(val);
                                 syncNewVehicleOnRoad({ preGstVatPercent: val });
                               }}
-                              className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                              className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                             >
                               <option value={0}>0% (None / Post-GST)</option>
                               <option value={12.5}>12.5% (Standard MVAT / Delhi VAT)</option>
@@ -11644,7 +11644,7 @@ export default function FleetDeskHost({
                                 setNewVehiclePreGstExcisePercent(val);
                                 syncNewVehicleOnRoad({ preGstExcisePercent: val });
                               }}
-                              className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                              className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                             >
                               <option value={0}>0% (None / Post-GST)</option>
                               <option value={12}>12% (Small Cars &lt; 4m)</option>
@@ -11682,7 +11682,7 @@ export default function FleetDeskHost({
                                 setNewVehiclePreGstBharatCessPercent(val);
                                 syncNewVehicleOnRoad({ preGstBharatCessPercent: val });
                               }}
-                              className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                              className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                             >
                               <option value={0}>0% (None)</option>
                               <option value={0.5}>0.5% (Swachh Bharat Cess)</option>
@@ -12552,7 +12552,7 @@ export default function FleetDeskHost({
                   <select 
                     value={newVehicleStatus}
                     onChange={(e) => setNewVehicleStatus(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
+                    className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
                   >
                     <option value="IN_STOCK">Available (in stock / pool)</option>
                     <option value="IN_SERVICE">On route / in service</option>
@@ -12587,7 +12587,7 @@ export default function FleetDeskHost({
                   <select 
                     value={newVehicleDriverId}
                     onChange={(e) => setNewVehicleDriverId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs text-foreground font-medium focus:outline-none focus:border-theme-btn-primary shadow-2xs"
+                    className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs text-foreground font-medium focus:outline-none focus:border-theme-btn-primary shadow-2xs"
                   >
                     <option value="">-- No driver assigned (pool vehicle) --</option>
                     {drivers.map(d => (
@@ -12630,7 +12630,7 @@ export default function FleetDeskHost({
                           setNewDocVendorName("");
                         }
                       }}
-                      className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
+                      className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
                     >
                       {VEHICLE_DOC_TYPES.map((t) => (
                         <option key={t.value} value={t.value}>{t.label}</option>
@@ -12786,7 +12786,7 @@ export default function FleetDeskHost({
                         >
                           <div className="flex items-start justify-between gap-2.5">
                             <div className="flex items-start gap-3 min-w-0 flex-1">
-                              <div className="h-9 w-9 rounded-lg bg-sunken bg-surface flex items-center justify-center border border-border/80 shrink-0 mt-0.5">
+                              <div className="h-[var(--control-h,36px)] w-9 rounded-lg bg-sunken bg-surface flex items-center justify-center border border-border/80 shrink-0 mt-0.5">
                                 {renderAttachmentIcon(doc.file_type || resolveMimeFromName(doc.file_name), doc.file_name)}
                               </div>
                               <div className="min-w-0 flex-1 space-y-1">
@@ -17072,7 +17072,7 @@ export default function FleetDeskHost({
                 <select
                   value={partsItemTypeFilter}
                   onChange={(e) => setPartsItemTypeFilter(e.target.value)}
-                  className="h-9 text-xs px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                  className="h-[var(--control-h,36px)] text-xs px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                 >
                   <option value="ALL">All item types</option>
                   <option value="SPARE_PART">Spare parts</option>
@@ -17592,7 +17592,7 @@ export default function FleetDeskHost({
                 <select
                   value={vendorStatusFilter}
                   onChange={(e) => setVendorStatusFilter(e.target.value)}
-                  className="h-9 text-xs px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                  className="h-[var(--control-h,36px)] text-xs px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                 >
                   <option value="ALL">All statuses ({insuranceVendors.length})</option>
                   <option value="ACTIVE">Active only ({insuranceVendors.filter(v => v.is_active !== false).length})</option>
@@ -17867,7 +17867,7 @@ export default function FleetDeskHost({
                 <select
                   value={salesTypeFilter}
                   onChange={(e) => setSalesTypeFilter(e.target.value)}
-                  className="h-9 px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
+                  className="h-[var(--control-h,36px)] px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
                 >
                   <option value="ALL">All disposal types</option>
                   <option value="Full Sale">Full Sale</option>
@@ -18834,7 +18834,7 @@ export default function FleetDeskHost({
                       size="sm"
                       disabled={fetchingEditPortal || !editVehiclePlate.trim()}
                       onClick={() => handleEditPortalAutoFetch()}
-                      className="shrink-0 h-9 px-3.5 gap-1.5 text-xs font-semibold border border-border hover:border-theme-btn-primary/40 text-foreground bg-surface shadow-xs"
+                      className="shrink-0 h-[var(--control-h,36px)] px-3.5 gap-1.5 text-xs font-semibold border border-border hover:border-theme-btn-primary/40 text-foreground bg-surface shadow-xs"
                       title="Re-fetch vehicle specifications from RTO government portal"
                     >
                       {fetchingEditPortal ? (
@@ -19442,7 +19442,7 @@ export default function FleetDeskHost({
                             setEditVehicleGstPercent(val);
                             syncEditVehicleOnRoad({ gstPercent: val });
                           }}
-                          className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                          className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                         >
                           <option value={28}>28% (Standard Passenger / ICE)</option>
                           <option value={18}>18% (Commercial / Heavy Vehicles)</option>
@@ -19481,7 +19481,7 @@ export default function FleetDeskHost({
                             setEditVehicleCessPercent(val);
                             syncEditVehicleOnRoad({ cessPercent: val });
                           }}
-                          className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                          className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                         >
                           <option value={0}>0% (EV / standard commercial / none)</option>
                           <option value={1}>1% (Small Petrol &lt; 1200cc, &lt; 4m)</option>
@@ -19559,7 +19559,7 @@ export default function FleetDeskHost({
                                   setEditVehiclePreGstVatPercent(val);
                                   syncEditVehicleOnRoad({ preGstVatPercent: val });
                                 }}
-                                className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                                className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                               >
                                 <option value={0}>0% (None / Post-GST)</option>
                                 <option value={12.5}>12.5% (Standard MVAT / Delhi VAT)</option>
@@ -19597,7 +19597,7 @@ export default function FleetDeskHost({
                                   setEditVehiclePreGstExcisePercent(val);
                                   syncEditVehicleOnRoad({ preGstExcisePercent: val });
                                 }}
-                                className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                                className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                               >
                                 <option value={0}>0% (None / Post-GST)</option>
                                 <option value={12}>12% (Small Cars &lt; 4m)</option>
@@ -19635,7 +19635,7 @@ export default function FleetDeskHost({
                                   setEditVehiclePreGstBharatCessPercent(val);
                                   syncEditVehicleOnRoad({ preGstBharatCessPercent: val });
                                 }}
-                                className="w-full h-9 px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
+                                className="w-full h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground text-xs focus:ring-2 focus:ring-theme-btn-primary/30"
                               >
                                 <option value={0}>0% (None)</option>
                                 <option value={0.5}>0.5% (Swachh Bharat Cess)</option>
@@ -20035,7 +20035,7 @@ export default function FleetDeskHost({
                     <select 
                       value={editVehicleStatus}
                       onChange={(e) => setEditVehicleStatus(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-semibold"
+                      className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-semibold"
                     >
                       <option value="IN_STOCK">Available (In Stock)</option>
                       <option value="IN_SERVICE">On route / in service</option>
@@ -20071,7 +20071,7 @@ export default function FleetDeskHost({
                     <select 
                       value={editVehicleDriverId}
                       onChange={(e) => setEditVehicleDriverId(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
+                      className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs"
                     >
                       <option value="">-- No driver assigned --</option>
                       {drivers.map(d => (
@@ -20506,7 +20506,7 @@ export default function FleetDeskHost({
                           setEditDocVendorName("");
                         }
                       }}
-                      className="w-full h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
+                      className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-foreground focus:outline-none focus:border-theme-btn-primary shadow-2xs"
                     >
                       {VEHICLE_DOC_TYPES.map((t) => (
                         <option key={t.value} value={t.value}>{t.label}</option>
@@ -20827,7 +20827,7 @@ export default function FleetDeskHost({
                 <select 
                   value={newDriverVehicleId}
                   onChange={(e) => setNewDriverVehicleId(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
+                  className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs"
                 >
                   <option value="">-- No assigned vehicle (pool driver) --</option>
                   {vehicles.map(v => (
@@ -20929,7 +20929,7 @@ export default function FleetDeskHost({
                   <select 
                     value={editDriverVehicleId}
                     onChange={(e) => setEditDriverVehicleId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
+                    className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs"
                   >
                     <option value="">-- No vehicle assigned --</option>
                     {vehicles.map(v => (
@@ -20942,7 +20942,7 @@ export default function FleetDeskHost({
                   <select 
                     value={editDriverActive ? "ACTIVE" : "INACTIVE"}
                     onChange={(e) => setEditDriverActive(e.target.value === "ACTIVE")}
-                    className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-semibold"
+                    className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-semibold"
                   >
                     <option value="ACTIVE">Active</option>
                     <option value="INACTIVE">Inactive / on leave</option>
@@ -20992,7 +20992,7 @@ export default function FleetDeskHost({
                     value={newTripVehicleId}
                     onChange={(e) => setNewTripVehicleId(e.target.value)}
                     required
-                    className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
+                    className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs"
                   >
                     <option value="">-- Choose vehicle --</option>
                     {vehicles.map(v => (
@@ -21008,7 +21008,7 @@ export default function FleetDeskHost({
                     value={newTripDriverId}
                     onChange={(e) => setNewTripDriverId(e.target.value)}
                     required
-                    className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs"
+                    className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs"
                   >
                     <option value="">-- Choose driver --</option>
                     {drivers.map(d => (
@@ -21585,7 +21585,7 @@ export default function FleetDeskHost({
                               setNewMaintTaxCost(taxAmt);
                               setNewMaintCost(Math.max(0, taxable + taxAmt - (Number(newMaintTdsAmount) || 0) - (Number(newMaintOtherDeductions) || 0)));
                             }}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value={0}>0% (Tax Exempt / Nil)</option>
                             <option value={5}>5% GST</option>
@@ -21629,7 +21629,7 @@ export default function FleetDeskHost({
                               setNewMaintTdsAmount(tdsAmt);
                               setNewMaintCost(Math.max(0, taxable + (Number(newMaintTaxCost) || 0) - tdsAmt - (Number(newMaintOtherDeductions) || 0)));
                             }}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value={0}>0% (No TDS Withholding)</option>
                             <option value={1}>1% (TDS Sec 194C - Individual/HUF)</option>
@@ -21687,7 +21687,7 @@ export default function FleetDeskHost({
                           <select
                             value={newMaintPaymentMode}
                             onChange={(e) => setNewMaintPaymentMode(e.target.value)}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value="UPI / Bank Transfer">UPI / bank transfer</option>
                             <option value="Corporate Credit Card">Corporate credit card</option>
@@ -21704,7 +21704,7 @@ export default function FleetDeskHost({
                           <select
                             value={newMaintPaymentStatus}
                             onChange={(e) => setNewMaintPaymentStatus(e.target.value)}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value="PAID">Paid / settled</option>
                             <option value="PENDING">Pending settlement</option>
@@ -22413,7 +22413,7 @@ export default function FleetDeskHost({
                               setEditMaintTaxCost(taxAmt);
                               setEditMaintCost(Math.max(0, taxable + taxAmt - (Number(editMaintTdsAmount) || 0) - (Number(editMaintOtherDeductions) || 0)));
                             }}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value={0}>0% (Tax Exempt / Nil)</option>
                             <option value={5}>5% GST</option>
@@ -22457,7 +22457,7 @@ export default function FleetDeskHost({
                               setEditMaintTdsAmount(tdsAmt);
                               setEditMaintCost(Math.max(0, taxable + (Number(editMaintTaxCost) || 0) - tdsAmt - (Number(editMaintOtherDeductions) || 0)));
                             }}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value={0}>0% (No TDS Withholding)</option>
                             <option value={1}>1% (TDS Sec 194C - Individual/HUF)</option>
@@ -22515,7 +22515,7 @@ export default function FleetDeskHost({
                           <select
                             value={editMaintPaymentMode}
                             onChange={(e) => setEditMaintPaymentMode(e.target.value)}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value="UPI / Bank Transfer">UPI / bank transfer</option>
                             <option value="Corporate Credit Card">Corporate credit card</option>
@@ -22532,7 +22532,7 @@ export default function FleetDeskHost({
                           <select
                             value={editMaintPaymentStatus}
                             onChange={(e) => setEditMaintPaymentStatus(e.target.value)}
-                            className="w-full h-9 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
+                            className="w-full h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground focus:outline-none focus:border-theme-btn-primary"
                           >
                             <option value="PAID">Paid / settled</option>
                             <option value="PENDING">Pending settlement</option>
@@ -23075,7 +23075,7 @@ export default function FleetDeskHost({
                                   className="flex items-center justify-between p-3 rounded-xl border border-border bg-surface hover:border-theme-btn-primary/40 transition-colors"
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
-                                    <div className="h-9 w-9 rounded-lg bg-sunken bg-surface flex items-center justify-center border border-border/80 shrink-0">
+                                    <div className="h-[var(--control-h,36px)] w-9 rounded-lg bg-sunken bg-surface flex items-center justify-center border border-border/80 shrink-0">
                                       {renderAttachmentIcon(att.file_type, att.file_name)}
                                     </div>
                                     <div className="min-w-0 flex-1">
@@ -23496,7 +23496,7 @@ export default function FleetDeskHost({
                                   })
                                 );
                               }}
-                              className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                              className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                             >
                               <option value="UNASSIGNED_STOCK">Warehouse stock (unassigned)</option>
                               {vehicles.map((v) => (
@@ -23927,7 +23927,7 @@ export default function FleetDeskHost({
                             <select
                               value={activeItem.item_type}
                               onChange={(e) => updateActivePartLineItem({ item_type: e.target.value })}
-                              className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                              className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                             >
                               <option value="SPARE_PART">Spare part</option>
                               <option value="ACCESSORY">Accessory / gadget</option>
@@ -23972,7 +23972,7 @@ export default function FleetDeskHost({
                             <select
                               value={activeItem.condition}
                               onChange={(e) => updateActivePartLineItem({ condition: e.target.value })}
-                              className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                              className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                             >
                               <option value="NEW">Brand new (OEM)</option>
                               <option value="REFURBISHED">Refurbished / serviced</option>
@@ -24141,7 +24141,7 @@ export default function FleetDeskHost({
                                   purchase_amount: roundTo2(Math.max(0, taxable + taxAmt - (Number(activeItem.tds_deduction) || 0) - (Number(activeItem.other_deductions) || 0)))
                                 });
                               }}
-                              className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                              className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                             >
                               <option value={0}>0% (Tax Exempt)</option>
                               <option value={5}>5% GST</option>
@@ -24345,7 +24345,7 @@ export default function FleetDeskHost({
                               <select
                                 value={activeItem.warranty_type}
                                 onChange={(e) => updateActivePartLineItem({ warranty_type: e.target.value })}
-                                className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                                className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                               >
                                 <option value="WARRANTY">Standard OEM warranty</option>
                                 <option value="EXTENDED_WARRANTY">Extended warranty</option>
@@ -24428,7 +24428,7 @@ export default function FleetDeskHost({
                                 <select
                                   value={activeItem.renewal_policy_type}
                                   onChange={(e) => updateActivePartLineItem({ renewal_policy_type: e.target.value })}
-                                  className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                                  className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                                 >
                                   <option value="GPS_SIM_RECHARGE">GPS m2m SIM cellular recharge</option>
                                   <option value="EXTENDED_AMC">Extended AMC maintenance contract</option>
@@ -24539,7 +24539,7 @@ export default function FleetDeskHost({
                                   status: vStatus
                                 });
                               }}
-                              className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                              className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                             >
                               <option value="UNASSIGNED_STOCK">Warehouse stock (unassigned)</option>
                               {vehicles.map((v) => (
@@ -24580,7 +24580,7 @@ export default function FleetDeskHost({
                             <select
                               value={activeItem.status}
                               onChange={(e) => updateActivePartLineItem({ status: e.target.value })}
-                              className="w-full text-xs h-9 px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
+                              className="w-full text-xs h-[var(--control-h,36px)] px-3 rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-theme-btn-primary outline-none"
                             >
                               <option value="IN_STOCK">In stock (warehouse)</option>
                               <option value="INSTALLED">Installed on vehicle</option>
@@ -27838,7 +27838,7 @@ export default function FleetDeskHost({
                       <select
                         value={saleType}
                         onChange={(e) => setSaleType(e.target.value)}
-                        className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
+                        className="w-full h-[var(--control-h,36px)] px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
                       >
                         <option value="Full Sale">Full outright sale</option>
                         <option value="Scrap / Salvage">Scrap / Salvage Disposal</option>
@@ -28012,7 +28012,7 @@ export default function FleetDeskHost({
                       <select
                         value={salePaymentMode}
                         onChange={(e) => setSalePaymentMode(e.target.value)}
-                        className="w-full h-9 px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
+                        className="w-full h-[var(--control-h,36px)] px-3 text-xs rounded-lg border border-border bg-surface text-foreground font-medium focus:outline-none focus:border-theme-btn-primary"
                       >
                         <option value="Bank Transfer">Bank Transfer (RTGS / NEFT / IMPS)</option>
                         <option value="Cheque / DD">Banker's Cheque / Demand Draft</option>
@@ -32515,7 +32515,7 @@ export default function FleetDeskHost({
                               className="flex items-center justify-between p-3 rounded-xl border border-border bg-surface hover:border-theme-btn-primary/40 transition-colors"
                             >
                               <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-2">
-                                <div className="h-9 w-9 rounded-lg bg-sunken bg-surface flex items-center justify-center border border-border/80 shrink-0">
+                                <div className="h-[var(--control-h,36px)] w-9 rounded-lg bg-sunken bg-surface flex items-center justify-center border border-border/80 shrink-0">
                                   {renderAttachmentIcon(att.file_type, att.file_name)}
                                 </div>
                                 <div className="min-w-0 flex-1">
