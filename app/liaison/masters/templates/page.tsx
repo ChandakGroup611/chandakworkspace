@@ -83,7 +83,7 @@ export default async function LiaisonTemplatesPage() {
             {res.data.can_create && (
               <Link
                 href="/liaison/masters/templates/new"
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9"
+                className="inline-flex h-[var(--control-h,36px)] items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-button)] bg-primary px-3.5 text-[13.5px] font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary-hover"
               >
                 <Plus className="h-4 w-4" aria-hidden /> New saved route
               </Link>

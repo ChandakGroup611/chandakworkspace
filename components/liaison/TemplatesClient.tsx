@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Archive, ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
+import { PageHeader } from "@/components/layout/PageHeader";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +35,7 @@ export function TemplatesClient({
   canArchive,
   types,
   projects = [],
+  pageHeader,
 }: {
   mode?: "routes" | "packs";
   templates: TemplateDetail[];
@@ -42,6 +44,12 @@ export function TemplatesClient({
   canArchive: boolean;
   types: Opt[];
   projects?: Opt[];
+  pageHeader?: {
+    title: string;
+    description: string;
+    breadcrumbs: { label: string; href?: string }[];
+    exportAction?: React.ReactNode;
+  };
 }) {
   const isPacks = mode === "packs";
   const router = useRouter();
@@ -133,37 +141,47 @@ export function TemplatesClient({
 
   return (
     <div className="space-y-3">
-      {(templates.length > 0 || (isPacks && canCreate && projects.length > 0)) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
-          <label className="relative min-w-0 flex-1 sm:max-w-sm">
-            <span className="sr-only">{isPacks ? "Search Pre Defined Templates" : "Search saved routes"}</span>
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={isPacks ? "Search Pre Defined Templates" : "Search saved routes or type"}
-              className="h-10 w-full rounded-md border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none sm:h-9"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            {isPacks && canCreate && projects.length > 0 && (
-              <AppButton
-                type="button"
-                variant="primary"
-                size="sm"
-                leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden />}
-                onClick={openPackModal}
-              >
-                Save project as template
-              </AppButton>
-            )}
-            <span className="text-[12.5px] text-muted tabular-nums">
-              {shown.length} of {templates.length} {isPacks ? "template" : "route"}{templates.length === 1 ? "" : "s"}
-            </span>
-          </div>
-        </div>
+      {pageHeader && (
+        <PageHeader
+          title={pageHeader.title}
+          description={pageHeader.description}
+          breadcrumbs={pageHeader.breadcrumbs}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {pageHeader.exportAction}
+              {isPacks && canCreate && projects.length > 0 && (
+                <AppButton
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  leftIcon={<Layers className="h-4 w-4" aria-hidden />}
+                  onClick={openPackModal}
+                >
+                  Save project as template
+                </AppButton>
+              )}
+            </div>
+          }
+        />
       )}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+        <label className="relative min-w-[200px] flex-1">
+          <span className="sr-only">{isPacks ? "Search Pre Defined Templates" : "Search saved routes"}</span>
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            id={isPacks ? "templates-pack-search" : "templates-route-search"}
+            name="q"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={isPacks ? "Search Pre Defined Templates" : "Search saved routes or type"}
+            className="h-[var(--control-h,36px)] w-full rounded-[var(--radius-button)] border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none"
+          />
+        </label>
+        <span className="shrink-0 px-1 text-[12.5px] font-medium text-muted tabular-nums">
+          {shown.length} of {templates.length} {isPacks ? "template" : "route"}{templates.length === 1 ? "" : "s"}
+        </span>
+      </div>
       {!templates.length ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
@@ -176,22 +194,6 @@ export function TemplatesClient({
                 : canCreate
                   ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go."
                   : "Ask your liaison admin to add one."
-            }
-            action={
-              isPacks && canCreate && projects.length > 0 ? (
-                <AppButton
-                  type="button"
-                  variant="primary"
-                  leftIcon={<Layers className="h-4 w-4" aria-hidden />}
-                  onClick={openPackModal}
-                >
-                  Save project as template
-                </AppButton>
-              ) : !isPacks && canCreate ? (
-                <Link href="/liaison/masters/templates/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-                  <Plus className="h-4 w-4" aria-hidden /> New saved route
-                </Link>
-              ) : undefined
             }
           />
         </div>

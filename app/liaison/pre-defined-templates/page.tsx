@@ -1,5 +1,4 @@
 import React from "react";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TemplatesClient } from "@/components/liaison/TemplatesClient";
 import { ExportWorkbookButton } from "@/components/liaison/ExportWorkbookButton";
@@ -70,23 +69,6 @@ export default async function LiaisonPreDefinedTemplatesPage() {
 
   return (
     <div className="space-y-3 pb-6">
-      <PageHeader
-        title="Pre Defined Templates"
-        description="Saved multi-milestone timeline templates — some milestones with nested stages, some standalone."
-        breadcrumbs={[
-          { label: "Liaison", href: "/liaison" },
-          { label: "Pre Defined Templates" },
-        ]}
-        actions={
-          canExport ? (
-            <ExportWorkbookButton
-              fileName={`liaison-pre-defined-templates-${todayIST()}.xlsx`}
-              sheets={exportSheets}
-              disabled={packTemplates.length === 0}
-            />
-          ) : undefined
-        }
-      />
       <TemplatesClient
         mode="packs"
         templates={packTemplates}
@@ -95,6 +77,21 @@ export default async function LiaisonPreDefinedTemplatesPage() {
         canArchive={res.data.can_delete}
         types={types}
         projects={projects}
+        pageHeader={{
+          title: "Pre Defined Templates",
+          description: "Saved multi-milestone timeline templates — some milestones with nested stages, some standalone.",
+          breadcrumbs: [
+            { label: "Liaison", href: "/liaison" },
+            { label: "Pre Defined Templates" },
+          ],
+          exportAction: canExport ? (
+            <ExportWorkbookButton
+              fileName={`liaison-pre-defined-templates-${todayIST()}.xlsx`}
+              sheets={exportSheets}
+              disabled={packTemplates.length === 0}
+            />
+          ) : undefined,
+        }}
       />
     </div>
   );

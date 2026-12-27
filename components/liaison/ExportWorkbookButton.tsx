@@ -30,12 +30,12 @@ export function ExportWorkbookButton({
   return (
     <AppButton
       type="button"
-      size="sm"
+      size="md"
       variant="outline"
       isLoading={exporting}
       disabled={disabled}
       onClick={handleClick}
-      leftIcon={<FileSpreadsheet className="h-3.5 w-3.5" />}
+      leftIcon={<FileSpreadsheet className="h-4 w-4" />}
     >
       {label}
     </AppButton>
