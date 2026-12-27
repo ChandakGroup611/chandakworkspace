@@ -5,8 +5,42 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { showActionError } from "@/components/hod-meet/shared/actionError";
-import { Card, fieldClass } from "@/components/hod-meet/bits";
+import { Card, fieldClass, priorityStyle } from "@/components/hod-meet/bits";
 import { saveHodMasters, type HodMasters } from "@/lib/actions/hod-meet";
+import { hodStatusStyle } from "@/lib/hod-meet/constants";
+
+/** One colour per status or priority. Empty means the built-in colour. */
+function ColorEditor({ title, items, colors, canEdit, pending, kind, onSave }: { title: string; items: string[]; colors: Record<string, string>; canEdit: boolean; pending: boolean; kind: "status" | "priority"; onSave: (c: Record<string, string>) => void }) {
+  const [c, setC] = useState(colors);
+  const dirty = JSON.stringify(c) !== JSON.stringify(colors);
+  const preview = (name: string) => {
+    const base = kind === "status" ? { ...hodStatusStyle(name), borderStyle: "solid" as const } : priorityStyle(name);
+    const hex = c[name];
+    return hex ? { ...base, color: `color-mix(in srgb, ${hex} 82%, var(--color-heading))`, backgroundColor: `color-mix(in srgb, ${hex} 14%, var(--color-surface))`, borderColor: `color-mix(in srgb, ${hex} 45%, transparent)` } : base;
+  };
+  return (
+    <div>
+      <h3 className="mb-2 text-[13.5px] font-semibold">{title}</h3>
+      <ul className="divide-y divide-border rounded-md border border-border">
+        {items.map((name) => (
+          <li key={name} className="flex items-center gap-3 px-3 py-1.5 text-[13.5px]">
+            <span className="inline-flex h-7 min-w-0 items-center rounded-full border px-2.5 text-[12.5px] font-semibold" style={preview(name)}>{name}</span>
+            <span className="flex-1" />
+            {canEdit && (
+              <>
+                <input key={`${name}-${c[name] ? "set" : "default"}`} type="color" defaultValue={c[name]} onChange={(e) => setC({ ...c, [name]: e.target.value })} title={c[name] ? undefined : "Built-in colour. Pick one to change it."} aria-label={`Colour for ${name}`} className="h-8 w-10 cursor-pointer rounded border border-border bg-surface p-0.5" />
+                <button type="button" disabled={!c[name]} onClick={() => { const n = { ...c }; delete n[name]; setC(n); }} className="inline-flex h-8 items-center rounded px-2 text-[12.5px] text-muted hover:text-foreground disabled:opacity-40">Default</button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {canEdit && (
+        <button type="button" onClick={() => onSave(c)} disabled={!dirty || pending} className="mt-2 inline-flex h-10 items-center rounded-md bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground disabled:opacity-50 sm:h-9">Save colours</button>
+      )}
+    </div>
+  );
+}
 
 function ListEditor({ title, hint, items, fixed, inUse, canEdit, maxLen, onSave, pending, keepLast }: { title: string; hint: string; items: string[]; fixed: string[]; inUse: Record<string, number>; canEdit: boolean; maxLen: number; onSave: (l: string[]) => void; pending: boolean; keepLast: string[] }) {
   const [list, setList] = useState(items);
@@ -107,6 +141,14 @@ export function MastersSettings({ data }: { data: HodMasters }) {
             pending={pending}
             onSave={(l) => save({ priorities: l }, "Priorities saved")}
           />
+        </div>
+      </Card>
+
+      <Card title="Colours">
+        <p className="mb-3 text-[12.5px] text-subtle">Pick a colour for each status and priority. It shows on every list, board and task page. Default keeps the built-in colour.</p>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <ColorEditor key={`cs-${JSON.stringify(data.colors?.status || {})}`} title="Statuses" kind="status" items={data.statuses} colors={data.colors?.status || {}} canEdit={data.canEdit} pending={pending} onSave={(m) => save({ colors: { status: m } }, "Status colours saved")} />
+          <ColorEditor key={`cp-${JSON.stringify(data.colors?.priority || {})}`} title="Priorities" kind="priority" items={data.priorities} colors={data.colors?.priority || {}} canEdit={data.canEdit} pending={pending} onSave={(m) => save({ colors: { priority: m } }, "Priority colours saved")} />
         </div>
       </Card>
 

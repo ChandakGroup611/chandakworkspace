@@ -106,9 +106,29 @@ const TONE: Record<string, string> = {
   Active: "in-progress",
   Completed: "closed",
 };
+/** CSS name part for a status or priority, for the colours an admin picks (set on .hod-ui by the module layout). */
+export function hodColorKey(name: string): string {
+  return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+}
+
+/** Builds the CSS that applies admin-picked colours. Only #rrggbb values get through. */
+export function hodListColorsCss(colors: { status?: Record<string, string>; priority?: Record<string, string> } | null | undefined): string {
+  const hex = /^#[0-9a-fA-F]{6}$/;
+  const out: string[] = [];
+  for (const [kind, map] of [["s", colors?.status || {}], ["p", colors?.priority || {}]] as const) {
+    for (const [name, c] of Object.entries(map)) {
+      if (!hex.test(c)) continue;
+      const k = `--hod-c${kind}-${hodColorKey(name)}`;
+      out.push(`${k}-text: color-mix(in srgb, ${c} 82%, var(--color-heading)); ${k}-bg: color-mix(in srgb, ${c} 14%, var(--color-surface)); ${k}-border: color-mix(in srgb, ${c} 45%, transparent);`);
+    }
+  }
+  return out.length ? `.hod-ui { ${out.join(" ")} }` : "";
+}
+
 export function hodStatusStyle(status: string): { color: string; backgroundColor: string; borderColor: string } {
   const t = TONE[status] || "not-started";
-  return { color: `var(--status-${t}-text)`, backgroundColor: `var(--status-${t}-soft)`, borderColor: `var(--status-${t}-border)` };
+  const k = `--hod-cs-${hodColorKey(status)}`;
+  return { color: `var(${k}-text, var(--status-${t}-text))`, backgroundColor: `var(${k}-bg, var(--status-${t}-soft))`, borderColor: `var(${k}-border, var(--status-${t}-border))` };
 }
 
 export interface HodPerson {

@@ -3103,6 +3103,13 @@ export interface HodLists {
   fields?: { id: string; label: string }[];
   /** Statuses that ask for a reason. Empty unless an admin turns the option on (Zoho asks for none). */
   reasonStatuses?: string[];
+  /** Colours an admin picked, by status or priority name (#rrggbb). */
+  colors?: HodListColors;
+}
+
+export interface HodListColors {
+  status: Record<string, string>;
+  priority: Record<string, string>;
 }
 
 
@@ -3114,6 +3121,7 @@ export interface HodCustomField {
 }
 
 interface HodConfig extends HodLists {
+  colors: HodListColors;
   stages: string[];
   customFields: HodCustomField[];
   ready: boolean;
@@ -3135,13 +3143,18 @@ async function readHodConfigUncached(): Promise<HodConfig> {
   const customFields = (Array.isArray(more?.custom_fields) ? more!.custom_fields : []) as HodCustomField[];
   const { data: sr } = await supabaseAdmin.from("hod_settings").select("status_reason_on").eq("id", 1).maybeSingle();
   const statusReasonOn = Boolean(sr?.status_reason_on);
+  // read on its own so the module keeps working before the colour column exists
+  const { data: lc } = await supabaseAdmin.from("hod_settings").select("list_colors").eq("id", 1).maybeSingle();
+  const rawColors = (lc?.list_colors || {}) as Partial<HodListColors>;
+  const colors: HodListColors = { status: rawColors.status || {}, priority: rawColors.priority || {} };
   const { data, error } = await supabaseAdmin.from("hod_settings").select("task_statuses, task_priorities, alert_prefs, strict_project_dates, email_alerts").eq("id", 1).maybeSingle();
   if (error || !data) {
     const { data: e } = await supabaseAdmin.from("hod_settings").select("email_alerts").eq("id", 1).maybeSingle();
-    return { ready: false, stages, customFields, statuses: [...TASK_STATUSES], priorities: [...PRIORITIES], strict: false, alerts: {}, emailOn: Boolean(e?.email_alerts), statusReasonOn, reasonStatuses: statusReasonOn ? [...REASON_STATUSES] : [] };
+    return { ready: false, colors, stages, customFields, statuses: [...TASK_STATUSES], priorities: [...PRIORITIES], strict: false, alerts: {}, emailOn: Boolean(e?.email_alerts), statusReasonOn, reasonStatuses: statusReasonOn ? [...REASON_STATUSES] : [] };
   }
   return {
     ready: true,
+    colors,
     stages,
     customFields,
     statuses: list(data.task_statuses, TASK_STATUSES),
@@ -3287,7 +3300,7 @@ export async function getHodLists(): Promise<Result<HodLists>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   const c = await readHodConfig();
-  return ok({ statuses: c.statuses, priorities: c.priorities, fields: c.customFields.map((f) => ({ id: f.id, label: f.label })), reasonStatuses: c.reasonStatuses });
+  return ok({ colors: c.colors, statuses: c.statuses, priorities: c.priorities, fields: c.customFields.map((f) => ({ id: f.id, label: f.label })), reasonStatuses: c.reasonStatuses });
 }
 
 export async function getHodMasters(): Promise<Result<HodMasters>> {
@@ -3305,6 +3318,7 @@ export async function getHodMasters(): Promise<Result<HodMasters>> {
     canEdit: has(ctx, "HOD_MEET_MANAGE"),
     statuses: c.statuses,
     priorities: c.priorities,
+    colors: c.colors,
     strict: c.strict,
     statusReasonOn: c.statusReasonOn,
     emailOn: c.emailOn,
@@ -3314,7 +3328,7 @@ export async function getHodMasters(): Promise<Result<HodMasters>> {
   });
 }
 
-export async function saveHodMasters(input: { statuses?: string[]; priorities?: string[]; strict?: boolean; statusReasonOn?: boolean; alerts?: Record<string, string> }): Promise<Result<undefined>> {
+export async function saveHodMasters(input: { colors?: Partial<HodListColors>; statuses?: string[]; priorities?: string[]; strict?: boolean; statusReasonOn?: boolean; alerts?: Record<string, string> }): Promise<Result<undefined>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change these settings.");
@@ -3339,6 +3353,17 @@ export async function saveHodMasters(input: { statuses?: string[]; priorities?: 
     if (l.length > 10) return fail("Keep the list to 10 priorities or fewer.");
     patch.task_priorities = l;
     notes.push(`Priorities: ${l.join(", ")}`);
+  }
+  if (input.colors) {
+    const hex = /^#[0-9a-fA-F]{6}$/;
+    const pick = (m: Record<string, string> | undefined, names: string[]) => Object.fromEntries(Object.entries(m || {}).filter(([n, c]) => names.includes(n) && hex.test(c)).map(([n, c]) => [n, c.toLowerCase()]));
+    const statuses = (patch.task_statuses as string[] | undefined) || before.statuses;
+    const priorities = (patch.task_priorities as string[] | undefined) || before.priorities;
+    patch.list_colors = {
+      status: input.colors.status ? pick(input.colors.status, statuses) : before.colors.status,
+      priority: input.colors.priority ? pick(input.colors.priority, priorities) : before.colors.priority,
+    };
+    notes.push("Status and priority colours changed");
   }
   if (input.strict !== undefined) {
     patch.strict_project_dates = !!input.strict;

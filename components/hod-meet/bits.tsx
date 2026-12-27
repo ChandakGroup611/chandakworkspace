@@ -1,6 +1,6 @@
 import React from "react";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { hodStatusStyle } from "@/lib/hod-meet/constants";
+import { hodColorKey, hodStatusStyle } from "@/lib/hod-meet/constants";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 
 /* Own copies (this module must not depend on other modules). */
@@ -45,6 +45,13 @@ export function Field({ label, required, hint, children, className = "" }: { lab
 
 /** Priority colours from the owner's redesign: High solid orange, Medium amber, Low teal, None dashed. */
 export function priorityStyle(p: string): React.CSSProperties {
+  const custom = priorityBase(p);
+  const k = `--hod-cp-${hodColorKey(p)}`;
+  // a colour an admin picked wins; otherwise the built-in one
+  return { ...custom, color: `var(${k}-text, ${custom.color})`, backgroundColor: `var(${k}-bg, ${custom.backgroundColor})`, borderColor: `var(${k}-border, ${custom.borderColor})` };
+}
+
+function priorityBase(p: string): { color: string; backgroundColor: string; borderColor: string; borderStyle: "solid" | "dashed" } {
   if (p === "High") return { color: "var(--hod-on-dark)", backgroundColor: "var(--hod-high)", borderColor: "var(--hod-high)", borderStyle: "solid" };
   if (p === "Medium") return { color: "var(--hod-soon-text)", backgroundColor: "var(--hod-soon)", borderColor: "var(--hod-soon-border)", borderStyle: "solid" };
   if (p === "Low") return { color: "var(--status-done-text)", backgroundColor: "var(--status-done-soft)", borderColor: "var(--status-done-border)", borderStyle: "solid" };
