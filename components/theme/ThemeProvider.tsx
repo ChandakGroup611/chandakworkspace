@@ -60,6 +60,10 @@ interface ThemeContextType extends Prefs {
   resetToDefaults: () => void;
   /** false during SSR / first client render; true once stored prefs are applied */
   ready: boolean;
+  /** true once account prefs have been hydrated from the database (or hydration failed/skipped) */
+  hydrated: boolean;
+  /** Atomically restore a saved preferences snapshot (used by Cancel in Appearance Settings) */
+  applySnapshot: (snap: Partial<Prefs>) => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
@@ -159,6 +163,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // styled <html>, so nothing flashes either way.
   const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
   const [loaded, setLoaded] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const hydratedFromDb = useRef(false);
   const lastLight = useRef<ThemeId>(DEFAULT_THEME);
   const lastDark = useRef<ThemeId>(DEFAULT_DARK_THEME);
@@ -232,6 +237,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       /* offline or action missing: local prefs are fine */
     } finally {
       hydratedFromDb.current = true;
+      setHydrated(true);
     }
   }, []);
 
@@ -265,28 +271,27 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hydrateFromDatabase]);
 
-  // Save to DB (debounced) after the initial load, so every device follows the user
-  useEffect(() => {
-    if (!loaded || !hydratedFromDb.current) return;
-    if (typeof window !== "undefined") {
-      const path = window.location.pathname;
-      if (path.startsWith("/login") || path.startsWith("/register") || path.startsWith("/auth/")) {
-        return;
-      }
-    }
-    const id = window.setTimeout(async () => {
-      try {
-        const { saveDesignPreferences } = await import("@/lib/actions/preferences");
-        await saveDesignPreferences(prefs as unknown as Record<string, unknown>);
-      } catch (e) {
-        console.warn("[theme] could not save preferences", e);
-      }
-    }, 800);
-    return () => window.clearTimeout(id);
-  }, [prefs, loaded]);
-
   const update = useCallback(<K extends keyof Prefs>(key: K, value: Prefs[K]) => {
     setPrefs((p) => (p[key] === value ? p : { ...p, [key]: value }));
+  }, []);
+
+  const applySnapshot = useCallback((snap: Partial<Prefs>) => {
+    setPrefs((p) => {
+      const nextTheme = snap.theme ? normalizeTheme(snap.theme) : p.theme;
+      return {
+        ...p,
+        theme: nextTheme,
+        modePref: snap.modePref ? normalizeModePref(snap.modePref) : p.modePref,
+        density: snap.density ? normalizeDensity(snap.density) : p.density,
+        tactileFeedback: typeof snap.tactileFeedback === "boolean" ? snap.tactileFeedback : p.tactileFeedback,
+        fontFamily: snap.fontFamily ? normalizeFont(snap.fontFamily) : p.fontFamily,
+        fontWeightProfile: snap.fontWeightProfile ? normalizeWeight(snap.fontWeightProfile) : p.fontWeightProfile,
+        lineHeight: snap.lineHeight ? normalizeLineHeight(snap.lineHeight) : p.lineHeight,
+        accentColor: snap.accentColor ? normalizeAccent(snap.accentColor) : p.accentColor,
+        baseFontSize: snap.baseFontSize !== undefined ? clampSize(snap.baseFontSize, 12, 20, p.baseFontSize) : p.baseFontSize,
+        subtextFontSize: snap.subtextFontSize !== undefined ? clampSize(snap.subtextFontSize, 10, 18, p.subtextFontSize) : p.subtextFontSize,
+      };
+    });
   }, []);
 
   const value = useMemo<ThemeContextType>(() => {
@@ -323,8 +328,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setSubtextFontSize: (n) => update("subtextFontSize", clampSize(n, 10, 18, 14)),
       resetToDefaults: () => setPrefs(DEFAULTS),
       ready: loaded,
+      hydrated,
+      applySnapshot,
     };
-  }, [prefs, update, loaded]);
+  }, [prefs, update, loaded, hydrated, applySnapshot]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

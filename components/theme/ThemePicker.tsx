@@ -6,7 +6,7 @@
  * Accent Colour, Density, Typography (Font, Base/Secondary Size, Weight, Line Height),
  * a real-time Live Preview, and explicit Save Changes / Cancel / Reset controls.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, RotateCcw, Save, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { cn } from "@/lib/utils";
@@ -121,6 +121,8 @@ export function ThemePicker() {
     setBaseFontSize,
     setSubtextFontSize,
     resetToDefaults,
+    hydrated,
+    applySnapshot,
   } = useTheme();
 
   const [savedSnapshot, setSavedSnapshot] = useState<Snapshot>(() => ({
@@ -134,18 +136,38 @@ export function ThemePicker() {
     baseFontSize,
     subtextFontSize,
   }));
+  const didSyncSnapshot = useRef(false);
   const [saving, setSaving] = useState(false);
 
+  // Sync the baseline snapshot once DB hydration completes so Cancel restores real saved values
+  // and "Unsaved changes" is never shown falsely on initial load.
+  useEffect(() => {
+    if (!hydrated || didSyncSnapshot.current) return;
+    didSyncSnapshot.current = true;
+    setSavedSnapshot({
+      theme,
+      modePref,
+      density,
+      fontFamily,
+      fontWeightProfile,
+      lineHeight,
+      accentColor,
+      baseFontSize,
+      subtextFontSize,
+    });
+  }, [hydrated, theme, modePref, density, fontFamily, fontWeightProfile, lineHeight, accentColor, baseFontSize, subtextFontSize]);
+
   const isDirty =
-    savedSnapshot.theme !== theme ||
-    savedSnapshot.modePref !== modePref ||
-    savedSnapshot.density !== density ||
-    savedSnapshot.fontFamily !== fontFamily ||
-    savedSnapshot.fontWeightProfile !== fontWeightProfile ||
-    savedSnapshot.lineHeight !== lineHeight ||
-    savedSnapshot.accentColor !== accentColor ||
-    savedSnapshot.baseFontSize !== baseFontSize ||
-    savedSnapshot.subtextFontSize !== subtextFontSize;
+    didSyncSnapshot.current &&
+    (savedSnapshot.theme !== theme ||
+      savedSnapshot.modePref !== modePref ||
+      savedSnapshot.density !== density ||
+      savedSnapshot.fontFamily !== fontFamily ||
+      savedSnapshot.fontWeightProfile !== fontWeightProfile ||
+      savedSnapshot.lineHeight !== lineHeight ||
+      savedSnapshot.accentColor !== accentColor ||
+      savedSnapshot.baseFontSize !== baseFontSize ||
+      savedSnapshot.subtextFontSize !== subtextFontSize);
 
   useEffect(() => {
     if (!isDirty) return;
@@ -187,15 +209,7 @@ export function ThemePicker() {
   }
 
   function handleCancel() {
-    setTheme(savedSnapshot.theme);
-    setModePref(savedSnapshot.modePref);
-    setDensity(savedSnapshot.density);
-    setFontFamily(savedSnapshot.fontFamily);
-    setFontWeightProfile(savedSnapshot.fontWeightProfile);
-    setLineHeight(savedSnapshot.lineHeight);
-    setAccentColor(savedSnapshot.accentColor);
-    setBaseFontSize(savedSnapshot.baseFontSize);
-    setSubtextFontSize(savedSnapshot.subtextFontSize);
+    applySnapshot(savedSnapshot);
   }
 
   async function handleReset() {
@@ -369,7 +383,7 @@ export function ThemePicker() {
             >
               {(Object.keys(WEIGHT_PROFILES) as WeightProfile[]).map((w) => (
                 <option key={w} value={w}>
-                  {w}
+                  {w.charAt(0).toUpperCase() + w.slice(1)}
                 </option>
               ))}
             </select>
