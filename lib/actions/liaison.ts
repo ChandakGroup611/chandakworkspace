@@ -7094,7 +7094,7 @@ async function taskMilestoneCard(task: { case_id: string | null; stage_id: strin
     supabaseAdmin.from("liaison_cases").select("id, case_no, title, owner_id, target_date, original_end_date").eq("id", task.case_id).maybeSingle(),
     supabaseAdmin
       .from("liaison_case_stages")
-      .select("id, seq, name, status, planned_start, planned_end, original_end_date, is_milestone, approver_id, plan_status, depends_on_stage_ids")
+      .select("id, case_id, seq, name, status, planned_start, planned_end, original_end_date, is_milestone, approver_id, plan_status, depends_on_stage_ids")
       .eq("case_id", task.case_id)
       .order("seq"),
   ]);
