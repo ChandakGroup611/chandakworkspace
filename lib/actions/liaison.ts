@@ -1459,7 +1459,12 @@ export async function addLiaisonTaskComment(id: string, body: string): Promise<R
 export async function decideLiaisonTaskApproval(id: string, decision: "Approved" | "Rejected", reason?: string): Promise<Result<{ changed: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
+  const { data: task } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("id, task_no, title, project_id, status, owner_id, co_owner_ids, reviewer_id, needs_approval, approval_status")
+    .eq("id", id)
+    .eq("is_deleted", false)
+    .maybeSingle();
   if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
   if (!(await canLiaison(ctx.userId, "LIAISON_TASK_APPROVE", { project_id: task.project_id }))) return fail("Your role cannot approve tasks.");
   const settings = await readSettings();
@@ -1492,7 +1497,12 @@ export async function decideLiaisonTaskApproval(id: string, decision: "Approved"
 export async function resubmitLiaisonTaskApproval(id: string, note?: string): Promise<Result<{ changed: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const { data: task } = await supabaseAdmin.from("liaison_tasks").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
+  const { data: task } = await supabaseAdmin
+    .from("liaison_tasks")
+    .select("id, task_no, title, project_id, owner_id, co_owner_ids, created_by, reviewer_id, approval_status")
+    .eq("id", id)
+    .eq("is_deleted", false)
+    .maybeSingle();
   if (!task || !inScope(ctx, task.project_id)) return fail("This task was not found.");
   if (!mayEditTask(ctx, task as LiaisonTask)) return fail("You can only send tasks you own, co-own or created.");
   if (task.approval_status !== "Rejected") return fail("Only a rejected task can be sent for approval again.");
@@ -5914,7 +5924,12 @@ export async function extendLiaisonProjectTargetDate(
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_MASTERS")) return fail("Your role cannot extend project dates.");
   if (!inScope(ctx, projectId)) return fail("This project was not found.");
-  const { data: p } = await supabaseAdmin.from("liaison_projects").select("*").eq("id", projectId).eq("is_deleted", false).maybeSingle();
+  const { data: p } = await supabaseAdmin
+    .from("liaison_projects")
+    .select("id, start_date, target_date, original_start_date, original_end_date, extension_count")
+    .eq("id", projectId)
+    .eq("is_deleted", false)
+    .maybeSingle();
   if (!p) return fail("This project was not found.");
 
   const computed = computeDateExtensionPayload({
@@ -6832,10 +6847,18 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   let sent = 0;
   const problems: string[] = [];
   const { data: fresh } = await supabaseAdmin.from("liaison_case_stages").select("*").eq("case_id", caseId).order("seq");
+  const freshTaskIds = Array.from(new Set(((fresh || []) as StageRow[]).map((s) => s.task_id).filter(Boolean) as string[]));
+  const { data: freshTaskRows } = freshTaskIds.length
+    ? await supabaseAdmin
+        .from("liaison_tasks")
+        .select("id, task_no, is_deleted, status, title, owner_id, authority_id, task_type, extension_count, due_date, start_date, reviewer_id, needs_approval, approval_status")
+        .in("id", freshTaskIds)
+    : { data: [] as Record<string, any>[] };
+  const freshTaskById = new Map<string, Record<string, any>>((freshTaskRows || []).map((t) => [String(t.id), t]));
   for (const st of (fresh || []) as StageRow[]) {
     if (st.status === "Done" || st.status === "Skipped") continue;
     const before = saved.get(st.id);
-    const { data: task } = st.task_id ? await supabaseAdmin.from("liaison_tasks").select("*").eq("id", st.task_id).maybeSingle() : { data: null };
+    const task = st.task_id ? freshTaskById.get(String(st.task_id)) || null : null;
     if (task) {
       if (task.is_deleted || task.status === "Done" || !changedPlan.has(st.id)) continue;
       // Pass the stage's changes on to its task.
@@ -7069,7 +7092,11 @@ async function taskMilestoneCard(task: { case_id: string | null; stage_id: strin
   if (!task.case_id) return null;
   const [{ data: c }, { data: st }] = await Promise.all([
     supabaseAdmin.from("liaison_cases").select("id, case_no, title, owner_id, target_date, original_end_date").eq("id", task.case_id).maybeSingle(),
-    supabaseAdmin.from("liaison_case_stages").select("*").eq("case_id", task.case_id).order("seq"),
+    supabaseAdmin
+      .from("liaison_case_stages")
+      .select("id, seq, name, status, planned_start, planned_end, original_end_date, is_milestone, approver_id, plan_status, depends_on_stage_ids")
+      .eq("case_id", task.case_id)
+      .order("seq"),
   ]);
   if (!c) return null;
   const stages = (st || []) as StageRow[];
