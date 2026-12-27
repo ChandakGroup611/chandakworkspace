@@ -392,7 +392,7 @@ const liaisonNavGroups: NavGroup[] = [
       { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, permission: "LIAISON_VIEW" },
       { label: "Pre Defined Templates", href: "/liaison/pre-defined-templates", icon: Layers, permission: "LIAISON_VIEW" },
       { label: "Performance", href: "/liaison/performance", icon: TrendingUp, permission: ["LIAISON_VIEW", "LIAISON_PERFORMANCE_VIEW"] },
-      { label: "Reports", href: "/liaison/reports", icon: BarChart3, permission: "LIAISON_VIEW" },
+      { label: "Activity Report", href: "/liaison/reports", icon: BarChart3, permission: "LIAISON_VIEW" },
     ],
   },
   {

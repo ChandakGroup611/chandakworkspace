@@ -7,7 +7,7 @@ import { getLiaisonReports } from "@/lib/actions/liaison";
 import { getLiaisonCommandCenterData } from "@/lib/actions/liaison-command-center";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Liaison reports · Chandak Workspace" };
+export const metadata = { title: "Liaison Activity Report · Chandak Workspace" };
 
 export default async function LiaisonReportsPage({
   searchParams,
@@ -30,9 +30,9 @@ export default async function LiaisonReportsPage({
   return (
     <div className="w-full space-y-3 pb-6">
       <PageHeader
-        title="Reports"
+        title="Activity Report"
         description="Daily activity, stage delays, letters, escalations, version drift, authority aging and compliance."
-        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Reports" }]}
+        breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Activity Report" }]}
       />
       {ccRes.success && <ExecutiveReportsTabs data={ccRes.data} />}
       <ReportsClient

@@ -717,11 +717,29 @@ export function TimelineExplorer({
   const [picked, setPicked] = useState("");
   const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
   const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
-  const views: { id: "milestones" | "stages" | "tasks"; label: string; note: string }[] = [
+  const views: { id: "milestones" | "stages"; label: string; note: string }[] = [
     { id: "milestones", label: "Milestone timeline", note: `Every milestone as one bar, from its first planned start to its last planned or actual end.${readOnly ? "" : " Click a bar to open it."}` },
     { id: "stages", label: "Stage timeline", note: "One milestone's stages, phase by phase, with who is responsible." },
-    ...(tasks ? [{ id: "tasks" as const, label: "My tasks", note: "Your open tasks by due date." }] : []),
   ];
+  const activityReportHref = useMemo(() => {
+    const qs = new URLSearchParams();
+    qs.set("tab", "daily");
+    qs.set("returnTo", "/liaison/timeline");
+    if (projectsPicked.length === 1) {
+      const match = inScope.find((c) => c.project_name === projectsPicked[0]);
+      if (match?.project_id) qs.set("projectId", match.project_id);
+      else qs.set("q", projectsPicked[0]);
+    }
+    if (ownersPicked.length === 1 && ownersPicked[0] !== NO_OWNER) {
+      qs.set("owner", ownersPicked[0]);
+    }
+    if (view === "stages" && current?.id) {
+      qs.set("caseId", current.id);
+    } else if (inScope.length === 1) {
+      qs.set("caseId", inScope[0].id);
+    }
+    return `/liaison/reports?${qs.toString()}`;
+  }, [projectsPicked, ownersPicked, view, current, inScope]);
   const [exporting, setExporting] = useState(false);
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [tplSourceId, setTplSourceId] = useState("");
@@ -895,6 +913,12 @@ export function TimelineExplorer({
               {v.label}
             </button>
           ))}
+          <Link
+            href={activityReportHref}
+            className="inline-flex h-9 items-center rounded-md px-3 text-[13.5px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+          >
+            Activity Report
+          </Link>
         </div>
         {view !== "tasks" && (
           <div className="flex flex-wrap gap-2">
