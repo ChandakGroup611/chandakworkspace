@@ -277,7 +277,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const id = window.setTimeout(async () => {
       try {
         const { saveDesignPreferences } = await import("@/lib/actions/preferences");
-        await saveDesignPreferences(prefs);
+        await saveDesignPreferences(prefs as unknown as Record<string, unknown>);
       } catch (e) {
         console.warn("[theme] could not save preferences", e);
       }
