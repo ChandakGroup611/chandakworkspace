@@ -394,6 +394,16 @@ export class LifecycleManager {
     }
 
     // 4. Physically delete soft-deleted rows in child-safe order (FKs cascade/set-null).
+    // Delete ticket_comments for purged tickets explicitly so purge works even before FK migration.
+    const { data: batchTickets } = await supabaseAdmin
+      .from('tickets')
+      .select('id')
+      .eq('delete_batch_id', batchId);
+    const batchTicketIds = (batchTickets || []).map((t) => t.id).filter(Boolean);
+    if (batchTicketIds.length > 0) {
+      await supabaseAdmin.from('ticket_comments').delete().in('ticket_id', batchTicketIds);
+    }
+
     // Tasks first (before workspaces), then tickets/requirements, then masters.
     const deleteResults = await Promise.all([
       supabaseAdmin.from('tasks').delete().eq('delete_batch_id', batchId),
