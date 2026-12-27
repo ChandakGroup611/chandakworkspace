@@ -40,11 +40,12 @@ import { cn } from "@/lib/utils";
 import { calculateAmcMonthlyBreakdown } from "@/lib/amc/cost-calc";
 
 // Sub-tabs
-import { AMCRenewalsTab } from "@/components/amc/AMCRenewalsTab";
+import { AMCLineRenewalsTab } from "@/components/amc/AMCLineRenewalsTab";
+import { AMCLedgerTab } from "@/components/amc/AMCLedgerTab";
+import { usePermissions } from "@/hooks/usePermissions";
 import { AMCAllocationsTab } from "@/components/amc/AMCAllocationsTab";
 import { AMCAttachmentsTab } from "@/components/amc/AMCAttachmentsTab";
 import { AMCHistoryTab } from "@/components/amc/AMCHistoryTab";
-import { AMCPaymentsTab } from "@/components/amc/AMCPaymentsTab";
 import { AMCImplementationTab } from "@/components/amc/AMCImplementationTab";
 import { AMCTCOSpendHistoryTab } from "@/components/amc/AMCTCOSpendHistoryTab";
 import { AMCTransactionsTab } from "@/components/amc/AMCTransactionsTab";
@@ -60,6 +61,8 @@ interface ContractDetailDrawerProps {
   /** Overview shows this instead of the summary cards: the create/edit form, read-only (owner, 21 Dec 2026). */
   overview?: React.ReactNode;
   isLightMode?: boolean;
+  /** People in the AMC module, for owner and paid-by names. */
+  users?: any[];
 }
 
 export function ContractDetailDrawer({
@@ -70,9 +73,19 @@ export function ContractDetailDrawer({
   onRefresh,
   onOpenEditForm,
   overview,
-  isLightMode = false
+  isLightMode = false,
+  users = []
 }: ContractDetailDrawerProps) {
   const [activeTab, setActiveTab] = useState("Overview");
+  const { hasPermission, roleCode } = usePermissions();
+  const canEdit = ["SUPER_ADMIN", "ROLE_SUPER_ADMIN"].includes((roleCode || "").toUpperCase()) || hasPermission("SUPER_ADMIN") || hasPermission("AMC_UPDATE") || hasPermission("AMC_EDIT") || hasPermission("AMC_MANAGE");
+
+  // Reminder notices link to ?tab=renewals; open that tab
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "renewals") setActiveTab("Renewals");
+    else if (t === "payments") setActiveTab("Payments");
+  }, []);
   const [renewOpen, setRenewOpen] = useState(false);
   const [nextPay, setNextPay] = useState<{ amount: number; due: string } | null>(null);
   const [paidTerm, setPaidTerm] = useState<number>(0);
@@ -113,7 +126,7 @@ export function ContractDetailDrawer({
   const tabList = isSubscription
     ? [
         { id: "Overview", label: "Overview", icon: FileText },
-        { id: "Payments", label: "Payments", icon: CreditCard },
+        { id: "Payments", label: "Payments and advances", icon: CreditCard },
         { id: "Renewals", label: "Renewals", icon: RotateCcw },
         { id: "Allocations", label: "Seats", icon: Users },
         { id: "Attachments", label: "Documents", icon: Paperclip },
@@ -121,7 +134,7 @@ export function ContractDetailDrawer({
       ]
     : [
         { id: "Overview", label: "Overview", icon: FileText },
-        { id: "Payments", label: "Payments", icon: CreditCard },
+        { id: "Payments", label: "Payments and advances", icon: CreditCard },
         { id: "Renewals", label: "Renewals", icon: RotateCcw },
         { id: "Transactions", label: "Items and add-ons", icon: Boxes },
         { id: "Implementation", label: "Implementation", icon: Layers },
@@ -193,7 +206,7 @@ export function ContractDetailDrawer({
           <AppButton type="button" variant="outline" size="sm" onClick={() => setActiveTab("Payments")} leftIcon={<CreditCard className="h-3.5 w-3.5" />} className="text-xs font-semibold">
             Record payment
           </AppButton>
-          <AppButton type="button" variant="primary" size="sm" onClick={() => setRenewOpen(true)} leftIcon={<RotateCcw className="h-3.5 w-3.5" />} className="text-xs font-semibold">
+          <AppButton type="button" variant="primary" size="sm" onClick={() => setActiveTab("Renewals")} leftIcon={<RotateCcw className="h-3.5 w-3.5" />} className="text-xs font-semibold">
             Renew
           </AppButton>
           <AppButton type="button" variant="ghost" size="sm" onClick={handleExportDossier} leftIcon={<FileText className="h-3.5 w-3.5" />} className="hidden text-xs sm:inline-flex">
@@ -578,22 +591,11 @@ export function ContractDetailDrawer({
         )}
 
         {activeTab === 'Payments' && (
-          <AMCPaymentsTab 
-            amcId={record.id} 
-            isLightMode={isLightMode} 
-            currency={record.currency || "INR"}
-          />
+          <AMCLedgerTab record={record} users={users} canEdit={canEdit} onRefresh={onRefresh} />
         )}
 
         {activeTab === 'Renewals' && (
-          <AMCRenewalsTab 
-            amcId={record.id} 
-            isLightMode={isLightMode} 
-            onUpdate={onRefresh} 
-            currentExpiryDate={record.expiry_date}
-            currency={record.currency || "INR"}
-            baseContractCost={cost}
-          />
+          <AMCLineRenewalsTab record={record} users={users} canEdit={canEdit} onRefresh={onRefresh} />
         )}
 
         {activeTab === 'Allocations' && (

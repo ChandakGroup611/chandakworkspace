@@ -16,6 +16,7 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import { EmptyState } from "@/components/ui/feedback/States";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { recordCreatedHref } from "@/components/ui/record";
+import { AMCRecordForm } from "./AMCRecordForm";
 import { AMCContractModal } from "./AMCContractModal";
 import { SubscriptionContractModal } from "./SubscriptionContractModal";
 import { ContractDetailDrawer } from "./ContractDetailDrawer";
@@ -94,8 +95,7 @@ export function AMCRecordFormPage({ kind, id }: { kind: Kind; id?: string }) {
   else if (!canAccessForm) body = <NotFound kind={effectiveKind} />;
   else if (id && !record) body = <NotFound kind={effectiveKind} />;
   else {
-    const common = { variant: "page" as const, isOpen: true, onClose, onSaved, initialRecord: record || null, vendors, departments, users };
-    body = effectiveKind === "subscription" ? <SubscriptionContractModal {...common} /> : <AMCContractModal {...common} />;
+    body = <AMCRecordForm key={record?.id || "new"} kind={effectiveKind} initialRecord={record || undefined} vendors={vendors} departments={departments} users={users} onSaved={onSaved} onClose={onClose} />;
   }
 
   return (
@@ -159,6 +159,7 @@ export function AMCRecordViewPage({ kind, id }: { kind: Kind; id: string }) {
           onOpenEditForm={(rec: any) => router.push(amcRecordHref(rec, "/edit"))}
           overview={readOnlyForm}
           isLightMode={isLightMode}
+          users={users}
         />
       )}
     </AMCShell>
