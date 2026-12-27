@@ -139,7 +139,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
   const lateOf = (all: HodTaskRow[]) => `${all.filter((t) => !isDone(t.status) && daysLate(t.due_date, today, false) > 0).length} of ${all.length} late`;
   const colCount = 2 + COLUMNS.filter((c) => show(c.id)).length;
   const Th = ({ id, label, className = "" }: { id: string; label: string; className?: string }) => (
-    <th className={`px-3 py-2.5 font-medium ${className}`} aria-sort={sort?.by === id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+    <th className={`whitespace-nowrap px-3 py-2.5 font-medium ${className}`} aria-sort={sort?.by === id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
       <button type="button" onClick={() => setSort(sort?.by === id ? (sort.dir === 1 ? { by: id, dir: -1 } : null) : { by: id, dir: 1 })} className="inline-flex items-center gap-1 hover:text-foreground">
         {label}
         {sort?.by === id && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
@@ -227,7 +227,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                   </td>
                   {show("project") && <td className="px-3 py-2 text-subtle">{t.project_name}</td>}
                   {show("owner") && (
-                    <td className="px-3 py-2.5">
+                    <td className="min-w-[180px] px-3 py-2.5">
                       <span className="flex items-center gap-2.5">
                         <Avatar name={ownerLabel(t)} size={30} />
                         <span className="min-w-0">
@@ -293,9 +293,9 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               <RollUp t={t} />
               <span className="mt-2 flex flex-wrap items-center gap-2">
                 <HodStatus status={t.status} />
-                <DueBadge due={t.due_date} workDays={t.work_days} done={isDone(t.status)} />
+                <LateBadge due={t.due_date} workDays={t.work_days} done={isDone(t.status)} />
                 <HealthBadge health={t.health} />
-                {t.priority !== "None" && <span className="text-[12px] text-subtle">{t.priority}</span>}
+                {t.priority !== "None" && <PriorityPill priority={t.priority} />}
                 {(t.tags || []).map((g) => <span key={g} className="rounded-full bg-surface-hover px-2 py-0.5 text-[11.5px] text-subtle">{g}</span>)}
               </span>
               <span className="mt-2 flex flex-wrap justify-between gap-2 text-[12.5px] text-subtle">

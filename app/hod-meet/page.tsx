@@ -106,7 +106,7 @@ export default async function HodMeetHome() {
             <span className="rounded-full bg-danger-soft px-2 text-[12px] font-bold leading-[22px] text-danger-text tabular-nums">{todoTotal}</span>
             <Link href="/hod-meet/meeting?due=overdue" className="ml-auto text-[13px] font-semibold text-primary hover:underline">Go through them in a review meeting</Link>
           </div>
-          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-b-xl bg-border md:grid-cols-2 xl:grid-cols-3 [&>*]:bg-surface">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-px overflow-hidden rounded-b-xl bg-border [&>*]:bg-surface">
             {h.todo.myOverdue > 0 && <Todo icon={<AlarmClock className="h-[18px] w-[18px]" />} tone="#c4321f" count={h.todo.myOverdue} text="of your tasks are late" sub="Post an update or move the date" href="/hod-meet/tasks?owner=me&status=open&due=overdue" action="Review" primary />}
             {h.todo.dueToday > 0 && <Todo icon={<CalendarX className="h-[18px] w-[18px]" />} tone="#b7791f" count={h.todo.dueToday} text={`task${h.todo.dueToday === 1 ? " is" : "s are"} due today`} sub="Close them or say what is left" href="/hod-meet/tasks?due=today&status=open" action="Open" primary />}
             {h.todo.noOwner > 0 && <Todo icon={<UserX className="h-[18px] w-[18px]" />} tone="#c4321f" count={h.todo.noOwner} text={`task${h.todo.noOwner === 1 ? " has" : "s have"} no owner`} sub="Nobody is answerable for these" href="/hod-meet/tasks?owner=unassigned&status=open" action="Assign" primary />}

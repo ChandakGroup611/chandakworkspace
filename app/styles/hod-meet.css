@@ -9,7 +9,21 @@
   --sidebar-border: #1e2b52;
   --sidebar-indicator: #ffffff;
 }
+/* the logo is dark artwork: show it white on the navy rail */
+[data-app-sidebar][data-module="HOD_MEET"] img.sidebar-logo {
+  filter: brightness(0) invert(1);
+}
 .hod-ui {
+  /* the sample's blue for buttons, links and the selected tab, inside this module only */
+  --btn-primary-bg: #2447c8;
+  --btn-primary-hover: #1d3aa6;
+  --btn-primary-text: #ffffff;
+  --color-primary: #2447c8;
+  --color-primary-hover: #1d3aa6;
+  --color-primary-foreground: #ffffff;
+  --accent-primary: #2447c8;
+  --accent-soft: #e6ecfc;
+  --accent-soft-text: #2447c8;
   --hod-blue: #2447c8;
   --hod-late-hard: #8e1b12;
   --hod-late-soft: #fce4df;
@@ -19,6 +33,11 @@
   --hod-plan: #a9b7d6;
 }
 [data-mode="dark"] .hod-ui {
+  --color-primary: #5b7cff;
+  --color-primary-hover: #7a95ff;
+  --accent-primary: #8fb0ff;
+  --accent-soft: #1c2c5c;
+  --accent-soft-text: #c9d6ff;
   --hod-plan: #40507f;
   --hod-late-soft: #4a1f1a;
   --hod-late-soft-text: #ffb4a8;
