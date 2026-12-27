@@ -992,8 +992,8 @@ export function MilestoneEditorPage({
                     onChange={(e) => {
                       const nextStart = e.target.value;
                       const currentDays = computeInclusiveDurationDays(d.start_date, d.end_date);
-                      const nextEnd = nextStart && currentDays && currentDays > 0
-                        ? addDaysYYYYMMDD(nextStart, currentDays - 1) || d.end_date
+                      const nextEnd = nextStart && currentDays !== null && currentDays > 0
+                        ? addDaysYYYYMMDD(nextStart, currentDays) || d.end_date
                         : d.end_date;
                       setBaselineBounds((b) => ({
                         start: nextStart || b.start,
@@ -1005,13 +1005,13 @@ export function MilestoneEditorPage({
                 </Field>
                 <Field
                   label={isEditingMilestone ? "Days (Frozen)" : "Days"}
-                  hint="Inclusive duration"
+                  hint="Calendar days from start to end"
                 >
                   <input
                     id="milestone-duration-days"
                     name="duration_days"
                     type="number"
-                    min={1}
+                    min={0}
                     step={1}
                     inputMode="numeric"
                     disabled={isEditingMilestone || !d.start_date}
@@ -1019,7 +1019,7 @@ export function MilestoneEditorPage({
                     className={`${fieldClass} tabular-nums ${isEditingMilestone || !d.start_date ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
                     value={
                       d.start_date && d.end_date && d.end_date >= d.start_date
-                        ? String(computeInclusiveDurationDays(d.start_date, d.end_date) || "")
+                        ? String(computeInclusiveDurationDays(d.start_date, d.end_date) ?? "")
                         : ""
                     }
                     onChange={(e) => {
@@ -1028,9 +1028,10 @@ export function MilestoneEditorPage({
                         setD((p) => ({ ...p, end_date: "" }));
                         return;
                       }
-                      const days = Math.max(1, Math.floor(Number(raw)));
-                      if (!Number.isFinite(days) || !d.start_date) return;
-                      const nextEnd = addDaysYYYYMMDD(d.start_date, days - 1) || "";
+                      const parsed = Number(raw);
+                      if (!Number.isFinite(parsed) || parsed < 0 || !d.start_date) return;
+                      const days = Math.floor(parsed);
+                      const nextEnd = addDaysYYYYMMDD(d.start_date, days) || "";
                       setBaselineBounds((b) => ({ ...b, end: nextEnd || b.end }));
                       setD((p) => ({ ...p, end_date: nextEnd }));
                     }}
