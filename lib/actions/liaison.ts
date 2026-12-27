@@ -6513,18 +6513,10 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   let effectiveStart = existing && savedStart ? savedStart : start;
   let effectiveEnd = existing && savedEnd ? savedEnd : endDate;
   if (!existing && boundaryAutoApproved) {
-    const baselineStart =
-      existing && start === savedStart && existing.original_start_date
-        ? String(existing.original_start_date)
-        : start;
-    const baselineEnd =
-      existing && endDate === savedEnd && existing.original_end_date
-        ? String(existing.original_end_date)
-        : endDate;
     const env = recalculateMilestoneEnvelope({
       stages: clean.map((c) => ({ planned_start: c.planned_start, planned_end: c.planned_end, status: c.row?.status || "Not started" })),
-      baselineStart,
-      baselineEnd,
+      baselineStart: start,
+      baselineEnd: endDate,
     });
     if (env.start_date) effectiveStart = env.start_date;
     if (env.end_date) effectiveEnd = env.end_date;
