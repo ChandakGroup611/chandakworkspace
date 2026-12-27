@@ -9,11 +9,13 @@ import { MilestoneCloneClient } from "@/components/liaison/MilestoneCloneClient"
 import ListFilters from "@/components/meet/lists/ListFilters";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
 import { CASE_STATUSES } from "@/lib/liaison/constants";
+import { getMilestoneExtensionInfo, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
+import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Milestones · Liaison · Chandak Workspace" };
 
-export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; behind?: string; with?: string; q?: string }> }) {
+export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; behind?: string; extended?: string; with?: string; q?: string }> }) {
   const sp = await searchParams;
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonCases(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
@@ -24,17 +26,19 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
   // One way to start one: the full planner (saved route, stages, approvers). Old "?new=1" links go there.
   if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""));
-  // Same filters the dashboard links use: status=open (not closed or dropped), a project, behind=1 (a stage past its plan).
+  const today = todayIST();
   const status = sp.status || "all";
   const q = (sp.q || "").trim().toLowerCase();
   const rows = res.data.filter(
     (c) =>
       (status === "all" || (status === "open" ? c.status !== "Closed" && c.status !== "Dropped" : c.status === status)) &&
       (!sp.project || c.project_id === sp.project) &&
-      (sp.behind !== "1" || c.overdue_stages > 0) &&
+      (sp.behind !== "1" || isMilestoneBehindPlan(c, today)) &&
+      (sp.extended !== "1" || getMilestoneExtensionInfo(c).isExtended) &&
       (sp.with !== "authority" || c.ball_is_authority) &&
       (!q || `${c.case_no} ${c.title}`.toLowerCase().includes(q))
   );
+  const caseNoById = Object.fromEntries(res.data.map((c) => [c.id, c.case_no]));
 
   return (
     <div className="space-y-3 pb-6">
@@ -58,11 +62,11 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         action="/liaison/milestones"
         search={sp.q}
         searchPlaceholder="Search milestone number or title"
-        resultLabel={`${rows.length} milestone${rows.length === 1 ? "" : "s"}`}
         fields={[
           { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...CASE_STATUSES.map((s) => ({ id: s, label: s }))] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
           { name: "behind", label: "Plan", type: "select", value: sp.behind, anyLabel: "On plan or behind", options: [{ id: "1", label: "Behind plan" }] },
+          { name: "extended", label: "Extended", type: "select", value: sp.extended, anyLabel: "All milestones", options: [{ id: "1", label: "Extended only" }] },
         ]}
       />
       <QuickFilters
@@ -70,8 +74,9 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         query={new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "new" && typeof v === "string" && v) as [string, string][]).toString()}
         items={[
           { label: "In progress", set: { status: "open" }, count: res.data.filter((c) => c.status !== "Closed" && c.status !== "Dropped").length },
-          { label: "Behind plan", set: { behind: "1" }, count: res.data.filter((c) => c.overdue_stages > 0 || (c.slip_days > 0 && c.status !== "Closed" && c.status !== "Dropped")).length },
-          { label: "With an authority", set: { with: "authority" }, count: res.data.filter((c) => c.ball_is_authority).length },
+          { label: "Behind plan", set: { behind: "1" }, count: res.data.filter((c) => isMilestoneBehindPlan(c, today)).length },
+          { label: "Extended", set: { extended: "1" }, count: res.data.filter((c) => getMilestoneExtensionInfo(c).isExtended).length },
+          { label: "With authority", set: { with: "authority" }, count: res.data.filter((c) => c.ball_is_authority).length },
         ]}
       />
       {rows.length === 0 && res.data.length > 0 ? (
@@ -85,6 +90,9 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
       ) : (
         <MilestoneCloneClient
           rows={rows}
+          today={today}
+          currentUserId={ctx.data.userId}
+          caseNoById={caseNoById}
           canCreate={canCreate}
           canEdit={canEdit}
           canDelete={canDelete}

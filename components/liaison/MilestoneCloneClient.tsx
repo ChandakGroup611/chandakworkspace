@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Activity, Check, CheckSquare, ChevronRight, Copy, Diamond, Download, Layers, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, Check, CheckSquare, ChevronRight, Columns3, Copy, Diamond, Download, GripVertical, Layers, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
+import { getMilestoneExtensionInfo, getMilestoneOverdueDays, getMilestoneWindow } from "@/lib/liaison/milestone-metrics";
 import {
   bulkDeleteLiaisonCases,
   cloneLiaisonMilestones,
@@ -75,8 +76,45 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
   );
 }
 
+interface MilestoneColDef {
+  key: MilestoneColKey;
+  label: string;
+  width: number;
+  visible: boolean;
+  locked?: boolean;
+  align?: "left" | "right";
+}
+
+type MilestoneColKey =
+  | "case_no"
+  | "milestone"
+  | "project"
+  | "status"
+  | "journey"
+  | "current_step"
+  | "owner"
+  | "schedule"
+  | "extended"
+  | "actions";
+
+const DEFAULT_MILESTONE_COLS: MilestoneColDef[] = [
+  { key: "case_no", label: "No.", width: 92, visible: true },
+  { key: "milestone", label: "Milestone", width: 225, visible: true, locked: true },
+  { key: "project", label: "Project", width: 110, visible: true },
+  { key: "status", label: "Status", width: 145, visible: true },
+  { key: "journey", label: "Journey", width: 170, visible: true },
+  { key: "current_step", label: "Current step", width: 205, visible: true },
+  { key: "owner", label: "Owner", width: 130, visible: true },
+  { key: "schedule", label: "Schedule", width: 185, visible: true },
+  { key: "extended", label: "Extended date", width: 140, visible: true },
+  { key: "actions", label: "Actions", width: 165, visible: true, locked: true, align: "right" },
+];
+
 export function MilestoneCloneClient({
   rows,
+  today,
+  currentUserId = "anon",
+  caseNoById = {},
   canCreate = false,
   canEdit = false,
   canDelete = false,
@@ -85,6 +123,9 @@ export function MilestoneCloneClient({
   subProjects = [],
 }: {
   rows: CaseRow[];
+  today?: string;
+  currentUserId?: string;
+  caseNoById?: Record<string, string>;
   canCreate?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
@@ -95,6 +136,141 @@ export function MilestoneCloneClient({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [exporting, setExporting] = useState(false);
+
+  // Per-user customizable columns: show/hide (incl. No.), drag-to-reorder, resize widths, save/reset
+  const viewStorageKey = `liaison:milestones:view:${currentUserId || "anon"}`;
+  const [cols, setCols] = useState<MilestoneColDef[]>(DEFAULT_MILESTONE_COLS);
+  const [colsOpen, setColsOpen] = useState(false);
+  const [layoutDirty, setLayoutDirty] = useState(false);
+  const [dragColKey, setDragColKey] = useState<MilestoneColKey | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<MilestoneColKey | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const colsBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(viewStorageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { key: MilestoneColKey; width: number; visible: boolean }[];
+      if (!Array.isArray(saved) || !saved.length) return;
+      const byKey = new Map(DEFAULT_MILESTONE_COLS.map((c) => [c.key, c]));
+      const merged: MilestoneColDef[] = [];
+      for (const s of saved) {
+        const def = byKey.get(s.key);
+        if (!def) continue;
+        byKey.delete(s.key);
+        merged.push({
+          ...def,
+          width: Number.isFinite(s.width) ? Math.max(76, Math.min(480, s.width)) : def.width,
+          visible: def.locked ? true : Boolean(s.visible),
+        });
+      }
+      for (const rest of byKey.values()) merged.push(rest);
+      setCols(merged);
+    } catch {
+      // Ignore corrupt saved preferences
+    }
+  }, [viewStorageKey]);
+
+  useEffect(() => {
+    if (!colsOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (popoverRef.current?.contains(t) || colsBtnRef.current?.contains(t)) return;
+      setColsOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setColsOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [colsOpen]);
+
+  const saveView = (nextCols: MilestoneColDef[] = cols) => {
+    try {
+      localStorage.setItem(
+        viewStorageKey,
+        JSON.stringify(nextCols.map((c) => ({ key: c.key, width: c.width, visible: c.visible })))
+      );
+      setLayoutDirty(false);
+      toast.success("Column view saved.");
+    } catch {
+      toast.error("Could not save column preferences.");
+    }
+  };
+
+  const resetView = () => {
+    setCols(DEFAULT_MILESTONE_COLS);
+    setLayoutDirty(false);
+    try {
+      localStorage.removeItem(viewStorageKey);
+    } catch {
+      // ignore
+    }
+    toast.info("Default columns restored.");
+  };
+
+  const toggleCol = (key: MilestoneColKey, checked: boolean) => {
+    setCols((prev) => prev.map((c) => (c.key === key && !c.locked ? { ...c, visible: checked } : c)));
+    setLayoutDirty(true);
+  };
+
+  const moveCol = (index: number, delta: number) => {
+    setCols((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+    setLayoutDirty(true);
+  };
+
+  const handleColDrop = (targetKey: MilestoneColKey) => {
+    if (!dragColKey || dragColKey === targetKey) {
+      setDragColKey(null);
+      setDragOverKey(null);
+      return;
+    }
+    setCols((prev) => {
+      const from = prev.findIndex((c) => c.key === dragColKey);
+      const to = prev.findIndex((c) => c.key === targetKey);
+      if (from < 0 || to < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+    setLayoutDirty(true);
+    setDragColKey(null);
+    setDragOverKey(null);
+  };
+
+  const startColResize = (e: React.MouseEvent, key: MilestoneColKey) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const current = cols.find((c) => c.key === key);
+    const startW = current?.width ?? 140;
+    const onMove = (ev: MouseEvent) => {
+      const w = Math.max(76, Math.min(480, Math.round(startW + (ev.clientX - startX))));
+      setCols((prev) => prev.map((c) => (c.key === key ? { ...c, width: w } : c)));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      setLayoutDirty(true);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const visibleCols = useMemo(() => cols.filter((c) => c.visible), [cols]);
 
   // Overlapping right-side stages drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -316,24 +492,31 @@ export function MilestoneCloneClient({
             { header: "Open Tasks", key: "open_tasks", width: 12 },
             { header: "Ball Is With", key: "ball", width: 20 },
             { header: "Target / Forecast End", key: "finish", width: 18 },
-            { header: "Slip Days", key: "slip_days", width: 12 },
+            { header: "Overdue Days", key: "overdue_days", width: 14 },
+            { header: "Extended Date", key: "extended_date", width: 16 },
+            { header: "Extended Days", key: "extended_days", width: 14 },
           ],
-          rows: rows.map((c) => ({
-            case_no: c.case_no,
-            title: c.title,
-            project: c.project_name || "",
-            type: c.type_name || "",
-            status: c.status,
-            priority: c.priority || "",
-            owner: c.owner_name || "",
-            stages_done: c.stages_done,
-            stages_total: c.stages_total,
-            current_stage: c.current_stage || "",
-            open_tasks: c.open_tasks,
-            ball: c.ball || "",
-            finish: c.forecast_end || c.target_date || "",
-            slip_days: c.slip_days || 0,
-          })),
+          rows: rows.map((c) => {
+            const ext = getMilestoneExtensionInfo(c);
+            return {
+              case_no: c.case_no,
+              title: c.title,
+              project: c.project_name || "",
+              type: c.type_name || "",
+              status: c.status,
+              priority: c.priority || "",
+              owner: c.owner_name || "",
+              stages_done: c.stages_done,
+              stages_total: c.stages_total,
+              current_stage: c.current_stage || "",
+              open_tasks: c.open_tasks,
+              ball: c.ball || "",
+              finish: c.forecast_end || c.end_date || c.target_date || "",
+              overdue_days: getMilestoneOverdueDays(c, today),
+              extended_date: ext.extendedDate || "",
+              extended_days: ext.extendedDays || 0,
+            };
+          }),
         },
       ]);
       toast.success(`Exported ${rows.length} milestone${rows.length === 1 ? "" : "s"} to Excel.`);
@@ -348,43 +531,146 @@ export function MilestoneCloneClient({
 
   return (
     <div className="space-y-2.5">
-      {/* Actions Toolbar */}
-      {(canExport || canCreate) && rows.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2 shadow-xs">
-          <span className="text-[12.5px] font-medium text-muted">
-            Showing {rows.length} milestone{rows.length === 1 ? "" : "s"}
-          </span>
+      {/* Unified Toolbar: count + Columns popover + Save view + Template + Export */}
+      {rows.length > 0 && (
+        <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2 shadow-xs">
           <div className="flex flex-wrap items-center gap-2">
-          {canCreate && projects.length > 0 && (
-            <AppButton
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const activeProj = rows[0]?.project_id || projects[0]?.id || "";
-                setPackProjectId(activeProj);
-                const pName = projects.find((p) => p.id === activeProj)?.name || "";
-                setPackName(pName ? `${pName} Pre Defined Template` : "");
-                setPackModalOpen(true);
-              }}
-              leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden />}
-            >
-              Save as Pre Defined Template
-            </AppButton>
-          )}
-          {canExport && (
-            <AppButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleExportExcel}
-              isLoading={exporting}
-              leftIcon={<Download className="h-3.5 w-3.5" aria-hidden />}
-            >
-              Export to Excel
-            </AppButton>
-          )}
+            <span className="text-[12.5px] font-medium text-muted">
+              Showing {rows.length} milestone{rows.length === 1 ? "" : "s"}
+            </span>
+            {layoutDirty && (
+              <span className="inline-flex items-center rounded-md border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning-text">
+                Unsaved column layout
+              </span>
+            )}
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              ref={colsBtnRef}
+              type="button"
+              onClick={() => setColsOpen((o) => !o)}
+              className="hidden h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-surface-hover lg:inline-flex"
+            >
+              <Columns3 className="h-3.5 w-3.5 text-muted" aria-hidden />
+              <span>Columns ({visibleCols.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => saveView()}
+              className={`hidden h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors lg:inline-flex ${
+                layoutDirty
+                  ? "border-primary bg-primary text-primary-foreground hover:bg-primary-hover"
+                  : "border-border bg-surface text-foreground hover:bg-surface-hover"
+              }`}
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden />
+              <span>Save view</span>
+            </button>
+            {canCreate && projects.length > 0 && (
+              <AppButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const activeProj = rows[0]?.project_id || projects[0]?.id || "";
+                  setPackProjectId(activeProj);
+                  const pName = projects.find((p) => p.id === activeProj)?.name || "";
+                  setPackName(pName ? `${pName} template` : "");
+                  setPackModalOpen(true);
+                }}
+                leftIcon={<Layers className="h-3.5 w-3.5" aria-hidden />}
+              >
+                Save as template
+              </AppButton>
+            )}
+            {canExport && (
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleExportExcel}
+                isLoading={exporting}
+                leftIcon={<Download className="h-3.5 w-3.5" aria-hidden />}
+              >
+                Export to Excel
+              </AppButton>
+            )}
+          </div>
+
+          {colsOpen && (
+            <div
+              ref={popoverRef}
+              role="dialog"
+              aria-label="Customize columns"
+              className="absolute right-3 top-12 z-40 w-[300px] rounded-xl border border-border bg-surface p-3 shadow-lg"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-semibold text-heading">Customize columns</span>
+                <button
+                  type="button"
+                  onClick={resetView}
+                  className="text-[11.5px] font-medium text-primary hover:underline"
+                >
+                  Reset defaults
+                </button>
+              </div>
+              <div className="space-y-0.5 max-h-[320px] overflow-y-auto">
+                {cols.map((col, idx) => (
+                  <div
+                    key={col.key}
+                    className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-[12.5px] hover:bg-surface-hover"
+                  >
+                    <label className="flex flex-1 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={col.visible}
+                        disabled={Boolean(col.locked)}
+                        onChange={(e) => toggleCol(col.key, e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-border accent-primary disabled:opacity-50"
+                      />
+                      <span className="text-foreground">
+                        {col.label}
+                        {col.locked && <span className="ml-1 text-[10.5px] text-muted">(required)</span>}
+                      </span>
+                    </label>
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveCol(idx, -1)}
+                        aria-label={`Move ${col.label} up`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-primary/10 hover:text-primary disabled:opacity-35"
+                      >
+                        <ArrowUp className="h-3 w-3" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === cols.length - 1}
+                        onClick={() => moveCol(idx, 1)}
+                        aria-label={`Move ${col.label} down`}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted hover:bg-primary/10 hover:text-primary disabled:opacity-35"
+                      >
+                        <ArrowDown className="h-3 w-3" aria-hidden />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2">
+                <span className="text-[11px] text-muted">Saved per user</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveView();
+                    setColsOpen(false);
+                  }}
+                  className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground hover:bg-primary-hover"
+                >
+                  Save &amp; close
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -421,7 +707,11 @@ export function MilestoneCloneClient({
       <ul className="space-y-3 lg:hidden">
         {rows.map((c) => {
           const closed = c.status === "Closed" || c.status === "Dropped";
-          const late = c.slip_days > 0 && !closed;
+          const overdueDays = getMilestoneOverdueDays(c, today);
+          const late = overdueDays > 0 && !closed;
+          const ext = getMilestoneExtensionInfo(c);
+          const win = getMilestoneWindow(c);
+          const parentNo = c.parent_case_id ? caseNoById[c.parent_case_id] : null;
           const isChecked = selectedIds.includes(c.id);
           return (
             <li
@@ -456,7 +746,9 @@ export function MilestoneCloneClient({
                     <AppBadge variant="warning">Pending approval</AppBadge>
                   )}
                   {c.parent_case_id && (
-                    <AppBadge variant="neutral">↳ Sub-milestone</AppBadge>
+                    <AppBadge variant="neutral">
+                      ↳ {parentNo ? `Sub-milestone of ${parentNo}` : "Sub-milestone"}
+                    </AppBadge>
                   )}
                 </div>
               </div>
@@ -469,15 +761,21 @@ export function MilestoneCloneClient({
                   </div>
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-medium text-muted">Target date</div>
-                  {c.forecast_end || c.target_date ? (
+                  <div className="text-xs font-medium text-muted">Schedule</div>
+                  {win.end ? (
                     <>
                       <div className={`mt-0.5 text-sm font-semibold tabular-nums ${late ? "text-danger-text" : "text-foreground"}`}>
-                        {fmtDate(c.forecast_end || c.target_date)}
+                        {fmtDate(win.end)}
                       </div>
                       <div className={`text-xs font-medium ${late ? "text-danger-text" : "text-success-text"}`}>
-                        {late ? `${c.slip_days}d behind plan` : closed ? "Closed" : "On plan"}
+                        {late ? `${overdueDays}d overdue` : closed ? "Closed" : "On plan"}
+                        {win.days !== null ? ` · ${win.days}d` : ""}
                       </div>
+                      {ext.isExtended && ext.extendedDate && (
+                        <div className="mt-0.5 text-xs font-medium text-warning-text tabular-nums">
+                          Ext. {fmtDate(ext.extendedDate)} ({ext.extendedDays > 0 ? `+${ext.extendedDays}d` : `${ext.extendedDays}d`})
+                        </div>
+                      )}
                     </>
                   ) : (
                     <div className="mt-0.5 text-sm font-medium text-muted">No dates</div>
@@ -551,196 +849,323 @@ export function MilestoneCloneClient({
         })}
       </ul>
 
-      {/* Desktop Structured Table (lg+) — fixed generous Journey width so circle 5 never clips */}
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface shadow-sm lg:block">
-        <div
-          className={`grid gap-3 border-b border-border bg-sunken px-4 py-2.5 text-xs font-medium text-muted items-center min-w-[1040px] ${
-            canCreate
-              ? "grid-cols-[24px_minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
-              : "grid-cols-[minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
-          }`}
-        >
-          {canCreate && (
-            <input
-              type="checkbox"
-              aria-label="Select all milestones"
-              checked={allSelected}
-              ref={(el) => {
-                if (el) el.indeterminate = someSelected;
-              }}
-              onChange={toggleAll}
-              className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-            />
-          )}
-          <span>Milestone</span>
-          <span>Journey</span>
-          <span>Current step</span>
-          <span>Ball is with</span>
-          <span>Finish</span>
-          <span className="text-right">{showActions ? "Actions" : ""}</span>
+      {/* Desktop Customizable Table (lg+) — zero vertical column lines, drag-reorder & resize */}
+      <div className="hidden overflow-hidden rounded-xl border border-border bg-surface shadow-sm lg:block">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-sunken/50 px-3.5 py-1.5 text-[11.5px] text-muted">
+          <span>Drag any column header to reorder · Drag the right edge to resize (double-click edge to reset)</span>
+          <button
+            type="button"
+            onClick={resetView}
+            className="font-medium text-primary hover:underline"
+          >
+            Reset layout
+          </button>
         </div>
-
-        <ul className="divide-y divide-border min-w-[1040px]">
-          {rows.map((c) => {
-            const closed = c.status === "Closed" || c.status === "Dropped";
-            const late = c.slip_days > 0 && !closed;
-            const isChecked = selectedIds.includes(c.id);
-            return (
-              <li
-                key={c.id}
-                className={`group grid gap-3 px-4 py-3.5 items-center hover:bg-surface-hover ${
-                  isChecked ? "bg-primary/5" : ""
-                } ${
-                  canCreate
-                    ? "grid-cols-[24px_minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
-                    : "grid-cols-[minmax(220px,1.4fr)_184px_minmax(180px,1.05fr)_140px_125px_190px]"
-                }`}
-              >
+        <div className="overflow-x-auto">
+          <table className="min-w-full border-collapse table-fixed">
+            <thead>
+              <tr className="border-b border-border bg-surface">
                 {canCreate && (
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${c.case_no}`}
-                    checked={isChecked}
-                    onChange={() => toggleOne(c.id)}
-                    className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-                  />
+                  <th className="w-[40px] px-3 py-2.5 text-left">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all milestones"
+                      checked={allSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = someSelected;
+                      }}
+                      onChange={toggleAll}
+                      className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                    />
+                  </th>
                 )}
-                <Link href={`/liaison/cases/${c.id}`} className="min-w-0 block">
-                  <p className="text-xs font-medium text-muted">
-                    {c.case_no} · {c.project_name}
-                    {c.type_name ? ` · ${c.type_name}` : ""}
-                  </p>
-                  <p className="mt-0.5 text-sm font-semibold text-heading leading-snug break-words">
-                    {c.title}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <StatusBadge status={c.status} />
-                    {c.approval_status === "PENDING" && (
-                      <AppBadge variant="warning">Pending approval</AppBadge>
-                    )}
-                    {c.parent_case_id && (
-                      <AppBadge variant="neutral">↳ Sub-milestone</AppBadge>
-                    )}
-                    {c.priority === "High" && <PriorityBadge priority={c.priority} />}
-                  </div>
-                </Link>
-                <div className="flex min-w-0 flex-col items-start gap-1.5">
-                  <MiniTrack track={c.track} />
-                  <StageCountPill
-                    count={c.stages_total}
-                    onClick={() => openStagesDrawer(c)}
-                  />
-                </div>
-                <Link href={`/liaison/cases/${c.id}`} className="min-w-0 block">
-                  <p className="text-sm font-semibold text-foreground leading-snug break-words">
-                    {closed
-                      ? `Milestone ${c.status.toLowerCase()}`
-                      : c.current_stage
-                        ? `Step ${c.current_stage}`
-                        : c.stages_total
-                          ? "All steps closed"
-                          : "No stages yet"}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted">
-                    {c.owner_name || "No owner"}
-                  </p>
-                </Link>
-                <div className="min-w-0">
-                  {c.ball && !closed ? (
-                    <span
-                      className={`inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        c.ball_is_authority && !c.also_with.length
-                          ? "bg-warning-soft text-warning-text"
-                          : "bg-primary/10 text-primary"
+                {visibleCols.map((col) => (
+                  <th
+                    key={col.key}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragColKey(col.key);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (dragColKey && dragColKey !== col.key) setDragOverKey(col.key);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverKey === col.key) setDragOverKey(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleColDrop(col.key);
+                    }}
+                    onDragEnd={() => {
+                      setDragColKey(null);
+                      setDragOverKey(null);
+                    }}
+                    style={{ width: `${col.width}px` }}
+                    className={`relative select-none whitespace-nowrap px-3 py-2.5 text-[11.5px] font-semibold text-muted cursor-grab active:cursor-grabbing ${
+                      col.align === "right" ? "text-right" : "text-left"
+                    } ${dragOverKey === col.key ? "bg-primary/10 shadow-[inset_2px_0_0_var(--color-primary)]" : ""}`}
+                  >
+                    <div
+                      className={`flex items-center gap-1 overflow-hidden ${
+                        col.align === "right" ? "justify-end" : "justify-start"
                       }`}
                     >
-                      {c.ball}
-                    </span>
-                  ) : (
-                    <span className="text-sm text-muted">
-                      {closed ? c.status : "—"}
-                    </span>
-                  )}
-                  {c.also_with.length > 0 && (
-                    <p className="mt-1 truncate text-xs font-medium text-warning-text">
-                      Also with {c.also_with.join(", ")}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  {c.forecast_end || c.target_date ? (
-                    <>
-                      <p
-                        className={`text-sm font-semibold tabular-nums whitespace-nowrap ${
-                          late ? "text-danger-text" : "text-foreground"
-                        }`}
-                      >
-                        {fmtDate(c.forecast_end || c.target_date)}
-                      </p>
-                      <p className={`text-xs font-medium ${late ? "text-danger-text" : "text-muted"}`}>
-                        {late
-                          ? `${c.slip_days}d behind plan`
-                          : closed
-                            ? "Target date"
-                            : "On plan"}
-                      </p>
-                    </>
-                  ) : (
-                    <span className="text-sm text-muted">No dates</span>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActTarget({ projectId: c.project_id, caseId: c.id, caseNo: c.case_no });
-                      setActOpen(true);
-                    }}
-                    aria-label={`Log daily activity for ${c.case_no}`}
-                    title="Log daily activity"
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2.5 text-xs font-semibold text-accent-soft-text hover:bg-accent-soft/65 whitespace-nowrap cursor-pointer"
-                  >
-                    <Activity className="h-3.5 w-3.5" aria-hidden />
-                    <span>Activity</span>
-                  </button>
-                  {false && canCreate && (
-                    <button
-                      type="button"
-                      onClick={() => openCloneModal([c.id])}
-                      aria-label={`Clone ${c.case_no}`}
-                      title={`Clone ${c.case_no}`}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-subtle transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-primary"
-                    >
-                      <Copy className="h-4 w-4" aria-hidden />
-                    </button>
-                  )}
-                  {canEdit && (
-                    <Link
-                      href={c.project_id ? `/liaison/projects/${c.project_id}/schedule` : `/liaison/milestones/${c.id}/edit`}
-                      aria-label={`Edit ${c.case_no}`}
-                      title={`Edit ${c.case_no} linked schedule`}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-subtle transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-primary"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden />
-                    </Link>
-                  )}
-                  {canDelete && (
-                    <DeleteMilestoneButton
-                      caseId={c.id}
-                      caseNo={c.case_no}
-                      title={c.title}
-                      compact
+                      <GripVertical className="h-3 w-3 shrink-0 text-muted/60" aria-hidden />
+                      <span className="truncate">{col.label}</span>
+                    </div>
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      title="Drag to resize column width (double-click to reset)"
+                      onMouseDown={(e) => startColResize(e, col.key)}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        const def = DEFAULT_MILESTONE_COLS.find((d) => d.key === col.key);
+                        if (def) {
+                          setCols((prev) => prev.map((c) => (c.key === col.key ? { ...c, width: def.width } : c)));
+                          setLayoutDirty(true);
+                        }
+                      }}
+                      className="absolute right-[-3px] top-0 bottom-0 z-10 w-[7px] cursor-col-resize hover:after:absolute hover:after:left-[3px] hover:after:top-1 hover:after:bottom-1 hover:after:w-[2px] hover:after:rounded hover:after:bg-primary"
                     />
-                  )}
-                  {!showActions && (
-                    <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {rows.map((c) => {
+                const closed = c.status === "Closed" || c.status === "Dropped";
+                const overdueDays = getMilestoneOverdueDays(c, today);
+                const late = overdueDays > 0 && !closed;
+                const ext = getMilestoneExtensionInfo(c);
+                const win = getMilestoneWindow(c);
+                const parentNo = c.parent_case_id ? caseNoById[c.parent_case_id] : null;
+                const isChecked = selectedIds.includes(c.id);
+
+                return (
+                  <tr
+                    key={c.id}
+                    className={`transition-colors hover:bg-surface-hover ${isChecked ? "bg-primary/5" : ""}`}
+                  >
+                    {canCreate && (
+                      <td className="px-3 py-3 align-middle">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${c.case_no}`}
+                          checked={isChecked}
+                          onChange={() => toggleOne(c.id)}
+                          className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                        />
+                      </td>
+                    )}
+                    {visibleCols.map((col) => {
+                      switch (col.key) {
+                        case "case_no":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle whitespace-nowrap">
+                              <Link
+                                href={`/liaison/cases/${c.id}`}
+                                className="text-[12px] font-semibold text-primary tabular-nums hover:underline"
+                              >
+                                {c.case_no}
+                              </Link>
+                            </td>
+                          );
+                        case "milestone":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              <Link
+                                href={`/liaison/cases/${c.id}`}
+                                className="block text-[13px] font-semibold leading-snug text-heading hover:text-primary hover:underline break-words"
+                              >
+                                {c.title}
+                              </Link>
+                              {c.parent_case_id && (
+                                <p className="mt-0.5 text-[11.5px] text-muted">
+                                  ↳ {parentNo ? `Sub-milestone of ${parentNo}` : "Sub-milestone"}
+                                </p>
+                              )}
+                            </td>
+                          );
+                        case "project":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              <span className="text-[12.5px] font-medium text-foreground break-words">
+                                {c.project_name || "—"}
+                              </span>
+                            </td>
+                          );
+                        case "status":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              <div className="flex flex-col items-start gap-1">
+                                <StatusBadge status={c.status} />
+                                {c.approval_status === "PENDING" && (
+                                  <AppBadge variant="warning">Pending approval</AppBadge>
+                                )}
+                                {c.approval_status === "REJECTED" && (
+                                  <AppBadge variant="danger">Rejected</AppBadge>
+                                )}
+                                {c.priority === "High" && <PriorityBadge priority={c.priority} />}
+                              </div>
+                            </td>
+                          );
+                        case "journey":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              {c.stages_total > 0 ? (
+                                <div className="flex flex-col items-start gap-1.5">
+                                  <MiniTrack track={c.track} />
+                                  <StageCountPill count={c.stages_total} onClick={() => openStagesDrawer(c)} />
+                                </div>
+                              ) : (
+                                <div className="flex flex-col items-start gap-0.5">
+                                  <span className="text-[11.5px] text-muted">0 stages</span>
+                                  {canEdit && (
+                                    <Link
+                                      href={`/liaison/milestones/${c.id}/edit?returnTo=${encodeURIComponent("/liaison/milestones")}`}
+                                      className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-primary hover:underline"
+                                    >
+                                      <Plus className="h-3 w-3" aria-hidden />
+                                      Add stages
+                                    </Link>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        case "current_step":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              <Link href={`/liaison/cases/${c.id}`} className="block">
+                                <p
+                                  className={`text-[12.5px] leading-snug break-words ${
+                                    c.current_stage && !closed
+                                      ? "font-semibold text-foreground"
+                                      : "text-muted"
+                                  }`}
+                                >
+                                  {closed
+                                    ? `Milestone ${c.status.toLowerCase()}`
+                                    : c.current_stage
+                                      ? `Step ${c.current_stage}`
+                                      : c.stages_total
+                                        ? "All steps closed"
+                                        : "Stages not added"}
+                                </p>
+                              </Link>
+                            </td>
+                          );
+                        case "owner":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              {c.owner_name ? (
+                                <span className="inline-flex max-w-full items-center truncate rounded-md bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">
+                                  {c.owner_name}
+                                </span>
+                              ) : (
+                                <span className="text-[12.5px] text-muted">—</span>
+                              )}
+                            </td>
+                          );
+                        case "schedule":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              {win.end ? (
+                                <>
+                                  <p
+                                    className={`text-[12px] font-semibold tabular-nums whitespace-nowrap ${
+                                      late ? "text-danger-text" : "text-heading"
+                                    }`}
+                                  >
+                                    {win.start ? `${fmtDate(win.start)} → ` : ""}
+                                    {fmtDate(win.end)}
+                                  </p>
+                                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums whitespace-nowrap">
+                                    {win.days !== null && <span className="text-muted">{win.days}d</span>}
+                                    {win.days !== null && <span className="text-muted">·</span>}
+                                    <span className={late ? "font-semibold text-danger-text" : closed ? "text-muted" : "font-medium text-success-text"}>
+                                      {late ? `${overdueDays}d overdue` : closed ? "Closed" : "On plan"}
+                                    </span>
+                                  </p>
+                                </>
+                              ) : (
+                                <span className="text-[12.5px] text-muted">No dates</span>
+                              )}
+                            </td>
+                          );
+                        case "extended":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              {ext.isExtended && ext.extendedDate ? (
+                                <>
+                                  <p className="text-[12px] font-semibold text-warning-text tabular-nums whitespace-nowrap">
+                                    {fmtDate(ext.extendedDate)}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-muted tabular-nums whitespace-nowrap">
+                                    {ext.extendedDays > 0 ? `+${ext.extendedDays}d` : `${ext.extendedDays}d`} extended
+                                  </p>
+                                </>
+                              ) : (
+                                <span className="text-[12.5px] text-muted">—</span>
+                              )}
+                            </td>
+                          );
+                        case "actions":
+                          return (
+                            <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
+                              <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActTarget({ projectId: c.project_id, caseId: c.id, caseNo: c.case_no });
+                                    setActOpen(true);
+                                  }}
+                                  aria-label={`Log daily activity for ${c.case_no}`}
+                                  title="Log daily activity"
+                                  className="inline-flex h-8 items-center gap-1 rounded-md border border-primary/35 bg-surface px-2.5 text-xs font-semibold text-accent-soft-text hover:bg-accent-soft/65 whitespace-nowrap cursor-pointer"
+                                >
+                                  <Activity className="h-3.5 w-3.5" aria-hidden />
+                                  <span>Activity</span>
+                                </button>
+                                {canEdit && (
+                                  <Link
+                                    href={c.project_id ? `/liaison/projects/${c.project_id}/schedule` : `/liaison/milestones/${c.id}/edit`}
+                                    aria-label={`Edit ${c.case_no}`}
+                                    title={`Edit ${c.case_no} linked schedule`}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-subtle transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-primary"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                  </Link>
+                                )}
+                                {canDelete && (
+                                  <DeleteMilestoneButton
+                                    caseId={c.id}
+                                    caseNo={c.case_no}
+                                    title={c.title}
+                                    compact
+                                  />
+                                )}
+                                {!showActions && (
+                                  <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
+                                )}
+                              </div>
+                            </td>
+                          );
+                      }
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-sunken/40 px-3.5 py-2 text-[11.5px] text-muted">
+          <span>Showing {rows.length} milestone{rows.length === 1 ? "" : "s"}</span>
+          {today && <span>Today: {fmtDate(today)}</span>}
+        </div>
       </div>
 
       {/* Single / Bulk Clone Dialog */}
