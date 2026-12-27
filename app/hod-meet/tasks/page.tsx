@@ -8,7 +8,10 @@ import { TaskTable, type TaskGroupBy } from "@/components/hod-meet/TaskTable";
 import { QuickViews } from "@/components/hod-meet/QuickViews";
 import { TaskBoard } from "@/components/hod-meet/TaskBoard";
 import { TaskTimeline } from "@/components/hod-meet/TaskTimeline";
-import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
+import { Segmented, TabSwitch } from "@/components/hod-meet/ViewSwitch";
+import { MoreMenu } from "@/components/hod-meet/MoreMenu";
+import { daysLate, isDone } from "@/lib/hod-meet/constants";
+import { todayIST } from "@/lib/utils/date-utils";
 import { ExportTasksButton, ScheduleExportButton } from "@/components/hod-meet/ExportTasksButton";
 import { BulkEditTable } from "@/components/hod-meet/BulkEditTable";
 import { SavedViews } from "@/components/hod-meet/SavedViews";
@@ -37,19 +40,58 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   const ownerOptions = [{ id: "all", label: "Everyone's" }, { id: "me", label: "Mine" }, { id: "following", label: "Tasks I follow" }, { id: "unassigned", label: "No owner" }, { id: "created", label: "Tasks I added" }, { id: "reports", label: "My team's tasks" }, ...people];
   if (!ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: "Selected person" });
 
+  const todayStr = todayIST();
+  const openRows = rows.filter((t) => !isDone(t.status));
+  const lateRows = openRows.filter((t) => t.due_date && t.due_date < todayStr);
+  const lateBy = (t: (typeof rows)[number]) => (typeof t.work_days === "number" ? -t.work_days : daysLate(t.due_date, todayStr, false));
+  const worst = lateRows.reduce<(typeof rows)[number] | null>((w, t) => (!w || lateBy(t) > lateBy(w) ? t : w), null);
+  const summary = !res.success
+    ? undefined
+    : rows.length === 0
+      ? "No tasks match these filters."
+      : lateRows.length === 0
+        ? `${rows.length} task${rows.length === 1 ? "" : "s"}, none late.`
+        : `${lateRows.length} of ${rows.length} tasks are late. ${worst?.title} has waited longest, ${lateBy(worst!)} ${typeof worst?.work_days === "number" ? "working " : ""}days past its due date.`;
+  const meetingHref = `/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`;
+
   return (
-    <div className="w-full space-y-3 pb-6">
+    <div className="w-full space-y-4 pb-6">
       <PageHeader
         title="Tasks"
+        description={summary}
         breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Tasks" }]}
         actions={
-          can("HOD_MEET_TASK_CREATE") ? (
-            <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-              <Plus className="h-4 w-4" /> New task
-            </Link>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={meetingHref} className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">Start review meeting</Link>
+            {can("HOD_MEET_TASK_CREATE") && (
+              <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-surface px-4 text-[14px] font-semibold hover:bg-surface-hover">
+                <Plus className="h-4 w-4" /> Add task
+              </Link>
+            )}
+            <MoreMenu>
+              {can("HOD_MEET_TASK_CREATE") && <Link href={`/hod-meet/import${sp.project ? `?project=${sp.project}` : ""}`} className="flex min-h-9 items-center rounded-md px-3 text-[13.5px] hover:bg-surface-hover">Import from Excel</Link>}
+              {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" autoStart={sp.export === "1"} />}
+              {can("HOD_MEET_EXPORT") && <ScheduleExportButton />}
+              <TaskShortcuts canCreate={can("HOD_MEET_TASK_CREATE")} meetingHref={meetingHref} />
+            </MoreMenu>
+          </div>
         }
       />
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
+        <TabSwitch base="/hod-meet/tasks" params={sp} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Timeline" }, ...(can("HOD_MEET_TASK_EDIT") ? [{ id: "bulk", label: "Bulk edit" }] : [])]} label="Task view" />
+        {view === "list" && (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-[13px] text-muted">Group by</span>
+            <Segmented base="/hod-meet/tasks" params={sp} name="grp" value={grp} options={[{ id: "none", label: "No grouping" }, { id: "tasklist", label: "Task list" }, { id: "project", label: "Project" }]} label="Group list by" />
+          </div>
+        )}
+        {view === "board" && (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-[13px] text-muted">Group by</span>
+            <Segmented base="/hod-meet/tasks" params={sp} name="by" value={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} options={[{ id: "status", label: "Status" }, { id: "priority", label: "Priority" }, { id: "progress", label: "% done" }]} label="Group board by" />
+          </div>
+        )}
+      </div>
       <QuickViews current={new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && !["view", "grp", "by", "export"].includes(k)) as [string, string][]).toString() || "status=open"} />
       <ListFilters
         compact
@@ -72,16 +114,6 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
         ]}
       />
       {views.success && views.data.ready && <SavedViews views={views.data.views} canShare={can("HOD_MEET_PROJECT_EDIT")} canRemoveAny={can("HOD_MEET_MANAGE")} />}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <ViewSwitch base="/hod-meet/tasks" params={sp} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Timeline" }, ...(can("HOD_MEET_TASK_EDIT") ? [{ id: "bulk", label: "Bulk edit" }] : [])]} label="Task view" />
-        <div className="flex flex-wrap items-center gap-2">
-          <TaskShortcuts canCreate={can("HOD_MEET_TASK_CREATE")} meetingHref={`/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`} />
-          <Link href={`/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Start review meeting</Link>
-          {can("HOD_MEET_TASK_CREATE") && <Link href={`/hod-meet/import${sp.project ? `?project=${sp.project}` : ""}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
-          {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" autoStart={sp.export === "1"} />}
-          {can("HOD_MEET_EXPORT") && <ScheduleExportButton />}
-        </div>
-      </div>
       {!res.success ? (
         <ErrorState message={res.error} />
       ) : rows.length === 0 ? (
@@ -90,14 +122,12 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
         <BulkEditTable rows={rows} people={lookups.success ? lookups.data.people : []} reasonTypes={reasonTypes.success ? reasonTypes.data.types : []} />
       ) : view === "board" ? (
         <div className="space-y-2">
-          <ViewSwitch base="/hod-meet/tasks" params={sp} name="by" value={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} options={[{ id: "status", label: "By status" }, { id: "priority", label: "By priority" }, { id: "progress", label: "By % done" }]} label="Group board by" />
           <TaskBoard rows={rows} groupBy={sp.by === "priority" || sp.by === "progress" ? sp.by : "status"} />
         </div>
       ) : view === "timeline" ? (
         <TaskTimeline rows={rows} />
       ) : (
         <div className="space-y-2">
-          <ViewSwitch base="/hod-meet/tasks" params={sp} name="grp" value={grp} options={[{ id: "none", label: "No grouping" }, { id: "tasklist", label: "By task list" }, { id: "project", label: "By project" }]} label="Group list by" />
           <TaskTable rows={rows} inlineEdit={can("HOD_MEET_TASK_EDIT")} canAdd={can("HOD_MEET_TASK_CREATE")} groupBy={grp} people={lookups.success ? lookups.data.people : []} />
         </div>
       )}

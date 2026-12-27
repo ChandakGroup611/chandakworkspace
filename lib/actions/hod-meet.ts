@@ -536,10 +536,14 @@ export interface HodHome {
     dueToday: HodHomeItem[];
     myOverdue: HodHomeItem[];
     team: HodHomeItem[];
+    /** Open tasks due from today to 7 days ahead, soonest first (Home: "Due this week"). */
+    dueWeek: HodHomeItem[];
     milestones: { id: string; name: string; project_id: string; project_name: string; end_date: string | null }[];
   };
   milestonesOpen: number;
   milestonesClosed: number;
+  /** Counts for Home's "Needs your action" panel. */
+  todo: { myOverdue: number; dueToday: number; noOwner: number; noDueDate: number; followUp: number; veryLate: number };
 }
 
 export interface HodHomeItem {
@@ -549,6 +553,7 @@ export interface HodHomeItem {
   project_name: string;
   due_date: string | null;
   owner_name?: string | null;
+  status?: string;
 }
 
 export async function getHodHome(): Promise<Result<HodHome>> {
@@ -600,7 +605,7 @@ export async function getHodHome(): Promise<Result<HodHome>> {
       { id: null, name: "Not in a group", projects: projectRows.filter((p) => !p.group_id || !groups.some((g) => g.id === p.group_id)) },
     ].filter((g) => g.projects.length > 0);
     const pname = new Map(projects.map((p) => [p.id, p.name as string]));
-    const item = (t: RawTask): HodHomeItem => ({ id: t.id, code: t.code, title: t.title, project_name: pname.get(t.project_id) || "", due_date: t.due_date, owner_name: t.owner_id ? names.get(t.owner_id) || null : null });
+    const item = (t: RawTask): HodHomeItem => ({ id: t.id, code: t.code, title: t.title, project_name: pname.get(t.project_id) || "", due_date: t.due_date, owner_name: t.owner_id ? names.get(t.owner_id) || null : null, status: t.status });
     const byDue = (a: RawTask, b: RawTask) => (a.due_date || "9999").localeCompare(b.due_date || "9999");
     const mineOpen = open.filter((t) => t.owner_id === ctx.userId || isCoOwner(ctx, t.id)).sort(byDue);
     // my team = people whose reporting manager is me, looked up only among these owners, by id
@@ -623,6 +628,7 @@ export async function getHodHome(): Promise<Result<HodHome>> {
         dueToday: mineOpen.filter((t) => t.due_date === today).slice(0, 8).map(item),
         myOverdue: mineOpen.filter((t) => t.due_date && t.due_date < today).slice(0, 8).map(item),
         team: open.filter((t) => t.owner_id && reports.has(t.owner_id)).sort(byDue).slice(0, 8).map(item),
+        dueWeek: open.filter((t) => t.due_date && t.due_date >= today && t.due_date <= week).sort(byDue).slice(0, 8).map(item),
         milestones: msRows
           .filter((m) => m.owner_id === ctx.userId && !msDone(m.status))
           .sort((a, b) => (a.end_date || "9999").localeCompare(b.end_date || "9999"))
@@ -631,6 +637,14 @@ export async function getHodHome(): Promise<Result<HodHome>> {
       },
       milestonesOpen: msRows.filter((m) => !msDone(m.status)).length,
       milestonesClosed: msRows.filter((m) => msDone(m.status)).length,
+      todo: {
+        myOverdue: mineOpen.filter((t) => t.due_date && t.due_date < today).length,
+        dueToday: open.filter((t) => t.due_date === today).length,
+        noOwner: open.filter((t) => !t.owner_id && !(t.legacy_owner_names || []).length).length,
+        noDueDate: open.filter((t) => !t.due_date).length,
+        followUp: open.filter((t) => t.follow_up).length,
+        veryLate: open.filter((t) => t.due_date && t.due_date < (addDaysYYYYMMDD(today, -300) || today)).length,
+      },
       context: ctx,
       open: open.length,
       overdue: open.filter((t) => t.due_date && t.due_date < today).length,

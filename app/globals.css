@@ -13,6 +13,7 @@
 /* 6. App feel on phone and in Chrome (1 Dec 2026) */
 @import "./styles/app-feel.css";
 @import "./styles/loader.css";
+@import "./styles/hod-meet.css";
 
 /* Dark utilities follow the app's mode attribute, not the OS setting */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));

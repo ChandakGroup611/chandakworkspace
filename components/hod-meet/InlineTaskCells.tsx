@@ -7,7 +7,9 @@ import { toast } from "react-toastify";
 import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { promptAction } from "@/components/ui/feedback/confirm";
 import { changeHodTaskDue, setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
-import { Pencil } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
+import { FlagIcon, priorityStyle } from "@/components/hod-meet/bits";
+import { hodStatusStyle } from "@/lib/hod-meet/constants";
 import { undoToast } from "@/components/hod-meet/undo";
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -18,7 +20,12 @@ export function InlineSelect({ taskId, kind, value }: { taskId: string; kind: "s
   const router = useRouter();
   const [pending, start] = useTransition();
   const options = withCurrent(kind === "status" ? TASK_STATUSES : PRIORITIES, value);
+  const style = kind === "status" ? { ...hodStatusStyle(value), borderStyle: "solid" as const } : priorityStyle(value);
   return (
+    <span className={`relative inline-flex items-center ${pending ? "opacity-50" : ""}`} style={{ color: style.color }}>
+      <span className="pointer-events-none absolute left-2.5 inline-flex" aria-hidden>
+        {kind === "status" ? <span className="h-2.5 w-2.5 rounded-full border-2 border-current" /> : <FlagIcon filled={value !== "None"} />}
+      </span>
     <select
       value={value}
       disabled={pending}
@@ -50,10 +57,13 @@ export function InlineSelect({ taskId, kind, value }: { taskId: string; kind: "s
           router.refresh();
         });
       }}
-      className="h-8 max-w-[130px] rounded-md border border-border bg-surface px-1.5 text-[12.5px] disabled:opacity-50"
+      style={style}
+      className={`h-8 max-w-[150px] cursor-pointer appearance-none border pl-7 pr-7 text-[12.5px] font-semibold ${kind === "status" ? "rounded-md" : "rounded-full"}`}
     >
-      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      {options.map((o) => <option key={o} value={o} className="bg-surface text-foreground">{o}</option>)}
     </select>
+      <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5" aria-hidden />
+    </span>
   );
 }
 

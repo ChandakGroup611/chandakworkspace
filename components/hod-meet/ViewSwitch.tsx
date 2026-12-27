@@ -42,3 +42,49 @@ export function ViewSwitch({
     </nav>
   );
 }
+
+function hrefFor(base: string, params: Record<string, string | undefined>, name: string, id: string, def: string) {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => v && k !== name && q.set(k, v));
+  if (id !== def) q.set(name, id);
+  const s = q.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+type SwitchProps = { base: string; params: Record<string, string | undefined>; name: string; value: string; options: { id: string; label: string }[]; label: string; defaultId?: string };
+
+/** Underlined tabs (List, Board, Timeline) from the owner's redesign. */
+export function TabSwitch({ base, params, name, value, options, label, defaultId }: SwitchProps) {
+  return (
+    <nav aria-label={label} className="-mb-px flex items-center gap-1 text-[14px]">
+      {options.map((o) => (
+        <Link
+          key={o.id}
+          href={hrefFor(base, params, name, o.id, defaultId ?? options[0].id)}
+          aria-current={value === o.id ? "page" : undefined}
+          className={`inline-flex h-10 items-center border-b-2 px-3 ${value === o.id ? "border-primary font-semibold text-primary" : "border-transparent text-subtle hover:text-foreground"}`}
+        >
+          {o.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Segmented control (Group by: No grouping, Task list, Project). */
+export function Segmented({ base, params, name, value, options, label, defaultId }: SwitchProps) {
+  return (
+    <nav aria-label={label} className="inline-flex items-center gap-0.5 rounded-lg bg-surface-hover p-1 text-[13px]">
+      {options.map((o) => (
+        <Link
+          key={o.id}
+          href={hrefFor(base, params, name, o.id, defaultId ?? options[0].id)}
+          aria-current={value === o.id ? "page" : undefined}
+          className={`inline-flex h-8 items-center rounded-md px-3 ${value === o.id ? "bg-surface font-semibold text-foreground shadow-sm" : "text-subtle hover:text-foreground"}`}
+        >
+          {o.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

@@ -17,7 +17,17 @@ import { TaskStepper } from "@/components/hod-meet/TaskStepper";
 import { todayIST } from "@/lib/utils/date-utils";
 import { undoToast } from "@/components/hod-meet/undo";
 
-type Tab = "activity" | "dates" | "subtasks" | "timeline";
+function Section({ id, title, count, children }: { id: string; title: string; count?: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-20 rounded-xl border border-border bg-surface shadow-sm">
+      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+        <h2 className="text-[15px] font-semibold text-heading">{title}</h2>
+        {count && <span className="text-[12.5px] font-semibold text-muted">{count}</span>}
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
+  );
+}
 
 export function TaskRecord({ data, followers, files, checklist, repeat, deps, photos, more, reminders }: { data: HodTaskDetail; reminders?: React.ReactNode; photos?: React.ReactNode; more?: React.ReactNode; followers?: React.ReactNode; files?: React.ReactNode; checklist?: React.ReactNode; repeat?: React.ReactNode; deps?: React.ReactNode }) {
   const { statuses: TASK_STATUSES, priorities: PRIORITIES, reasonStatuses: REASON_STATUSES = [] } = useHodLists();
@@ -26,7 +36,6 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
   const [pending, start] = useTransition();
   const [body, setBody] = useState("");
   const [nextStatus, setNextStatus] = useState(t.status);
-  const [tab, setTab] = useState<Tab>("activity");
   const done = isDone(t.status);
   const [attach, setAttach] = useState<File | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
@@ -149,14 +158,12 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
     });
   };
 
-  const tabBtn = (k: Tab, label: string) => (
-    <button
-      type="button"
-      onClick={() => setTab(k)}
-      className={`shrink-0 border-b-2 px-3 py-2 text-[13.5px] ${tab === k ? "border-primary font-semibold text-foreground" : "border-transparent text-subtle hover:text-foreground"}`}
-    >
+  // every section shows on the page (owner, 27 Dec 2026: "only able to see updates, not aware of other sections"); these jump to each one
+  const jump = (id: string, label: string, n?: number) => (
+    <a href={`#${id}`} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-3 text-[13px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground">
       {label}
-    </button>
+      {n !== undefined && <span className="text-muted">{n}</span>}
+    </a>
   );
 
   return (
@@ -263,10 +270,49 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
+          <nav aria-label="Sections of this task" className="sticky top-0 z-10 flex overflow-x-auto rounded-xl border border-border bg-surface p-1 shadow-sm">
+            {!data.parent && jump("sec-subtasks", "Sub-tasks", data.subtasks.length)}
+            {(checklist || deps || photos || files || more) && jump("sec-checklist", "Checklist and files")}
+            {jump("sec-updates", "Updates", feed.length)}
+            {jump("sec-dates", "Due date changes", data.dueChanges.length)}
+            {jump("sec-history", "History")}
+          </nav>
           {t.description && (
             <Card title="Description">
               <p className="whitespace-pre-line text-[13.5px] text-subtle">{t.description}</p>
             </Card>
+          )}
+          {!data.parent && (
+            <Section id="sec-subtasks" title="Sub-tasks" count={data.subtasks.length ? `${data.subtasks.filter((x) => isDone(x.status)).length} of ${data.subtasks.length} closed` : undefined}>
+              <div className="space-y-2">
+                  {data.subtasks.length === 0 ? (
+                    <p className="text-[13px] text-muted">No sub-tasks.</p>
+                  ) : (
+                    <ul className="divide-y divide-border">
+                      {data.subtasks.map((s) => (
+                        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]">
+                          <Link href={`/hod-meet/tasks/${s.id}`} className="font-medium hover:underline">{s.title}</Link>
+                          <span className="flex items-center gap-2 text-[12.5px] text-subtle">{ownerLabel(s)} <HodStatus status={s.status} /></span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {can.addSubtask && (
+                    <Link href={`/hod-meet/tasks/new?project=${t.project_id}&parent=${t.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline">
+                      <Plus className="h-3.5 w-3.5" /> Add sub-task
+                    </Link>
+                  )}
+                </div>
+            </Section>
+          )}
+          {(checklist || deps || photos || files || more) && (
+            <div id="sec-checklist" className="grid scroll-mt-20 grid-cols-1 items-start gap-4 md:grid-cols-2">
+              {checklist}
+              {deps}
+              {files}
+              {photos}
+              {more}
+            </div>
           )}
           <section className="rounded-xl border border-border bg-surface p-4 shadow-sm">
             <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -304,26 +350,9 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
             </div>
           </section>
 
-          {(checklist || deps || photos || files || more) && (
-            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-              {checklist}
-              {deps}
-              {files}
-              {photos}
-              {more}
-            </div>
-          )}
 
-          <section className="rounded-xl border border-border bg-surface shadow-sm">
-            <div className="flex overflow-x-auto border-b border-border px-2">
-              {tabBtn("activity", `Activity (${feed.length})`)}
-              {tabBtn("dates", `Due date changes (${data.dueChanges.length})`)}
-              {!data.parent && tabBtn("subtasks", `Sub-tasks (${data.subtasks.length})`)}
-              {tabBtn("timeline", "Status timeline")}
-            </div>
-            <div className="p-4">
-              {tab === "activity" &&
-                (feed.length === 0 ? (
+          <Section id="sec-updates" title="Updates" count={String(feed.length)}>
+            {(feed.length === 0 ? (
                   <p className="text-[13px] text-muted">No updates yet.</p>
                 ) : (
                   <ul className="space-y-3">
@@ -373,8 +402,9 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
                     ))}
                   </ul>
                 ))}
-              {tab === "dates" &&
-                (data.dueChanges.length === 0 ? (
+          </Section>
+          <Section id="sec-dates" title="Due date changes" count={String(data.dueChanges.length)}>
+            {(data.dueChanges.length === 0 ? (
                   <p className="text-[13px] text-muted">{t.last_due_change_reason ? `Moved before this module, reason: ${t.last_due_change_reason}` : "The due date has not changed."}</p>
                 ) : (
                   <ul className="divide-y divide-border">
@@ -387,30 +417,10 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
                     ))}
                   </ul>
                 ))}
-              {tab === "timeline" && <StatusTimeline task={t} activity={data.activity} />}
-              {tab === "subtasks" && (
-                <div className="space-y-2">
-                  {data.subtasks.length === 0 ? (
-                    <p className="text-[13px] text-muted">No sub-tasks.</p>
-                  ) : (
-                    <ul className="divide-y divide-border">
-                      {data.subtasks.map((s) => (
-                        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13.5px]">
-                          <Link href={`/hod-meet/tasks/${s.id}`} className="font-medium hover:underline">{s.title}</Link>
-                          <span className="flex items-center gap-2 text-[12.5px] text-subtle">{ownerLabel(s)} <HodStatus status={s.status} /></span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {can.addSubtask && (
-                    <Link href={`/hod-meet/tasks/new?project=${t.project_id}&parent=${t.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline">
-                      <Plus className="h-3.5 w-3.5" /> Add sub-task
-                    </Link>
-                  )}
-                </div>
-              )}
-            </div>
-          </section>
+          </Section>
+          <Section id="sec-history" title="History">
+            <StatusTimeline task={t} activity={data.activity} />
+          </Section>
         </div>
 
         <div className="space-y-4">

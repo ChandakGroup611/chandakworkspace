@@ -1,0 +1,27 @@
+/* Leadership Action Meeting look (owner's redesign PDF, 27 Dec 2026). Scoped to this module only. */
+[data-app-sidebar][data-module="HOD_MEET"] {
+  --sidebar-bg: #0f1b3d;
+  --sidebar-text: #c9d2e8;
+  --sidebar-muted: #8592b3;
+  --sidebar-hover: #1a2a57;
+  --sidebar-active-bg: #2f55d4;
+  --sidebar-active-text: #ffffff;
+  --sidebar-border: #1e2b52;
+  --sidebar-indicator: #ffffff;
+}
+.hod-ui {
+  --hod-blue: #2447c8;
+  --hod-late-hard: #8e1b12;
+  --hod-late-soft: #fce4df;
+  --hod-late-soft-text: #9b1c12;
+  --hod-soon: #fcf1d4;
+  --hod-soon-text: #7a5200;
+  --hod-plan: #a9b7d6;
+}
+[data-mode="dark"] .hod-ui {
+  --hod-plan: #40507f;
+  --hod-late-soft: #4a1f1a;
+  --hod-late-soft-text: #ffb4a8;
+  --hod-soon: #3d3214;
+  --hod-soon-text: #f5d37a;
+}

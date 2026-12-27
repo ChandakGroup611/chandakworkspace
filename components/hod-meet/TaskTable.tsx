@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Columns3, Plus } from "lucide-react";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
 import { RowLink } from "@/components/hod-meet/shared/RowLink";
-import { DueBadge, HodStatus, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
+import { Avatar, DueBadge, HodStatus, LateBadge, PriorityPill, ScheduleBar, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { InlineField, InlineSelect } from "@/components/hod-meet/InlineTaskCells";
 import { TaskRowMenu } from "@/components/hod-meet/TaskRowMenu";
 import { daysLate, durationDays, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
@@ -32,9 +32,10 @@ const COLUMNS = [
   { id: "owner", label: "Owner" },
   { id: "status", label: "Status" },
   { id: "priority", label: "Priority" },
+  { id: "schedule", label: "Schedule" },
   { id: "start", label: "Start" },
   { id: "due", label: "Due date (current)" },
-  { id: "late", label: "Days late" },
+  { id: "late", label: "Working days" },
   { id: "duration", label: "Duration" },
   { id: "done", label: "% done" },
   { id: "tags", label: "Tags" },
@@ -45,7 +46,8 @@ const COLUMNS = [
 ] as const;
 type ColId = (typeof COLUMNS)[number]["id"];
 const PAGE = 100;
-const DEFAULT_COLS: ColId[] = ["project", "owner", "status", "priority", "start", "due", "late", "tags"];
+const DEFAULT_COLS: ColId[] = ["project", "owner", "status", "priority", "schedule", "late"];
+const COLS_KEY = "hod-task-cols-v2";
 const PRI_RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2, None: 3 };
 const pctOf = (t: HodTaskRow) => (t.completion_pct ?? rollUp(t) ?? (isDone(t.status) ? 100 : null));
 
@@ -58,7 +60,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
   const [sort, setSort] = useState<{ by: string; dir: 1 | -1 } | null>(null);
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("hod-task-cols") || "null");
+      const saved = JSON.parse(localStorage.getItem(COLS_KEY) || "null");
       if (Array.isArray(saved)) setCols(saved.filter((c) => COLUMNS.some((x) => x.id === c)));
     } catch {
       // keep defaults
@@ -68,7 +70,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
     const next = cols.includes(id) ? cols.filter((c) => c !== id) : COLUMNS.map((c) => c.id).filter((c) => c === id || cols.includes(c));
     setCols(next);
     try {
-      localStorage.setItem("hod-task-cols", JSON.stringify(next));
+      localStorage.setItem(COLS_KEY, JSON.stringify(next));
     } catch {
       // private mode
     }
@@ -84,6 +86,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
         case "status": return t.status;
         case "priority": return PRI_RANK[t.priority] ?? 9;
         case "start": return t.start_date || "9999";
+        case "schedule": return t.due_date || "9999";
         case "due": return t.due_date || "9999";
         case "late": return daysLate(t.due_date, today, isDone(t.status));
         case "duration": return t.work_duration ?? durationDays(t.start_date, t.due_date) ?? 99999;
@@ -133,9 +136,10 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
       // private mode
     }
   }, [groups]);
+  const lateOf = (all: HodTaskRow[]) => `${all.filter((t) => !isDone(t.status) && daysLate(t.due_date, today, false) > 0).length} of ${all.length} late`;
   const colCount = 2 + COLUMNS.filter((c) => show(c.id)).length;
   const Th = ({ id, label, className = "" }: { id: string; label: string; className?: string }) => (
-    <th className={`px-3 py-2 font-medium ${className}`} aria-sort={sort?.by === id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+    <th className={`px-3 py-2.5 font-medium ${className}`} aria-sort={sort?.by === id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
       <button type="button" onClick={() => setSort(sort?.by === id ? (sort.dir === 1 ? { by: id, dir: -1 } : null) : { by: id, dir: 1 })} className="inline-flex items-center gap-1 hover:text-foreground">
         {label}
         {sort?.by === id && (sort.dir === 1 ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
@@ -160,17 +164,18 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           )}
         </div>
       <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-        <table className="w-full text-[13.5px]">
-          <thead className="border-b border-border bg-surface-hover/50 text-left text-[12px] text-muted">
+        <table className="w-full min-w-[1040px] text-[13.5px]">
+          <thead className="border-b border-border text-left text-[12.5px] text-muted">
             <tr>
               <Th id="task" label="Task" />
               {show("project") && <Th id="project" label="Project" />}
               {show("owner") && <Th id="owner" label="Owners" />}
               {show("status") && <Th id="status" label="Status" />}
               {show("priority") && <Th id="priority" label="Priority" />}
+              {show("schedule") && <Th id="schedule" label="Schedule" />}
               {show("start") && <Th id="start" label="Start" />}
               {show("due") && <Th id="due" label="Due" />}
-              {show("late") && <Th id="late" label="Days late" className="text-right" />}
+              {show("late") && <Th id="late" label="Working days" className="text-right" />}
               {show("duration") && <Th id="duration" label="Duration" className="text-right" />}
               {show("done") && <Th id="done" label="% done" className="text-right" />}
               {show("tags") && <Th id="tags" label="Tags" />}
@@ -185,8 +190,12 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           <tbody key={g.key} className="divide-y divide-border border-b border-border">
             {groupBy !== "none" && (
               <tr className="bg-surface-hover/40">
-                <td colSpan={colCount} className="px-3 py-1.5 text-[12.5px] font-semibold text-subtle">
-                  {g.label} <span className="font-normal text-muted">({groups.find((x) => x.key === g.key)?.rows.length ?? g.rows.length})</span>
+                <td colSpan={colCount} className="px-3 py-2.5">
+                  <span className="flex items-center gap-3">
+                    <span className="text-[14px] font-semibold text-heading">{g.label}</span>
+                    <span className="text-[13px] text-muted">{lateOf(groups.find((x) => x.key === g.key)?.rows ?? g.rows)}</span>
+                    {canAdd && <Link href={`/hod-meet/tasks/new?project=${g.projectId}${g.listId ? `&list=${g.listId}` : ""}`} className="ml-auto inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-semibold text-primary hover:bg-surface-hover"><Plus className="h-3.5 w-3.5" /> Add task</Link>}
+                  </span>
                 </td>
               </tr>
             )}
@@ -198,19 +207,19 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               const pct = pctOf(t);
               return (
                 <RowLink key={t.id} href={`/hod-meet/tasks/${t.id}`}>
-                  <td className="max-w-[420px] px-3 py-2">
+                  <td className="min-w-[260px] max-w-[440px] px-3 py-2.5">
                     {inlineEdit ? (
                       <InlineField taskId={t.id} kind="title" value={t.title} label={<Link href={`/hod-meet/tasks/${t.id}`} className="font-medium text-foreground hover:underline">{t.parent_task_id ? "↳ " : ""}{t.title}</Link>} />
                     ) : (
-                      <Link href={`/hod-meet/tasks/${t.id}`} className="block font-medium text-foreground hover:underline">
+                      <Link href={`/hod-meet/tasks/${t.id}`} className="line-clamp-2 font-semibold leading-snug text-foreground hover:underline">
                         {t.parent_task_id ? "↳ " : ""}
                         {t.title}
                       </Link>
                     )}
-                    <span className="text-[12px] text-muted">
+                    <span className="mt-0.5 block text-[12.5px] text-muted">
                       {t.code}
-                      {t.tasklist_name ? ` · ${t.tasklist_name}` : ""}
-                      {t.comment_count ? ` · ${t.comment_count} update${t.comment_count === 1 ? "" : "s"}` : ""}
+                      {t.tasklist_name ? `, ${t.tasklist_name}` : ""}
+                      {t.comment_count ? `, ${t.comment_count} update${t.comment_count === 1 ? "" : "s"}` : ""}
                       {t.repeat_every ? ` · repeats ${t.repeat_every.toLowerCase()}` : ""}
                       {t.follow_up ? " · follow-up" : ""}
                     </span>
@@ -218,9 +227,14 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                   </td>
                   {show("project") && <td className="px-3 py-2 text-subtle">{t.project_name}</td>}
                   {show("owner") && (
-                    <td className="px-3 py-2">
-                      {inlineEdit ? <InlineField taskId={t.id} kind="owner" value={t.owner_id} people={people} label={<span>{ownerLabel(t)}</span>} /> : ownerLabel(t)}
-                      {t.helper_names.length > 0 && <span className="block text-[12px] text-muted">+ {t.helper_names.join(", ")}</span>}
+                    <td className="px-3 py-2.5">
+                      <span className="flex items-center gap-2.5">
+                        <Avatar name={ownerLabel(t)} size={30} />
+                        <span className="min-w-0">
+                          <span className="block font-semibold">{inlineEdit ? <InlineField taskId={t.id} kind="owner" value={t.owner_id} people={people} label={<span>{ownerLabel(t)}</span>} /> : ownerLabel(t)}</span>
+                          {t.helper_names.length > 0 && <span className="block text-[12.5px] text-muted">with {t.helper_names.map((n) => n.split(" ")[0]).join(", ")}</span>}
+                        </span>
+                      </span>
                     </td>
                   )}
                   {show("status") && (
@@ -229,7 +243,8 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                       {t.health && <span className="mt-1 block" title={t.health_note || undefined}><HealthBadge health={t.health} /></span>}
                     </td>
                   )}
-                  {show("priority") && <td className="px-3 py-2">{inlineEdit ? <InlineSelect taskId={t.id} kind="priority" value={t.priority} /> : <span className={t.priority === "High" ? "font-medium text-danger-text" : "text-subtle"}>{t.priority === "None" ? "—" : t.priority}</span>}</td>}
+                  {show("priority") && <td className="px-3 py-2">{inlineEdit ? <InlineSelect taskId={t.id} kind="priority" value={t.priority} /> : <PriorityPill priority={t.priority} />}</td>}
+                  {show("schedule") && <td className="min-w-[180px] px-3 py-2.5"><ScheduleBar start={t.start_date} due={t.due_date} done={done} /></td>}
                   {show("start") && <td className="whitespace-nowrap px-3 py-2 tabular-nums text-subtle">{inlineEdit ? <InlineField taskId={t.id} kind="start" value={t.start_date} label={<span>{fmtDate(t.start_date)}</span>} /> : fmtDate(t.start_date)}</td>}
                   {show("due") && (
                     <td className="whitespace-nowrap px-3 py-2">
@@ -238,7 +253,13 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                       {t.due_change_count > 0 && <span className="block text-[12px] text-warning-text">Moved {t.due_change_count === 1 ? "once" : `${t.due_change_count} times`}</span>}
                     </td>
                   )}
-                  {show("late") && <td className={`px-3 py-2 text-right tabular-nums ${late ? "font-semibold text-danger-text" : "text-muted"}`}>{late || "—"}</td>}
+                  {show("late") && (
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      {done ? <span className="text-[12.5px] text-muted">Closed</span> : <LateBadge due={t.due_date} workDays={t.work_days} done={done} />}
+                      {!done && !t.due_date && <span className="text-[12.5px] text-muted">No due date</span>}
+                      {t.due_change_count > 0 && <span className="mt-1 block text-[12px] text-muted">Moved {t.due_change_count === 1 ? "once" : `${t.due_change_count} times`}</span>}
+                    </td>
+                  )}
                   {show("duration") && <td className="px-3 py-2 text-right tabular-nums text-subtle">{dur ? `${dur} d` : "—"}</td>}
                   {show("done") && <td className="px-3 py-2 text-right tabular-nums text-subtle">{pct === null ? "—" : `${pct}%`}</td>}
                   {show("tags") && (
@@ -256,15 +277,6 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                 </RowLink>
               );
             })}
-            {groupBy !== "none" && canAdd && (
-              <tr>
-                <td colSpan={colCount} className="px-3 py-1">
-                  <Link href={`/hod-meet/tasks/new?project=${g.projectId}${g.listId ? `&list=${g.listId}` : ""}`} className="inline-flex h-8 items-center gap-1 rounded-md px-1.5 text-[12.5px] text-muted hover:bg-surface-hover hover:text-foreground">
-                    <Plus className="h-3.5 w-3.5" /> Add task here
-                  </Link>
-                </td>
-              </tr>
-            )}
           </tbody>
           ))}
         </table>

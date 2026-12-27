@@ -351,27 +351,32 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
       { label: "Milestones", href: "/hod-meet/milestones", icon: Flag, permission: "HOD_MEET_VIEW" },
       { label: "Calendar", href: "/hod-meet/calendar", icon: CalendarDays, permission: "HOD_MEET_VIEW" },
+      { label: "Approvals", href: "/hod-meet/approvals", icon: Stamp, permission: "HOD_MEET_VIEW" },
+      { label: "Review meeting", href: "/hod-meet/meeting", icon: Users, permission: "HOD_MEET_VIEW" },
       { label: "Feed", href: "/hod-meet/feed", icon: Rss, permission: "HOD_MEET_VIEW" },
+    ],
+  },
+  {
+    label: "Insights",
+    items: [
+      { label: "Dashboards", href: "/hod-meet/dashboards", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
       { label: "Portfolio", href: "/hod-meet/portfolio", icon: BarChart3, permission: "HOD_MEET_VIEW" },
       { label: "Slippage", href: "/hod-meet/slippage", icon: LineChart, permission: "HOD_MEET_VIEW" },
       { label: "Workload", href: "/hod-meet/workload", icon: Gauge, permission: "HOD_MEET_VIEW" },
       { label: "Reports", href: "/hod-meet/reports", icon: BarChart3, permission: "HOD_MEET_VIEW" },
-      { label: "Dashboards", href: "/hod-meet/dashboards", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
-      { label: "Approvals", href: "/hod-meet/approvals", icon: Stamp, permission: "HOD_MEET_VIEW" },
-      { label: "Review meeting", href: "/hod-meet/meeting", icon: Users, permission: "HOD_MEET_VIEW" },
     ],
   },
   {
     label: "Setup",
     items: [
+      { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_TASK_CREATE" },
       { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_TASK_EDIT" },
       { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_TASK_DELETE" },
       { label: "Teams", href: "/hod-meet/teams", icon: UsersRound, permission: "HOD_MEET_VIEW" },
       { label: "Templates", href: "/hod-meet/templates", icon: LayoutTemplate, permission: "HOD_MEET_VIEW" },
-      { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_TASK_CREATE" },
-      { label: "Audit log", href: "/hod-meet/audit", icon: History, permission: "HOD_MEET_PROJECT_EDIT" },
       { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_MANAGE" },
       { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_MANAGE" },
+      { label: "Audit log", href: "/hod-meet/audit", icon: History, permission: "HOD_MEET_PROJECT_EDIT" },
     ],
   },
 ];
@@ -1145,6 +1150,7 @@ export default function Sidebar({ isOpenMobile, onCloseMobile }: { isOpenMobile?
       {/* Desktop rail: adjusts width responsively so header and search bar adapt seamlessly */}
       <aside
         data-app-sidebar="true"
+        data-module={activeModuleCode || undefined}
         className={cn(
           "relative z-[var(--z-sidebar)] hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] select-none md:flex",
           showFull ? "w-[248px]" : "w-[64px]"
