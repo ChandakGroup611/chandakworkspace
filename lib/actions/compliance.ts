@@ -367,7 +367,8 @@ export async function hardDeleteEntity(entityType: ComplianceEntity | string, id
       }
       purgedBatches.add(r.delete_batch_id);
     } else {
-      // Legacy / unbatched row: give it its own batch marked PURGED, so only THIS row leaves the Trash.
+      // Legacy / unbatched row: record an append-only PURGED batch for audit trail,
+      // then physically delete the row from the database.
       const ownBatchId = crypto.randomUUID();
       const { error: batchErr } = await supabaseAdmin.from('delete_batches').insert({
         id: ownBatchId,
@@ -375,12 +376,12 @@ export async function hardDeleteEntity(entityType: ComplianceEntity | string, id
         deleted_at: new Date().toISOString(),
         root_entity_type: String(targetTable).toUpperCase(),
         root_entity_id: r.id,
-        reason: 'Purged from Trash',
+        reason: 'Permanently deleted from Trash',
         status: 'PURGED'
       });
       if (batchErr) return { success: false, error: `Could not purge: ${batchErr.message}` };
-      const { error: rowErr } = await supabaseAdmin.from(targetTable).update({ delete_batch_id: ownBatchId }).eq('id', r.id);
-      if (rowErr) return { success: false, error: `Could not purge: ${rowErr.message}` };
+      const { error: rowErr } = await supabaseAdmin.from(targetTable).delete().eq('id', r.id);
+      if (rowErr) return { success: false, error: `Could not permanently delete: ${rowErr.message}` };
     }
   }
 

@@ -379,25 +379,7 @@ export class LifecycleManager {
       };
     }
 
-    // 3. Update batch to PURGED
-    await supabaseAdmin
-      .from('delete_batches')
-      .update({ status: 'PURGED' })
-      .eq('id', batchId);
-
-    // In sandbox test environments (root_entity_id contains ZZ-TEST-SANDBOX or starts with test prefix),
-    // delete records physically
-    const isSandbox = typeof batch.root_entity_id === 'string' && (batch.root_entity_id.includes('sandbox') || batch.root_entity_id.includes('test'));
-    if (isSandbox) {
-      await Promise.all([
-        supabaseAdmin.from('tasks').delete().eq('delete_batch_id', batchId),
-        supabaseAdmin.from('workspaces').delete().eq('delete_batch_id', batchId),
-        supabaseAdmin.from('tickets').delete().eq('delete_batch_id', batchId),
-        supabaseAdmin.from('requirements').delete().eq('delete_batch_id', batchId)
-      ]);
-    }
-
-    // 4. Audit row for every purge
+    // 3. Write append-only audit row BEFORE physically deleting rows
     try {
       await logActivityEvent(
         batch.root_entity_type,
@@ -410,6 +392,30 @@ export class LifecycleManager {
     } catch (auditErr) {
       console.warn("[LifecycleManager] Non-fatal audit log failure on purgeBatch:", auditErr);
     }
+
+    // 4. Physically delete soft-deleted rows in child-safe order (FKs cascade/set-null).
+    // Tasks first (before workspaces), then tickets/requirements, then masters.
+    const deleteResults = await Promise.all([
+      supabaseAdmin.from('tasks').delete().eq('delete_batch_id', batchId),
+      supabaseAdmin.from('tickets').delete().eq('delete_batch_id', batchId),
+      supabaseAdmin.from('requirements').delete().eq('delete_batch_id', batchId),
+      supabaseAdmin.from('departments').delete().eq('delete_batch_id', batchId),
+      supabaseAdmin.from('designations').delete().eq('delete_batch_id', batchId),
+    ]);
+    const wsDelete = await supabaseAdmin.from('workspaces').delete().eq('delete_batch_id', batchId);
+    const failedDelete = [...deleteResults, wsDelete].find((r) => r.error);
+    if (failedDelete?.error) {
+      return {
+        success: false,
+        error: `Could not permanently delete records: ${failedDelete.error.message}`,
+      };
+    }
+
+    // 5. Mark batch PURGED (audit record stays permanently in delete_batches)
+    await supabaseAdmin
+      .from('delete_batches')
+      .update({ status: 'PURGED' })
+      .eq('id', batchId);
 
     return { success: true };
   }

@@ -514,20 +514,24 @@ async function purgeSingleBatchInternal(
 
   const now = new Date().toISOString();
 
-  // Ensure every cascaded entity remains soft-deleted before marking batch PURGED
-  await Promise.all([
-    supabaseAdmin
-      .from("dmac_drawings")
-      .update({ deleted_at: now, delete_batch_id: batchId })
-      .eq("id", batch.root_entity_id)
-      .is("deleted_at", null),
-    supabaseAdmin
-      .from("drawing_coordination_tracker")
-      .update({ is_deleted: true, deleted_at: now })
-      .eq("delete_batch_id", batchId)
-      .eq("is_deleted", false),
-  ]);
+  // Physically delete cascaded coordination records first, then the drawing itself.
+  const { error: coordDelErr } = await supabaseAdmin
+    .from("drawing_coordination_tracker")
+    .delete()
+    .eq("delete_batch_id", batchId);
+  if (coordDelErr) {
+    return { success: false, error: `Could not permanently delete coordination records: ${coordDelErr.message}` };
+  }
 
+  const { error: drawDelErr } = await supabaseAdmin
+    .from("dmac_drawings")
+    .delete()
+    .eq("id", batch.root_entity_id);
+  if (drawDelErr) {
+    return { success: false, error: `Could not permanently delete drawing: ${drawDelErr.message}` };
+  }
+
+  // Keep the delete_batches audit record marked PURGED.
   const { error: updateErr } = await supabaseAdmin
     .from("delete_batches")
     .update({ status: "PURGED", purged_at: now, purged_by: actorId })
