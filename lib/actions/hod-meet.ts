@@ -65,6 +65,7 @@ const ALL_PERMISSIONS: HodMeetPermission[] = [
   "HOD_MEET_PROJECT_DELETE",
   "HOD_MEET_EXPORT",
   "HOD_MEET_MANAGE",
+  "HOD_MEET_AUDIT_VIEW",
 ];
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
