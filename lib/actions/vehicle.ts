@@ -6256,7 +6256,7 @@ export async function deleteVehicleInsurancePolicyAction(
     // Fetch the latest remaining policy for this vehicle and this specific category
     const { data: latestPolicies } = await supabaseAdmin
       .from("insurance_policies")
-      .select("*")
+      .select("id, policy_number, end_date, insurer_name, insurance_vendor_id")
       .eq("vehicle_id", vehicleId)
       .eq("insurance_category", category)
       .eq("is_deleted", false)
@@ -6536,7 +6536,7 @@ export async function deleteVehiclePucCertificateAction(
     // Fetch latest remaining PUC certificate for this vehicle
     const { data: latestCerts } = await supabaseAdmin
       .from("puc_certificates")
-      .select("*")
+      .select("id, valid_upto, certificate_number")
       .eq("vehicle_id", vehicleId)
       .eq("is_deleted", false)
       .order("valid_upto", { ascending: false })
@@ -6593,7 +6593,7 @@ export async function fetchVehicleSpecificationHistoryAction(vehicleId: string):
 
     const { data, error } = await supabaseAdmin
       .from("vehicle_specification_history")
-      .select("*")
+      .select("id, vehicle_id, changed_by, changed_by_name, changed_by_email, change_summary, old_data, new_data, changed_fields, created_at")
       .eq("vehicle_id", vehicleId)
       .order("created_at", { ascending: false });
 
