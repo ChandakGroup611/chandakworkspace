@@ -58,7 +58,8 @@ const hodMeetManifest: ModuleManifest = {
     { code: "HOD_MEET_TEMPLATES_VIEW", name: "Open Templates", category: "VIEW" },
     { code: "HOD_MEET_AUDIT_VIEW", name: "Open Audit log", category: "VIEW" },
   ],
-  // Mirrors the sidebar: one group per sidebar section, one row per page.
+  // Mirrors the sidebar: one group per sidebar section, one row per page. Adding, editing and deleting stay on
+  // Tasks and Projects (each action belongs to one page); the other pages are opened with their own view permission.
   submodules: [
     {
       code: "HOD_MEET_REVIEW",
@@ -68,9 +69,9 @@ const hodMeetManifest: ModuleManifest = {
         { code: "HOD_MEET_HOME", name: "Home", routePath: "/hod-meet", actions: { view: ["HOD_MEET_VIEW"] } },
         { code: "HOD_MEET_TASKS", name: "Tasks", routePath: "/hod-meet/tasks", actions: { view: ["HOD_MEET_VIEW"], create: ["HOD_MEET_TASK_CREATE"], edit: ["HOD_MEET_TASK_EDIT"], delete: ["HOD_MEET_TASK_DELETE"], export: ["HOD_MEET_EXPORT"] } },
         { code: "HOD_MEET_PROJECTS", name: "Projects", routePath: "/hod-meet/projects", actions: { view: ["HOD_MEET_VIEW"], create: ["HOD_MEET_PROJECT_CREATE"], edit: ["HOD_MEET_PROJECT_EDIT"], delete: ["HOD_MEET_PROJECT_DELETE"] } },
-        { code: "HOD_MEET_MILESTONES", name: "Milestones", routePath: "/hod-meet/milestones", actions: { view: ["HOD_MEET_MILESTONES_VIEW"], edit: ["HOD_MEET_PROJECT_EDIT"] } },
+        { code: "HOD_MEET_MILESTONES", name: "Milestones", routePath: "/hod-meet/milestones", actions: { view: ["HOD_MEET_MILESTONES_VIEW"] } },
         { code: "HOD_MEET_CALENDAR", name: "Calendar", routePath: "/hod-meet/calendar", actions: { view: ["HOD_MEET_CALENDAR_VIEW"] } },
-        { code: "HOD_MEET_APPROVALS", name: "Approvals", routePath: "/hod-meet/approvals", actions: { view: ["HOD_MEET_APPROVALS_VIEW"], edit: ["HOD_MEET_PROJECT_EDIT"] } },
+        { code: "HOD_MEET_APPROVALS", name: "Approvals", routePath: "/hod-meet/approvals", actions: { view: ["HOD_MEET_APPROVALS_VIEW"] } },
         { code: "HOD_MEET_MEETING", name: "Review meeting", routePath: "/hod-meet/meeting", actions: { view: ["HOD_MEET_MEETING_VIEW"] } },
         { code: "HOD_MEET_FEED", name: "Feed", routePath: "/hod-meet/feed", actions: { view: ["HOD_MEET_FEED_VIEW"] } },
       ],
@@ -84,7 +85,7 @@ const hodMeetManifest: ModuleManifest = {
         { code: "HOD_MEET_PORTFOLIO", name: "Portfolio", routePath: "/hod-meet/portfolio", actions: { view: ["HOD_MEET_PORTFOLIO_VIEW"] } },
         { code: "HOD_MEET_SLIPPAGE", name: "Slippage", routePath: "/hod-meet/slippage", actions: { view: ["HOD_MEET_SLIPPAGE_VIEW"] } },
         { code: "HOD_MEET_WORKLOAD", name: "Workload", routePath: "/hod-meet/workload", actions: { view: ["HOD_MEET_WORKLOAD_VIEW"] } },
-        { code: "HOD_MEET_REPORTS", name: "Reports", routePath: "/hod-meet/reports", actions: { view: ["HOD_MEET_REPORTS_VIEW"], export: ["HOD_MEET_EXPORT"] } },
+        { code: "HOD_MEET_REPORTS", name: "Reports", routePath: "/hod-meet/reports", actions: { view: ["HOD_MEET_REPORTS_VIEW"] } },
       ],
     },
     {
@@ -95,8 +96,8 @@ const hodMeetManifest: ModuleManifest = {
         { code: "HOD_MEET_IMPORT", name: "Import tasks", routePath: "/hod-meet/import", actions: { create: ["HOD_MEET_TASK_CREATE"] } },
         { code: "HOD_MEET_REASSIGN", name: "Reassign tasks", routePath: "/hod-meet/reassign", actions: { edit: ["HOD_MEET_TASK_EDIT"] } },
         { code: "HOD_MEET_BIN", name: "Recycle bin", routePath: "/hod-meet/bin", actions: { delete: ["HOD_MEET_TASK_DELETE"] } },
-        { code: "HOD_MEET_TEAMS", name: "Teams", routePath: "/hod-meet/teams", actions: { view: ["HOD_MEET_TEAMS_VIEW"], edit: ["HOD_MEET_MANAGE"] } },
-        { code: "HOD_MEET_TEMPLATES", name: "Templates", routePath: "/hod-meet/templates", actions: { view: ["HOD_MEET_TEMPLATES_VIEW"], create: ["HOD_MEET_PROJECT_CREATE"] } },
+        { code: "HOD_MEET_TEAMS", name: "Teams", routePath: "/hod-meet/teams", actions: { view: ["HOD_MEET_TEAMS_VIEW"] } },
+        { code: "HOD_MEET_TEMPLATES", name: "Templates", routePath: "/hod-meet/templates", actions: { view: ["HOD_MEET_TEMPLATES_VIEW"] } },
         { code: "HOD_MEET_SETTINGS", name: "Settings", routePath: "/hod-meet/settings", actions: { edit: ["HOD_MEET_MANAGE"] } },
         { code: "HOD_MEET_ACCESS", name: "Access and roles", routePath: "/hod-meet/settings/rbac", actions: { edit: ["HOD_MEET_MANAGE"] } },
         { code: "HOD_MEET_AUDIT", name: "Audit log", routePath: "/hod-meet/audit", actions: { view: ["HOD_MEET_AUDIT_VIEW"] } },
