@@ -287,7 +287,7 @@ export function MilestoneEditorPage({
   const [extReason, setExtReason] = useState("");
   const [extBusy, setExtBusy] = useState(false);
 
-  const isDatesFrozen = Boolean(milestone?.id && milestone.approval_status === "APPROVED");
+  const isDatesFrozen = Boolean(milestone?.id);
   const extSettings = extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS;
   const hasCustomExtFlow = Boolean(extensionPolicy?.hasCustomWorkflow);
   const extTargetPreview = useMemo(() => {
@@ -943,6 +943,10 @@ export function MilestoneEditorPage({
                     label: `${pm.case_no} · ${pm.title}${pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}`,
                   }))}
                   onChange={(pid) => {
+                    if (isDatesFrozen) {
+                      setD((p) => ({ ...p, parent_case_id: pid }));
+                      return;
+                    }
                     const pm = projectParents.find((item) => item.id === pid);
                     let nextStart = d.start_date;
                     if (pm?.end_date && (!nextStart || nextStart < pm.end_date)) {
@@ -980,7 +984,7 @@ export function MilestoneEditorPage({
                 <Field
                   label={isDatesFrozen ? "Start date (Frozen)" : "Start date"}
                   required
-                  hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : isDatesFrozen ? "Locked after approval" : undefined}
+                  hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : isDatesFrozen ? "Managed in linked schedule" : undefined}
                 >
                   <input
                     id="milestone-start-date"
@@ -1073,7 +1077,7 @@ export function MilestoneEditorPage({
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-muted">
                       <Lock className="h-3.5 w-3.5" aria-hidden />
-                      Dates are frozen after approval. Changing any date checks all linked milestones and sends one batch approval.
+                      Dates are managed in the linked schedule so dependent milestones stay aligned and changes go through one batch approval.
                     </span>
                     <Link
                       href={`/liaison/projects/${d.project_id}/schedule`}

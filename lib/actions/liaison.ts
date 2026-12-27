@@ -6314,6 +6314,10 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   if (parentCheck.error) return fail(parentCheck.error);
   const savedEnd = existing ? existing.end_date || existing.target_date || null : null;
   const savedStart = existing ? existing.start_date || null : null;
+  // Milestone start/end dates must only change via the Linked Schedule editor so dependent milestones cascade cleanly.
+  if (existing && ((savedStart && start !== savedStart) || (savedEnd && endDate !== savedEnd))) {
+    return fail("Milestone dates cannot be changed in Change in details. Use the linked schedule editor so dependent milestones stay aligned.");
+  }
 
   // Saved stages, and the documents and tasks on them.
   const { data: savedRows } = id ? await supabaseAdmin.from("liaison_case_stages").select("*").eq("case_id", id).order("seq") : { data: [] as StageRow[] };
@@ -6505,10 +6509,10 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     boundaryAutoApproved = autoApproved;
   }
 
-  // Recalculate effective Milestone start/end (supports both Direct Expansion & Clean Shrinkage via MIN/MAX)
-  let effectiveStart = start;
-  let effectiveEnd = endDate;
-  if (boundaryAutoApproved) {
+  // Recalculate effective Milestone start/end (new milestones only; existing milestones keep their linked schedule dates)
+  let effectiveStart = existing && savedStart ? savedStart : start;
+  let effectiveEnd = existing && savedEnd ? savedEnd : endDate;
+  if (!existing && boundaryAutoApproved) {
     const baselineStart =
       existing && start === savedStart && existing.original_start_date
         ? String(existing.original_start_date)
