@@ -77,7 +77,7 @@ export function UniversalFilterBar({
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label={searchAriaLabel}
-                className="h-10 sm:h-9 w-full rounded-[var(--radius-input)] border border-input bg-surface pl-9 pr-8 text-[13px] text-foreground placeholder:text-muted focus:outline-none focus:border-primary"
+                className="h-[var(--control-h,36px)] w-full rounded-[var(--radius-input)] border border-input bg-surface pl-9 pr-8 text-[13.5px] text-foreground placeholder:text-muted focus:outline-none focus:border-primary"
               />
               {searchValue && (
                 <button
@@ -116,7 +116,7 @@ export function UniversalFilterBar({
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-[var(--radius-button)] border border-danger-border bg-danger-soft px-3 text-xs font-medium text-danger-text hover:opacity-90 transition-colors cursor-pointer shrink-0"
+                className="inline-flex h-[var(--control-h,36px)] items-center gap-1.5 rounded-[var(--radius-button)] border border-danger-border bg-danger-soft px-3 text-[13px] font-medium text-danger-text hover:opacity-90 transition-colors cursor-pointer shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden />
                 <span>

@@ -35,7 +35,7 @@ export function ResetFiltersButton({
       onClick={onReset}
       leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />}
       className={cn(
-        "min-h-11 sm:min-h-8 shrink-0 text-muted hover:text-danger disabled:opacity-40",
+        "h-[var(--control-h,36px)] shrink-0 text-muted hover:text-danger disabled:opacity-40",
         className
       )}
     >

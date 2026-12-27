@@ -62,7 +62,7 @@ export function SearchableSelect({
           type="button"
           aria-label={ariaLabel}
           disabled={disabled}
-          className={`flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 text-left text-[13px] text-foreground transition-colors hover:border-primary/50 focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted sm:h-9 cursor-pointer ${className}`}
+          className={`flex h-[var(--control-h,36px)] w-full items-center justify-between gap-2 rounded-[var(--radius-input)] border border-border bg-surface px-3 text-left text-[13.5px] text-foreground transition-colors hover:border-primary/50 focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted cursor-pointer ${className}`}
         >
           <span className={`min-w-0 flex-1 truncate ${selected ? "font-medium text-foreground" : "text-muted"}`}>
             {selected ? selected.label : placeholder}
@@ -86,7 +86,7 @@ export function SearchableSelect({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="h-8 w-full rounded-md border border-border bg-surface pl-8 pr-7 text-xs text-foreground focus:border-primary focus:outline-none"
+                className="h-[var(--control-h-sm,30px)] w-full rounded-[var(--radius-input)] border border-border bg-surface pl-8 pr-7 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
               />
               {query && (
                 <button

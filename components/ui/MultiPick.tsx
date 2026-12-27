@@ -6,7 +6,7 @@ import { ChevronDown, X } from "lucide-react";
 import { MultiSelectList } from "./MultiSelectList";
 
 const fieldClass =
-  "h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] text-foreground sm:h-9 sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30";
+  "h-[var(--control-h,36px)] w-full rounded-[var(--radius-input)] border border-border bg-surface px-3 text-[16px] text-foreground sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30";
 
 /**
  * Multi-select filter for list pages (Liaison first, 21 Dec 2026). Looks like the dropdowns next to it;
