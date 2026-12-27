@@ -85,7 +85,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
             aria-label="Filter by project"
             value={appliedFilters.project}
             onChange={(e) => updateFilter("project", e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-2.5 text-[12.5px] text-foreground"
+            className="h-[var(--control-h,36px)] rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[13px] text-foreground"
           >
             <option value="">All active projects ({filterOptions.projects.length})</option>
             {filterOptions.projects.map((p) => (
@@ -101,7 +101,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
             aria-label="Filter by owner"
             value={appliedFilters.owner}
             onChange={(e) => updateFilter("owner", e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-2.5 text-[12.5px] text-foreground"
+            className="h-[var(--control-h,36px)] rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[13px] text-foreground"
           >
             <option value="">All owners</option>
             {filterOptions.owners.map((o) => (
@@ -117,7 +117,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
             aria-label="Filter by authority"
             value={appliedFilters.authority}
             onChange={(e) => updateFilter("authority", e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-2.5 text-[12.5px] text-foreground"
+            className="h-[var(--control-h,36px)] rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[13px] text-foreground"
           >
             <option value="">All authorities</option>
             {filterOptions.authorities.map((a) => (
@@ -133,7 +133,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
             aria-label="Timeframe"
             value={String(appliedFilters.days)}
             onChange={(e) => updateFilter("days", e.target.value)}
-            className="h-9 rounded-md border border-border bg-surface px-2.5 text-[12.5px] text-foreground"
+            className="h-[var(--control-h,36px)] rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[13px] text-foreground"
           >
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>

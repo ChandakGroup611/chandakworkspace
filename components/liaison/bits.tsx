@@ -109,7 +109,7 @@ export function Card({ title, action, children, className = "", id }: { title?: 
 }
 
 export const fieldClass =
-  "h-10 w-full rounded-md border border-border bg-surface px-3 text-[16px] text-foreground sm:h-9 sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30";
+  "h-[var(--control-h,36px)] w-full rounded-[var(--radius-input)] border border-border bg-surface px-3 text-[16px] text-foreground sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30";
 
 export function Field({ label, required, hint, children, className = "" }: { label: string; required?: boolean; hint?: string; children: React.ReactNode; className?: string }) {
   return (

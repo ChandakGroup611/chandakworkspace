@@ -39,7 +39,7 @@ export function MultiSelectFilter({ options, selectedValues, onChange, placehold
           <button
             type="button"
             className={cn(
-              "inline-flex h-[var(--control-h-sm,30px)] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors",
+              "inline-flex h-[var(--control-h,36px)] shrink-0 items-center gap-1.5 rounded-[var(--radius-input)] border px-2.5 text-[13px] font-medium transition-colors",
               active ? "border-primary/40 bg-accent-soft text-accent-soft-text" : "border-border-active bg-surface text-foreground hover:bg-surface-hover"
             )}
           >

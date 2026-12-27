@@ -137,7 +137,7 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
                 role="tab"
                 aria-selected={kind === k}
                 onClick={() => setKind(k)}
-                className={`min-h-9 rounded-full border px-3 py-1 text-[12.5px] font-medium sm:min-h-8 ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+                className={`inline-flex h-[var(--control-h,36px)] items-center rounded-full border px-3 text-[12.5px] font-medium ${kind === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
               >
                 {k === "all" ? (
                   `All (${rows.length})`
