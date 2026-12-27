@@ -1175,7 +1175,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     } catch (err: any) {
       console.warn("[Workspace Creation] Intercepted:", err.message || err);
       if (err.message && err.message.includes("was not found on the server")) {
-        window.location.reload();
+        window.dispatchEvent(new Event("cw:new-version-available"));
+        triggerErrorToast("A new version is available. Save your work and click Refresh now when ready.");
         return;
       }
       triggerErrorToast("Couldn't save the workspace: " + (err.message || err.details || "please try again."));
@@ -1441,7 +1442,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
     } catch (err: any) {
       console.warn("[Task Creation] Intercepted:", err.message || err);
       if (err.message && err.message.includes("was not found on the server")) {
-        window.location.reload();
+        window.dispatchEvent(new Event("cw:new-version-available"));
+        triggerErrorToast("A new version is available. Save your work and click Refresh now when ready.");
         return;
       }
       triggerErrorToast("Couldn't create the task: " + (err.message || err.details || "please try again."));

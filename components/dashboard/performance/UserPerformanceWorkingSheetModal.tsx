@@ -77,8 +77,8 @@ export function UserPerformanceWorkingSheetModal({
       }
     } catch (err: any) {
       if (err?.message?.includes("was not found on the server")) {
-        // Self-heal: Force reload to fetch the new server action hashes
-        window.location.reload();
+        window.dispatchEvent(new Event("cw:new-version-available"));
+        setError("A new version is available. Click Refresh now when ready.");
         return;
       }
       setError(err.message || "Failed to load performance data");

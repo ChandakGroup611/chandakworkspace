@@ -3597,13 +3597,9 @@ export default function FleetDeskHost({
         lower.includes("failed to find server action") ||
         lower.includes("unrecognizedactionerror")
       ) {
-        displayMsg = "New portal updates detected. Refreshing to sync latest version...";
+        displayMsg = "A new version is available. Save your work and refresh when ready.";
         if (typeof window !== "undefined") {
-          const lastReload = Number(sessionStorage.getItem("last_action_reload_ts") || 0);
-          if (Date.now() - lastReload > 4000) {
-            sessionStorage.setItem("last_action_reload_ts", String(Date.now()));
-            setTimeout(() => window.location.reload(), 1200);
-          }
+          window.dispatchEvent(new Event("cw:new-version-available"));
         }
       }
     }

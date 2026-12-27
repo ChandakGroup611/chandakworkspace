@@ -1607,7 +1607,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       triggerToast(`Status updated successfully.`);
     } catch (error: any) {
       if (error.message && error.message.includes("was not found on the server")) {
-         window.location.reload();
+         window.dispatchEvent(new Event("cw:new-version-available"));
+         toast.info("A new version is available. Click Refresh now when ready.");
          return;
       }
       toast.error("Failed to update: " + error.message);
@@ -1656,7 +1657,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
       triggerToast(`Department updated successfully.`);
     } catch (error: any) {
       if (error.message && error.message.includes("was not found on the server")) {
-         window.location.reload();
+         window.dispatchEvent(new Event("cw:new-version-available"));
+         toast.info("A new version is available. Click Refresh now when ready.");
          return;
       }
       toast.error("Failed to update: " + error.message);
@@ -3818,7 +3820,8 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
             } catch (e: any) {
               console.error("[TaskListViewClient] Error creating task:", e);
               if (e.message && e.message.includes("was not found on the server")) {
-                 window.location.reload();
+                 window.dispatchEvent(new Event("cw:new-version-available"));
+                 toast.info("A new version is available. Click Refresh now when ready.");
                  return;
               }
               toast.error(e.message || "Failed to create task");

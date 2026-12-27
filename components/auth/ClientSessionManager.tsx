@@ -110,17 +110,16 @@ export default function ClientSessionManager() {
       try {
         const data = await res.json();
         
-        // Automatic deployment version check & background refresh (consolidated into heartbeat)
+        // Signal the single non-blocking DeploymentVersionBanner (never force-reload mid-work)
         if (data?.buildId) {
           const currentBuild = sessionStorage.getItem("app_active_build_id");
           if (!currentBuild) {
             sessionStorage.setItem("app_active_build_id", data.buildId);
           } else if (currentBuild !== data.buildId) {
-            console.log("[ClientSessionManager] New deployment build detected on server. Synchronizing client frontend:", data.buildId);
+            console.log("[ClientSessionManager] New deployment build detected on server:", data.buildId);
             sessionStorage.setItem("app_active_build_id", data.buildId);
             if (typeof window !== "undefined" && !SESSION_EXEMPT_RE.test(window.location.pathname)) {
-              window.location.reload();
-              return;
+              window.dispatchEvent(new Event("cw:new-version-available"));
             }
           }
         }
@@ -271,14 +270,9 @@ export default function ClientSessionManager() {
         lower.includes('could not find server action') ||
         (lower.includes('action') && lower.includes('was not found on the server'))
       ) {
-        console.warn('[Deployment Sync] Server Action hash mismatch detected. Auto-refreshing window for new deployment build.');
+        console.warn('[Deployment Sync] Server Action hash mismatch detected. Showing update banner.');
         if (typeof window !== 'undefined') {
-          const lastReload = Number(sessionStorage.getItem("last_action_reload_ts") || 0);
-          if (Date.now() - lastReload > 5000) {
-            sessionStorage.setItem("last_action_reload_ts", String(Date.now()));
-            sessionStorage.removeItem("app_active_build_id");
-            window.location.reload();
-          }
+          window.dispatchEvent(new Event("cw:new-version-available"));
         }
       }
     };
