@@ -45,10 +45,10 @@ export function Field({ label, required, hint, children, className = "" }: { lab
 
 /** Priority colours from the owner's redesign: High solid orange, Medium amber, Low teal, None dashed. */
 export function priorityStyle(p: string): React.CSSProperties {
-  if (p === "High") return { color: "#ffffff", backgroundColor: "#d8461b", borderColor: "#d8461b", borderStyle: "solid" };
-  if (p === "Medium") return { color: "var(--hod-soon-text, #7a5200)", backgroundColor: "var(--hod-soon, #fcf1d4)", borderColor: "#f0d899", borderStyle: "solid" };
-  if (p === "Low") return { color: "var(--status-done-text, #0b5f58)", backgroundColor: "var(--status-done-soft, #e6f3f1)", borderColor: "var(--status-done-border, #b9d9c5)", borderStyle: "solid" };
-  return { color: "var(--color-subtle, #3d475c)", backgroundColor: "transparent", borderColor: "var(--color-border, #b6becd)", borderStyle: "dashed" };
+  if (p === "High") return { color: "var(--hod-on-dark)", backgroundColor: "var(--hod-high)", borderColor: "var(--hod-high)", borderStyle: "solid" };
+  if (p === "Medium") return { color: "var(--hod-soon-text)", backgroundColor: "var(--hod-soon)", borderColor: "var(--hod-soon-border)", borderStyle: "solid" };
+  if (p === "Low") return { color: "var(--status-done-text)", backgroundColor: "var(--status-done-soft)", borderColor: "var(--status-done-border)", borderStyle: "solid" };
+  return { color: "var(--color-subtle)", backgroundColor: "transparent", borderColor: "var(--color-border)", borderStyle: "dashed" };
 }
 
 export function FlagIcon({ filled, className = "h-3 w-3" }: { filled?: boolean; className?: string }) {
@@ -75,8 +75,8 @@ export function LateBadge({ due, workDays, done }: { due: string | null; workDay
   const label = s.tone === "danger" ? `${n} late` : s.label.replace(" working", "");
   const style: React.CSSProperties =
     s.tone === "danger"
-      ? n > 300 ? { background: "var(--hod-late-hard, #8e1b12)", color: "#fff" } : { background: "var(--hod-late-soft, #fce4df)", color: "var(--hod-late-soft-text, #9b1c12)" }
-      : { background: "var(--hod-soon, #fcf1d4)", color: "var(--hod-soon-text, #7a5200)" };
+      ? n > 300 ? { background: "var(--hod-late-hard)", color: "var(--hod-on-dark)" } : { background: "var(--hod-late-soft)", color: "var(--hod-late-soft-text)" }
+      : { background: "var(--hod-soon)", color: "var(--hod-soon-text)" };
   const hover = s.tone === "danger" ? `${s.label}${typeof workDays === "number" ? ` (${Math.abs(s.calendar)} calendar days)` : ""}` : undefined;
   return <span title={hover} className="inline-flex h-7 items-center whitespace-nowrap rounded-md px-2.5 text-[12.5px] font-bold tabular-nums" style={style}>{label}</span>;
 }
@@ -97,14 +97,14 @@ export function ScheduleBar({ start, due, done }: { start: string | null; due: s
     <span className="flex min-w-0 flex-col gap-1.5">
       <span className="whitespace-nowrap text-[12.5px] text-subtle">{start ? `${fmtDate(start)} to ` : "Due "}<b className="font-semibold text-foreground">{fmtDate(due)}</b></span>
       <span className="flex h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-surface-hover" aria-hidden>
-        <span style={{ width: `${planPct}%`, background: done ? "var(--status-done-text, #1f8a5b)" : "var(--hod-plan, #a9b7d6)" }} />
-        {latePct > 0 && <span style={{ width: `${latePct}%`, background: lateHard ? "#9b1c12" : "#e2694f" }} />}
+        <span style={{ width: `${planPct}%`, background: done ? "var(--status-done-text)" : "var(--hod-plan)" }} />
+        {latePct > 0 && <span style={{ width: `${latePct}%`, background: lateHard ? "var(--hod-bar-late-hard)" : "var(--hod-bar-late)" }} />}
       </span>
     </span>
   );
 }
 
-const AV = ["#1F7A6E", "#2A4C9C", "#B0306A", "#A4522A", "#6B6B1E", "#5B3FA0", "#4A5878", "#1E2B55"];
+const AV = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `var(--hod-av-${i})`);
 export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   const ini = name.replace(/\(.*\)/, "").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
   let h = 0;

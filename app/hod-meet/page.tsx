@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Leadership Action Meeting · Chandak Workspace" };
 
 function Tile({ label, value, note, href, tone, share }: { label: string; value: number; note: string; href: string; tone?: "danger" | "warning" | "success"; share?: number }) {
-  const color = tone === "danger" ? "var(--danger-solid, #c4321f)" : tone === "warning" ? "var(--warning, #b7791f)" : tone === "success" ? "var(--success, #1f8a5b)" : "var(--color-heading, #121a2e)";
+  const color = tone === "danger" ? "var(--hod-tone-red)" : tone === "warning" ? "var(--hod-tone-amber)" : tone === "success" ? "var(--success)" : "var(--color-heading)";
   return (
     <Link href={href} className="flex min-h-[112px] flex-col justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3.5 shadow-sm hover:border-border-active">
       <span className="text-[13px] font-medium text-subtle">{label}</span>
@@ -107,12 +107,12 @@ export default async function HodMeetHome() {
             <Link href="/hod-meet/meeting?due=overdue" className="ml-auto text-[13px] font-semibold text-primary hover:underline">Go through them in a review meeting</Link>
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-px overflow-hidden rounded-b-xl bg-border [&>*]:bg-surface">
-            {h.todo.myOverdue > 0 && <Todo icon={<AlarmClock className="h-[18px] w-[18px]" />} tone="#c4321f" count={h.todo.myOverdue} text="of your tasks are late" sub="Post an update or move the date" href="/hod-meet/tasks?owner=me&status=open&due=overdue" action="Review" primary />}
-            {h.todo.dueToday > 0 && <Todo icon={<CalendarX className="h-[18px] w-[18px]" />} tone="#b7791f" count={h.todo.dueToday} text={`task${h.todo.dueToday === 1 ? " is" : "s are"} due today`} sub="Close them or say what is left" href="/hod-meet/tasks?due=today&status=open" action="Open" primary />}
-            {h.todo.noOwner > 0 && <Todo icon={<UserX className="h-[18px] w-[18px]" />} tone="#c4321f" count={h.todo.noOwner} text={`task${h.todo.noOwner === 1 ? " has" : "s have"} no owner`} sub="Nobody is answerable for these" href="/hod-meet/tasks?owner=unassigned&status=open" action="Assign" primary />}
-            {h.todo.noDueDate > 0 && <Todo icon={<CalendarX className="h-[18px] w-[18px]" />} tone="#2447c8" count={h.todo.noDueDate} text={`task${h.todo.noDueDate === 1 ? " has" : "s have"} no due date`} sub="They never show as late" href="/hod-meet/tasks?due=none&status=open" action="Set dates" />}
-            {h.todo.followUp > 0 && <Todo icon={<FlagLucide className="h-[18px] w-[18px]" />} tone="#5b33b8" count={h.todo.followUp} text={`task${h.todo.followUp === 1 ? " needs" : "s need"} a follow-up`} sub="Marked for follow-up" href="/hod-meet/tasks?followup=1&status=open" action="Open" />}
-            {h.todo.veryLate > 0 && <Todo icon={<TriangleAlert className="h-[18px] w-[18px]" />} tone="#8e1b12" count={h.todo.veryLate} text="tasks over 300 days late" sub="Worth raising in the next meeting" href="/hod-meet/meeting?due=overdue" action="Start meeting" />}
+            {h.todo.myOverdue > 0 && <Todo icon={<AlarmClock className="h-[18px] w-[18px]" />} tone="var(--hod-tone-red)" count={h.todo.myOverdue} text="of your tasks are late" sub="Post an update or move the date" href="/hod-meet/tasks?owner=me&status=open&due=overdue" action="Review" primary />}
+            {h.todo.dueToday > 0 && <Todo icon={<CalendarX className="h-[18px] w-[18px]" />} tone="var(--hod-tone-amber)" count={h.todo.dueToday} text={`task${h.todo.dueToday === 1 ? " is" : "s are"} due today`} sub="Close them or say what is left" href="/hod-meet/tasks?due=today&status=open" action="Open" primary />}
+            {h.todo.noOwner > 0 && <Todo icon={<UserX className="h-[18px] w-[18px]" />} tone="var(--hod-tone-red)" count={h.todo.noOwner} text={`task${h.todo.noOwner === 1 ? " has" : "s have"} no owner`} sub="Nobody is answerable for these" href="/hod-meet/tasks?owner=unassigned&status=open" action="Assign" primary />}
+            {h.todo.noDueDate > 0 && <Todo icon={<CalendarX className="h-[18px] w-[18px]" />} tone="var(--hod-blue)" count={h.todo.noDueDate} text={`task${h.todo.noDueDate === 1 ? " has" : "s have"} no due date`} sub="They never show as late" href="/hod-meet/tasks?due=none&status=open" action="Set dates" />}
+            {h.todo.followUp > 0 && <Todo icon={<FlagLucide className="h-[18px] w-[18px]" />} tone="var(--hod-tone-purple)" count={h.todo.followUp} text={`task${h.todo.followUp === 1 ? " needs" : "s need"} a follow-up`} sub="Marked for follow-up" href="/hod-meet/tasks?followup=1&status=open" action="Open" />}
+            {h.todo.veryLate > 0 && <Todo icon={<TriangleAlert className="h-[18px] w-[18px]" />} tone="var(--hod-late-hard)" count={h.todo.veryLate} text="tasks over 300 days late" sub="Worth raising in the next meeting" href="/hod-meet/meeting?due=overdue" action="Start meeting" />}
           </div>
         </section>
       )}
@@ -134,7 +134,7 @@ export default async function HodMeetHome() {
                   <span className="block truncate text-[12px] text-muted">{t.project_name}</span>
                 </Link>
                 <span className="flex items-center gap-2 text-[13px]">{t.owner_name ? <><Avatar name={t.owner_name} size={26} />{t.owner_name}</> : <span className="text-muted">No owner</span>}</span>
-                <span className="justify-self-start rounded-md px-2.5 py-1 text-[12px] font-bold" style={t.due_date === today ? { background: "var(--hod-soon, #fcf1d4)", color: "var(--hod-soon-text, #7a5200)" } : { background: "var(--color-surface-hover)", color: "var(--color-subtle)" }}>{t.due_date === today ? "Today" : t.due_date === tomorrow ? "Tomorrow" : fmtDate(t.due_date)}</span>
+                <span className="justify-self-start rounded-md px-2.5 py-1 text-[12px] font-bold" style={t.due_date === today ? { background: "var(--hod-soon)", color: "var(--hod-soon-text)" } : { background: "var(--color-surface-hover)", color: "var(--color-subtle)" }}>{t.due_date === today ? "Today" : t.due_date === tomorrow ? "Tomorrow" : fmtDate(t.due_date)}</span>
                 <span className="flex flex-wrap gap-1.5 md:justify-end">
                   <RowLinkButton href={`/hod-meet/tasks/${t.id}#sec-updates`}>Post update</RowLinkButton>
                   <RowLinkButton href={`/hod-meet/tasks/${t.id}`}>Move date</RowLinkButton>
