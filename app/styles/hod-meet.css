@@ -1,30 +1,7 @@
-/* Leadership Action Meeting look (owner's redesign PDF, 27 Dec 2026). Scoped to this module only. */
-[data-app-sidebar][data-module="HOD_MEET"] {
-  --sidebar-bg: #0f1b3d;
-  --sidebar-text: #c9d2e8;
-  --sidebar-muted: #8592b3;
-  --sidebar-hover: #1a2a57;
-  --sidebar-active-bg: #2f55d4;
-  --sidebar-active-text: #ffffff;
-  --sidebar-border: #1e2b52;
-  --sidebar-indicator: #ffffff;
-}
-/* the logo is dark artwork: show it white on the navy rail */
-[data-app-sidebar][data-module="HOD_MEET"] img.sidebar-logo {
-  filter: brightness(0) invert(1);
-}
+/* Leadership Action Meeting look (owner's redesign PDF, 27 Dec 2026). Scoped to this module only.
+   Sidebar and button colours come from the theme the person picks (owner, 27 Dec 2026), not fixed navy or blue. */
 .hod-ui {
-  /* the sample's blue for buttons, links and the selected tab, inside this module only */
-  --btn-primary-bg: #2447c8;
-  --btn-primary-hover: #1d3aa6;
-  --btn-primary-text: #ffffff;
-  --color-primary: #2447c8;
-  --color-primary-hover: #1d3aa6;
-  --color-primary-foreground: #ffffff;
-  --accent-primary: #2447c8;
-  --accent-soft: #e6ecfc;
-  --accent-soft-text: #2447c8;
-  --hod-blue: #2447c8;
+  --hod-blue: var(--color-primary);
   --hod-on-dark: #ffffff;
   --hod-high: #d8461b;
   --hod-soon-border: #f0d899;
@@ -49,11 +26,6 @@
   --hod-plan: #a9b7d6;
 }
 [data-mode="dark"] .hod-ui {
-  --color-primary: #5b7cff;
-  --color-primary-hover: #7a95ff;
-  --accent-primary: #8fb0ff;
-  --accent-soft: #1c2c5c;
-  --accent-soft-text: #c9d6ff;
   --hod-plan: #40507f;
   --hod-late-soft: #4a1f1a;
   --hod-late-soft-text: #ffb4a8;
