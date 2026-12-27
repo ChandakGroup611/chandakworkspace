@@ -66,8 +66,8 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
   // Reporting managers, and who may see which project (no alert about a project the reader can't open).
   const ownerIds = Array.from(new Set(tasks.map((t) => t.owner_id).filter(Boolean) as string[]));
   const managerOf = new Map<string, string>();
-  for (let i = 0; i < ownerIds.length; i += 300) {
-    const { data } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 300));
+  for (let i = 0; i < ownerIds.length; i += 200) {
+    const { data } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 200));
     (data || []).forEach((u: { id: string; manager_id: string | null }) => u.manager_id && managerOf.set(u.id, u.manager_id));
   }
   const { data: access } = await supabaseAdmin.from("user_module_access").select("user_id, scope").eq("module_code", "HOD_MEET");
@@ -132,8 +132,8 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
   // Zoho reminds every owner of a task, so the other owners (hod_task_helpers) get the same notice
   const others = new Map<string, string[]>();
   const tids = tasks.map((t) => t.id);
-  for (let i = 0; i < tids.length; i += 300) {
-    const { data: hs } = await supabaseAdmin.from("hod_task_helpers").select("task_id, user_id").in("task_id", tids.slice(i, i + 300));
+  for (let i = 0; i < tids.length; i += 200) {
+    const { data: hs } = await supabaseAdmin.from("hod_task_helpers").select("task_id, user_id").in("task_id", tids.slice(i, i + 200));
     (hs || []).forEach((h: { task_id: string; user_id: string }) => others.set(h.task_id, [...(others.get(h.task_id) || []), h.user_id]));
   }
   for (const t of tasks) {

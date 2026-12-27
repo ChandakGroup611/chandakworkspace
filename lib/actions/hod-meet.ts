@@ -157,8 +157,8 @@ export async function getHodContext(): Promise<Result<HodContext>> {
 async function nameMap(ids: (string | null | undefined)[]): Promise<Map<string, string>> {
   const uniq = Array.from(new Set(ids.filter(Boolean) as string[]));
   const map = new Map<string, string>();
-  for (let i = 0; i < uniq.length; i += 300) {
-    const { data } = await supabaseAdmin.from("user_master").select("id, full_name, email").in("id", uniq.slice(i, i + 300));
+  for (let i = 0; i < uniq.length; i += 200) {
+    const { data } = await supabaseAdmin.from("user_master").select("id, full_name, email").in("id", uniq.slice(i, i + 200));
     (data || []).forEach((u: { id: string; full_name: string | null; email: string | null }) => map.set(u.id, u.full_name || u.email || "—"));
   }
   return map;
@@ -282,8 +282,8 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
   const listIds = Array.from(new Set(rows.map((r) => r.tasklist_id).filter(Boolean) as string[]));
   const helpers: { task_id: string; user_id: string }[] = [];
   const counts = new Map<string, number>();
-  for (let i = 0; i < ids.length; i += 300) {
-    const part = ids.slice(i, i + 300);
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
     const [h, c] = await Promise.all([
       supabaseAdmin.from("hod_task_helpers").select("task_id, user_id").in("task_id", part),
       supabaseAdmin.from("hod_task_comments").select("task_id").eq("is_deleted", false).in("task_id", part),
@@ -302,8 +302,8 @@ async function decorateTasks(rows: RawTask[], projects: Map<string, { code: stri
     if (!rp.error) (rp.data || []).forEach((x: { id: string; repeat_every: string | null }) => repeat.set(x.id, x.repeat_every));
   }
   const lists = new Map<string, string>();
-  for (let i = 0; i < listIds.length; i += 300) {
-    const { data } = await supabaseAdmin.from("hod_tasklists").select("id, name").in("id", listIds.slice(i, i + 300));
+  for (let i = 0; i < listIds.length; i += 200) {
+    const { data } = await supabaseAdmin.from("hod_tasklists").select("id, name").in("id", listIds.slice(i, i + 200));
     (data || []).forEach((l: { id: string; name: string }) => lists.set(l.id, l.name));
   }
   const names = await nameMap([...rows.map((r) => r.owner_id), ...helpers.map((h) => h.user_id)]);
@@ -521,8 +521,8 @@ export async function getHodHome(): Promise<Result<HodHome>> {
     // my team = people whose reporting manager is me, looked up only among these owners, by id
     const ownerIds = Array.from(new Set(open.map((t) => t.owner_id).filter((x) => x && x !== ctx.userId))) as string[];
     const reports = new Set<string>();
-    for (let i = 0; i < ownerIds.length; i += 300) {
-      const { data: um } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 300));
+    for (let i = 0; i < ownerIds.length; i += 200) {
+      const { data: um } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 200));
       (um || []).forEach((u: { id: string; manager_id: string | null }) => u.manager_id === ctx.userId && reports.add(u.id));
     }
     const pids = projects.map((p) => p.id);
@@ -655,9 +655,9 @@ export async function getHodProject(id: string): Promise<Result<HodProjectDetail
   const tasks = await decorateTasks(raw, new Map([[p.id, { code: p.code, name: p.name }]]));
   const dependencies: { task_id: string; depends_on_id: string; dep_type?: string; lag_days?: number }[] = [];
   const tids = tasks.map((t) => t.id);
-  for (let i = 0; i < tids.length; i += 300) {
-    const full = await supabaseAdmin.from("hod_task_dependencies").select("task_id, depends_on_id, dep_type, lag_days").in("task_id", tids.slice(i, i + 300));
-    const res = full.error ? await supabaseAdmin.from("hod_task_dependencies").select("task_id, depends_on_id").in("task_id", tids.slice(i, i + 300)) : full;
+  for (let i = 0; i < tids.length; i += 200) {
+    const full = await supabaseAdmin.from("hod_task_dependencies").select("task_id, depends_on_id, dep_type, lag_days").in("task_id", tids.slice(i, i + 200));
+    const res = full.error ? await supabaseAdmin.from("hod_task_dependencies").select("task_id, depends_on_id").in("task_id", tids.slice(i, i + 200)) : full;
     const dl = res.data as unknown[] | null;
     if (res.error) break;
     dependencies.push(...((dl || []) as { task_id: string; depends_on_id: string }[]));
@@ -890,8 +890,8 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
       // look up only the owners of these tasks, by id, and keep those who report to me
       const ownerIds = Array.from(new Set(rows.map((t) => t.owner_id).filter(Boolean))) as string[];
       const ids = new Set<string>();
-      for (let i = 0; i < ownerIds.length; i += 300) {
-        const { data: rep } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 300));
+      for (let i = 0; i < ownerIds.length; i += 200) {
+        const { data: rep } = await supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds.slice(i, i + 200));
         (rep || []).forEach((r: { id: string; manager_id: string | null }) => r.manager_id === ctx.userId && ids.add(r.id));
       }
       rows = rows.filter((t) => t.owner_id && ids.has(t.owner_id));
@@ -2024,8 +2024,8 @@ export async function getHodSlippage(filters: { project?: string; open?: boolean
     if (filters.open) raw = raw.filter((t) => !isDone(t.status));
     const ids = raw.map((t) => t.id);
     const changes: { task_id: string; reason: string }[] = [];
-    for (let i = 0; i < ids.length; i += 300) {
-      const { data } = await supabaseAdmin.from("hod_task_due_changes").select("task_id, reason").in("task_id", ids.slice(i, i + 300));
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await supabaseAdmin.from("hod_task_due_changes").select("task_id, reason").in("task_id", ids.slice(i, i + 200));
       changes.push(...((data || []) as typeof changes));
     }
     const reasonTypes = await readReasonTypes();
@@ -2094,8 +2094,8 @@ export async function listHodDeletedTasks(): Promise<Result<{ rows: HodDeletedRo
     rows.push(...((data || []) as typeof rows));
   }
   const reasons = new Map<string, string>();
-  for (let i = 0; i < rows.length; i += 300) {
-    const { data } = await supabaseAdmin.from("hod_task_activity").select("task_id, new_value, created_at").eq("action", "deleted").in("task_id", rows.slice(i, i + 300).map((r) => r.id)).order("created_at");
+  for (let i = 0; i < rows.length; i += 200) {
+    const { data } = await supabaseAdmin.from("hod_task_activity").select("task_id, new_value, created_at").eq("action", "deleted").in("task_id", rows.slice(i, i + 200).map((r) => r.id)).order("created_at");
     (data || []).forEach((a: { task_id: string; new_value: string | null }) => a.new_value && reasons.set(a.task_id, a.new_value));
   }
   const names = await nameMap(rows.map((r) => r.deleted_by));
@@ -2591,11 +2591,11 @@ export async function getHodAuditLog(filters: { project?: string; area?: string;
     const { data: tasks } = await supabaseAdmin.from("hod_tasks").select("id, code, project_id").in("project_id", projectIds).limit(20000);
     const tmap = new Map((tasks || []).map((t: { id: string; code: string; project_id: string }) => [t.id, t]));
     const ids = Array.from(tmap.keys());
-    for (let i = 0; i < ids.length && rows.length < 2000; i += 500) {
+    for (let i = 0; i < ids.length && rows.length < 2000; i += 200) {
       const { data: acts } = await supabaseAdmin
         .from("hod_task_activity")
         .select("task_id, action, field, old_value, new_value, actor_name, created_at")
-        .in("task_id", ids.slice(i, i + 500))
+        .in("task_id", ids.slice(i, i + 200))
         .gte("created_at", since)
         .neq("action", "imported")
         .order("created_at", { ascending: false })
@@ -3094,8 +3094,8 @@ export async function setHodBaseline(projectId: string, clear = false): Promise<
   });
   for (const [k, ids] of groups) {
     const [a, b] = k.split("|");
-    for (let i = 0; i < ids.length; i += 300) {
-      const { error } = await supabaseAdmin.from("hod_tasks").update({ baseline_start: a || null, baseline_due: b || null }).in("id", ids.slice(i, i + 300));
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabaseAdmin.from("hod_tasks").update({ baseline_start: a || null, baseline_due: b || null }).in("id", ids.slice(i, i + 200));
       if (error) return fail(/baseline/.test(error.message) ? "Baselines aren't set up in the database yet." : error.message);
     }
   }
@@ -3495,8 +3495,8 @@ export async function getHodWorkload(filters: { project?: string; group?: string
     const later = addDaysYYYYMMDD(monday, 42)!;
     const health = new Map<string, string | null>();
     const ids = raw.map((t) => t.id);
-    for (let i = 0; i < ids.length; i += 300) {
-      const { data, error } = await supabaseAdmin.from("hod_tasks").select("id, health").in("id", ids.slice(i, i + 300));
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await supabaseAdmin.from("hod_tasks").select("id, health").in("id", ids.slice(i, i + 200));
       if (error) break;
       (data || []).forEach((x: { id: string; health: string | null }) => health.set(x.id, x.health));
     }
@@ -3595,13 +3595,17 @@ export async function saveHodProjectAsTemplate(projectId: string, name: string, 
   const off = (d: string | null | undefined) => (d ? day(d) - day(base) : null);
   const checks = new Map<string, string[]>();
   const ids = raw.map((t) => t.id);
-  for (let i = 0; i < ids.length; i += 300) {
-    const { data, error } = await supabaseAdmin.from("hod_task_checklist").select("task_id, body").in("task_id", ids.slice(i, i + 300)).order("sort_order");
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabaseAdmin.from("hod_task_checklist").select("task_id, body").in("task_id", ids.slice(i, i + 200)).order("sort_order");
     if (error) break;
     (data || []).forEach((c: { task_id: string; body: string }) => checks.set(c.task_id, [...(checks.get(c.task_id) || []), c.body]));
   }
-  const { data: desc } = await supabaseAdmin.from("hod_tasks").select("id, description").in("id", ids.length ? ids.slice(0, 2000) : ["00000000-0000-0000-0000-000000000000"]);
-  const dmap = new Map((desc || []).map((d: { id: string; description: string | null }) => [d.id, d.description]));
+  // ids go in the URL: more than about 300 at once makes the request fail, so read them in parts
+  const dmap = new Map<string, string | null>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: desc } = await supabaseAdmin.from("hod_tasks").select("id, description").in("id", ids.slice(i, i + 200));
+    (desc || []).forEach((d: { id: string; description: string | null }) => dmap.set(d.id, d.description));
+  }
   const toTpl = (t: RawTask): TplTask => ({
     title: t.title,
     description: dmap.get(t.id) || null,
@@ -4495,8 +4499,8 @@ export async function listHodFeedAll(filters: { project?: string; kind?: string;
       const t = tmap.get(id);
       return t ? { id: t.id, code: t.code, title: t.title } : null;
     };
-    for (let i = 0; i < tids.length; i += 300) {
-      const part = tids.slice(i, i + 300);
+    for (let i = 0; i < tids.length; i += 200) {
+      const part = tids.slice(i, i + 200);
       if (!filters.kind || filters.kind === "update") {
         const { data } = await supabaseAdmin.from("hod_task_comments").select("id, task_id, author_name, body, created_at").in("task_id", part).eq("is_deleted", false).lt("created_at", before).order("created_at", { ascending: false }).limit(LIMIT);
         (data || []).forEach((r: { id: string; task_id: string; author_name: string | null; body: string; created_at: string }) => {
