@@ -264,7 +264,86 @@ function calendarFor(cals: HodCalendars, companyId: string | null | undefined): 
   return { patterns: cals.patterns, holidays: (companyId && cals.byCompany.get(companyId)) || [] };
 }
 
+type TaskDetails = {
+  id: string;
+  owner_name: string | null;
+  helper_names: string[] | null;
+  comment_count: number;
+  sub_total: number;
+  sub_done: number;
+  check_total: number;
+  check_done: number;
+  health: string | null;
+  health_note: string | null;
+  health_at: string | null;
+  repeat_every: string | null;
+  tasklist_name: string | null;
+  team_name: string | null;
+  company_id: string | null;
+};
+
+/**
+ * Adds what a list shows beside each task (owners, update count, sub-task and checklist progress,
+ * working days...). One database call (hod_task_details, migration 20261227140000) instead of about 7;
+ * falls back to the separate reads if that function isn't there.
+ */
 async function decorateTasks(rows: RawTask[], projects: Map<string, { code: string; name: string }>): Promise<HodTaskRow[]> {
+  if (!rows.length) return [];
+  const [cals, det] = await Promise.all([loadCalendars(), supabaseAdmin.rpc("hod_task_details", { p_ids: rows.map((r) => r.id), p_done: [...DONE_STATUSES] })]);
+  if (det.error || !Array.isArray(det.data)) return decorateTasksSlow(rows, projects);
+  const today = todayIST();
+  const d = new Map((det.data as TaskDetails[]).map((x) => [x.id, x]));
+  return rows.map((r) => {
+    const x = d.get(r.id);
+    const cal = cals.on ? calendarFor(cals, x?.company_id) : null;
+    return {
+      id: r.id,
+      code: r.code,
+      title: r.title,
+      status: r.status,
+      priority: r.priority,
+      project_id: r.project_id,
+      project_code: projects.get(r.project_id)?.code || "",
+      project_name: projects.get(r.project_id)?.name || "",
+      tasklist_id: r.tasklist_id,
+      tasklist_name: r.tasklist_id ? x?.tasklist_name || null : null,
+      parent_task_id: r.parent_task_id,
+      owner_id: r.owner_id,
+      owner_name: r.owner_id ? x?.owner_name || null : null,
+      legacy_owner_names: r.legacy_owner_names || [],
+      helper_names: x?.helper_names || [],
+      start_date: r.start_date,
+      due_date: r.due_date,
+      original_due_date: r.original_due_date,
+      due_change_count: r.due_change_count || 0,
+      last_due_change_reason: r.last_due_change_reason,
+      completed_on: r.completed_on,
+      updated_at: r.updated_at,
+      comment_count: x?.comment_count || 0,
+      work_days: cal && r.due_date ? workingDayGap(today, r.due_date, cal) : null,
+      work_duration: cal && r.start_date && r.due_date ? workingDuration(r.start_date, r.due_date, cal) : null,
+      health: x?.health || null,
+      health_note: x?.health_note || null,
+      health_at: x?.health_at || null,
+      sub_total: x?.sub_total || 0,
+      sub_done: x?.sub_done || 0,
+      check_total: x?.check_total || 0,
+      check_done: x?.check_done || 0,
+      repeat_every: x?.repeat_every || null,
+      weight: r.weight ?? 1,
+      baseline_start: r.baseline_start || null,
+      baseline_due: r.baseline_due || null,
+      custom: (r.custom as Record<string, string>) || {},
+      tags: r.tags || [],
+      completion_pct: r.completion_pct ?? null,
+      follow_up: !!r.follow_up,
+      team_id: r.team_id || null,
+      team_name: r.team_id ? x?.team_name || null : null,
+    };
+  });
+}
+
+async function decorateTasksSlow(rows: RawTask[], projects: Map<string, { code: string; name: string }>): Promise<HodTaskRow[]> {
   if (!rows.length) return [];
   const today = todayIST();
   const cals = await loadCalendars();
