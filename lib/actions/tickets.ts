@@ -188,7 +188,7 @@ export async function changeTicketStatus(
   // Fetch ticket details
   const { data: ticket, error: fetchErr } = await supabaseAdmin
     .from('tickets')
-    .select('*')
+    .select('id, code, title, status_id, scope_id, department_id, creator_id, assignee_id, queue_owner_id')
     .eq('id', ticketId)
     .single();
 
@@ -201,7 +201,7 @@ export async function changeTicketStatus(
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   let targetQuery = supabaseAdmin
     .from('status_master')
-    .select('*')
+    .select('id, status_name, status_code, scope_id, scope_type, is_active, is_closed, is_terminal')
     .eq('is_deleted', false);
 
   if (uuidRegex.test(targetStatusIdOrCode)) {
