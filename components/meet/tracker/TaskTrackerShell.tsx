@@ -404,7 +404,7 @@ export function TaskTrackerShell({
             />
             <Link
               href="/meet/tracker/report"
-              className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
+              className="inline-flex min-h-11 md:min-h-[var(--control-h,36px)] items-center gap-1.5 rounded-md border border-border-active bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden />
               Detailed Report
@@ -485,7 +485,7 @@ export function TaskTrackerShell({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search site, red flag, owner, remarks..."
-                className="h-11 md:h-9 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
+                className="h-11 md:h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface pl-9 pr-3 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
               />
             </div>
 

@@ -83,7 +83,7 @@ export default function JoinRequestsPanel({ sessionId }: { sessionId: string }) 
               type="button"
               onClick={() => decide([r.id], "deny", `${r.id}-deny`)}
               disabled={!!busy}
-              className="inline-flex h-9 items-center rounded-md border border-border bg-surface px-4 text-[13.5px] font-semibold text-danger-text hover:bg-surface-hover disabled:opacity-60"
+              className="inline-flex h-[var(--control-h,36px)] items-center rounded-md border border-border bg-surface px-4 text-[13.5px] font-semibold text-danger-text hover:bg-surface-hover disabled:opacity-60"
             >
               Deny
             </button>

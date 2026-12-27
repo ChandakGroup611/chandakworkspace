@@ -161,7 +161,7 @@ export default function AuditRbacSharingPanel({
                 value={selectedUserId}
                 onChange={(e) => setSelectedUserId(e.target.value)}
                 disabled={users.length === 0}
-                className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-surface px-3 text-xs text-foreground disabled:opacity-50"
+                className="w-full min-h-11 sm:min-h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs text-foreground disabled:opacity-50"
               >
                 {users.length === 0 ? (
                   <option value="">No users assigned to Audit Lens</option>
@@ -180,7 +180,7 @@ export default function AuditRbacSharingPanel({
               <select
                 value={roleCode}
                 onChange={(e) => setRoleCode(e.target.value)}
-                className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-surface px-3 text-xs text-foreground"
+                className="w-full min-h-11 sm:min-h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs text-foreground"
               >
                 {moduleRoles.map((r) => (
                   <option key={r.role_code} value={r.role_code}>
@@ -195,7 +195,7 @@ export default function AuditRbacSharingPanel({
               <select
                 value={scopeType}
                 onChange={(e) => setScopeType(e.target.value as typeof scopeType)}
-                className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-surface px-3 text-xs text-foreground"
+                className="w-full min-h-11 sm:min-h-[var(--control-h,36px)] rounded-lg border border-border bg-surface px-3 text-xs text-foreground"
               >
                 <option value="all">ALL (Unrestricted)</option>
                 <option value="departments">SPECIFIC (Departments)</option>

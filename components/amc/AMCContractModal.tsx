@@ -763,7 +763,7 @@ export function AMCContractModal({
                     <select
                       value={vendorId}
                       onChange={(e) => handleVendorChange(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                       required
                     >
                       <option value="">Choose a vendor</option>
@@ -780,7 +780,7 @@ export function AMCContractModal({
                     <select
                       value={departmentId}
                       onChange={(e) => setDepartmentId(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                       required
                     >
                       <option value="">Choose a department</option>
@@ -797,7 +797,7 @@ export function AMCContractModal({
                     <select
                       value={assignedTo}
                       onChange={(e) => setAssignedTo(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                       required
                     >
                       <option value="">Choose a person</option>
@@ -812,7 +812,7 @@ export function AMCContractModal({
                     <select
                       value={status}
                       onChange={(e) => setStatus(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     >
                       <option value="Active">Active</option>
                       <option value="Draft">Draft</option>
@@ -955,7 +955,7 @@ export function AMCContractModal({
                     <select
                       value={renewalPeriodType}
                       onChange={(e) => setRenewalPeriodType(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     >
                       <option value="Yearly">1 Year (Annual)</option>
                       <option value="Half-Yearly">6 Months</option>
@@ -969,7 +969,7 @@ export function AMCContractModal({
                     <select
                       value={currency}
                       onChange={(e) => setCurrency(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     >
                       <option value="INR">INR (₹)</option>
                       <option value="USD">USD ($)</option>
@@ -1159,7 +1159,7 @@ export function AMCContractModal({
                     <select
                       value={supportTier}
                       onChange={(e) => setSupportTier(e.target.value)}
-                      className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                      className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     >
                       <option value="Standard">Standard (9x5)</option>
                       <option value="Silver">Silver</option>

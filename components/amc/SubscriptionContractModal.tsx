@@ -519,7 +519,7 @@ export function SubscriptionContractModal({
                   <select
                     value={vendorId}
                     onChange={(e) => setVendorId(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     required
                   >
                     <option value="">Choose a vendor</option>
@@ -536,7 +536,7 @@ export function SubscriptionContractModal({
                   <select
                     value={departmentId}
                     onChange={(e) => setDepartmentId(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     required
                   >
                     <option value="">Choose a department</option>
@@ -553,7 +553,7 @@ export function SubscriptionContractModal({
                   <select
                     value={assignedTo}
                     onChange={(e) => setAssignedTo(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                     required
                   >
                     <option value="">Choose a person</option>
@@ -568,7 +568,7 @@ export function SubscriptionContractModal({
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                   >
                     <option value="Active">Active</option>
                     <option value="Trial">Trial / Evaluating</option>
@@ -595,7 +595,7 @@ export function SubscriptionContractModal({
                   <select
                     value={billingFrequency}
                     onChange={(e) => setBillingFrequency(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                   >
                     <option value="Monthly">Monthly</option>
                     <option value="Quarterly">Quarterly</option>
@@ -609,7 +609,7 @@ export function SubscriptionContractModal({
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                   >
                     <option value="INR">INR (₹)</option>
                     <option value="USD">USD ($)</option>
@@ -754,7 +754,7 @@ export function SubscriptionContractModal({
                   <select
                     value={dataClassification}
                     onChange={(e) => setDataClassification(e.target.value)}
-                    className="h-9 w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
+                    className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-3 text-xs text-foreground outline-none"
                   >
                     <option value="Public">Public</option>
                     <option value="Internal">Internal (Standard)</option>

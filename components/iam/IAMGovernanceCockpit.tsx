@@ -684,7 +684,7 @@ export default function IAMGovernanceCockpit({
 
                       {!activeRole.is_system && hasPermission("IAM_DELETE") && (
                         <details className="relative">
-                          <summary aria-label="More role actions" className="list-none inline-flex h-9 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+                          <summary aria-label="More role actions" className="list-none inline-flex h-[var(--control-h,36px)] cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
                             More <ChevronRight className="h-3.5 w-3.5 rotate-90" aria-hidden />
                           </summary>
                           <div className="absolute right-0 z-20 mt-1 w-44 rounded-md border border-border bg-elevated p-1 shadow-lg">

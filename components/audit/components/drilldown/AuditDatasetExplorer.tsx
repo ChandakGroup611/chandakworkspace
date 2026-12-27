@@ -348,7 +348,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search vendor, invoice, project, UTR..."
-                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-border bg-transparent min-h-9"
+                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-border bg-transparent min-h-[var(--control-h,36px)]"
               />
             </div>
 
@@ -364,7 +364,7 @@ export const AuditDatasetExplorer: React.FC = () => {
                       [qc]: e.target.value,
                     }))
                   }
-                  className="text-xs rounded-lg border border-border px-2.5 py-1.5 bg-transparent min-h-9"
+                  className="text-xs rounded-lg border border-border px-2.5 py-1.5 bg-transparent min-h-[var(--control-h,36px)]"
                 >
                   <option value="">{formatColTitle(qc)}: All</option>
                   {opts.map((opt) => (
@@ -379,7 +379,7 @@ export const AuditDatasetExplorer: React.FC = () => {
             <select
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value)}
-              className="text-xs rounded-lg border border-border px-2.5 py-1.5 bg-transparent min-h-9"
+              className="text-xs rounded-lg border border-border px-2.5 py-1.5 bg-transparent min-h-[var(--control-h,36px)]"
             >
               <option value="">Group by: None</option>
               {(viewData?.quick_columns || []).map((qc) => (
@@ -395,7 +395,7 @@ export const AuditDatasetExplorer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsColPickerOpen((o) => !o)}
-                className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-1.5 min-h-9 hover:bg-sunken"
+                className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-1.5 min-h-[var(--control-h,36px)] hover:bg-sunken"
               >
                 <Columns className="w-3.5 h-3.5" />
                 <span>Columns ({displayedCols.length})</span>
@@ -428,7 +428,7 @@ export const AuditDatasetExplorer: React.FC = () => {
               type="button"
               onClick={handleExportCsv}
               disabled={!viewData?.rows?.length}
-              className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-1.5 min-h-9 hover:bg-sunken disabled:opacity-40"
+              className="px-3 py-1.5 rounded-lg border border-border text-xs font-semibold inline-flex items-center gap-1.5 min-h-[var(--control-h,36px)] hover:bg-sunken disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export CSV</span>

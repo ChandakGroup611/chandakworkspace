@@ -279,14 +279,14 @@ export function ModuleUserMasterClient({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search user name, email, department, or role..."
-                className="h-11 md:h-9 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
+                className="h-11 md:h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface pl-9 pr-3 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <select
               aria-label="Filter by department"
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
-              className="h-11 md:h-9 w-full sm:w-48 rounded-md border border-border bg-surface px-2.5 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
+              className="h-11 md:h-[var(--control-h,36px)] w-full sm:w-48 rounded-md border border-border bg-surface px-2.5 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
             >
               <option value="">All Departments</option>
               {departments.map((d) => (
@@ -336,7 +336,7 @@ export function ModuleUserMasterClient({
                                 disabled={busyId === member.id}
                                 value={member.role_code || "STANDARD"}
                                 onChange={(e) => handleRoleChange(member.id, e.target.value)}
-                                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
+                                className="h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface px-2.5 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
                               >
                                 {activeModule.roles.map((r) => (
                                   <option key={r.roleCode} value={r.roleCode}>

@@ -171,7 +171,7 @@ export const AuditRecordModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => pushTarget(record.parent!.kind, record.parent!.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-border hover:bg-sunken transition-colors min-h-9"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-border hover:bg-sunken transition-colors min-h-[var(--control-h,36px)]"
                 style={{ color: "var(--accent-teal, var(--accent-gold))" }}
               >
                 <span>Open Parent: {record.parent.title}</span>
@@ -182,7 +182,7 @@ export const AuditRecordModal: React.FC = () => {
               type="button"
               onClick={closeRecordModal}
               aria-label="Close record card"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-border hover:bg-sunken transition-colors"
+              className="inline-flex items-center justify-center w-9 h-[var(--control-h,36px)] rounded-lg border border-border hover:bg-sunken transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

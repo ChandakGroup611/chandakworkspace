@@ -653,7 +653,7 @@ export function TrackerItemDetailClient({
                       disabled={!canWork || busy}
                       value={pendingStatus}
                       onChange={(e) => setPendingStatus(e.target.value)}
-                      className="h-11 md:h-9 w-full sm:w-40 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
+                      className="h-11 md:h-[var(--control-h,36px)] w-full sm:w-40 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                     >
                       {activeStatuses.map((st) => (
                         <option key={st.id} value={st.code}>
@@ -673,7 +673,7 @@ export function TrackerItemDetailClient({
                       disabled={!canManage || busy}
                       value={pendingTeamId}
                       onChange={(e) => setPendingTeamId(e.target.value)}
-                      className="h-11 md:h-9 w-full sm:w-44 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
+                      className="h-11 md:h-[var(--control-h,36px)] w-full sm:w-44 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
                     >
                       <option value="">— No team —</option>
                       {activeTeams.map((t) => (

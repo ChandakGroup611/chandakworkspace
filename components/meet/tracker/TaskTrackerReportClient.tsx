@@ -524,7 +524,7 @@ export function TaskTrackerReportClient({
           <>
             <Link
               href="/meet/tracker"
-              className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
+              className="inline-flex min-h-11 md:min-h-[var(--control-h,36px)] items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden />
               Back to Tracker
@@ -645,7 +645,7 @@ export function TaskTrackerReportClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search code, site, deliverable, owner, remarks..."
-              className="h-11 md:h-9 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
+              className="h-11 md:h-[var(--control-h,36px)] w-full rounded-md border border-border bg-surface pl-9 pr-3 text-[16px] md:text-[13px] text-foreground focus:border-primary focus:outline-none"
             />
           </div>
 
@@ -658,7 +658,7 @@ export function TaskTrackerReportClient({
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-9 sm:h-7 rounded border border-border bg-surface px-2 text-[14px] sm:text-[12px] text-foreground"
+              className="h-[var(--control-h,36px)] sm:h-7 rounded border border-border bg-surface px-2 text-[14px] sm:text-[12px] text-foreground"
             />
             <span className="text-muted">to</span>
             <input
@@ -668,7 +668,7 @@ export function TaskTrackerReportClient({
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 sm:h-7 rounded border border-border bg-surface px-2 text-[14px] sm:text-[12px] text-foreground"
+              className="h-[var(--control-h,36px)] sm:h-7 rounded border border-border bg-surface px-2 text-[14px] sm:text-[12px] text-foreground"
             />
           </div>
 

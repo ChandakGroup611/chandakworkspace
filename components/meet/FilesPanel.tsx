@@ -41,7 +41,7 @@ export default function FilesPanel({ entityType, entityId, title = "Files", canA
                 });
               }}
             />
-            <button type="button" disabled={pending} onClick={() => ref.current?.click()} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover disabled:opacity-50">
+            <button type="button" disabled={pending} onClick={() => ref.current?.click()} className="inline-flex h-[var(--control-h,36px)] items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13.5px] font-semibold text-foreground hover:bg-surface-hover disabled:opacity-50">
               <Upload className="h-4 w-4" aria-hidden /> {pending ? "Uploading…" : "Add file"}
             </button>
           </>

@@ -579,7 +579,7 @@ export default function AMCReportsClient({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={`Search ${def.noun}`}
             aria-label={`Search ${def.noun}`}
-            className="w-full h-9 pl-8 pr-3 text-sm rounded-md border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-primary"
+            className="w-full h-[var(--control-h,36px)] pl-8 pr-3 text-sm rounded-md border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:border-primary"
           />
         </div>
         {def.filters.map((f) => (
@@ -595,13 +595,13 @@ export default function AMCReportsClient({
           {def.dateLabel} from
           {/* ui-audit-ignore-next-line html-date-input */}
           <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label={`${def.dateLabel} from`}
-            className="h-9 px-2 text-sm rounded-md border border-border bg-surface text-foreground" />
+            className="h-[var(--control-h,36px)] px-2 text-sm rounded-md border border-border bg-surface text-foreground" />
         </label>
         <label className="flex items-center gap-1 text-xs text-subtle">
           to
           {/* ui-audit-ignore-next-line html-date-input */}
           <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label={`${def.dateLabel} to`}
-            className="h-9 px-2 text-sm rounded-md border border-border bg-surface text-foreground" />
+            className="h-[var(--control-h,36px)] px-2 text-sm rounded-md border border-border bg-surface text-foreground" />
         </label>
         <ResetFiltersButton hasFilters={hasFilters} onReset={resetFilters} />
         <ResultCount showing={filtered.length} total={rows.length} label={def.noun} />
