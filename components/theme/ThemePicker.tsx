@@ -12,7 +12,7 @@ import { toast } from "react-toastify";
 import { cn } from "@/lib/utils";
 import { AppButton } from "@/components/ui/AppButton";
 import { confirmAction } from "@/components/ui/feedback/confirm";
-import { useTheme } from "./ThemeProvider";
+import { useTheme, type AccentColorType } from "./ThemeProvider";
 import {
   THEMES,
   ACCENTS,
@@ -36,7 +36,7 @@ type Snapshot = {
   fontFamily: FontId;
   fontWeightProfile: WeightProfile;
   lineHeight: LineHeightId;
-  accentColor: string;
+  accentColor: AccentColorType;
   baseFontSize: number;
   subtextFontSize: number;
 };
