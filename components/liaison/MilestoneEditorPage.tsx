@@ -285,7 +285,7 @@ export function MilestoneEditorPage({
   const [extReason, setExtReason] = useState("");
   const [extBusy, setExtBusy] = useState(false);
 
-  const isEditingMilestone = Boolean(milestone?.id);
+  const isDatesFrozen = Boolean(milestone?.id && milestone.approval_status === "APPROVED");
   const extSettings = extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS;
   const hasCustomExtFlow = Boolean(extensionPolicy?.hasCustomWorkflow);
   const extTargetPreview = useMemo(() => {
@@ -976,17 +976,17 @@ export function MilestoneEditorPage({
               </Field>
               <div className="grid gap-4 sm:col-span-2 sm:grid-cols-4">
                 <Field
-                  label={isEditingMilestone ? "Start date (Frozen)" : "Start date"}
+                  label={isDatesFrozen ? "Start date (Frozen)" : "Start date"}
                   required
-                  hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : isEditingMilestone ? "Locked after creation" : undefined}
+                  hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : isDatesFrozen ? "Locked after approval" : undefined}
                 >
                   <input
                     id="milestone-start-date"
                     name="start_date"
                     type="date"
                     min={parentMinStart}
-                    disabled={isEditingMilestone}
-                    className={`${bad(!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))} ${isEditingMilestone ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    disabled={isDatesFrozen}
+                    className={`${bad(!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))} ${isDatesFrozen ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
                     aria-invalid={tried && (!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))}
                     value={d.start_date}
                     onChange={(e) => {
@@ -1004,7 +1004,7 @@ export function MilestoneEditorPage({
                   />
                 </Field>
                 <Field
-                  label={isEditingMilestone ? "Days (Frozen)" : "Days"}
+                  label={isDatesFrozen ? "Days (Frozen)" : "Days"}
                   hint="Calendar days from start to end"
                 >
                   <input
@@ -1014,9 +1014,9 @@ export function MilestoneEditorPage({
                     min={0}
                     step={1}
                     inputMode="numeric"
-                    disabled={isEditingMilestone || !d.start_date}
+                    disabled={isDatesFrozen || !d.start_date}
                     placeholder="e.g. 15"
-                    className={`${fieldClass} tabular-nums ${isEditingMilestone || !d.start_date ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    className={`${fieldClass} tabular-nums ${isDatesFrozen || !d.start_date ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
                     value={
                       d.start_date && d.end_date && d.end_date >= d.start_date
                         ? String(computeInclusiveDurationDays(d.start_date, d.end_date) ?? "")
@@ -1038,17 +1038,17 @@ export function MilestoneEditorPage({
                   />
                 </Field>
                 <Field
-                  label={isEditingMilestone ? "End / Due date (Frozen)" : "End date"}
+                  label={isDatesFrozen ? "End / Due date (Frozen)" : "End date"}
                   required
-                  hint={isEditingMilestone ? "Use Extend due date below to move" : "Auto-updates when Days changes."}
+                  hint={isDatesFrozen ? "Use linked schedule below to move" : "Auto-updates when Days changes."}
                 >
                   <input
                     id="milestone-end-date"
                     name="end_date"
                     type="date"
                     min={d.start_date || undefined}
-                    disabled={isEditingMilestone}
-                    className={`${bad(!d.end_date)} ${isEditingMilestone ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    disabled={isDatesFrozen}
+                    className={`${bad(!d.end_date)} ${isDatesFrozen ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
                     aria-invalid={tried && !d.end_date}
                     value={d.end_date}
                     onChange={(e) => {
@@ -1066,102 +1066,20 @@ export function MilestoneEditorPage({
                   </select>
                 </Field>
               </div>
-              {isEditingMilestone && milestone && milestone.status !== "Closed" && milestone.status !== "Dropped" && (
-                <div className="sm:col-span-2 space-y-2.5">
+              {isDatesFrozen && milestone && d.project_id && milestone.status !== "Closed" && milestone.status !== "Dropped" && (
+                <div className="sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-muted">
                       <Lock className="h-3.5 w-3.5" aria-hidden />
-                      Start &amp; Due dates are frozen. To move the deadline, request an extension.
+                      Dates are frozen after approval. Changing any date checks all linked milestones and sends one batch approval.
                     </span>
-                    <AppButton
-                      type="button"
-                      size="sm"
-                      variant={extOpen ? "outline" : "primary"}
-                      onClick={() => setExtOpen((v) => !v)}
+                    <Link
+                      href={`/liaison/projects/${d.project_id}/schedule`}
+                      className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[12px] font-semibold text-primary-foreground hover:opacity-95"
                     >
-                      {extOpen ? "Close" : "Extend due date…"}
-                    </AppButton>
+                      Extend / edit linked schedule…
+                    </Link>
                   </div>
-                  {extOpen && (
-                    <div className="rounded-xl border border-warning-border bg-warning-soft/35 p-3.5 space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-3">
-                        <Field label="Days to extend" required>
-                          <input
-                            type="number"
-                            min={1}
-                            max={180}
-                            className={fieldClass}
-                            value={extDays}
-                            onChange={(e) => setExtDays(Math.max(1, Number(e.target.value) || 1))}
-                          />
-                        </Field>
-                        <Field label="New target date">
-                          <input
-                            type="text"
-                            readOnly
-                            className={`${fieldClass} bg-surface font-semibold tabular-nums`}
-                            value={`${fmtDate(extTargetPreview)} (+${Math.max(1, Number(extDays) || 1)}d)`}
-                          />
-                        </Field>
-                        <Field label="Reason" required>
-                          <input
-                            type="text"
-                            className={fieldClass}
-                            value={extReason}
-                            onChange={(e) => setExtReason(e.target.value)}
-                            placeholder="Why is the due date extending?"
-                          />
-                        </Field>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span
-                          className={`text-xs font-semibold ${
-                            !extGov.requiresWorkflow
-                              ? "text-success-text"
-                              : extGov.tier === "MANAGEMENT"
-                              ? "text-warning-text"
-                              : "text-info-text"
-                          }`}
-                        >
-                          {!extGov.requiresWorkflow
-                            ? `Policy: ≤ ${extSettings.self_extend_max_days ?? 2}d → Self-approved immediately`
-                            : extGov.tier === "MANAGEMENT"
-                            ? `Policy: > ${extSettings.manager_extend_max_days ?? 10}d → Routes to L2 · Management in Approvals`
-                            : `Policy: > ${extSettings.self_extend_max_days ?? 2}d → Routes to L1 · Liaison manager in Approvals`}
-                        </span>
-                        <AppButton
-                          type="button"
-                          size="sm"
-                          variant="primary"
-                          disabled={extBusy || !extReason.trim()}
-                          onClick={async () => {
-                            setExtBusy(true);
-                            try {
-                              const res = await extendLiaisonCaseTargetDate(milestone.id, extTargetPreview, extReason.trim());
-                              if (!res.success) {
-                                toast.error(res.error);
-                                return;
-                              }
-                              toast.success(res.data.message || "Milestone target date extended");
-                              setExtOpen(false);
-                              setExtReason("");
-                              router.refresh();
-                            } finally {
-                              setExtBusy(false);
-                            }
-                          }}
-                        >
-                          {extBusy
-                            ? "Submitting…"
-                            : !extGov.requiresWorkflow
-                            ? "Extend now (Self-approved)"
-                            : extGov.tier === "MANAGEMENT"
-                            ? "Submit for L2 approval"
-                            : "Submit for L1 approval"}
-                        </AppButton>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
               <Field label="What it delivers" className="sm:col-span-2">
@@ -1756,14 +1674,6 @@ export function MilestoneEditorPage({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {milestone && d.project_id && (
-                <Link
-                  href={`/liaison/projects/${d.project_id}/schedule`}
-                  className="inline-flex h-9 items-center rounded-md border border-primary/30 bg-primary/5 px-3 text-[12.5px] font-semibold text-primary hover:bg-primary/10"
-                >
-                  Edit full linked schedule…
-                </Link>
-              )}
               <AppButton variant="secondary" onClick={() => router.push(cancelHref)}>
                 Cancel
               </AppButton>
