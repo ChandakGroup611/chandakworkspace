@@ -10,6 +10,7 @@ import { InlineField, InlineSelect } from "@/components/hod-meet/InlineTaskCells
 import { TaskRowMenu } from "@/components/hod-meet/TaskRowMenu";
 import { daysLate, durationDays, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
+import { AppButton } from "@/components/ui/AppButton";
 
 /** Tasks as a table on laptops and one card per task on phones. */
 /** Sub-task and checklist progress, e.g. "2 of 5 done · 40%". */
@@ -43,6 +44,7 @@ const COLUMNS = [
   { id: "reason", label: "Why the due date moved" },
 ] as const;
 type ColId = (typeof COLUMNS)[number]["id"];
+const PAGE = 100;
 const DEFAULT_COLS: ColId[] = ["project", "owner", "status", "priority", "start", "due", "late", "tags"];
 const PRI_RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2, None: 3 };
 const pctOf = (t: HodTaskRow) => (t.completion_pct ?? rollUp(t) ?? (isDone(t.status) ? 100 : null));
@@ -110,6 +112,19 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
     }
     return [...m.values()].sort((a, b) => a.label.localeCompare(b.label));
   }, [sorted, groupBy]);
+  // the page drew every task twice (table and phone list), over 2 MB for 270 tasks: show 100 at a time
+  const [limit, setLimit] = useState(PAGE);
+  const total = sorted.length;
+  const shown = useMemo(() => {
+    let left = limit;
+    const out: typeof groups = [];
+    for (const g of groups) {
+      if (left <= 0) break;
+      out.push(g.rows.length <= left ? g : { ...g, rows: g.rows.slice(0, left) });
+      left -= g.rows.length;
+    }
+    return out;
+  }, [groups, limit]);
   useEffect(() => {
     // lets the task page step to the next or previous task in this list
     try {
@@ -166,12 +181,12 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               <th className="w-10 px-1 py-2"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          {groups.map((g) => (
+          {shown.map((g) => (
           <tbody key={g.key} className="divide-y divide-border border-b border-border">
             {groupBy !== "none" && (
               <tr className="bg-surface-hover/40">
                 <td colSpan={colCount} className="px-3 py-1.5 text-[12.5px] font-semibold text-subtle">
-                  {g.label} <span className="font-normal text-muted">({g.rows.length})</span>
+                  {g.label} <span className="font-normal text-muted">({groups.find((x) => x.key === g.key)?.rows.length ?? g.rows.length})</span>
                 </td>
               </tr>
             )}
@@ -256,7 +271,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
       </div>
       </div>
       <ul className="space-y-2 md:hidden">
-        {groups.flatMap((g) => [
+        {shown.flatMap((g) => [
           ...(groupBy !== "none" ? [<li key={`h-${g.key}`} className="px-1 pt-2 text-[12.5px] font-semibold text-subtle">{g.label} <span className="font-normal text-muted">({g.rows.length})</span></li>] : []),
           ...g.rows.map((t) => (
           <li key={t.id}>
@@ -280,6 +295,13 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
         )),
         ])}
       </ul>
+      {total > limit && (
+        <div className="flex flex-wrap items-center justify-center gap-3 py-3 text-[13px] text-subtle">
+          <span>Showing {limit.toLocaleString("en-IN")} of {total.toLocaleString("en-IN")} tasks</span>
+          <AppButton variant="secondary" size="sm" onClick={() => setLimit((n) => n + PAGE)}>Show {Math.min(PAGE, total - limit)} more</AppButton>
+          <AppButton variant="ghost" size="sm" onClick={() => setLimit(total)}>Show all</AppButton>
+        </div>
+      )}
     </>
   );
 }
