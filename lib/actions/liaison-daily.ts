@@ -1532,7 +1532,7 @@ export async function addDailyTaskSubtask(
 
   const { data: parent } = await supabaseAdmin
     .from("liaison_tasks")
-    .select("*")
+    .select("id, project_id, sub_project_id, case_id, stage_id, task_type, priority, priority_id, status_id, start_date, due_date")
     .eq("id", parentTaskId)
     .eq("is_deleted", false)
     .maybeSingle();
@@ -1589,7 +1589,7 @@ export async function toggleDailyTaskSubtask(subtaskId: string): Promise<Result<
 
   const { data: st } = await supabaseAdmin
     .from("liaison_tasks")
-    .select("*")
+    .select("id, project_id, status")
     .eq("id", subtaskId)
     .eq("is_deleted", false)
     .maybeSingle();
@@ -1888,7 +1888,7 @@ export async function submitDailyWorkForApproval(logDate?: string): Promise<Resu
   const date = logDate && DATE_RE.test(logDate) ? logDate : todayIST();
   const { data: draftLogs } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("*")
+    .select("id, project_id")
     .eq("is_deleted", false)
     .eq("log_date", date)
     .eq("user_id", ctx.userId)
@@ -3495,7 +3495,7 @@ export async function updateDailyWorkHalfLogs(
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("*")
+    .select("id, project_id, case_id, stage_id, user_id, created_by, status_id, log_date")
     .eq("id", rowId)
     .eq("is_deleted", false)
     .maybeSingle();
@@ -3568,7 +3568,7 @@ export async function updateDailyActivity(
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("*")
+    .select("id, project_id, case_id, stage_id, task_id, user_id, created_by, approval_status, activity_type, priority, priority_id, status_id, start_date, due_date, log_date")
     .eq("id", rowId)
     .eq("is_deleted", false)
     .maybeSingle();
@@ -4276,7 +4276,7 @@ export async function updateDailyActivityStructured(
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("*")
+    .select("id, project_id, case_id, stage_id, user_id, created_by, approval_status, log_date")
     .eq("id", rowId)
     .eq("is_deleted", false)
     .maybeSingle();
