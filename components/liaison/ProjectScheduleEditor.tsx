@@ -461,7 +461,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                     <div className="col-span-2 flex flex-wrap items-center justify-end gap-1.5 lg:col-span-1">
                       {!r.added && (
                         <Link
-                          href={`/liaison/milestones/${r.id}/edit?returnTo=${encodeURIComponent(`/liaison/projects/${initial.projectId}/schedule`)}`}
+                          href={`/liaison/milestones/${r.id}/edit?returnTo=${encodeURIComponent(`/liaison/projects/${initial.project.id}/schedule`)}`}
                           className="inline-flex h-8 items-center rounded-md border border-border bg-surface px-2.5 text-[12px] font-medium text-primary transition-colors hover:border-primary/40 hover:bg-primary/5"
                         >
                           Change in details
