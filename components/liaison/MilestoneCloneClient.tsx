@@ -527,7 +527,7 @@ export function MilestoneCloneClient({
                 <div className="flex items-center gap-1">
                   {canEdit && (
                     <Link
-                      href={`/liaison/milestones/${c.id}/edit`}
+                      href={c.project_id ? `/liaison/projects/${c.project_id}/schedule` : `/liaison/milestones/${c.id}/edit`}
                       aria-label={`Edit ${c.case_no}`}
                       className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
                     >
@@ -717,9 +717,9 @@ export function MilestoneCloneClient({
                   )}
                   {canEdit && (
                     <Link
-                      href={`/liaison/milestones/${c.id}/edit`}
+                      href={c.project_id ? `/liaison/projects/${c.project_id}/schedule` : `/liaison/milestones/${c.id}/edit`}
                       aria-label={`Edit ${c.case_no}`}
-                      title={`Edit ${c.case_no}`}
+                      title={`Edit ${c.case_no} linked schedule`}
                       className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-subtle transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-primary"
                     >
                       <Pencil className="h-4 w-4" aria-hidden />

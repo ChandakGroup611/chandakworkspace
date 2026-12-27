@@ -222,8 +222,10 @@ export function MilestoneEditorPage({
   authorities,
   people,
   templates,
+  returnTo,
 }: {
   milestone: MilestoneDetail | null;
+  returnTo?: string;
   me: string;
   initialProject?: string;
   initialTemplate?: string;
@@ -269,7 +271,7 @@ export function MilestoneEditorPage({
   const [section, setSection] = useState<"details" | "stages">("details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
-  const cancelHref = milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones";
+  const cancelHref = returnTo || (milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones");
 
   const selectedParent = useMemo(
     () => parentMilestones.find((pm) => pm.id === d.parent_case_id) || (milestone?.parent_case ? { ...milestone.parent_case, project_id: d.project_id } : null),
@@ -589,7 +591,7 @@ export function MilestoneEditorPage({
       res.data.pending_boundary_requests ? `${res.data.pending_boundary_requests} boundary extension${res.data.pending_boundary_requests === 1 ? "" : "s"} awaiting approval` : "",
     ].filter(Boolean);
     toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
-    router.push(`/liaison/cases/${res.data.id}`);
+    router.push(returnTo || `/liaison/cases/${res.data.id}`);
     router.refresh();
   }
 
