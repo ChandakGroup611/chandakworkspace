@@ -1296,7 +1296,7 @@ export async function fetchRbacPoliciesAction(): Promise<{
     await requireDesign("any");
     const { data, error } = await supabaseAdmin
       .from("design_rbac_policies")
-      .select("*")
+      .select("id, role_code, role_name, project_id, project_name, module, can_create, can_read, can_update, can_delete, can_approve, can_export, ticket_access_scope, updated_at")
       .order("module", { ascending: true });
 
     if (error) {
@@ -1475,7 +1475,10 @@ export async function fetchDesignWorkspaceUsersAction(): Promise<{
       supabase.from("design_departments").select("id, code, name").eq("is_deleted", false).eq("is_active", true),
       supabase.from("designations").select("id, code, name").eq("is_deleted", false),
       supabase.from("roles").select("id, code, name").eq("is_deleted", false),
-      supabase.from("design_user_access").select("*").in("user_id", assignedUserIds),
+      supabase
+        .from("design_user_access")
+        .select("id, user_id, design_role, project_access_type, assigned_project_ids, assigned_sub_project_ids, project_role_overrides, can_matrix_edit, can_drawings_upload, can_drawings_approve_gfc, can_transmittals_create, can_rfis_manage, can_masters_manage, updated_at, updated_by")
+        .in("user_id", assignedUserIds),
       supabaseAdmin
         .from("user_master_audit_logs")
         .select("user_id, operation, created_at")
