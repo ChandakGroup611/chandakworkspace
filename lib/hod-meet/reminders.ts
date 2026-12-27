@@ -18,13 +18,21 @@ import { DEFAULT_HOD_SETTINGS, DONE_STATUSES } from "@/lib/hod-meet/constants";
 const MANAGER_AFTER_DAYS = 3;
 
 export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skipped?: string; recipients?: number }> {
-  const istHour = new Date(now.getTime() + 5.5 * 3600 * 1000).getUTCHours();
-  if (istHour < 9) return { skipped: "Before 9 AM" };
   // the platform's module switch: off means no reminders, digests or exports
   const { isModuleDisabled } = await import("@/lib/module-gate");
   if (isModuleDisabled("HOD_MEET")) return { skipped: "Module is switched off" };
   const { data: mod } = await supabaseAdmin.from("modules_master").select("is_active").eq("code", "HOD_MEET").maybeSingle();
   if (mod && mod.is_active === false) return { skipped: "Module is switched off" };
+  // email alerts an admin built in Settings: checked every round (10 minutes), each on its own schedule
+  try {
+    const { data: em } = await supabaseAdmin.from("hod_settings").select("email_alerts").eq("id", 1).maybeSingle();
+    const { runHodEmailRules } = await import("@/lib/hod-meet/email-rules");
+    await runHodEmailRules(now, Boolean(em?.email_alerts));
+  } catch {
+    // a rule never stops the reminders
+  }
+  const istHour = new Date(now.getTime() + 5.5 * 3600 * 1000).getUTCHours();
+  if (istHour < 9) return { skipped: "Before 9 AM" };
   const { data: settingsRow, error: settingsError } = await supabaseAdmin
     .from("hod_settings")
     .select("reminders_on, email_alerts, remind_days_before, escalate_after_days")

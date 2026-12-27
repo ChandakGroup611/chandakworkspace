@@ -10,13 +10,14 @@ import { ReasonTypesSettings } from "@/components/hod-meet/ReasonTypesSettings";
 import { SetupSettings } from "@/components/hod-meet/SetupSettings";
 import { MyAlerts } from "@/components/hod-meet/MyAlerts";
 import { SettingsSections } from "@/components/hod-meet/SettingsSections";
-import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodMyPrefs, getHodSettings, getHodSetup } from "@/lib/actions/hod-meet";
+import { EmailRules } from "@/components/hod-meet/EmailRules";
+import { getHodCalendarSettings, getHodMasters, getHodReasonTypes, getHodMyPrefs, getHodSettings, getHodSetup, listHodEmailRules } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Leadership Action Meeting settings · Chandak Workspace" };
 
 export default async function HodSettingsPage() {
-  const [res, cal, reasons, masters, setup, mine] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters(), getHodSetup(), getHodMyPrefs()]);
+  const [res, cal, reasons, masters, setup, mine, rules] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters(), getHodSetup(), getHodMyPrefs(), listHodEmailRules()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...s } = res.data;
   return (
@@ -30,6 +31,7 @@ export default async function HodSettingsPage() {
         sections={[
           ...(mine.success ? [{ id: "alerts", title: "My alerts", hint: "What you hear about, and how often", content: <MyAlerts prefs={mine.data} /> }] : []),
           { id: "general", title: "General", hint: "Module-wide rules", content: <SettingsForm initial={s} canEdit={can_edit} /> },
+          ...(rules.success ? [{ id: "email-rules", title: "Email alerts", hint: "Build your own: what to watch, which tasks, who gets it, what it shows and when", content: <EmailRules rules={rules.data.rules} people={rules.data.people} projects={rules.data.projects} emailOn={rules.data.emailOn} ready={rules.data.ready} /> }] : []),
           ...(cal.success ? [{ id: "calendar", title: "Working days and holidays", content: <WorkingDaysSettings data={cal.data} /> }] : []),
           ...(reasons.success ? [{ id: "reasons", title: "Reasons for moving a due date", content: <ReasonTypesSettings key={reasons.data.types.join("|")} types={reasons.data.types} ready={reasons.data.ready} canEdit={reasons.data.canEdit} /> }] : []),
           ...(masters.success ? [{ id: "lists", title: "Statuses, priorities and alerts", content: <MastersSettings data={masters.data} /> }] : []),

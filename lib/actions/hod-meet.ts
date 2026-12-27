@@ -27,7 +27,8 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
-import { REPEAT_OPTIONS, cleanTags } from "@/lib/hod-meet/constants";
+import { REPEAT_OPTIONS, cleanTags, HOD_EMAIL_EVENTS, HOD_EMAIL_FIELDS, HOD_EMAIL_RECIPIENTS } from "@/lib/hod-meet/constants";
+const EMAIL_CHOICES = { HOD_EMAIL_EVENTS, HOD_EMAIL_FIELDS, HOD_EMAIL_RECIPIENTS };
 import { DEFAULT_WEEKLY_OFF, readWeeklyOff, workingDayGap, workingDuration, type HodCalendar, type WeeklyOff } from "@/lib/hod-meet/workdays";
 import {
   DEFAULT_HOD_SETTINGS,
@@ -4756,4 +4757,133 @@ export async function listHodCalendar(month: string, owner = "me", status = "ope
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't load the calendar.");
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Email alerts an admin builds (hod_email_rules)                       */
+/* ------------------------------------------------------------------ */
+
+export interface HodEmailRule {
+  id: string;
+  name: string;
+  is_active: boolean;
+  event: string;
+  event_days: number | null;
+  filters: { projects?: string[]; statuses?: string[]; priorities?: string[] };
+  recipients: { roles?: string[]; people?: string[]; skip_actor?: boolean };
+  fields: string[];
+  subject: string;
+  body: string;
+  schedule: { mode: "instant" | "daily" | "weekly"; time?: string; day?: number };
+  channel: "both" | "app";
+  last_run_at: string | null;
+  last_sent_count: number;
+  created_by_name: string | null;
+}
+export type HodEmailRuleInput = Omit<HodEmailRule, "id" | "last_run_at" | "last_sent_count" | "created_by_name">;
+
+export async function listHodEmailRules(): Promise<Result<{ ready: boolean; canEdit: boolean; emailOn: boolean; rules: HodEmailRule[]; people: HodPerson[]; projects: { id: string; name: string }[] }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can see email alerts.");
+  const [rules, cfg, people, projects] = await Promise.all([
+    supabaseAdmin.from("hod_email_rules").select("id, name, is_active, event, event_days, filters, recipients, fields, subject, body, schedule, channel, last_run_at, last_sent_count, created_by_name").eq("is_deleted", false).order("name"),
+    readHodConfig(),
+    getModuleScopedUsers("HOD_MEET"),
+    scopedProjects(ctx),
+  ]);
+  return ok({
+    ready: !rules.error,
+    canEdit: true,
+    emailOn: cfg.emailOn,
+    rules: (rules.data || []) as HodEmailRule[],
+    people: (people || []).map((p) => ({ id: p.id, name: p.full_name || p.email || "" })).sort((a, b) => a.name.localeCompare(b.name)),
+    projects: projects.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })),
+  });
+}
+
+function cleanEmailRule(input: HodEmailRuleInput, people: Set<string>): Result<HodEmailRuleInput> | null {
+  const { HOD_EMAIL_EVENTS, HOD_EMAIL_FIELDS, HOD_EMAIL_RECIPIENTS } = EMAIL_CHOICES;
+  const name = String(input.name || "").trim().slice(0, 120);
+  if (!name) return fail("Give the alert a name.");
+  const ev = HOD_EMAIL_EVENTS.find((e) => e.id === input.event);
+  if (!ev) return fail("Pick what the alert watches.");
+  const mode = ["instant", "daily", "weekly"].includes(input.schedule?.mode) ? input.schedule.mode : "instant";
+  if (ev.kind === "state" && mode === "instant") return fail("A list of tasks such as overdue tasks goes out daily or weekly. Pick a time.");
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(input.schedule?.time || "") ? input.schedule.time : "09:00";
+  const day = Math.max(0, Math.min(6, Math.round(Number(input.schedule?.day ?? 1))));
+  const roles = (input.recipients?.roles || []).filter((r) => HOD_EMAIL_RECIPIENTS.some((x) => x.id === r));
+  const picked = (input.recipients?.people || []).map(String);
+  const outside = picked.filter((p) => !people.has(p));
+  if (outside.length) return fail("Some people picked don't have Leadership Action Meeting. Pick people from the list.");
+  if (!roles.length && !picked.length) return fail("Pick who gets the alert.");
+  const subject = String(input.subject || "").trim().slice(0, 200);
+  if (!subject) return fail("Write a subject.");
+  return ok({
+    name,
+    is_active: !!input.is_active,
+    event: ev.id,
+    event_days: ["due_soon", "no_update"].includes(ev.id) ? Math.max(1, Math.min(365, Math.round(Number(input.event_days) || (ev.id === "no_update" ? 7 : 3)))) : null,
+    filters: {
+      projects: (input.filters?.projects || []).map(String).slice(0, 500),
+      statuses: (input.filters?.statuses || []).map(String).slice(0, 30),
+      priorities: (input.filters?.priorities || []).map(String).slice(0, 20),
+    },
+    recipients: { roles, people: Array.from(new Set(picked)).slice(0, 200), skip_actor: input.recipients?.skip_actor !== false },
+    fields: (input.fields || []).filter((f) => HOD_EMAIL_FIELDS.some((x) => x.id === f)),
+    subject,
+    body: String(input.body || "").slice(0, 4000),
+    schedule: mode === "instant" ? { mode } : mode === "daily" ? { mode, time } : { mode, time, day },
+    channel: input.channel === "app" ? "app" : "both",
+  });
+}
+
+export async function saveHodEmailRule(id: string | null, input: HodEmailRuleInput): Promise<Result<{ id: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can change email alerts.");
+  const people = new Set((await getModuleScopedUsers("HOD_MEET")).map((p) => p.id));
+  const c = cleanEmailRule(input, people)!;
+  if (!c.success) return c;
+  const row = { ...c.data, updated_at: new Date().toISOString() };
+  const res = id
+    ? await supabaseAdmin.from("hod_email_rules").update(row).eq("id", id).eq("is_deleted", false).select("id").single()
+    : await supabaseAdmin.from("hod_email_rules").insert({ ...row, created_by: ctx.userId, created_by_name: ctx.name }).select("id").single();
+  if (res.error) return fail(/hod_email_rules/.test(res.error.message) ? "Email alerts aren't set up in the database yet." : res.error.message);
+  await audit(ctx, "Email alerts", id ? "Changed email alert" : "Created email alert", `${c.data.name} (${c.data.is_active ? "on" : "paused"})`);
+  revalidatePath("/hod-meet/settings");
+  return ok({ id: res.data.id as string });
+}
+
+export async function deleteHodEmailRule(id: string): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can remove email alerts.");
+  const { data: r } = await supabaseAdmin.from("hod_email_rules").select("name").eq("id", id).maybeSingle();
+  const { error } = await supabaseAdmin.from("hod_email_rules").update({ is_deleted: true, is_active: false }).eq("id", id);
+  if (error) return fail(error.message);
+  await audit(ctx, "Email alerts", "Removed email alert", (r?.name as string) || id);
+  revalidatePath("/hod-meet/settings");
+  return ok(undefined);
+}
+
+/** Sends the alert as it would go out, only to the person asking. Changes count from the last 7 days. */
+export async function testHodEmailRule(input: HodEmailRuleInput): Promise<Result<{ tasks: number; emailed: boolean }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only Leadership Action Meeting admins can test email alerts.");
+  const people = new Set((await getModuleScopedUsers("HOD_MEET")).map((p) => p.id));
+  const c = cleanEmailRule({ ...input, schedule: input.schedule?.mode === "instant" ? { mode: "daily", time: "09:00" } : input.schedule }, people)!;
+  if (!c.success) return c;
+  const { buildRuleMessages } = await import("@/lib/hod-meet/email-rules");
+  const now = new Date();
+  const since = new Date(now.getTime() - 7 * 86400000).toISOString();
+  const rule = { ...c.data, id: "test", last_run_at: null, created_at: since, updated_at: since };
+  const msgs = await buildRuleMessages(rule as never, since, now, ctx.userId);
+  if (!msgs.length) return ok({ tasks: 0, emailed: false });
+  const cfg = await readHodConfig();
+  const emailed = cfg.emailOn && c.data.channel !== "app";
+  const { dispatchNotification } = await import("@/lib/actions/notifications");
+  await dispatchNotification(ctx.userId, `Test: ${msgs[0].title}`, msgs[0].message, msgs[0].link, "HOD_MEET", "HOD_MEET_CUSTOM_ALERT", { _disableEmail: !emailed });
+  return ok({ tasks: msgs[0].count, emailed });
 }

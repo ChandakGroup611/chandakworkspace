@@ -265,3 +265,60 @@ export interface HodSettings {
 }
 
 export const DEFAULT_HOD_SETTINGS: HodSettings = { reminders_on: true, email_alerts: false, remind_days_before: 3, escalate_after_days: 7 };
+
+/* ------------------------------------------------------------------ */
+/* Email alerts an admin builds (hod_email_rules)                       */
+/* ------------------------------------------------------------------ */
+
+/** What a rule watches. "change" events look at what happened since the last send; "state" events list the tasks that match on the day. */
+export const HOD_EMAIL_EVENTS = [
+  { id: "task_created", label: "A task is added", kind: "change" },
+  { id: "status_changed", label: "A task's status changes", kind: "change" },
+  { id: "task_closed", label: "A task is closed", kind: "change" },
+  { id: "due_changed", label: "A due date is moved", kind: "change" },
+  { id: "owner_changed", label: "A task gets a new owner", kind: "change" },
+  { id: "update_posted", label: "An update is posted on a task", kind: "change" },
+  { id: "overdue", label: "Tasks are overdue", kind: "state" },
+  { id: "due_soon", label: "Tasks are due in the next few days", kind: "state" },
+  { id: "no_update", label: "Tasks with no update for some days", kind: "state" },
+  { id: "no_due_date", label: "Open tasks with no due date", kind: "state" },
+] as const;
+export type HodEmailEvent = (typeof HOD_EMAIL_EVENTS)[number]["id"];
+
+/** Who gets a rule's email. Specific people are picked from the people who have this module. */
+export const HOD_EMAIL_RECIPIENTS = [
+  { id: "owner", label: "Task owner" },
+  { id: "co_owners", label: "Other owners" },
+  { id: "followers", label: "Followers" },
+  { id: "creator", label: "Person who added the task" },
+  { id: "project_owner", label: "Project owner" },
+] as const;
+
+/** Task details a rule can show, in this order. */
+export const HOD_EMAIL_FIELDS = [
+  { id: "code", label: "Task ID" },
+  { id: "title", label: "Task name" },
+  { id: "project", label: "Project" },
+  { id: "tasklist", label: "Task list" },
+  { id: "status", label: "Status" },
+  { id: "priority", label: "Priority" },
+  { id: "owner", label: "Owner" },
+  { id: "start_date", label: "Start date" },
+  { id: "due_date", label: "Due date" },
+  { id: "original_due", label: "First due date" },
+  { id: "days_late", label: "Days late" },
+  { id: "change", label: "What changed" },
+  { id: "changed_by", label: "Changed by" },
+  { id: "last_update", label: "Latest update" },
+] as const;
+
+/** Words that a rule's subject and message can use; each is filled in when the email goes out. */
+export const HOD_EMAIL_PLACEHOLDERS = ["{name}", "{count}", "{rule}", "{date}", "{project}"] as const;
+
+export interface HodEmailSchedule {
+  /** instant: within about 10 minutes; daily and weekly: once, at the time given (India time). */
+  mode: "instant" | "daily" | "weekly";
+  time?: string;
+  /** 0 Sunday to 6 Saturday. */
+  day?: number;
+}
