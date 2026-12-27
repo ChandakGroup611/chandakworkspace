@@ -73,10 +73,10 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         path="/liaison/milestones"
         query={new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "new" && typeof v === "string" && v) as [string, string][]).toString()}
         items={[
-          { label: "In progress", set: { status: "open" }, count: res.data.filter((c) => c.status !== "Closed" && c.status !== "Dropped").length },
-          { label: "Behind plan", set: { behind: "1" }, count: res.data.filter((c) => isMilestoneBehindPlan(c, today)).length },
-          { label: "Extended", set: { extended: "1" }, count: res.data.filter((c) => getMilestoneExtensionInfo(c).isExtended).length },
-          { label: "With authority", set: { with: "authority" }, count: res.data.filter((c) => c.ball_is_authority).length },
+          { label: "In progress", set: { status: "open" }, tone: "info", count: res.data.filter((c) => c.status !== "Closed" && c.status !== "Dropped").length },
+          { label: "Behind plan", set: { behind: "1" }, tone: "danger", count: res.data.filter((c) => isMilestoneBehindPlan(c, today)).length },
+          { label: "Extended", set: { extended: "1" }, tone: "warning", count: res.data.filter((c) => getMilestoneExtensionInfo(c).isExtended).length },
+          { label: "With authority", set: { with: "authority" }, tone: "info", count: res.data.filter((c) => c.ball_is_authority).length },
         ]}
       />
       {rows.length === 0 && res.data.length > 0 ? (

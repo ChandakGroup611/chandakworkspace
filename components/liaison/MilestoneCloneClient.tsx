@@ -99,10 +99,10 @@ type MilestoneColKey =
 
 const DEFAULT_MILESTONE_COLS: MilestoneColDef[] = [
   { key: "case_no", label: "No.", width: 92, visible: true },
-  { key: "milestone", label: "Milestone", width: 225, visible: true, locked: true },
+  { key: "milestone", label: "Milestone", width: 255, visible: true, locked: true },
   { key: "project", label: "Project", width: 110, visible: true },
   { key: "status", label: "Status", width: 145, visible: true },
-  { key: "journey", label: "Journey", width: 170, visible: true },
+  { key: "journey", label: "Journey", width: 208, visible: true },
   { key: "current_step", label: "Current step", width: 205, visible: true },
   { key: "owner", label: "Owner", width: 130, visible: true },
   { key: "schedule", label: "Schedule", width: 185, visible: true },

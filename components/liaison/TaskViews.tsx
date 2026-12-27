@@ -109,8 +109,37 @@ export function ViewSwitch({ current, query }: { current: string; query: string 
  * One-tap filters above the task list: each sets the URL like the Filters panel does, so Back
  * and shared links keep working. The active one is highlighted; tapping it again clears it.
  */
-export function QuickFilters({ query, items, path = "/liaison/tasks" }: { query: string; items: { label: string; set: Record<string, string>; count?: number }[]; path?: string }) {
+export function QuickFilters({
+  query,
+  items,
+  path = "/liaison/tasks",
+}: {
+  query: string;
+  items: {
+    label: string;
+    set: Record<string, string>;
+    count?: number;
+    tone?: "neutral" | "info" | "warning" | "danger" | "success";
+  }[];
+  path?: string;
+}) {
   const cur = new URLSearchParams(query);
+  const toneClass = (tone: "neutral" | "info" | "warning" | "danger" | "success", on: boolean, hasCount: boolean) => {
+    if (on) {
+      if (tone === "danger") return "border-danger bg-danger-soft font-semibold text-danger-text ring-1 ring-danger/25";
+      if (tone === "warning") return "border-warning bg-warning-soft font-semibold text-warning-text ring-1 ring-warning/25";
+      if (tone === "success") return "border-success bg-success-soft font-semibold text-success-text ring-1 ring-success/25";
+      if (tone === "info") return "border-info bg-info-soft font-semibold text-info-text ring-1 ring-info/25";
+      return "border-primary bg-primary/10 font-semibold text-primary";
+    }
+    if (hasCount) {
+      if (tone === "danger") return "border-danger-border bg-danger-soft/70 font-medium text-danger-text hover:bg-danger-soft";
+      if (tone === "warning") return "border-warning-border bg-warning-soft/70 font-medium text-warning-text hover:bg-warning-soft";
+      if (tone === "success") return "border-success-border bg-success-soft/70 font-medium text-success-text hover:bg-success-soft";
+      if (tone === "info") return "border-info-border bg-info-soft/70 font-medium text-info-text hover:bg-info-soft";
+    }
+    return "border-border bg-surface text-subtle hover:bg-surface-hover";
+  };
   return (
     <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5" aria-label="Quick filters">
       {items.map((it) => {
@@ -120,15 +149,21 @@ export function QuickFilters({ query, items, path = "/liaison/tasks" }: { query:
           if (on) q.delete(k);
           else q.set(k, v);
         }
+        const tone = it.tone || "neutral";
+        const hasCount = typeof it.count === "number" ? it.count > 0 : false;
         return (
           <Link
             key={it.label}
             href={`${path}?${q.toString()}`}
             aria-pressed={on}
-            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] sm:h-9 ${on ? "border-primary bg-primary/10 font-semibold text-primary" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md border px-3 text-[13px] transition-colors sm:h-9 ${toneClass(tone, on, hasCount)}`}
           >
             {it.label}
-            {typeof it.count === "number" && <span className="tabular-nums text-muted">{it.count}</span>}
+            {typeof it.count === "number" && (
+              <span className={`tabular-nums font-semibold ${on || (hasCount && tone !== "neutral") ? "opacity-90" : "text-muted"}`}>
+                {it.count}
+              </span>
+            )}
           </Link>
         );
       })}
