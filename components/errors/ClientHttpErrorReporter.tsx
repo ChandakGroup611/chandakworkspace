@@ -193,35 +193,9 @@ function saveFormDrafts() {
 }
 
 function showReloadNoticeAndReload() {
-  const notice = document.createElement("div");
-  notice.style.position = "fixed";
-  notice.style.top = "16px";
-  notice.style.right = "16px";
-  notice.style.zIndex = "999999";
-  notice.style.backgroundColor = "var(--bg-elevated)";
-  notice.style.color = "var(--text-primary)";
-  notice.style.border = "1px solid var(--border-subtle)";
-  notice.style.padding = "12px 20px";
-  notice.style.borderRadius = "8px";
-  notice.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
-  notice.style.fontSize = "14px";
-  notice.style.fontWeight = "500";
-  // 7 Dec 2026: one quick reload a minute at most. If the page fails again straight after reloading
-  // (the server is still restarting), wait ~30 s instead of reloading every second; a rapid reload
-  // loop is the kind of burst the host firewall blocks with 403. A small random delay also stops every
-  // open tab in the company from reloading in the same instant.
-  const KEY = "cw_auto_reload_at";
-  let last = 0;
-  try { last = Number(sessionStorage.getItem(KEY) || 0); } catch {}
-  const recent = Date.now() - last < 60_000;
-  const delay = recent ? 30_000 + Math.random() * 15_000 : 1200 + Math.random() * 1500;
-  notice.innerText = recent
-    ? "Updating to the new version — retrying in a moment..."
-    : "New version available — reloading to update...";
-  document.body.appendChild(notice);
-
-  setTimeout(() => {
-    try { sessionStorage.setItem(KEY, String(Date.now())); } catch {}
-    window.location.reload();
-  }, delay);
+  // Never spawn a duplicate popup or force-reload a user's active screen.
+  // Notify the single DeploymentVersionBanner so the user refreshes safely when ready.
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("cw:new-version-available"));
+  }
 }
