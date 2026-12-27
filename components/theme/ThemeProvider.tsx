@@ -14,9 +14,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
-  type ThemeId, type ThemeMode, type AccentId, type Density, type FontId, type WeightProfile,
-  DEFAULT_THEME, FONTS, WEIGHT_PROFILES, STORAGE_KEYS, CUSTOM_ACCENT_KEYS,
-  normalizeTheme, normalizeAccent, normalizeDensity, normalizeFont, normalizeWeight,
+  type ThemeId, type ThemeMode, type ThemeModePref, type AccentId, type Density, type FontId, type WeightProfile, type LineHeightId,
+  DEFAULT_THEME, FONTS, WEIGHT_PROFILES, LINE_HEIGHTS, STORAGE_KEYS, CUSTOM_ACCENT_KEYS,
+  normalizeTheme, normalizeAccent, normalizeDensity, normalizeFont, normalizeWeight, normalizeLineHeight, normalizeModePref,
   themeMode, customAccentVars, DEFAULT_DARK_THEME,
 } from "./theme-registry";
 
@@ -31,10 +31,12 @@ export type AccentColorType = AccentId | `#${string}`;
 
 interface Prefs {
   theme: ThemeId;
+  modePref: ThemeModePref;
   density: Density;
   tactileFeedback: boolean;
   fontFamily: FontId;
   fontWeightProfile: WeightProfile;
+  lineHeight: LineHeightId;
   accentColor: AccentColorType;
   baseFontSize: number;
   subtextFontSize: number;
@@ -44,12 +46,14 @@ interface ThemeContextType extends Prefs {
   mode: ThemeMode;
   isLight: boolean;
   setTheme: (theme: ThemeId | string) => void;
+  setModePref: (modePref: ThemeModePref | string) => void;
   /** Flip between the user's last light and last dark theme (navbar sun/moon button). */
   toggleMode: () => void;
   setDensity: (density: Density) => void;
   setTactileFeedback: (enabled: boolean) => void;
   setFontFamily: (font: FontId | string) => void;
   setFontWeightProfile: (profile: WeightProfile | string) => void;
+  setLineHeight: (lineHeight: LineHeightId | string) => void;
   setAccentColor: (color: AccentColorType | string) => void;
   setBaseFontSize: (size: number) => void;
   setSubtextFontSize: (size: number) => void;
@@ -62,10 +66,12 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const DEFAULTS: Prefs = {
   theme: DEFAULT_THEME,
+  modePref: "light",
   density: "comfortable",
   tactileFeedback: true,
   fontFamily: "inter",
   fontWeightProfile: "standard",
+  lineHeight: "normal",
   accentColor: "theme-default",
   baseFontSize: 16,
   subtextFontSize: 14,
@@ -87,10 +93,12 @@ function readStoredPrefs(): Partial<Prefs> {
   if (typeof window === "undefined") return {};
   const out: Partial<Prefs> = {};
   const t = safeGet(STORAGE_KEYS.theme); if (t) out.theme = normalizeTheme(t);
+  const mp = safeGet(STORAGE_KEYS.modePref); if (mp) out.modePref = normalizeModePref(mp);
   const d = safeGet(STORAGE_KEYS.density); if (d) out.density = normalizeDensity(d);
   const tf = safeGet(STORAGE_KEYS.tactile); if (tf !== null) out.tactileFeedback = tf === "true";
   const f = safeGet(STORAGE_KEYS.font); if (f) out.fontFamily = normalizeFont(f);
   const w = safeGet(STORAGE_KEYS.weight); if (w) out.fontWeightProfile = normalizeWeight(w);
+  const lh = safeGet(STORAGE_KEYS.lineHeight); if (lh) out.lineHeight = normalizeLineHeight(lh);
   const a = safeGet(STORAGE_KEYS.accent); if (a) out.accentColor = normalizeAccent(a);
   const b = safeGet(STORAGE_KEYS.baseSize); if (b) out.baseFontSize = clampSize(b, 12, 20, 16);
   const s = safeGet(STORAGE_KEYS.subtextSize); if (s) out.subtextFontSize = clampSize(s, 10, 18, 14);
@@ -99,10 +107,12 @@ function readStoredPrefs(): Partial<Prefs> {
 
 function writeStoredPrefs(p: Prefs) {
   safeSet(STORAGE_KEYS.theme, p.theme);
+  safeSet(STORAGE_KEYS.modePref, p.modePref);
   safeSet(STORAGE_KEYS.density, p.density);
   safeSet(STORAGE_KEYS.tactile, String(p.tactileFeedback));
   safeSet(STORAGE_KEYS.font, p.fontFamily);
   safeSet(STORAGE_KEYS.weight, p.fontWeightProfile);
+  safeSet(STORAGE_KEYS.lineHeight, p.lineHeight);
   safeSet(STORAGE_KEYS.accent, p.accentColor);
   safeSet(STORAGE_KEYS.baseSize, String(p.baseFontSize));
   safeSet(STORAGE_KEYS.subtextSize, String(p.subtextFontSize));
@@ -136,6 +146,7 @@ function applyToDocument(p: Prefs) {
   root.style.setProperty("--ui-weight-semibold", String(w.semibold));
   root.style.setProperty("--ui-weight-bold", String(w.bold));
   root.style.setProperty("--ui-weight-extrabold", String(w.extrabold));
+  root.style.setProperty("--app-line-height", String(LINE_HEIGHTS[p.lineHeight].value));
   root.style.setProperty("--base-font-size", `${p.baseFontSize}px`);
   root.style.setProperty("--subtext-font-size", `${p.subtextFontSize}px`);
   root.style.setProperty("--text-scale-ratio", String(p.baseFontSize / 16));
@@ -165,6 +176,23 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (themeMode(prefs.theme) === "light") lastLight.current = prefs.theme; else lastDark.current = prefs.theme;
   }, [prefs, loaded]);
 
+  // Follow OS prefers-color-scheme dynamically when modePref === "system"
+  useEffect(() => {
+    if (!loaded || prefs.modePref !== "system" || typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = (isDark: boolean) => {
+      setPrefs((p) => {
+        if (p.modePref !== "system") return p;
+        const target = isDark ? lastDark.current : lastLight.current;
+        return themeMode(p.theme) === (isDark ? "dark" : "light") ? p : { ...p, theme: target };
+      });
+    };
+    sync(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => sync(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [loaded, prefs.modePref]);
+
   // Hydrate user's saved account preferences from the database
   const hydrateFromDatabase = useCallback(async () => {
     if (typeof window !== "undefined") {
@@ -186,10 +214,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         const next: Prefs = {
           ...p,
           theme: db.theme ? normalizeTheme(db.theme) : p.theme,
+          modePref: db.modePref ? normalizeModePref(db.modePref) : p.modePref,
           density: db.density ? normalizeDensity(db.density) : p.density,
           tactileFeedback: typeof db.tactileFeedback === "boolean" ? db.tactileFeedback : p.tactileFeedback,
           fontFamily: db.fontFamily ? normalizeFont(db.fontFamily) : p.fontFamily,
           fontWeightProfile: db.fontWeightProfile ? normalizeWeight(db.fontWeightProfile) : p.fontWeightProfile,
+          lineHeight: db.lineHeight ? normalizeLineHeight(db.lineHeight) : p.lineHeight,
           accentColor: db.accentColor ? normalizeAccent(db.accentColor) : p.accentColor,
           baseFontSize: clampSize(db.baseFontSize, 12, 20, p.baseFontSize),
           subtextFontSize: clampSize(db.subtextFontSize, 10, 18, p.subtextFontSize),
@@ -265,12 +295,29 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       ...prefs,
       mode,
       isLight: mode === "light",
-      setTheme: (t) => update("theme", normalizeTheme(t)),
-      toggleMode: () => update("theme", mode === "light" ? lastDark.current : lastLight.current),
+      setTheme: (t) => {
+        const next = normalizeTheme(t);
+        setPrefs((p) => ({ ...p, theme: next, modePref: themeMode(next) }));
+      },
+      setModePref: (mp) => {
+        const nextMp = normalizeModePref(mp);
+        setPrefs((p) => {
+          if (nextMp === "system") {
+            const sysDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+            return { ...p, modePref: "system", theme: sysDark ? lastDark.current : lastLight.current };
+          }
+          return { ...p, modePref: nextMp, theme: nextMp === "dark" ? lastDark.current : lastLight.current };
+        });
+      },
+      toggleMode: () => {
+        const nextTheme = mode === "light" ? lastDark.current : lastLight.current;
+        setPrefs((p) => ({ ...p, theme: nextTheme, modePref: themeMode(nextTheme) }));
+      },
       setDensity: (d) => update("density", normalizeDensity(d)),
       setTactileFeedback: (b) => update("tactileFeedback", !!b),
       setFontFamily: (f) => update("fontFamily", normalizeFont(f)),
       setFontWeightProfile: (w) => update("fontWeightProfile", normalizeWeight(w)),
+      setLineHeight: (lh) => update("lineHeight", normalizeLineHeight(lh)),
       setAccentColor: (a) => update("accentColor", normalizeAccent(a)),
       setBaseFontSize: (n) => update("baseFontSize", clampSize(n, 12, 20, 16)),
       setSubtextFontSize: (n) => update("subtextFontSize", clampSize(n, 10, 18, 14)),

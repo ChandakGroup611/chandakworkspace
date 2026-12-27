@@ -3,9 +3,22 @@
 import { createClient as createServerClient } from "@/utils/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { cookies } from "next/headers";
-import { hasPermission } from "@/lib/permissions";
+import {
+  normalizeAccent,
+  normalizeDensity,
+  normalizeFont,
+  normalizeLineHeight,
+  normalizeModePref,
+  normalizeTheme,
+  normalizeWeight,
+} from "@/components/theme/theme-registry";
 
-export async function saveDesignPreferences(payload: any) {
+const clampNum = (v: unknown, min: number, max: number, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+};
+
+export async function saveDesignPreferences(payload: Record<string, unknown>) {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
@@ -14,34 +27,53 @@ export async function saveDesignPreferences(payload: any) {
     return { success: false, error: "Unauthenticated request. Please log in." };
   }
 
-  // Write to the user's configuration record using service role bypass
+  // Strictly validate and normalize every appearance preference server-side
+  const sanitized = {
+    ...(payload && typeof payload === "object" ? payload : {}),
+    theme: normalizeTheme(payload?.theme),
+    modePref: normalizeModePref(payload?.modePref),
+    density: normalizeDensity(payload?.density),
+    tactileFeedback: typeof payload?.tactileFeedback === "boolean" ? payload.tactileFeedback : true,
+    fontFamily: normalizeFont(payload?.fontFamily),
+    fontWeightProfile: normalizeWeight(payload?.fontWeightProfile),
+    lineHeight: normalizeLineHeight(payload?.lineHeight),
+    accentColor: normalizeAccent(payload?.accentColor),
+    baseFontSize: clampNum(payload?.baseFontSize, 12, 20, 16),
+    subtextFontSize: clampNum(payload?.subtextFontSize, 10, 18, 14),
+    configVersion: 2,
+  };
+
   const { error: dbError } = await supabaseAdmin
     .from("user_dashboard_preferences")
-    .upsert({
-      user_id: user.id,
-      selected_theme: payload.theme || 'chandak-classic',
-      widget_layout: payload,
-      updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" });
+    .upsert(
+      {
+        user_id: user.id,
+        selected_theme: sanitized.theme,
+        widget_layout: sanitized,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
 
   if (dbError) {
     console.error("[Server Action] Preference save error:", dbError);
     return { success: false, error: `Failed to save preferences: ${dbError.message}` };
   }
 
-  // Synchronize server-side cookies for instant rendering and middleware awareness
+  // Synchronize server-side cookies for instant rendering awareness
   try {
     const opts = { path: "/", maxAge: 31536000, sameSite: "lax" as const };
-    if (payload.theme) cookieStore.set("chandak_theme_id", payload.theme, opts);
-    if (payload.density) cookieStore.set("chandak_density", payload.density, opts);
-    if (payload.fontFamily) cookieStore.set("chandak_font", payload.fontFamily, opts);
-    if (payload.fontWeightProfile) cookieStore.set("chandak_weight", payload.fontWeightProfile, opts);
-    if (payload.accentColor) cookieStore.set("chandak_accent", payload.accentColor, opts);
-    if (payload.baseFontSize) cookieStore.set("chandak_base_size", String(payload.baseFontSize), opts);
-    if (payload.subtextFontSize) cookieStore.set("chandak_subtext_size", String(payload.subtextFontSize), opts);
+    cookieStore.set("chandak_theme_id", sanitized.theme, opts);
+    cookieStore.set("chandak_density", sanitized.density, opts);
+    cookieStore.set("chandak_font", sanitized.fontFamily, opts);
+    cookieStore.set("chandak_weight", sanitized.fontWeightProfile, opts);
+    cookieStore.set("chandak_line_height", sanitized.lineHeight, opts);
+    cookieStore.set("chandak_accent", sanitized.accentColor, opts);
+    cookieStore.set("chandak_base_size", String(sanitized.baseFontSize), opts);
+    cookieStore.set("chandak_subtext_size", String(sanitized.subtextFontSize), opts);
   } catch {}
 
-  return { success: true };
+  return { success: true, data: sanitized };
 }
 
 export async function fetchDesignPreferences() {
@@ -50,11 +82,9 @@ export async function fetchDesignPreferences() {
 
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) {
-    // Unauthenticated or no session: return null quietly without emitting false-positive console error
     return { success: false, data: null };
   }
 
-  // Read from the user's configuration record using service role bypass
   const { data, error } = await supabaseAdmin
     .from("user_dashboard_preferences")
     .select("widget_layout, selected_theme")
@@ -62,14 +92,10 @@ export async function fetchDesignPreferences() {
     .maybeSingle();
 
   if (error || !data) {
-    // If no preferences exist, return null instead of defaults.
-    return { 
-      success: true, 
-      data: null 
-    };
+    return { success: true, data: null };
   }
 
-  const layout = (data.widget_layout as Record<string, any>) || {};
+  const layout = (data.widget_layout as Record<string, unknown>) || {};
   if (!layout.theme && data.selected_theme) {
     layout.theme = data.selected_theme;
   }

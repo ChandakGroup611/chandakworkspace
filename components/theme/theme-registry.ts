@@ -14,10 +14,13 @@ export const THEMES = [
   { id: "corporate-blue",    label: "Corporate Blue",    mode: "light", group: "Light",         blurb: "Navy rail, blue actions. Familiar to anyone who lives in ERP and Office.",    sidebarTone: "dark", swatch: ["#ffffff", "#0f1e3d", "#1d4ed8"] },
   { id: "teal-ledger",       label: "Teal Ledger",       mode: "light", group: "Light",         blurb: "Calm teal for finance, AMC and approval-heavy screens.",                      sidebarTone: "light", swatch: ["#ffffff", "#ffffff", "#0f766e"] },
   { id: "saffron-site",      label: "Saffron Site",      mode: "light", group: "Light",         blurb: "Warm construction-site orange with charcoal rail. Good for Design Tracking.", sidebarTone: "dark", swatch: ["#ffffff", "#1f1d1b", "#b4410b"] },
+  { id: "emerald-classic",   label: "Emerald Classic",   mode: "light", group: "Light",         blurb: "Emerald green on natural neutral surfaces. Calm and professional.",           sidebarTone: "light", swatch: ["#f7faf8", "#ffffff", "#047857"] },
   { id: "high-contrast",     label: "High Contrast",     mode: "light", group: "Accessibility", blurb: "Maximum legibility for long shifts, projectors and low-vision users.",        sidebarTone: "light", swatch: ["#ffffff", "#ffffff", "#0039a6"] },
   { id: "midnight-plum",     label: "Midnight Plum",     mode: "dark",  group: "Dark",          blurb: "Low-glare dark mode that keeps the Chandak plum identity.",                   sidebarTone: "dark", swatch: ["#0e1016", "#0b0d12", "#d38bc2"] },
   { id: "graphite",          label: "Graphite",          mode: "dark",  group: "Dark",          blurb: "Neutral charcoal with blue actions. Quiet enough for 8-hour days.",          sidebarTone: "dark", swatch: ["#101113", "#0c0d0f", "#5b9bff"] },
   { id: "control-room",      label: "Control Room",      mode: "dark",  group: "Dark",          blurb: "Deep blue-black with cyan signals for fleet and live-ops wallboards.",        sidebarTone: "dark", swatch: ["#080d13", "#060a0f", "#2cc4d9"] },
+  { id: "forest-night",      label: "Forest Night",      mode: "dark",  group: "Dark",          blurb: "Deep green-black surfaces with crisp emerald highlights.",                    sidebarTone: "dark", swatch: ["#0a110e", "#070c0a", "#34d399"] },
+  { id: "high-contrast-dark",label: "High Contrast Dark",mode: "dark",  group: "Accessibility", blurb: "Maximum dark-mode legibility with crisp borders and bright focus rings.",    sidebarTone: "dark", swatch: ["#050608", "#000000", "#60a5fa"] },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];
@@ -67,11 +70,22 @@ export const FONTS = {
 export type FontId = keyof typeof FONTS;
 
 export const WEIGHT_PROFILES = {
-  standard: { semibold: 600, bold: 650, extrabold: 700 },
-  heavy:    { semibold: 600, bold: 700, extrabold: 800 },
   light:    { semibold: 500, bold: 600, extrabold: 700 },
+  standard: { semibold: 600, bold: 650, extrabold: 700 },
+  medium:   { semibold: 600, bold: 675, extrabold: 750 },
+  heavy:    { semibold: 600, bold: 700, extrabold: 800 },
 } as const;
 export type WeightProfile = keyof typeof WEIGHT_PROFILES;
+
+export const LINE_HEIGHTS = {
+  compact: { label: "Compact", value: 1.35 },
+  normal:  { label: "Normal",  value: 1.5 },
+  relaxed: { label: "Relaxed", value: 1.65 },
+} as const;
+export type LineHeightId = keyof typeof LINE_HEIGHTS;
+
+export const THEME_MODE_PREFS = ["light", "dark", "system"] as const;
+export type ThemeModePref = (typeof THEME_MODE_PREFS)[number];
 
 const THEME_IDS = new Set<string>(THEMES.map((t) => t.id));
 
@@ -93,6 +107,12 @@ export function normalizeFont(value: unknown): FontId {
 }
 export function normalizeWeight(value: unknown): WeightProfile {
   return typeof value === "string" && value in WEIGHT_PROFILES ? (value as WeightProfile) : "standard";
+}
+export function normalizeLineHeight(value: unknown): LineHeightId {
+  return typeof value === "string" && value in LINE_HEIGHTS ? (value as LineHeightId) : "normal";
+}
+export function normalizeModePref(value: unknown): ThemeModePref {
+  return (THEME_MODE_PREFS as readonly string[]).includes(value as string) ? (value as ThemeModePref) : "light";
 }
 
 export function getTheme(id: ThemeId) {
@@ -173,4 +193,6 @@ export const STORAGE_KEYS = {
   accent: "app_accent_color",
   baseSize: "app_base_font_size",
   subtextSize: "app_subtext_font_size",
+  lineHeight: "app_line_height",
+  modePref: "app_theme_mode_pref",
 } as const;
