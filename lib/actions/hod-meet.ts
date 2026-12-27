@@ -18,6 +18,7 @@
  *  - Project progress follows the project's method: closed share (default), average task progress, or by task weight.
  */
 
+import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { assertFileSecurity } from "@/lib/security/file-guard";
@@ -83,7 +84,9 @@ export interface HodContext {
   projectIds: string[] | null;
 }
 
-async function loadContext(): Promise<HodContext | null> {
+// One page asks for the context and the settings from many actions at once: work them out once per request.
+const loadContext = cache(loadContextUncached);
+async function loadContextUncached(): Promise<HodContext | null> {
   const user = await getSessionUser();
   if (!user) return null;
   const [role, superAdmin, profile] = await Promise.all([
@@ -3024,7 +3027,12 @@ interface HodConfig extends HodLists {
   statusReasonOn: boolean;
 }
 
-async function readHodConfig(): Promise<HodConfig> {
+const readHodConfigCached = cache(readHodConfigUncached);
+/** Settings, read once per page view. After a save in the same request, pass fresh = true. */
+async function readHodConfig(fresh = false): Promise<HodConfig> {
+  return fresh ? readHodConfigUncached() : readHodConfigCached();
+}
+async function readHodConfigUncached(): Promise<HodConfig> {
   const list = (v: unknown, fallback: readonly string[]) => (Array.isArray(v) && v.length ? v.map(String) : [...fallback]);
   const { data: more } = await supabaseAdmin.from("hod_settings").select("project_stages, custom_fields").eq("id", 1).maybeSingle();
   const stages = list(more?.project_stages, []);
