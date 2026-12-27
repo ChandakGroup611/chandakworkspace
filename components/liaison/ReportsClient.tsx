@@ -1008,21 +1008,21 @@ export function ReportsClient({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/liaison/timeline?returnTo=${encodeURIComponent(selfReturn)}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
+            className="inline-flex h-[var(--control-h,36px)] items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-button)] border border-primary/35 bg-surface px-3.5 text-[13.5px] font-medium text-accent-soft-text shadow-xs transition-colors hover:border-primary/65 hover:bg-accent-soft/65"
           >
             <GanttChart className="h-4 w-4" aria-hidden />
             Open Timeline
           </Link>
           <Link
             href={`/liaison/milestones?returnTo=${encodeURIComponent(selfReturn)}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-md border border-primary/35 bg-surface px-3 text-[13px] font-semibold text-primary hover:bg-accent-soft sm:h-9"
+            className="inline-flex h-[var(--control-h,36px)] items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-button)] border border-primary/35 bg-surface px-3.5 text-[13.5px] font-medium text-accent-soft-text shadow-xs transition-colors hover:border-primary/65 hover:bg-accent-soft/65"
           >
             <Flag className="h-4 w-4" aria-hidden />
             Open Milestones
           </Link>
           <Popover.Root>
             <Popover.Trigger asChild>
-              <AppButton type="button" size="sm" variant="outline" leftIcon={<Columns3 className="h-4 w-4" />}>
+              <AppButton type="button" size="md" variant="outline" leftIcon={<Columns3 className="h-4 w-4" />}>
                 Columns
               </AppButton>
             </Popover.Trigger>
@@ -1089,8 +1089,8 @@ export function ReportsClient({
           {data.can_export && (
             <AppButton
               type="button"
-              size="sm"
-              variant="secondary"
+              size="md"
+              variant="outline"
               onClick={exportAll}
               isLoading={busy}
               leftIcon={<Download className="h-4 w-4" />}
@@ -1120,7 +1120,7 @@ export function ReportsClient({
                   key={preset.id}
                   type="button"
                   onClick={() => setRange(preset.id)}
-                  className={`h-8 rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+                  className={`h-8 rounded-full border px-3 text-[12.5px] font-medium transition-colors ${
                     range === preset.id
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-surface text-subtle hover:bg-surface-hover"
@@ -1175,7 +1175,7 @@ export function ReportsClient({
                 <AppButton
                   type="button"
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   onClick={resetFilters}
                   leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
                 >
