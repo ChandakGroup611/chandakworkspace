@@ -433,6 +433,40 @@ export function LiaisonReportSnapshot({
   const months = useMemo(() => monthTicks(bounds.min, bounds.max), [bounds]);
   const todayPct = snapshot ? Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100)) : 0;
 
+  const tlHeadRef = useRef<HTMLTableCellElement>(null);
+  const [nowLinePos, setNowLinePos] = useState<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    if (tab !== "timeline") {
+      setNowLinePos(null);
+      return;
+    }
+    const update = () => {
+      const th = tlHeadRef.current;
+      if (!th) {
+        setNowLinePos(null);
+        return;
+      }
+      const pad = 12;
+      const innerW = Math.max(0, th.offsetWidth - pad * 2);
+      setNowLinePos({
+        top: th.offsetHeight,
+        left: th.offsetLeft + pad + (innerW * todayPct) / 100,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && tlHeadRef.current) {
+      ro = new ResizeObserver(update);
+      ro.observe(tlHeadRef.current);
+    }
+    return () => {
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [tab, todayPct, filteredTimelines.length, collapsedIds]);
+
   const toggleStatusPill = (k: StatusKey) => {
     setSelStatuses((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   };
@@ -515,7 +549,7 @@ export function LiaisonReportSnapshot({
         <div className="mt-container mt-head-inner">
           <span className="mt-logo" role="img" aria-label="Chandak Group" />
           <div className="mt-head-meta">
-            <span className="mt-meta-pill">As of {fmtDate(snapshot.as_of)}</span>
+            <span className="mt-meta-pill">As of <strong>{fmtDate(snapshot.as_of)}</strong></span>
             <span className="mt-meta-pill">No sign-in required</span>
             <span className="mt-meta-pill">Link expires {fmtDate(snapshot.expires_at.slice(0, 10))}</span>
             <div className="mt-theme-seg" role="group" aria-label="Theme">
@@ -772,6 +806,13 @@ export function LiaisonReportSnapshot({
         <section className="mt-table-card">
           {tab === "timeline" ? (
             <div className="mt-table-scroll">
+              {nowLinePos && (
+                <div
+                  className="mt-now-overlay"
+                  style={{ left: nowLinePos.left, top: nowLinePos.top }}
+                  aria-hidden="true"
+                />
+              )}
               <table className="mt-table is-timeline">
                 <thead>
                   <tr>
@@ -780,7 +821,7 @@ export function LiaisonReportSnapshot({
                     <th style={{ width: "11%" }}>Owner</th>
                     <th style={{ width: "18%" }}>Planned dates</th>
                     <th style={{ width: "12%" }}>Status</th>
-                    <th style={{ width: "22%" }}>
+                    <th ref={tlHeadRef} style={{ width: "22%" }}>
                       <div className="mt-cal-head">
                         {months.map((m) => (
                           <span key={m.label}>{m.label}</span>
@@ -863,13 +904,15 @@ export function LiaisonReportSnapshot({
                               {fmtDate(t.start)} – {fmtDate(t.end)}
                             </td>
                             <td>
-                              <span className={`mt-pill mt-p-${t.disp.key}`}>
-                                <StatusIcon k={t.disp.key} />
-                                {t.disp.label}
-                              </span>
-                              {t.disp.lateDays > 0 && (
-                                <div className="mt-late-note">{t.disp.lateDays} days late</div>
-                              )}
+                              <div className="mt-status-cell">
+                                <span className={`mt-pill mt-p-${t.disp.key}`}>
+                                  <StatusIcon k={t.disp.key} />
+                                  {t.disp.label}
+                                </span>
+                                {t.disp.lateDays > 0 && (
+                                  <div className="mt-late-note">{t.disp.lateDays} days late</div>
+                                )}
+                              </div>
                             </td>
                             <td className="mt-tl-cell">
                               <div className="mt-track-box">
