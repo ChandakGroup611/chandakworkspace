@@ -198,10 +198,13 @@ function cascadeStages(
         stretched: false,
       };
     }
-    const start = cursor;
+    // Keep each stage where it sits inside its milestone: move it by the same number of days the
+    // milestone moved, and keep its length. Stages that run side by side stay side by side
+    // (28 Dec 2026: chaining every stage after the previous one turned a 90-day milestone with
+    // five parallel 90-day stages into a 15-month schedule).
     const dur = Math.max(0, Number(st.days) || 0);
+    const start = st.planned_start ? addIsoDays(st.planned_start, shiftDelta) : mStart;
     const end = addIsoDays(start, dur);
-    cursor = addIsoDays(end, 1);
     return {
       ...st,
       closed: false,
@@ -214,16 +217,17 @@ function cascadeStages(
   });
 
   if (!milestoneClosed && out.length) {
+    // When the milestone got longer, stretch the open stage that finishes last up to the new end.
     const targetEnd = addIsoDays(mStart, Math.max(0, mDays));
-    for (let i = out.length - 1; i >= 0; i--) {
-      if (!out[i].closed) {
-        if (out[i].planned_end && (out[i].planned_end as string) < targetEnd) {
-          out[i].planned_end = targetEnd;
-          out[i].days = Math.max(0, diffIsoDays(out[i].planned_start as string, targetEnd));
-          out[i].stretched = true;
-        }
-        break;
-      }
+    let lastIdx = -1;
+    out.forEach((st, i) => {
+      if (st.closed || !st.planned_end) return;
+      if (lastIdx < 0 || (st.planned_end as string) >= (out[lastIdx].planned_end as string)) lastIdx = i;
+    });
+    if (lastIdx >= 0 && (out[lastIdx].planned_end as string) < targetEnd) {
+      out[lastIdx].planned_end = targetEnd;
+      out[lastIdx].days = Math.max(0, diffIsoDays(out[lastIdx].planned_start as string, targetEnd));
+      out[lastIdx].stretched = true;
     }
   }
   return out;
