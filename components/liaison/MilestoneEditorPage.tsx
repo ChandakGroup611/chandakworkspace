@@ -1,5 +1,6 @@
 "use client";
 
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1159,7 +1160,7 @@ export function MilestoneEditorPage({
                   </select>
                 </Field>
               </div>
-              {isDatesFrozen && milestone && d.project_id && milestone.status !== "Closed" && milestone.status !== "Dropped" && (
+              {isDatesFrozen && milestone && d.project_id && !isClosedCaseStatus(milestone.status) && (
                 <div className="sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-muted">

@@ -1,5 +1,6 @@
 "use client";
 
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React, { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -177,7 +178,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
   const people = lookups.people.map((p) => ({ id: p.id, label: p.name }));
   const extInfo = extractDateExtension(c);
   const isAlreadyExtended = Boolean(extInfo?.isExtended);
-  const isClosedCase = c.status === "Closed" || c.status === "Dropped";
+  const isClosedCase = isClosedCaseStatus(c.status);
   const targetMoved = !isAlreadyExtended && !!initial.target_date && f.target_date !== initial.target_date;
   const todayStr = todayIST();
   const curTargetStr = str(c.target_date);

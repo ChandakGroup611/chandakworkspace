@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 
 const DAY_MS = 86_400_000;
@@ -27,7 +28,7 @@ export interface MilestoneDateFields {
 
 /** True only when a milestone is APPROVED and neither Closed nor Dropped. */
 export function isMilestoneApprovedActive(row: MilestoneDateFields): boolean {
-  if (row.status === "Closed" || row.status === "Dropped") return false;
+  if (isClosedCaseStatus(row.status)) return false;
   return String(row.approval_status || "APPROVED").toUpperCase() === "APPROVED";
 }
 

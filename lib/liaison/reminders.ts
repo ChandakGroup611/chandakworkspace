@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { REMINDER_LEAD_DAYS } from "@/lib/liaison/constants";
@@ -191,7 +192,7 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
   }
   for (const s of stages || []) {
     const c = (Array.isArray(s.kase) ? s.kase[0] : s.kase) as { case_no: string; owner_id: string | null; manager_id: string | null; status: string; is_deleted: boolean } | null;
-    if (!c || c.is_deleted || c.status === "Closed" || c.status === "Dropped") continue;
+    if (!c || c.is_deleted || isClosedCaseStatus(c.status)) continue;
     const line = `${c.case_no} stage ${s.seq} ${s.name} (planned by ${formatTenantDate(s.planned_end as string)})`;
     add(c.owner_id, "stages", line);
     add(c.manager_id, "stages", line);
@@ -201,7 +202,7 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
   type CaseRef = { case_no: string; owner_id: string | null; status: string; is_deleted: boolean } | null;
   const live = (k: unknown): CaseRef => {
     const c = (Array.isArray(k) ? k[0] : k) as CaseRef;
-    return c && !c.is_deleted && c.status !== "Closed" && c.status !== "Dropped" ? c : null;
+    return c && !c.is_deleted && !isClosedCaseStatus(c.status) ? c : null;
   };
   for (const l of letters || []) {
     const c = live(l.kase);

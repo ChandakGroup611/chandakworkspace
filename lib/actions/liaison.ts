@@ -1,5 +1,6 @@
 "use server";
 
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 /**
  * Liaison Tracker server actions.
  *
@@ -396,7 +397,7 @@ export async function getLiaisonHolidayImpact(): Promise<Result<{ date: string; 
   const out: { date: string; case_id: string; case_no: string; seq: number; name: string }[] = [];
   for (const r of (data || []) as Record<string, unknown>[]) {
     const c = (Array.isArray(r.case) ? r.case[0] : r.case) as { case_no: string; status: string; is_deleted: boolean; project_id: string } | null;
-    if (!c || c.is_deleted || c.status === "Closed" || c.status === "Dropped" || !inScope(ctx, c.project_id)) continue;
+    if (!c || c.is_deleted || isClosedCaseStatus(c.status) || !inScope(ctx, c.project_id)) continue;
     const mine = new Set(projectHolidays(settings, c.project_id));
     for (const h of upcoming) if (mine.has(h)) if (String(r.planned_start) <= h && h <= String(r.planned_end)) out.push({ date: h, case_id: String(r.case_id), case_no: c.case_no, seq: Number(r.seq), name: String(r.name) });
   }
@@ -5728,7 +5729,7 @@ export async function extendLiaisonCaseTargetDate(
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
   if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot edit milestones.");
-  if (c.status === "Closed" || c.status === "Dropped") return fail("Cannot extend target date on a closed or dropped milestone.");
+  if (isClosedCaseStatus(c.status)) return fail("Cannot extend target date on a closed or dropped milestone.");
 
   const computed = computeDateExtensionPayload({
     todayStr: todayIST(),
@@ -6424,7 +6425,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     const { data } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
     if (!data || !inScope(ctx, data.project_id)) return fail("This milestone was not found.");
     if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: data.project_id }))) return fail("Your role cannot edit milestones.");
-    if (data.status === "Closed" || data.status === "Dropped") return fail(`This milestone is ${String(data.status).toLowerCase()}. Reopen it before changing it.`);
+    if (isClosedCaseStatus(data.status)) return fail(`This milestone is ${String(data.status).toLowerCase()}. Reopen it before changing it.`);
     if (
       String((data as Record<string, unknown>).approval_status || "APPROVED").toUpperCase() === "APPROVED" &&
       !isLiaisonAdminOrManagement(ctx)
@@ -7164,7 +7165,7 @@ export async function listLiaisonStageApprovals(): Promise<Result<{ mine: StageA
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   const rows = (data || []).filter((r) => {
     const k = one(r.kase as any) as any;
-    return k && !k.is_deleted && k.status !== "Closed" && k.status !== "Dropped" && inScope(ctx, k.project_id);
+    return k && !k.is_deleted && !isClosedCaseStatus(k.status) && inScope(ctx, k.project_id);
   });
   const userIds = Array.from(new Set(rows.flatMap((r) => [r.approver_id, r.owner_id]).filter(Boolean))) as string[];
   const stageIds = rows.map((r) => r.id);
@@ -8401,7 +8402,7 @@ export async function submitLiaisonMilestoneForApproval(caseId: string): Promise
   if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: String(c.project_id) }))) {
     return fail("Your role cannot submit milestones for approval.");
   }
-  if (c.status === "Closed" || c.status === "Dropped") {
+  if (isClosedCaseStatus(c.status)) {
     return fail("Closed or dropped milestones cannot be sent for approval.");
   }
   const cur = String(c.approval_status || "DRAFT").toUpperCase();

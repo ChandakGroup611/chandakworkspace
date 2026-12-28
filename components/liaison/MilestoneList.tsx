@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React from "react";
 import Link from "next/link";
 import { Check, ChevronRight, Diamond, Pencil } from "lucide-react";
@@ -28,7 +29,7 @@ export function MilestoneRows({ rows, linkable = true, canEdit = false, canDelet
       </div>
       <ul className="divide-y divide-border">
         {rows.map((c) => {
-          const closed = c.status === "Closed" || c.status === "Dropped";
+          const closed = isClosedCaseStatus(c.status);
           const late = c.slip_days > 0 && !closed;
           return (
             <li key={c.id} className={`group flex flex-col justify-between gap-2 lg:flex-row lg:items-center ${linkable ? "hover:bg-surface-hover" : ""}`}>

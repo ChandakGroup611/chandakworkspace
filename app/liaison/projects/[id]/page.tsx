@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -38,7 +39,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
   const today = todayIST();
   const open = tasks.filter((t) => t.status !== "Done");
   const overdue = open.filter((t) => t.due_date && t.due_date < today);
-  const activeCases = cases.filter((c) => c.status !== "Closed" && c.status !== "Dropped");
+  const activeCases = cases.filter((c) => !isClosedCaseStatus(c.status));
 
   return (
     <div className="space-y-4 pb-6">

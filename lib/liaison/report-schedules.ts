@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { randomBytes } from "crypto";
 import ExcelJS from "exceljs";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
@@ -350,7 +351,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
         late_days: open && end && end < today ? dayDiff(end, today) : 0,
       };
     });
-    const closed = c.status === "Closed" || c.status === "Dropped";
+    const closed = isClosedCaseStatus(c.status);
     const target = (c.end_date as string) || (c.target_date as string) || null;
     const starts = st.map((x) => x.start).filter(Boolean) as string[];
     const ends = st.flatMap((x) => [x.end, x.actual_end]).filter(Boolean) as string[];

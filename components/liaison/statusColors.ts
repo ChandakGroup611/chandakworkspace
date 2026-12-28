@@ -22,6 +22,7 @@ const BY_STATUS: Record<string, StatusTone> = {
   // Not begun yet
   Open: "not-started",
   "Not started": "not-started",
+  "Not Started": "not-started",
   Planned: "not-started",
   Archived: "not-started",
   // Moving
@@ -98,7 +99,7 @@ export function milestoneTone(
   m: { status?: string; target_date?: string | null; stages: { status: string; planned_end?: string | null; task_statuses?: string[] | null }[] },
   today: string
 ): StatusTone {
-  if (m.status === "Closed") return "closed";
+  if (m.status === "Closed" || m.status === "Done") return "closed";
   if (m.status === "Dropped") return "dropped";
   const tones = m.stages.map((s) => stageTone(s, today));
   if (tones.includes("behind") || (!!m.target_date && m.target_date < today)) return "behind";

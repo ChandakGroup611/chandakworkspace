@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { todayIST } from "@/lib/utils/date-utils";
 import { buildTracker, type StepKind } from "@/lib/liaison/tracker";
@@ -101,7 +102,7 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
       );
       const cur = tr.currentIndex >= 0 ? tr.steps[tr.currentIndex] : null;
       const ownerName = one(c.owner as { full_name: string } | null)?.full_name || null;
-      const caseOpen = c.status !== "Closed" && c.status !== "Dropped";
+      const caseOpen = !isClosedCaseStatus(c.status);
       const waitingWith = Array.from(new Set(tr.steps.filter((x) => x.kind === "waiting").map((x) => x.ball)));
       const ball = caseOpen && cur ? (cur.ball === "Owner not set" ? ownerName : cur.ball) : null;
       return {

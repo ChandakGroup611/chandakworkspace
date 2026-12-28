@@ -19,6 +19,8 @@ export const LIAISON_TASKS_ENABLED = false;
 export const TASK_STATUSES = ["Open", "In progress", "Waiting on authority", "On hold", "Done"] as const;
 export const PRIORITIES = ["High", "Medium", "Low"] as const;
 export const CASE_STATUSES = ["Open", "Waiting on authority", "On hold", "Closed", "Dropped"] as const;
+/** A milestone is finished when it is Closed or Dropped (old values) or Done (the status master's Done, 28 Dec 2026). */
+export const isClosedCaseStatus = (status: unknown): boolean => status === "Closed" || status === "Dropped" || status === "Done" || status === "Completed";
 export const STAGE_STATUSES = ["Not started", "In progress", "Waiting on authority", "Done", "Skipped"] as const;
 export const PROJECT_STATUSES = ["Active", "On hold", "Completed", "Archived"] as const;
 export const AUTHORITY_TYPES = ["Central PSU", "State authority", "Municipal", "Police", "Utility", "Registration", "Other"] as const;
@@ -242,7 +244,7 @@ export function stageHealth(st: { status: string; planned_end: string | null }, 
   if (st.status === "Done" || st.status === "Skipped") return "Done";
   if (st.planned_end && st.planned_end < today) return "Late";
   if (waitsOnLate) return "At risk";
-  if (st.planned_end && st.status === "Not started") {
+  if (st.planned_end && /^not started$/i.test(st.status)) {
     const days = Math.round((Date.parse(`${st.planned_end}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
     if (days <= AT_RISK_DAYS) return "At risk";
   }

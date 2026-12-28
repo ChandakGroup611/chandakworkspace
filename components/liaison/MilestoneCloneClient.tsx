@@ -1,5 +1,6 @@
 "use client";
 
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -706,7 +707,7 @@ export function MilestoneCloneClient({
       {/* Impressive Mobile Milestone Cards (< lg) */}
       <ul className="space-y-3 lg:hidden">
         {rows.map((c) => {
-          const closed = c.status === "Closed" || c.status === "Dropped";
+          const closed = isClosedCaseStatus(c.status);
           const overdueDays = getMilestoneOverdueDays(c, today);
           const late = overdueDays > 0 && !closed;
           const ext = getMilestoneExtensionInfo(c);
@@ -956,7 +957,7 @@ export function MilestoneCloneClient({
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((c) => {
-                const closed = c.status === "Closed" || c.status === "Dropped";
+                const closed = isClosedCaseStatus(c.status);
                 const overdueDays = getMilestoneOverdueDays(c, today);
                 const late = overdueDays > 0 && !closed;
                 const ext = getMilestoneExtensionInfo(c);

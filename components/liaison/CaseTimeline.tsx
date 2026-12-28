@@ -1,5 +1,6 @@
 "use client";
 
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -500,9 +501,9 @@ export function CasesOverviewTimeline({
       const starts = t.stages.map((s) => s.planned_start).filter(Boolean) as string[];
       const ends = t.stages.flatMap((s) => [s.planned_end, s.actual_end]).filter(Boolean) as string[];
       const done = t.stages.filter((s) => closedStage(s.status)).length;
-      const caseClosed = !!t.status && !(t.status !== "Closed" && t.status !== "Dropped");
+      const caseClosed = !!t.status && !(!isClosedCaseStatus(t.status));
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
-      const started = t.stages.some((s) => s.status !== "Not started");
+      const started = t.stages.some((s) => !/^not started$/i.test(s.status));
       const tone = TONE_INFO[milestoneTone(t, today)];
       const projParam = t.project_id ? `&projectId=${encodeURIComponent(t.project_id)}` : "";
       const caseParam = t.id ? `&caseId=${encodeURIComponent(t.id)}` : t.case_no ? `&q=${encodeURIComponent(t.case_no)}` : "";
@@ -660,7 +661,7 @@ export function TimelineExplorer({
   const owners = Array.from(new Set(cases.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
   const inScope = cases.filter(
     (t) =>
-      (caseScope === "all" || (t.status !== "Closed" && t.status !== "Dropped")) &&
+      (caseScope === "all" || (!isClosedCaseStatus(t.status))) &&
       pass(projectsPicked, t.project_name) &&
       (ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER))
   );

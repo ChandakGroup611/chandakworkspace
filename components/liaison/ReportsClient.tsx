@@ -1,5 +1,6 @@
 "use client";
 
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -241,7 +242,7 @@ function buildColumns(today: string, selfReturn: string) {
         const s = r.case_start ? fmtDate(r.case_start) : "";
         const e = r.case_end ? fmtDate(r.case_end) : "";
         const d = spanDays(r.case_start, r.case_end);
-        const endPassed = Boolean(r.case_end && r.case_end.slice(0, 10) < today && r.case_status !== "Closed" && r.case_status !== "Dropped");
+        const endPassed = Boolean(r.case_end && r.case_end.slice(0, 10) < today && !isClosedCaseStatus(r.case_status));
         return (
           <Link
             href={qs(`/liaison/timeline?project=${encodeURIComponent(r.project_id)}`)}

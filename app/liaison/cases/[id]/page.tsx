@@ -1,3 +1,4 @@
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React from "react";
 import Link from "next/link";
 import { Flag, Plus } from "lucide-react";
@@ -122,7 +123,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const msEnd = ((c.end_date as string | null) || (c.target_date as string | null)) || null;
   const msDays = msStart && msEnd ? dayDiff(msStart, msEnd) : null;
   const dayNow = msStart && msDays !== null ? Math.min(Math.max(dayDiff(msStart, today), 0), msDays) : null;
-  const closedNow = ["Closed", "Dropped"].includes(c.status) || d.master_statuses.some((m) => m.name === c.status && m.category === "Done");
+  const closedNow = isClosedCaseStatus(c.status) || d.master_statuses.some((m) => m.name === c.status && m.category === "Done");
   const pct = d.stages.length ? Math.round((done / d.stages.length) * 100) : 0;
   const late = tracker.slipDays > 0;
   const runningNow = d.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_start && s.planned_end && s.planned_start <= today && today <= s.planned_end).length;
@@ -149,18 +150,18 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
             {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} statuses={d.master_statuses} />}
             {(d.can_edit_case || d.can_delete_case || (d.can_export && regs.success)) && (
               <MoreMenu label="More">
-                {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (
+                {d.can_edit_case && !isClosedCaseStatus(c.status) && (
                   <Link href={`/liaison/milestones/${c.id}/edit`} className="h-10 items-center gap-2 rounded-md px-3 text-[13.5px] text-foreground hover:!bg-surface-hover">
                     <Flag className="h-4 w-4" aria-hidden /> Edit stages and plan
                   </Link>
                 )}
                 {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
-                {d.can_edit_case && d.has_template && !["Closed", "Dropped"].includes(c.status) && <ReplanButton id={c.id} />}
+                {d.can_edit_case && d.has_template && !isClosedCaseStatus(c.status) && <ReplanButton id={c.id} />}
                 {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
                 {d.can_delete_case && <DeleteMilestoneButton caseId={c.id} caseNo={c.case_no} title={c.title} />}
               </MoreMenu>
             )}
-            {d.can_add_stage && !["Closed", "Dropped"].includes(c.status) && (
+            {d.can_add_stage && !isClosedCaseStatus(c.status) && (
               <AddStageButton />
             )}
           </div>
