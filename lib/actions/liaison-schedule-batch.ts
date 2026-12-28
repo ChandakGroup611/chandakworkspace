@@ -753,7 +753,7 @@ export async function saveProjectScheduleDraft(input: {
   projectId: string;
   baseStartDate: string;
   items: BatchMilestoneItem[];
-}): Promise<Result<{ savedCount: number }>> {
+}): Promise<Result<{ savedCount: number; savedItems: BatchMilestoneItem[] }>> {
   const ctx = await loadBatchCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!UUID_RE.test(input.projectId) || !inProjectScope(ctx, input.projectId)) {
@@ -763,6 +763,22 @@ export async function saveProjectScheduleDraft(input: {
   if (!canEdit && !ctx.canManage) return fail("You do not have permission to edit this schedule.");
 
   const computed = computeCascadeChain(input.items, input.baseStartDate);
+  const byId = new Map(computed.chain.map((x) => [x.id, x]));
+
+  // Validate parent floor and start <= end before writing anything
+  for (const item of computed.chain) {
+    if (item.closed || item.removed || item.added || !item.start || !item.end) continue;
+    if (item.end < item.start) {
+      return fail(`${item.case_no}: due date cannot be before start date.`);
+    }
+    if (item.parent_case_id) {
+      const p = byId.get(item.parent_case_id);
+      if (p?.end && item.start < p.end) {
+        return fail(`${item.case_no} cannot start before parent ${p.case_no} ends (${formatTenantDate(p.end)}).`);
+      }
+    }
+  }
+
   const nowIso = new Date().toISOString();
   let savedCount = 0;
 
@@ -770,14 +786,13 @@ export async function saveProjectScheduleDraft(input: {
     if (item.closed || item.removed || item.added) continue;
     if (!UUID_RE.test(item.id) || !item.start || !item.end) continue;
 
-    const { data: updatedRows } = await supabaseAdmin
+    const { data: updatedRows, error: upErr } = await supabaseAdmin
       .from("liaison_cases")
       .update({
         start_date: item.start,
         end_date: item.end,
         target_date: item.end,
         owner_id: item.owner_id || null,
-        updated_by: ctx.userId,
         updated_at: nowIso,
       })
       .eq("id", item.id)
@@ -785,12 +800,13 @@ export async function saveProjectScheduleDraft(input: {
       .eq("is_deleted", false)
       .neq("approval_status", "APPROVED")
       .select("id");
+    if (upErr) return fail(`Could not save ${item.case_no}: ${upErr.message}`);
     if (!updatedRows?.length) continue;
     savedCount += 1;
 
     for (const st of item.stages || []) {
       if (st.closed || !UUID_RE.test(st.id) || !st.planned_start || !st.planned_end) continue;
-      await supabaseAdmin
+      const { error: stErr } = await supabaseAdmin
         .from("liaison_case_stages")
         .update({
           planned_start: st.planned_start,
@@ -799,11 +815,27 @@ export async function saveProjectScheduleDraft(input: {
         })
         .eq("id", st.id)
         .eq("case_id", item.id);
+      if (stErr) return fail(`Could not save stage "${st.name}": ${stErr.message}`);
     }
   }
 
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
   revalidatePath(`/liaison/projects/${input.projectId}/schedule`);
-  return ok({ savedCount });
+  const savedItems: BatchMilestoneItem[] = computed.chain.map((x) =>
+    x.closed || x.removed || x.added
+      ? x
+      : {
+          ...x,
+          base_start: x.start,
+          base_end: x.end,
+          base_days: x.days,
+          base_owner_id: x.owner_id,
+          base_owner_name: x.owner_name,
+          manual_start: false,
+          reordered: false,
+          shift_days: 0,
+        }
+  );
+  return ok({ savedCount, savedItems });
 }

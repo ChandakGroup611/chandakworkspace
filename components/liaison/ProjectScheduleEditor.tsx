@@ -143,12 +143,8 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
     setTriggerId(id);
   };
 
-  const updateStartDate = (id: string, nextStart: string, minStart?: string) => {
+  const updateStartDate = (id: string, nextStart: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(nextStart)) return;
-    if (minStart && nextStart < minStart) {
-      toast.error(`Start date cannot be before parent milestone ends (${fmtShortDate(minStart)}).`);
-      return;
-    }
     setItems((prev) =>
       prev.map((x) => (x.id === id && !x.closed ? { ...x, start: nextStart, manual_start: true } : x))
     );
@@ -236,6 +232,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
         items,
       });
       if (!res.success) return void toast.error(res.error);
+      if (res.data.savedItems?.length) setItems(res.data.savedItems);
       toast.success(`Saved ${res.data.savedCount} milestone${res.data.savedCount === 1 ? "" : "s"} as draft.`);
       router.refresh();
     });
@@ -317,12 +314,11 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
         </div>
 
         {/* Desktop Column Header */}
-        <div className="hidden grid-cols-[96px_minmax(190px,1.25fr)_minmax(140px,0.85fr)_72px_minmax(285px,1.35fr)_225px] gap-3 border-b border-border bg-sunken/70 px-4 py-2 text-[10.5px] font-bold uppercase tracking-wider text-muted lg:grid">
+        <div className="hidden grid-cols-[96px_minmax(190px,1.25fr)_minmax(135px,0.85fr)_minmax(345px,1.55fr)_225px] gap-3 border-b border-border bg-sunken/70 px-4 py-2 text-[10.5px] font-bold uppercase tracking-wider text-muted lg:grid">
           <span>Order</span>
           <span>Milestone &amp; Link</span>
           <span>Owner</span>
-          <span className="text-center">Days</span>
-          <span>Start &amp; Due Date</span>
+          <span>Start Date · Days · Due Date</span>
           <span className="text-right">Actions</span>
         </div>
 
@@ -362,7 +358,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                   key={r.id}
                   className={`overflow-hidden rounded-xl border border-l-4 shadow-xs transition-shadow hover:shadow-sm ${cardTone}`}
                 >
-                  <div className="grid grid-cols-2 items-center gap-3 p-3 sm:p-3.5 lg:grid-cols-[96px_minmax(190px,1.25fr)_minmax(140px,0.85fr)_72px_minmax(285px,1.35fr)_225px]">
+                  <div className="grid grid-cols-2 items-center gap-3 p-3 sm:p-3.5 lg:grid-cols-[96px_minmax(190px,1.25fr)_minmax(135px,0.85fr)_minmax(345px,1.55fr)_225px]">
                     {/* Order */}
                     <div className="col-span-2 flex items-center justify-between lg:col-span-1 lg:justify-start">
                       <div className="flex items-center gap-1">
@@ -464,76 +460,77 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                       </select>
                     </div>
 
-                    {/* Days */}
-                    <div>
-                      <span className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-muted lg:hidden">
-                        Days
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={2000}
-                        disabled={!initial.canEdit || r.closed || r.removed}
-                        value={r.days}
-                        onChange={(e) => updateDays(r.id, Number(e.target.value))}
-                        className={`h-10 w-full rounded-md border px-2 text-center text-[13px] font-bold tabular-nums lg:h-9 lg:w-[70px] ${
-                          daysChanged
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border bg-surface text-foreground"
-                        } disabled:bg-sunken disabled:text-muted`}
-                      />
-                    </div>
-
-                    {/* Editable Start & Due Dates */}
+                    {/* Editable Start Date · Days · Due Date */}
                     <div className="col-span-2 lg:col-span-1">
                       <span className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-muted lg:hidden">
-                        Start &amp; Due Date
+                        Start Date · Days · Due Date
                       </span>
                       {r.removed ? (
                         <AppBadge variant="danger">Deleted on approval</AppBadge>
                       ) : (
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
-                            <input
-                              type="date"
-                              aria-label={`Start date for ${r.case_no}`}
-                              disabled={!initial.canEdit || r.closed || r.removed}
-                              min={r.parent_case_id ? computed.chain.find((p) => p.id === r.parent_case_id)?.end || undefined : undefined}
-                              value={r.start || ""}
-                              onChange={(e) =>
-                                updateStartDate(
-                                  r.id,
-                                  e.target.value,
-                                  r.parent_case_id ? computed.chain.find((p) => p.id === r.parent_case_id)?.end || undefined : undefined
-                                )
-                              }
-                              className={`h-9 min-w-[126px] flex-1 rounded-md border px-2 text-[12px] font-medium tabular-nums ${
-                                r.manual_start && r.start !== r.base_start
-                                  ? "border-primary bg-primary/10 text-primary"
-                                  : "border-border bg-surface text-foreground"
-                              } disabled:bg-sunken disabled:text-muted`}
-                            />
-                            <span className="text-muted text-[12px]" aria-hidden>→</span>
-                            <input
-                              type="date"
-                              aria-label={`Due date for ${r.case_no}`}
-                              disabled={!initial.canEdit || r.closed || r.removed}
-                              min={r.start || undefined}
-                              value={r.end || ""}
-                              onChange={(e) => updateEndDate(r.id, r.start, e.target.value)}
-                              className={`h-9 min-w-[126px] flex-1 rounded-md border px-2 text-[12px] font-medium tabular-nums ${
-                                !r.added && r.end !== r.base_end
-                                  ? "border-primary bg-primary/10 text-primary"
-                                  : "border-border bg-surface text-foreground"
-                              } disabled:bg-sunken disabled:text-muted`}
-                            />
-                          </div>
-                          {!r.added && (r.start !== r.base_start || r.end !== r.base_end) && (
-                            <div className="text-[11px] text-muted tabular-nums">
-                              {hasVer ? `v${initial.currentVersionNo}` : "Saved"}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
+                        (() => {
+                          const parentEnd = r.parent_case_id
+                            ? computed.chain.find((p) => p.id === r.parent_case_id)?.end || undefined
+                            : undefined;
+                          const beforeParent = Boolean(parentEnd && r.start && r.start < parentEnd);
+                          return (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+                                <input
+                                  type="date"
+                                  aria-label={`Start date for ${r.case_no}`}
+                                  disabled={!initial.canEdit || r.closed || r.removed}
+                                  value={r.start || ""}
+                                  onChange={(e) => updateStartDate(r.id, e.target.value)}
+                                  className={`h-9 min-w-[126px] flex-1 rounded-md border px-2 text-[12px] font-medium tabular-nums ${
+                                    beforeParent
+                                      ? "border-danger bg-danger-soft text-danger-text"
+                                      : r.manual_start && r.start !== r.base_start
+                                        ? "border-primary bg-primary/10 text-primary"
+                                        : "border-border bg-surface text-foreground"
+                                  } disabled:bg-sunken disabled:text-muted`}
+                                />
+                                <input
+                                  type="number"
+                                  aria-label={`Days for ${r.case_no}`}
+                                  min={0}
+                                  max={2000}
+                                  disabled={!initial.canEdit || r.closed || r.removed}
+                                  value={r.days}
+                                  onChange={(e) => updateDays(r.id, Number(e.target.value))}
+                                  className={`h-9 w-[64px] shrink-0 rounded-md border px-1.5 text-center text-[12.5px] font-bold tabular-nums ${
+                                    daysChanged
+                                      ? "border-primary bg-primary/10 text-primary"
+                                      : "border-border bg-surface text-foreground"
+                                  } disabled:bg-sunken disabled:text-muted`}
+                                />
+                                <input
+                                  type="date"
+                                  aria-label={`Due date for ${r.case_no}`}
+                                  disabled={!initial.canEdit || r.closed || r.removed}
+                                  min={r.start || undefined}
+                                  value={r.end || ""}
+                                  onChange={(e) => updateEndDate(r.id, r.start, e.target.value)}
+                                  className={`h-9 min-w-[126px] flex-1 rounded-md border px-2 text-[12px] font-medium tabular-nums ${
+                                    !r.added && r.end !== r.base_end
+                                      ? "border-primary bg-primary/10 text-primary"
+                                      : "border-border bg-surface text-foreground"
+                                  } disabled:bg-sunken disabled:text-muted`}
+                                />
+                              </div>
+                              {beforeParent && parentEnd && (
+                                <div className="text-[11px] font-medium text-danger-text tabular-nums">
+                                  Must be on or after parent end ({fmtShortDate(parentEnd)})
+                                </div>
+                              )}
+                              {!beforeParent && !r.added && (r.start !== r.base_start || r.end !== r.base_end) && (
+                                <div className="text-[11px] text-muted tabular-nums">
+                                  {hasVer ? `v${initial.currentVersionNo}` : "Saved"}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
+                          );
+                        })()
                       )}
                     </div>
 

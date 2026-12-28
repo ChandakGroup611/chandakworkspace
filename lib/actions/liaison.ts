@@ -8111,7 +8111,7 @@ export async function submitLiaisonMilestoneForApproval(caseId: string): Promise
 
   const { error } = await supabaseAdmin
     .from("liaison_cases")
-    .update({ approval_status: "PENDING", updated_by: ctx.userId, updated_at: new Date().toISOString() })
+    .update({ approval_status: "PENDING", updated_at: new Date().toISOString() })
     .eq("id", caseId);
   if (error) return fail(error.message);
 
