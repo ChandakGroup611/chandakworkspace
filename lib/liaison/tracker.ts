@@ -80,7 +80,10 @@ export function buildTracker(stages: TrackerStageInput[], today: string, waiting
   const steps: TrackerStep[] = stages.map((s, i) => {
     const closed = isClosed(s);
     const isCurrent = i === currentIndex;
-    const started = closed || !!s.actual_start || s.status !== "Not started" || (isCurrent && !!s.planned_start && s.planned_start <= today);
+    // The saved status (from the status master) decides; being inside the planned window does not start a stage (28 Dec 2026).
+    const savedStatus = String(s.status || "");
+    const notStarted = /^not started$/i.test(savedStatus);
+    const started = closed || !!s.actual_start || !notStarted;
     const planDays = s.planned_start && s.planned_end ? Math.max(0, daysBetween(s.planned_start, s.planned_end)) : null;
     const from = s.actual_start || s.planned_start;
     const to = closed ? s.actual_end || s.planned_end : today;
@@ -121,7 +124,7 @@ export function buildTracker(stages: TrackerStageInput[], today: string, waiting
     } else if (isCurrent && lateDays > 0) {
       kind = "late";
       state = `${lateDays} day${lateDays === 1 ? "" : "s"} late`;
-    } else if (s.status === "In progress" || (isCurrent && started)) {
+    } else if (/^in progress$/i.test(savedStatus)) {
       kind = "active";
       state = "In progress";
     } else if (waitsOn.length) {
@@ -129,7 +132,7 @@ export function buildTracker(stages: TrackerStageInput[], today: string, waiting
       state = `Waits on ${waitsOn.join(", ")}`;
     } else {
       kind = "todo";
-      state = "Not started";
+      state = savedStatus || "Not Started";
     }
     // A waiting or approval step can also be past its plan: say so in the chip.
     if ((kind === "waiting" || kind === "approval") && isCurrent && lateDays > 0) state += ` · ${lateDays}d late`;
