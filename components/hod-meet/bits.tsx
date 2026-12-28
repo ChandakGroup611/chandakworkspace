@@ -1,6 +1,6 @@
 import React from "react";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { hodColorKey, hodStatusStyle } from "@/lib/hod-meet/constants";
+import { hodColorKey, hodStatusStyle, hodStatusTone } from "@/lib/hod-meet/constants";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 
 /* Own copies (this module must not depend on other modules). */
@@ -117,16 +117,45 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return (
-    <span aria-hidden className="inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white" style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: AV[h % AV.length] }}>
+    <span aria-hidden className="hod-av inline-flex shrink-0 items-center justify-center rounded-full font-semibold" style={{ width: size, height: size, fontSize: Math.round(size * 0.38), ["--hod-av" as string]: AV[h % AV.length] } as React.CSSProperties}>
       {ini}
     </span>
   );
 }
 
+/**
+ * A shape for each status, as in Zoho (owner, 28 Dec 2026): empty ring for Open, half disc for
+ * In progress, three-quarter disc for In review, pause for On hold, tick for Closed, cross for Cancelled.
+ */
+export function StatusIcon({ status, className = "h-3.5 w-3.5" }: { status: string; className?: string }) {
+  const tone = hodStatusTone(status);
+  const ring = <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />;
+  let inner: React.ReactNode = null;
+  if (tone === "in-progress") inner = <path d="M8 3.5 A4.5 4.5 0 0 1 8 12.5 Z" fill="currentColor" />;
+  else if (tone === "waiting") inner = <path d="M8 8 L8 3.5 A4.5 4.5 0 1 1 3.5 8 Z" fill="currentColor" />;
+  else if (tone === "on-hold") inner = <path d="M6.3 5.4v5.2M9.7 5.4v5.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />;
+  else if (tone === "closed") return (
+    <svg viewBox="0 0 16 16" className={className} aria-hidden>
+      <circle cx="8" cy="8" r="7" fill="currentColor" />
+      <path d="M4.9 8.2l2.1 2.1 4.1-4.4" fill="none" stroke="var(--color-surface)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+  else if (tone === "dropped") inner = <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />;
+  return (
+    <svg viewBox="0 0 16 16" className={className} aria-hidden>
+      {ring}
+      {inner}
+    </svg>
+  );
+}
+
 export function HodStatus({ status }: { status: string }) {
   return (
-    <AppBadge variant="custom" withDot style={hodStatusStyle(status)}>
-      {status}
+    <AppBadge variant="custom" style={hodStatusStyle(status)}>
+      <span className="inline-flex items-center gap-1.5">
+        <StatusIcon status={status} />
+        {status}
+      </span>
     </AppBadge>
   );
 }

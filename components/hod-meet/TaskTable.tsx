@@ -216,14 +216,8 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                         {t.title}
                       </Link>
                     )}
-                    <span className="mt-0.5 block text-[12.5px] text-muted">
-                      {t.code}
-                      {t.tasklist_name ? `, ${t.tasklist_name}` : ""}
-                      {t.comment_count ? `, ${t.comment_count} update${t.comment_count === 1 ? "" : "s"}` : ""}
-                      {t.repeat_every ? ` · repeats ${t.repeat_every.toLowerCase()}` : ""}
-                      {t.follow_up ? " · follow-up" : ""}
-                    </span>
-                    <RollUp t={t} />
+                    {/* Only the code under the title (owner, 28 Dec 2026: no extra information on the row) */}
+                    <span className="mt-0.5 block text-[12.5px] text-muted tabular-nums">{t.code}</span>
                   </td>
                   {show("project") && <td className="px-3 py-2 text-subtle">{t.project_name}</td>}
                   {show("owner") && (

@@ -971,12 +971,23 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
     const today = todayIST();
     const week = addDaysYYYYMMDD(today, 7) || today;
     let projects = await scopedProjects(ctx);
-    if (filters.group) projects = projects.filter((p) => (filters.group === "none" ? !p.group_id : p.group_id === filters.group));
-    if (filters.project) projects = projects.filter((p) => p.id === filters.project);
+    // Custom views can list several values, comma separated (owner, 28 Dec 2026: Zoho-style criteria)
+    const many = (v?: string) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (filters.group) {
+      const gs = new Set(many(filters.group));
+      projects = projects.filter((p) => (gs.has("none") && !p.group_id) || (!!p.group_id && gs.has(p.group_id)));
+    }
+    if (filters.project) {
+      const ids = new Set(many(filters.project));
+      projects = projects.filter((p) => ids.has(p.id));
+    }
     let rows = await tasksOfProjects(projects.map((p) => p.id));
     const status = filters.status || "open";
     if (status === "open") rows = rows.filter((t) => !isDone(t.status));
-    else if (status !== "all") rows = rows.filter((t) => t.status === status);
+    else if (status !== "all") {
+      const sts = new Set(many(status));
+      rows = rows.filter((t) => sts.has(t.status) || (sts.has("open") && !isDone(t.status)));
+    }
     const owner = filters.owner || "all";
     let helperTaskIds: Set<string> | null = null;
     if (owner === "following") {
@@ -997,10 +1008,11 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
       }
       rows = rows.filter((t) => t.owner_id && ids.has(t.owner_id));
     } else if (owner !== "all") {
-      const uid = owner === "me" ? ctx.userId : owner;
-      const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("task_id").eq("user_id", uid);
+      const uids = many(owner).map((u) => (u === "me" ? ctx.userId : u));
+      const { data: h } = await supabaseAdmin.from("hod_task_helpers").select("task_id").in("user_id", uids);
       helperTaskIds = new Set((h || []).map((x: { task_id: string }) => x.task_id));
-      rows = rows.filter((t) => t.owner_id === uid || helperTaskIds!.has(t.id));
+      const us = new Set(uids);
+      rows = rows.filter((t) => (!!t.owner_id && us.has(t.owner_id)) || helperTaskIds!.has(t.id));
     }
     if (filters.team) {
       const direct = rows.filter((t) => t.team_id === filters.team).map((t) => t.id);
@@ -1019,7 +1031,10 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
     if (q) rows = rows.filter((t) => t.title.toLowerCase().includes(q) || t.code.toLowerCase().includes(q) || (t.tags || []).some((g) => g.toLowerCase().includes(q)));
     if (filters.tag) rows = rows.filter((t) => (t.tags || []).some((g) => g.toLowerCase() === filters.tag!.toLowerCase()));
     if (filters.followup === "1") rows = rows.filter((t) => !!t.follow_up);
-    if (filters.priority) rows = rows.filter((t) => t.priority === filters.priority);
+    if (filters.priority) {
+      const ps = new Set(many(filters.priority));
+      rows = rows.filter((t) => ps.has(t.priority));
+    }
     rows.sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || a.code.localeCompare(b.code));
     const pm = new Map(projects.map((p) => [p.id, { code: p.code, name: p.name }]));
     let out = await decorateTasks(rows.slice(0, 1500), pm);
@@ -2606,16 +2621,92 @@ export interface HodSavedView {
   owner_name: string | null;
 }
 
-const VIEW_KEYS = ["owner", "status", "project", "group", "due", "q", "health", "view", "team", "by", "tag", "followup", "sort", "cols"];
+const VIEW_KEYS = ["owner", "status", "project", "group", "due", "q", "health", "view", "team", "by", "tag", "followup", "priority", "sort", "cols", "grp"];
 
 function cleanViewQuery(query: string): string {
   const src = new URLSearchParams(query.replace(/^\?/, ""));
   const out = new URLSearchParams();
   VIEW_KEYS.forEach((k) => {
     const v = src.get(k);
-    if (v) out.set(k, v.slice(0, 120));
+    if (v) out.set(k, v.slice(0, 4000));
   });
   return out.toString();
+}
+
+/** Favourite and default views. Keys: "p:<id>" for a ready-made view, "v:<uuid>" for a saved one. */
+export interface HodViewPrefs {
+  ready: boolean;
+  favourites: string[];
+  myDefault: string | null;
+  allDefault: string | null;
+}
+
+const VIEW_KEY = /^(p:[a-z-]{1,40}|v:[0-9a-f-]{36})$/;
+
+export async function getHodViewPrefs(): Promise<Result<HodViewPrefs>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const [mine, all] = await Promise.all([
+    supabaseAdmin.from("hod_user_prefs").select("fav_views, default_view").eq("user_id", ctx.userId).maybeSingle(),
+    supabaseAdmin.from("hod_settings").select("default_task_view").eq("id", 1).maybeSingle(),
+  ]);
+  if (mine.error || all.error) return ok({ ready: false, favourites: [], myDefault: null, allDefault: null });
+  return ok({
+    ready: true,
+    favourites: ((mine.data?.fav_views as string[]) || []).filter((k) => VIEW_KEY.test(k)),
+    myDefault: (mine.data?.default_view as string) || null,
+    allDefault: (all.data?.default_task_view as string) || null,
+  });
+}
+
+export async function setHodViewFavourite(key: string, on: boolean): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!VIEW_KEY.test(key)) return fail("Unknown view.");
+  const { data, error: readErr } = await supabaseAdmin.from("hod_user_prefs").select("fav_views").eq("user_id", ctx.userId).maybeSingle();
+  if (readErr) return fail(/fav_views/.test(readErr.message) ? "Favourite views aren't set up in the database yet." : readErr.message);
+  const cur = ((data?.fav_views as string[]) || []).filter((k) => k !== key);
+  const next = on ? [...cur, key].slice(-30) : cur;
+  const { error } = await supabaseAdmin.from("hod_user_prefs").upsert({ user_id: ctx.userId, fav_views: next, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) return fail(error.message);
+  revalidatePath("/hod-meet/tasks");
+  return ok(undefined);
+}
+
+/** scope "me": my default view. scope "all": the default for everyone who hasn't picked one (admins only). key null clears it. */
+export async function setHodDefaultView(key: string | null, scope: "me" | "all"): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (key !== null && !VIEW_KEY.test(key)) return fail("Unknown view.");
+  if (scope === "all") {
+    if (!has(ctx, "HOD_MEET_MANAGE")) return fail("Only admins can set the default view for everyone.");
+    if (key?.startsWith("v:")) {
+      const { data: v } = await supabaseAdmin.from("hod_saved_views").select("is_shared").eq("id", key.slice(2)).maybeSingle();
+      if (!v?.is_shared) return fail("Share this view with everyone first, then make it their default.");
+    }
+    const { error } = await supabaseAdmin.from("hod_settings").update({ default_task_view: key, updated_by: ctx.userId, updated_at: new Date().toISOString() }).eq("id", 1);
+    if (error) return fail(/default_task_view/.test(error.message) ? "Default views aren't set up in the database yet." : error.message);
+  } else {
+    const { error } = await supabaseAdmin.from("hod_user_prefs").upsert({ user_id: ctx.userId, default_view: key, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    if (error) return fail(/default_view/.test(error.message) ? "Default views aren't set up in the database yet." : error.message);
+  }
+  revalidatePath("/hod-meet/tasks");
+  return ok(undefined);
+}
+
+export async function updateHodView(id: string, name: string, query: string, shared: boolean): Promise<Result<undefined>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  const n = String(name || "").trim();
+  if (!n || n.length > 80) return fail("Give the view a name of up to 80 characters.");
+  const { data: v } = await supabaseAdmin.from("hod_saved_views").select("owner_id, is_shared").eq("id", id).maybeSingle();
+  if (!v) return fail("View not found.");
+  if (v.owner_id !== ctx.userId && !has(ctx, "HOD_MEET_MANAGE")) return fail("Only the person who saved this view can change it.");
+  if (shared && !v.is_shared && !has(ctx, "HOD_MEET_PROJECT_EDIT")) return fail("Only project managers and admins can share views.");
+  const { error } = await supabaseAdmin.from("hod_saved_views").update({ name: n, query: cleanViewQuery(query), is_shared: shared }).eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath("/hod-meet/tasks");
+  return ok(undefined);
 }
 
 export async function listHodSavedViews(): Promise<Result<{ views: HodSavedView[]; ready: boolean }>> {

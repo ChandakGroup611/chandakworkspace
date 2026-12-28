@@ -125,6 +125,11 @@ export function hodListColorsCss(colors: { status?: Record<string, string>; prio
   return out.length ? `.hod-ui { ${out.join(" ")} }` : "";
 }
 
+/** Which of the six status shapes a status uses (custom statuses look like Open). */
+export function hodStatusTone(status: string): string {
+  return TONE[status] || "not-started";
+}
+
 export function hodStatusStyle(status: string): { color: string; backgroundColor: string; borderColor: string } {
   const t = TONE[status] || "not-started";
   const k = `--hod-cs-${hodColorKey(status)}`;

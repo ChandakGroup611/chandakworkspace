@@ -8,7 +8,7 @@ import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { promptAction } from "@/components/ui/feedback/confirm";
 import { changeHodTaskDue, setHodTaskStatus, updateHodTask } from "@/lib/actions/hod-meet";
 import { ChevronDown, Pencil } from "lucide-react";
-import { FlagIcon, priorityStyle } from "@/components/hod-meet/bits";
+import { FlagIcon, StatusIcon, priorityStyle } from "@/components/hod-meet/bits";
 import { hodStatusStyle } from "@/lib/hod-meet/constants";
 import { undoToast } from "@/components/hod-meet/undo";
 
@@ -24,7 +24,7 @@ export function InlineSelect({ taskId, kind, value }: { taskId: string; kind: "s
   return (
     <span className={`relative inline-flex items-center ${pending ? "opacity-50" : ""}`} style={{ color: style.color }}>
       <span className="pointer-events-none absolute left-2.5 inline-flex" aria-hidden>
-        {kind === "status" ? <span className="h-2.5 w-2.5 rounded-full border-2 border-current" /> : <FlagIcon filled={value !== "None"} />}
+        {kind === "status" ? <StatusIcon status={value} /> : <FlagIcon filled={value !== "None"} />}
       </span>
     <select
       value={value}

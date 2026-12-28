@@ -5,7 +5,9 @@ import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { TaskTable, type TaskGroupBy } from "@/components/hod-meet/TaskTable";
-import { QuickViews } from "@/components/hod-meet/QuickViews";
+import { ViewPicker } from "@/components/hod-meet/ViewPicker";
+import { redirect } from "next/navigation";
+import { HOD_PREDEFINED_VIEWS, hodViewHref, type HodViewChoice } from "@/lib/hod-meet/views";
 import { TaskBoard } from "@/components/hod-meet/TaskBoard";
 import { TaskTimeline } from "@/components/hod-meet/TaskTimeline";
 import { Segmented, TabSwitch } from "@/components/hod-meet/ViewSwitch";
@@ -14,9 +16,8 @@ import { daysLate, isDone } from "@/lib/hod-meet/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { ExportTasksButton, ScheduleExportButton } from "@/components/hod-meet/ExportTasksButton";
 import { BulkEditTable } from "@/components/hod-meet/BulkEditTable";
-import { SavedViews } from "@/components/hod-meet/SavedViews";
 import { TaskShortcuts } from "@/components/hod-meet/Shortcuts";
-import { getHodContext, getHodLists, getHodLookups, getHodReasonTypes, getHodTagList, listHodSavedViews, listHodTasks, listHodTeams } from "@/lib/actions/hod-meet";
+import { getHodContext, getHodLists, getHodLookups, getHodReasonTypes, getHodTagList, getHodViewPrefs, listHodSavedViews, listHodTasks, listHodTeams } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Leadership Action Meeting tasks · Chandak Workspace" };
@@ -27,8 +28,32 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   if (!ctxRes.success) return <ErrorState message={ctxRes.error} />;
   const ctx = ctxRes.data;
   const can = (p: string) => ctx.permissions.includes(p as never) || ctx.permissions.includes("HOD_MEET_MANAGE");
+  // Views (owner, 28 Dec 2026, as in Zoho): predefined, my views, shared views; favourites and a default view
+  const [views, prefsRes] = await Promise.all([listHodSavedViews(), getHodViewPrefs()]);
+  const prefs = prefsRes.success ? prefsRes.data : { ready: false, favourites: [] as string[], myDefault: null, allDefault: null };
+  const choices: HodViewChoice[] = [
+    ...HOD_PREDEFINED_VIEWS.map((v) => ({ key: `p:${v.id}`, label: v.label, qs: v.qs, kind: "predefined" as const })),
+    ...(views.success ? views.data.views : []).map((v) => ({
+      key: `v:${v.id}`,
+      id: v.id,
+      label: v.name,
+      qs: v.query,
+      kind: v.mine ? ("mine" as const) : ("shared" as const),
+      owner_name: v.owner_name,
+      shared: v.shared,
+      canChange: v.mine || can("HOD_MEET_MANAGE"),
+    })),
+  ];
+  const listKeys = Object.keys(sp).filter((k) => sp[k] && !["view", "grp", "by", "export"].includes(k));
+  if (listKeys.length === 0 && !sp.view) {
+    const def = choices.find((c) => c.key === (prefs.myDefault || prefs.allDefault));
+    if (def) redirect(hodViewHref(def));
+  }
+  const norm = (qs: string) => new URLSearchParams(qs).toString().split("&").filter((x) => x && !x.startsWith("vw=")).sort().join("&");
+  const currentQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && !["view", "grp", "by", "export", "vw"].includes(k)) as [string, string][]).toString() || "status=open";
+  const active = choices.find((c) => c.key === sp.vw && norm(c.qs) === norm(currentQs)) || choices.find((c) => c.kind === "predefined" && norm(c.qs) === norm(currentQs)) || null;
   const filters = { owner: sp.owner || "all", status: sp.status || "open", project: sp.project, group: sp.group, due: sp.due, q: sp.q, health: sp.health, team: sp.team, tag: sp.tag, followup: sp.followup, priority: sp.priority };
-  const [res, lookups, reasonTypes, views, statusList, tagList, teams] = await Promise.all([listHodTasks(filters), getHodLookups(), getHodReasonTypes(), listHodSavedViews(), getHodLists(), getHodTagList(), listHodTeams()]);
+  const [res, lookups, reasonTypes, statusList, tagList, teams] = await Promise.all([listHodTasks(filters), getHodLookups(), getHodReasonTypes(), getHodLists(), getHodTagList(), listHodTeams()]);
   const tagOptions = tagList.success ? tagList.data.map((g) => ({ id: g, label: g })) : [];
   if (sp.tag && !tagOptions.some((o) => o.id === sp.tag)) tagOptions.unshift({ id: sp.tag, label: sp.tag });
   const teamOptions = teams.success ? teams.data.teams.map((t) => ({ id: t.id, label: t.name })) : [];
@@ -92,7 +117,17 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
           </div>
         )}
       </div>
-      <QuickViews current={new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && !["view", "grp", "by", "export"].includes(k)) as [string, string][]).toString() || "status=open"} />
+      <ViewPicker
+        choices={choices}
+        activeKey={active?.key || null}
+        activeLabel={active?.label || "Custom filters"}
+        favourites={prefs.favourites}
+        myDefault={prefs.myDefault}
+        allDefault={prefs.allDefault}
+        prefsReady={prefs.ready}
+        canManage={can("HOD_MEET_MANAGE")}
+        createHref={`/hod-meet/tasks/views/new?from=${encodeURIComponent(currentQs)}`}
+      />
       <ListFilters
         compact
         hidden={sp.view ? { view: sp.view } : {}}
@@ -113,7 +148,6 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
           { name: "priority", label: "Priority", type: "select", value: sp.priority, anyLabel: "Any priority", options: (statusList.success ? statusList.data.priorities : []).map((p) => ({ id: p, label: p })) },
         ]}
       />
-      {views.success && views.data.ready && <SavedViews views={views.data.views} canShare={can("HOD_MEET_PROJECT_EDIT")} canRemoveAny={can("HOD_MEET_MANAGE")} />}
       {!res.success ? (
         <ErrorState message={res.error} />
       ) : rows.length === 0 ? (
