@@ -73,7 +73,13 @@ export function LiaisonReportSnapshot({
   const [tab, setTab] = useState<Tab>(
     initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
-  const [range, setRange] = useState<RangeKey>("7d");
+  const [timelineRange, setTimelineRange] = useState<RangeKey>("all");
+  const [reportRange, setReportRange] = useState<RangeKey>("7d");
+  const range = tab === "timeline" ? timelineRange : reportRange;
+  const setRange = (next: RangeKey) => {
+    if (tab === "timeline") setTimelineRange(next);
+    else setReportRange(next);
+  };
   const [search, setSearch] = useState("");
   const [project, setProject] = useState("");
   const [milestone, setMilestone] = useState("");
@@ -148,9 +154,9 @@ export function LiaisonReportSnapshot({
   }, [snapshot]);
 
   const winStart = useMemo(() => {
-    if (!snapshot || range === "all") return null;
-    return addDaysIso(snapshot.as_of, range === "7d" ? -6 : -29);
-  }, [snapshot, range]);
+    if (!snapshot || timelineRange === "all") return null;
+    return addDaysIso(snapshot.as_of, timelineRange === "7d" ? -6 : -29);
+  }, [snapshot, timelineRange]);
 
   const filteredTimelines = useMemo(() => {
     if (!snapshot) return [];
@@ -179,8 +185,8 @@ export function LiaisonReportSnapshot({
     const q = search.trim().toLowerCase();
     const ref = snapshot.as_of;
     return (snapshot.daily_activities || []).filter((a) => {
-      if (range === "7d" && diffDays(a.log_date, ref) > 6) return false;
-      if (range === "30d" && diffDays(a.log_date, ref) > 29) return false;
+      if (reportRange === "7d" && diffDays(a.log_date, ref) > 6) return false;
+      if (reportRange === "30d" && diffDays(a.log_date, ref) > 29) return false;
       if (project && a.project_name !== project) return false;
       if (milestone && a.case_no !== milestone) return false;
       if (owner && a.user_name !== owner) return false;
@@ -194,7 +200,7 @@ export function LiaisonReportSnapshot({
       }
       return true;
     });
-  }, [snapshot, range, project, milestone, owner, status, session, search]);
+  }, [snapshot, reportRange, project, milestone, owner, status, session, search]);
 
   const bounds = useMemo(() => {
     const fallbackStart = snapshot?.as_of || "2026-12-01";
@@ -217,18 +223,19 @@ export function LiaisonReportSnapshot({
   }, [snapshot]);
 
   const drillToActivity = (next: { project?: string; milestone?: string; owner?: string; stageQuery?: string }) => {
-    setSavedTimelineState({ range, search, project, milestone, owner, status, session });
+    setSavedTimelineState({ range: timelineRange, search, project, milestone, owner, status, session });
     setProject(next.project ?? "");
     setMilestone(next.milestone ?? "");
     setOwner(next.owner ?? "");
     setSearch(next.stageQuery ?? "");
+    setReportRange("7d");
     setCameFromTimeline(true);
     setTab("report");
   };
 
   const backToTimeline = () => {
     if (savedTimelineState) {
-      setRange(savedTimelineState.range);
+      setTimelineRange(savedTimelineState.range);
       setSearch(savedTimelineState.search);
       setProject(savedTimelineState.project);
       setMilestone(savedTimelineState.milestone);
@@ -242,7 +249,8 @@ export function LiaisonReportSnapshot({
   };
 
   const resetFilters = () => {
-    setRange("7d");
+    setTimelineRange("all");
+    setReportRange("7d");
     setSearch("");
     setProject("");
     setMilestone("");
