@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Activity, ArrowDown, ArrowUp, Check, CheckSquare, ChevronRight, Columns3, Copy, Diamond, Download, GripVertical, Layers, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, Check, CheckSquare, ChevronRight, Columns3, Copy, Diamond, Download, GripVertical, Layers, Loader2, Pencil, Plus, Save, Send, Trash2 } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
 import { getMilestoneExtensionInfo, getMilestoneOverdueDays, getMilestoneWindow } from "@/lib/liaison/milestone-metrics";
 import {
@@ -13,6 +13,7 @@ import {
   getMilestoneStagesForDrawer,
   previewBulkDeleteLiaisonCases,
   saveProjectAsPreDefinedTemplate,
+  submitLiaisonMilestoneForApproval,
   type BulkDeleteMilestonePreview,
   type DrawerStageRow,
 } from "@/lib/actions/liaison";
@@ -107,7 +108,7 @@ const DEFAULT_MILESTONE_COLS: MilestoneColDef[] = [
   { key: "owner", label: "Owner", width: 130, visible: true },
   { key: "schedule", label: "Schedule", width: 185, visible: true },
   { key: "extended", label: "Extended date", width: 140, visible: true },
-  { key: "actions", label: "Actions", width: 165, visible: true, locked: true, align: "right" },
+  { key: "actions", label: "Actions", width: 255, visible: true, locked: true, align: "right" },
 ];
 
 export function MilestoneCloneClient({
@@ -136,6 +137,24 @@ export function MilestoneCloneClient({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [exporting, setExporting] = useState(false);
+  const [submittingApprovalId, setSubmittingApprovalId] = useState<string | null>(null);
+
+  const handleSendForApproval = async (c: CaseRow) => {
+    setSubmittingApprovalId(c.id);
+    try {
+      const res = await submitLiaisonMilestoneForApproval(c.id);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`${c.case_no} sent for approval.`);
+      router.refresh();
+    } catch {
+      toast.error("Could not send milestone for approval.");
+    } finally {
+      setSubmittingApprovalId(null);
+    }
+  };
 
   // Per-user customizable columns: show/hide (incl. No.), drag-to-reorder, resize widths, save/reset
   const viewStorageKey = `liaison:milestones:view:${currentUserId || "anon"}`;
@@ -742,8 +761,14 @@ export function MilestoneCloneClient({
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                   <StatusBadge status={c.status} />
+                  {c.approval_status === "DRAFT" && (
+                    <AppBadge variant="neutral">Draft</AppBadge>
+                  )}
                   {c.approval_status === "PENDING" && (
                     <AppBadge variant="warning">Pending approval</AppBadge>
+                  )}
+                  {c.approval_status === "REJECTED" && (
+                    <AppBadge variant="danger">Rejected</AppBadge>
                   )}
                   {c.parent_case_id && (
                     <AppBadge variant="neutral">
@@ -1002,6 +1027,9 @@ export function MilestoneCloneClient({
                             <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
                               <div className="flex flex-col items-start gap-1">
                                 <StatusBadge status={c.status} />
+                                {c.approval_status === "DRAFT" && (
+                                  <AppBadge variant="neutral">Draft</AppBadge>
+                                )}
                                 {c.approval_status === "PENDING" && (
                                   <AppBadge variant="warning">Pending approval</AppBadge>
                                 )}
@@ -1117,6 +1145,19 @@ export function MilestoneCloneClient({
                           return (
                             <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
                               <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                                {canEdit && !closed && (c.approval_status === "DRAFT" || c.approval_status === "REJECTED") && (
+                                  <button
+                                    type="button"
+                                    disabled={submittingApprovalId === c.id}
+                                    onClick={() => handleSendForApproval(c)}
+                                    aria-label={`Send ${c.case_no} for approval`}
+                                    title={`Send ${c.case_no} for approval`}
+                                    className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                                  >
+                                    <Send className="h-3 w-3" aria-hidden />
+                                    <span>Send for approval</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {

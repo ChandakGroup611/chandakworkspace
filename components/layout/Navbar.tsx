@@ -60,7 +60,7 @@ const MODULE_SEARCH_META: Record<string, { label: string; placeholder: string; q
   },
   LIAISON: {
     label: "Liaison Tracker",
-    placeholder: "Search Liaison projects, milestones, tasks, daily logs…",
+    placeholder: "Search Liaison projects, milestones, daily logs…",
     quickActions: [
       { id: "lia-home", label: "Liaison overview", href: "/liaison", icon: Compass },
       { id: "lia-mil", label: "Milestones & cases", href: "/liaison/milestones", icon: FolderPlus },

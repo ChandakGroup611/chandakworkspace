@@ -124,6 +124,7 @@ async function loadScopedProjectPeople(projectId: string): Promise<{ id: string;
 export interface ProjectScheduleEditorData {
   project: { id: string; name: string };
   currentVersionNo: number;
+  hasApprovedBaseline: boolean;
   baseStartDate: string;
   items: BatchMilestoneItem[];
   people: { id: string; name: string }[];
@@ -140,7 +141,7 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
     supabaseAdmin.from("liaison_projects").select("id, name").eq("id", projectId).eq("is_deleted", false).maybeSingle(),
     supabaseAdmin
       .from("liaison_cases")
-      .select("id, case_no, title, status, owner_id, parent_case_id, start_date, end_date, target_date, current_version_no, created_at")
+      .select("id, case_no, title, status, approval_status, owner_id, parent_case_id, start_date, end_date, target_date, current_version_no, created_at")
       .eq("project_id", projectId)
       .eq("is_deleted", false)
       .order("start_date", { ascending: true })
@@ -180,7 +181,7 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
     const cid = String(s.case_id);
     const stStart = s.planned_start ? String(s.planned_start) : null;
     const stEnd = s.planned_end ? String(s.planned_end) : null;
-    const dur = stStart && stEnd && stEnd >= stStart ? Math.max(1, diffIsoDays(stStart, stEnd) + 1) : 1;
+    const dur = stStart && stEnd && stEnd >= stStart ? Math.max(0, diffIsoDays(stStart, stEnd)) : 0;
     const list = stagesByCase.get(cid) || [];
     list.push({
       id: String(s.id),
@@ -196,13 +197,16 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
   }
 
   let currentVersionNo = 1;
+  const hasApprovedBaseline = caseRows.some(
+    (c) => String((c as Record<string, unknown>).approval_status || "").toUpperCase() === "APPROVED"
+  );
   let prevId: string | null = null;
   const items: BatchMilestoneItem[] = caseRows.map((c) => {
     const vNo = Number((c as Record<string, unknown>).current_version_no || 1);
     if (vNo > currentVersionNo) currentVersionNo = vNo;
     const start = c.start_date ? String(c.start_date) : todayIST();
     const end = (c.end_date || c.target_date || start) as string;
-    const days = end >= start ? Math.max(1, diffIsoDays(start, end) + 1) : 1;
+    const days = end >= start ? Math.max(0, diffIsoDays(start, end)) : 0;
     const ownerId = c.owner_id ? String(c.owner_id) : null;
     const ownerName = ownerId ? peopleMap.get(ownerId) || "Unassigned" : "Unassigned";
     const row: BatchMilestoneItem = {
@@ -237,6 +241,7 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
   return ok({
     project: { id: String(proj.id), name: String(proj.name) },
     currentVersionNo,
+    hasApprovedBaseline,
     baseStartDate: items[0]?.base_start || todayIST(),
     items,
     people,

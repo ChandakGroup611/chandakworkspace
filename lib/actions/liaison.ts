@@ -1840,7 +1840,7 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
       start_date: start,
       target_date: lastEnd,
       priority,
-      approval_status: "PENDING",
+      approval_status: "DRAFT",
       current_version_no: 1,
       created_by: ctx.userId,
     })
@@ -3022,15 +3022,16 @@ export async function deleteLiaisonStage(stageId: string, reason: string, option
     }
   }
   const uses = await Promise.all(
-    ["liaison_tasks", "liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks"].map(async (t) => {
+    ["liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks"].map(async (t) => {
       const { count } = await supabaseAdmin.from(t).select("id", { count: "exact", head: true }).eq("stage_id", stageId).eq("is_deleted", false);
       return count || 0;
     })
   );
   const used = uses.reduce((a, b) => a + b, 0);
-  if (used) return fail(`${used} task${used === 1 ? "" : "s"} or register entr${used === 1 ? "y is" : "ies are"} linked to this stage. Move or delete them first.`);
-  // Rows already deleted (hidden) may still point at the stage; unlink them so it can go.
-  for (const t of ["liaison_tasks", "liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks"]) {
+  if (used) return fail(`${used} register entr${used === 1 ? "y is" : "ies are"} linked to this stage (letter, document, payment, visit, or risk). Move or delete them first.`);
+  // Unlink any legacy liaison_tasks rows & soft-deleted register entries pointing at this stage so it can be removed cleanly.
+  await supabaseAdmin.from("liaison_tasks").update({ stage_id: null }).eq("stage_id", stageId);
+  for (const t of ["liaison_letters", "liaison_case_documents", "liaison_payments", "liaison_followups", "liaison_case_risks"]) {
     await supabaseAdmin.from(t).update({ stage_id: null }).eq("stage_id", stageId).eq("is_deleted", true);
   }
   const { error } = await supabaseAdmin.from("liaison_case_stages").delete().eq("id", stageId);
@@ -6585,7 +6586,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       original_start_date: start,
       original_end_date: endDate,
       priority,
-      approval_status: "PENDING",
+      approval_status: "DRAFT",
       current_version_no: 1,
       created_by: ctx.userId,
     };
@@ -7564,11 +7565,11 @@ export async function getMilestoneStagesForDrawer(
   }
 
   const dayDiff = (a: string | null, b: string | null) => {
-    if (!a || !b) return 1;
+    if (!a || !b) return 0;
     const msA = new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime();
     const msB = new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime();
-    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
-    return Math.max(1, Math.round((msB - msA) / 86400000) + 1);
+    if (Number.isNaN(msA) || Number.isNaN(msB)) return 0;
+    return Math.max(0, Math.round((msB - msA) / 86400000));
   };
 
   return ok({
@@ -8087,4 +8088,38 @@ export async function getMilestoneVersions(caseId: string): Promise<Result<Miles
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("id, project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, String(c.project_id))) return fail("Milestone not found.");
   return ok(await fetchMilestoneVersionsForCase(caseId));
+}
+
+/** Manually submits a DRAFT or REJECTED milestone for approval so it enters the Approvals queue. */
+export async function submitLiaisonMilestoneForApproval(caseId: string): Promise<Result<{ approval_status: string }>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!UUID_RE.test(String(caseId))) return fail("Invalid milestone id.");
+  const { data: c } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, project_id, approval_status, status")
+    .eq("id", caseId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!c || !inScope(ctx, String(c.project_id))) return fail("Milestone not found.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: String(c.project_id) }))) {
+    return fail("Your role cannot submit milestones for approval.");
+  }
+  if (c.status === "Closed" || c.status === "Dropped") {
+    return fail("Closed or dropped milestones cannot be sent for approval.");
+  }
+  const cur = String(c.approval_status || "DRAFT").toUpperCase();
+  if (cur === "PENDING") return fail("This milestone is already pending approval.");
+  if (cur === "APPROVED") return fail("This milestone is already approved.");
+
+  const { error } = await supabaseAdmin
+    .from("liaison_cases")
+    .update({ approval_status: "PENDING", updated_by: ctx.userId, updated_at: new Date().toISOString() })
+    .eq("id", caseId);
+  if (error) return fail(error.message);
+
+  revalidatePath("/liaison/milestones");
+  revalidatePath(`/liaison/cases/${caseId}`);
+  revalidatePath("/liaison/approvals");
+  return ok({ approval_status: "PENDING" });
 }

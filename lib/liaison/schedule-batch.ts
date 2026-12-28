@@ -184,7 +184,7 @@ function cascadeStages(
     const stClosed = isClosedStageStatus(st.status) || st.closed;
     if (milestoneClosed || stClosed) {
       const start = st.planned_start || cursor;
-      const end = st.planned_end || addIsoDays(start, Math.max(1, st.days) - 1);
+      const end = st.planned_end || addIsoDays(start, Math.max(0, st.days));
       cursor = addIsoDays(end, 1);
       return {
         ...st,
@@ -196,8 +196,8 @@ function cascadeStages(
       };
     }
     const start = cursor;
-    const dur = Math.max(1, Number(st.days) || 1);
-    const end = addIsoDays(start, dur - 1);
+    const dur = Math.max(0, Number(st.days) || 0);
+    const end = addIsoDays(start, dur);
     cursor = addIsoDays(end, 1);
     return {
       ...st,
@@ -211,12 +211,12 @@ function cascadeStages(
   });
 
   if (!milestoneClosed && out.length) {
-    const targetEnd = addIsoDays(mStart, Math.max(1, mDays) - 1);
+    const targetEnd = addIsoDays(mStart, Math.max(0, mDays));
     for (let i = out.length - 1; i >= 0; i--) {
       if (!out[i].closed) {
         if (out[i].planned_end && (out[i].planned_end as string) < targetEnd) {
           out[i].planned_end = targetEnd;
-          out[i].days = Math.max(1, diffIsoDays(out[i].planned_start as string, targetEnd) + 1);
+          out[i].days = Math.max(0, diffIsoDays(out[i].planned_start as string, targetEnd));
           out[i].stretched = true;
         }
         break;
@@ -273,24 +273,25 @@ export function computeCascadeChain(
     }
 
     const prev = raw.dep_id ? byId.get(raw.dep_id) : null;
-    const isParentFloorUnchanged =
+    // Preserve existing milestone start date/gap when predecessor did not shift (prevents spurious "Cascaded -1d").
+    const keepExistingStart =
       prev &&
       prev.end &&
       raw.base_start &&
-      raw.base_start === prev.end &&
+      raw.base_start >= prev.end &&
       !raw.added &&
       !raw.reordered &&
       (prev.shift_days ?? 0) === 0;
-    const start = isParentFloorUnchanged
+    const start = keepExistingStart
       ? (raw.base_start as string)
       : prev && prev.end
         ? addIsoDays(prev.end, 1)
         : raw.base_start || baseStartDate;
     const effectiveDays =
       triggerOverride && raw.id === triggerOverride.caseId
-        ? Math.max(1, Number(triggerOverride.days) || 1)
-        : Math.max(1, Number(raw.days) || 1);
-    const end = addIsoDays(start, effectiveDays - 1);
+        ? Math.max(0, Number(triggerOverride.days) || 0)
+        : Math.max(0, Number(raw.days) || 0);
+    const end = addIsoDays(start, effectiveDays);
     const shiftDays = raw.base_end ? diffIsoDays(raw.base_end, end) : 0;
     const startShift = raw.base_start ? diffIsoDays(raw.base_start, start) : 0;
     if (!raw.added && shiftDays > maxShiftDays) maxShiftDays = shiftDays;

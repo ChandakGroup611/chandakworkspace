@@ -193,12 +193,17 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
         baseItems: initial.items,
       });
       if (!res.success) return void toast.error(res.error);
-      toast.success(`Submitted batch approval ${res.data.requestNo} (v${initial.currentVersionNo + 1}).`);
+      toast.success(
+        hasVer
+          ? `Submitted revision ${res.data.requestNo} (v${nextVer}) for approval.`
+          : `Sent ${res.data.requestNo} for approval.`
+      );
       router.push("/liaison/approvals");
     });
   };
 
-  const nextVer = initial.currentVersionNo + 1;
+  const hasVer = Boolean(initial.hasApprovedBaseline);
+  const nextVer = hasVer ? initial.currentVersionNo + 1 : 1;
 
   return (
     <div className="space-y-4 pb-20 lg:pb-6">
@@ -209,7 +214,11 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
               <h2 className="text-[15.5px] font-semibold text-heading">
                 {initial.project.name} · Linked Project Schedule
               </h2>
-              <AppBadge variant="info">Current: v{initial.currentVersionNo}</AppBadge>
+              {hasVer ? (
+                <AppBadge variant="info">Current: v{initial.currentVersionNo}</AppBadge>
+              ) : (
+                <AppBadge variant="neutral">Draft</AppBadge>
+              )}
             </div>
             <p className="mt-0.5 text-[12.5px] text-muted">
               Edit Days, Owner, Reorder (▲▼), Add (+ After), or Remove. Closed milestones &amp; Done stages stay locked.
@@ -589,7 +598,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                 onClick={submitBatch}
                 leftIcon={<Send className="h-3.5 w-3.5" />}
               >
-                Submit 1 Batch (v{nextVer})
+                {hasVer ? `Send revision for approval (v${nextVer})` : "Send for approval"}
               </AppButton>
             </div>
           </div>

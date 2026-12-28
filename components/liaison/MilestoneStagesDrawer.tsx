@@ -81,7 +81,19 @@ export function LiveStagesDrawer({
   stages: DrawerStageRow[];
 }) {
   if (!open) return null;
-  const totalDays = stages.reduce((acc, s) => acc + (s.duration_days || 1), 0);
+  const validStarts = stages.map((s) => s.planned_start).filter((x): x is string => Boolean(x)).sort();
+  const validEnds = stages.map((s) => s.planned_end).filter((x): x is string => Boolean(x)).sort();
+  const totalDays =
+    validStarts.length && validEnds.length
+      ? Math.max(
+          0,
+          Math.round(
+            (Date.parse(`${validEnds[validEnds.length - 1].slice(0, 10)}T00:00:00Z`) -
+              Date.parse(`${validStarts[0].slice(0, 10)}T00:00:00Z`)) /
+              86400000
+          )
+        )
+      : stages.reduce((max, s) => Math.max(max, s.duration_days || 0), 0);
 
   return (
     <div

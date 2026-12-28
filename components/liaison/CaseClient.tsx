@@ -1365,27 +1365,6 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                   </div>
                 </div>
 
-                {(tasks.length > 0 || (canAddTask && !closed)) && (
-                  <div className="mt-2.5 space-y-1.5 border-t border-border pt-2.5">
-                    {tasks.map((t) => (
-                      <Link key={t.id} href={`/liaison/tasks/${t.id}`} className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 text-[13px] hover:border-border-active hover:bg-surface-hover">
-                        <span className="min-w-0 truncate">
-                          <span className="text-muted">T-{t.task_no}</span> <span className="text-foreground">{t.title}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          <span className="hidden text-[12px] text-muted sm:inline">{t.owner_name}</span>
-                          <StatusBadge status={t.status} />
-                          <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
-                        </span>
-                      </Link>
-                    ))}
-                    {canAddTask && !closed && (
-                      <Link href={`/liaison/tasks/new?project=${projectId}&case=${caseId}&stage=${s.id}`} className="inline-flex items-center gap-1 px-2 py-1 text-[12.5px] font-medium text-primary hover:underline">
-                        <Plus className="h-3.5 w-3.5" /> Add task to this stage
-                      </Link>
-                    )}
-                  </div>
-                )}
               </div>
             </li>
           );
