@@ -11,6 +11,7 @@ function diffCalendarDays(fromIso: string, toIso: string): number {
 
 export interface MilestoneDateFields {
   status: string;
+  approval_status?: string | null;
   start_date?: string | null;
   end_date?: string | null;
   target_date?: string | null;
@@ -24,12 +25,18 @@ export interface MilestoneDateFields {
   overdue_stages?: number | null;
 }
 
+/** True only when a milestone is APPROVED and neither Closed nor Dropped. */
+export function isMilestoneApprovedActive(row: MilestoneDateFields): boolean {
+  if (row.status === "Closed" || row.status === "Dropped") return false;
+  return String(row.approval_status || "APPROVED").toUpperCase() === "APPROVED";
+}
+
 /**
  * Shared overdue calculation across Milestones list, Dashboard, Timeline, and Reports.
- * Prevents "30 Oct 2026 · On plan" mismatches for milestones with 0 stages whose end date has passed.
+ * Only APPROVED active milestones can be overdue; Draft & Pending approval stay excluded.
  */
 export function getMilestoneOverdueDays(row: MilestoneDateFields, today = todayIST()): number {
-  if (row.status === "Closed" || row.status === "Dropped") return 0;
+  if (!isMilestoneApprovedActive(row)) return 0;
   const slip = Math.max(0, Number(row.slip_days || 0));
   const activeEnd = row.extended_end_date || row.forecast_end || row.end_date || row.target_date || null;
   const pastEnd = activeEnd && activeEnd.slice(0, 10) < today ? diffCalendarDays(activeEnd, today) : 0;
@@ -37,7 +44,7 @@ export function getMilestoneOverdueDays(row: MilestoneDateFields, today = todayI
 }
 
 export function isMilestoneBehindPlan(row: MilestoneDateFields, today = todayIST()): boolean {
-  if (row.status === "Closed" || row.status === "Dropped") return false;
+  if (!isMilestoneApprovedActive(row)) return false;
   return Number(row.overdue_stages || 0) > 0 || getMilestoneOverdueDays(row, today) > 0;
 }
 

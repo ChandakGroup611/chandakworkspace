@@ -770,8 +770,16 @@ export function MilestoneCloneClient({
                       <div className={`mt-0.5 text-sm font-semibold tabular-nums ${late ? "text-danger-text" : "text-foreground"}`}>
                         {fmtDate(win.end)}
                       </div>
-                      <div className={`text-xs font-medium ${late ? "text-danger-text" : "text-success-text"}`}>
-                        {late ? `${overdueDays}d overdue` : closed ? "Closed" : "On plan"}
+                      <div className={`text-xs font-medium ${late ? "text-danger-text" : c.approval_status === "PENDING" ? "text-warning-text" : c.approval_status === "DRAFT" || closed ? "text-muted" : "text-success-text"}`}>
+                        {closed
+                          ? "Closed"
+                          : c.approval_status === "DRAFT"
+                            ? "Draft plan"
+                            : c.approval_status === "PENDING"
+                              ? "Awaiting approval"
+                              : late
+                                ? `${overdueDays}d overdue`
+                                : "On plan"}
                         {win.days !== null ? ` · ${win.days}d` : ""}
                       </div>
                       {ext.isExtended && ext.extendedDate && (
@@ -1089,8 +1097,16 @@ export function MilestoneCloneClient({
                                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums whitespace-nowrap">
                                     {win.days !== null && <span className="text-muted">{win.days}d</span>}
                                     {win.days !== null && <span className="text-muted">·</span>}
-                                    <span className={late ? "font-semibold text-danger-text" : closed ? "text-muted" : "font-medium text-success-text"}>
-                                      {late ? `${overdueDays}d overdue` : closed ? "Closed" : "On plan"}
+                                    <span className={late ? "font-semibold text-danger-text" : c.approval_status === "PENDING" ? "font-medium text-warning-text" : c.approval_status === "DRAFT" || closed ? "text-muted" : "font-medium text-success-text"}>
+                                      {closed
+                                        ? "Closed"
+                                        : c.approval_status === "DRAFT"
+                                          ? "Draft plan"
+                                          : c.approval_status === "PENDING"
+                                            ? "Awaiting approval"
+                                            : late
+                                              ? `${overdueDays}d overdue`
+                                              : "On plan"}
                                     </span>
                                   </p>
                                 </>

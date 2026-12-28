@@ -9,13 +9,13 @@ import { MilestoneCloneClient } from "@/components/liaison/MilestoneCloneClient"
 import ListFilters from "@/components/meet/lists/ListFilters";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
 import { CASE_STATUSES } from "@/lib/liaison/constants";
-import { getMilestoneExtensionInfo, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
+import { getMilestoneExtensionInfo, isMilestoneApprovedActive, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
 import { todayIST } from "@/lib/utils/date-utils";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Milestones · Liaison · Chandak Workspace" };
 
-export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; behind?: string; extended?: string; with?: string; q?: string }> }) {
+export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; approval?: string; behind?: string; extended?: string; with?: string; q?: string }> }) {
   const sp = await searchParams;
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonCases(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
@@ -29,9 +29,11 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const today = todayIST();
   const status = sp.status || "all";
   const q = (sp.q || "").trim().toLowerCase();
+  const approval = (sp.approval || "").toUpperCase();
   const rows = res.data.filter(
     (c) =>
-      (status === "all" || (status === "open" ? c.status !== "Closed" && c.status !== "Dropped" : c.status === status)) &&
+      (status === "all" || (status === "open" ? isMilestoneApprovedActive(c) : c.status === status)) &&
+      (!approval || String(c.approval_status || "APPROVED").toUpperCase() === approval) &&
       (!sp.project || c.project_id === sp.project) &&
       (sp.behind !== "1" || isMilestoneBehindPlan(c, today)) &&
       (sp.extended !== "1" || getMilestoneExtensionInfo(c).isExtended) &&
@@ -73,7 +75,10 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         path="/liaison/milestones"
         query={new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "new" && typeof v === "string" && v) as [string, string][]).toString()}
         items={[
-          { label: "In progress", set: { status: "open" }, tone: "info", count: res.data.filter((c) => c.status !== "Closed" && c.status !== "Dropped").length },
+          { label: "Draft", set: { approval: "DRAFT" }, tone: "neutral", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "DRAFT").length },
+          { label: "Pending approval", set: { approval: "PENDING" }, tone: "warning", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "PENDING").length },
+          { label: "Approved", set: { approval: "APPROVED" }, tone: "success", count: res.data.filter((c) => String(c.approval_status || "APPROVED").toUpperCase() === "APPROVED").length },
+          { label: "In progress", set: { status: "open" }, tone: "info", count: res.data.filter((c) => isMilestoneApprovedActive(c)).length },
           { label: "Behind plan", set: { behind: "1" }, tone: "danger", count: res.data.filter((c) => isMilestoneBehindPlan(c, today)).length },
           { label: "Extended", set: { extended: "1" }, tone: "warning", count: res.data.filter((c) => getMilestoneExtensionInfo(c).isExtended).length },
           { label: "With authority", set: { with: "authority" }, tone: "info", count: res.data.filter((c) => c.ball_is_authority).length },
