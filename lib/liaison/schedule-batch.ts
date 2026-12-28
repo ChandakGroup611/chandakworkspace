@@ -41,6 +41,7 @@ export interface BatchMilestoneItem {
   added: boolean;
   removed: boolean;
   reordered: boolean;
+  manual_start?: boolean;
   activity_count: number;
   stages: BatchStageItem[];
   base_stages?: BatchStageItem[];
@@ -279,18 +280,26 @@ export function computeCascadeChain(
     const sameParentSibling = Boolean(
       prev && raw.parent_case_id && prev.parent_case_id && raw.parent_case_id === prev.parent_case_id
     );
+    const actualParent = raw.parent_case_id ? byId.get(raw.parent_case_id) : null;
+    const respectsParentFloor = !actualParent?.end || !raw.base_start || raw.base_start >= actualParent.end;
     const keepExistingStart =
       prev &&
       raw.base_start &&
       !raw.added &&
       !raw.reordered &&
+      respectsParentFloor &&
       (sameParentSibling ||
         (prev.end && raw.base_start >= prev.end && (prev.shift_days ?? 0) === 0));
-    const start = keepExistingStart
-      ? (raw.base_start as string)
-      : prev && prev.end
-        ? addIsoDays(prev.end, 1)
-        : raw.base_start || baseStartDate;
+    const start =
+      raw.manual_start && raw.start
+        ? raw.start
+        : keepExistingStart
+          ? (raw.base_start as string)
+          : !respectsParentFloor && actualParent?.end
+            ? addIsoDays(actualParent.end, 1)
+            : prev && prev.end
+              ? addIsoDays(prev.end, 1)
+              : raw.base_start || baseStartDate;
     const effectiveDays =
       triggerOverride && raw.id === triggerOverride.caseId
         ? Math.max(0, Number(triggerOverride.days) || 0)
@@ -307,6 +316,7 @@ export function computeCascadeChain(
     const changed =
       raw.added ||
       raw.reordered ||
+      Boolean(raw.manual_start && raw.base_start && start !== raw.base_start) ||
       effectiveDays !== raw.base_days ||
       shiftDays !== 0 ||
       raw.owner_id !== raw.base_owner_id;

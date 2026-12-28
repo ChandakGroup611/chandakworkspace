@@ -138,8 +138,33 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
   };
 
   const updateDays = (id: string, rawDays: number) => {
-    const days = Math.max(1, Math.min(2000, Math.round(rawDays || 1)));
+    const days = Math.max(0, Math.min(2000, Math.round(Number.isFinite(rawDays) ? rawDays : 0)));
     setItems((prev) => prev.map((x) => (x.id === id && !x.closed ? { ...x, days } : x)));
+    setTriggerId(id);
+  };
+
+  const updateStartDate = (id: string, nextStart: string, minStart?: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextStart)) return;
+    if (minStart && nextStart < minStart) {
+      toast.error(`Start date cannot be before parent milestone ends (${fmtShortDate(minStart)}).`);
+      return;
+    }
+    setItems((prev) =>
+      prev.map((x) => (x.id === id && !x.closed ? { ...x, start: nextStart, manual_start: true } : x))
+    );
+    setTriggerId(id);
+  };
+
+  const updateEndDate = (id: string, currentStart: string | null, nextEnd: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextEnd) || !currentStart) return;
+    if (nextEnd < currentStart) {
+      toast.error("Due date cannot be before the start date.");
+      return;
+    }
+    const nextDays = Math.max(0, Math.min(2000, diffIsoDays(currentStart, nextEnd)));
+    setItems((prev) =>
+      prev.map((x) => (x.id === id && !x.closed ? { ...x, days: nextDays } : x))
+    );
     setTriggerId(id);
   };
 
@@ -292,12 +317,12 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
         </div>
 
         {/* Desktop Column Header */}
-        <div className="hidden grid-cols-[100px_minmax(200px,1.5fr)_minmax(150px,1fr)_82px_minmax(175px,1.1fr)_auto] gap-3 border-b border-border bg-sunken/70 px-6 py-2 text-[10.5px] font-bold uppercase tracking-wider text-muted lg:grid">
+        <div className="hidden grid-cols-[96px_minmax(190px,1.25fr)_minmax(140px,0.85fr)_72px_minmax(285px,1.35fr)_225px] gap-3 border-b border-border bg-sunken/70 px-4 py-2 text-[10.5px] font-bold uppercase tracking-wider text-muted lg:grid">
           <span>Order</span>
           <span>Milestone &amp; Link</span>
           <span>Owner</span>
-          <span>Days</span>
-          <span>Planned Dates</span>
+          <span className="text-center">Days</span>
+          <span>Start &amp; Due Date</span>
           <span className="text-right">Actions</span>
         </div>
 
@@ -337,7 +362,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                   key={r.id}
                   className={`overflow-hidden rounded-xl border border-l-4 shadow-xs transition-shadow hover:shadow-sm ${cardTone}`}
                 >
-                  <div className="grid grid-cols-2 items-center gap-3 p-3 sm:p-3.5 lg:grid-cols-[100px_minmax(200px,1.5fr)_minmax(150px,1fr)_82px_minmax(175px,1.1fr)_auto]">
+                  <div className="grid grid-cols-2 items-center gap-3 p-3 sm:p-3.5 lg:grid-cols-[96px_minmax(190px,1.25fr)_minmax(140px,0.85fr)_72px_minmax(285px,1.35fr)_225px]">
                     {/* Order */}
                     <div className="col-span-2 flex items-center justify-between lg:col-span-1 lg:justify-start">
                       <div className="flex items-center gap-1">
@@ -446,12 +471,12 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                       </span>
                       <input
                         type="number"
-                        min={1}
+                        min={0}
                         max={2000}
                         disabled={!initial.canEdit || r.closed || r.removed}
                         value={r.days}
                         onChange={(e) => updateDays(r.id, Number(e.target.value))}
-                        className={`h-10 w-full rounded-md border px-2 text-center text-[13px] font-bold tabular-nums lg:h-9 lg:w-[74px] ${
+                        className={`h-10 w-full rounded-md border px-2 text-center text-[13px] font-bold tabular-nums lg:h-9 lg:w-[70px] ${
                           daysChanged
                             ? "border-primary bg-primary/10 text-primary"
                             : "border-border bg-surface text-foreground"
@@ -459,20 +484,52 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                       />
                     </div>
 
-                    {/* Dates */}
+                    {/* Editable Start & Due Dates */}
                     <div className="col-span-2 lg:col-span-1">
-                      <span className="mb-0.5 block text-[10.5px] font-semibold uppercase tracking-wide text-muted lg:hidden">
-                        Planned Dates
+                      <span className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wide text-muted lg:hidden">
+                        Start &amp; Due Date
                       </span>
                       {r.removed ? (
                         <AppBadge variant="danger">Deleted on approval</AppBadge>
                       ) : (
-                        <div className="text-[12.5px] tabular-nums">
-                          <div className="font-semibold text-heading">
-                            {fmtShortDate(r.start)} → {fmtShortDate(r.end)}
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+                            <input
+                              type="date"
+                              aria-label={`Start date for ${r.case_no}`}
+                              disabled={!initial.canEdit || r.closed || r.removed}
+                              min={r.parent_case_id ? computed.chain.find((p) => p.id === r.parent_case_id)?.end || undefined : undefined}
+                              value={r.start || ""}
+                              onChange={(e) =>
+                                updateStartDate(
+                                  r.id,
+                                  e.target.value,
+                                  r.parent_case_id ? computed.chain.find((p) => p.id === r.parent_case_id)?.end || undefined : undefined
+                                )
+                              }
+                              className={`h-9 min-w-[126px] flex-1 rounded-md border px-2 text-[12px] font-medium tabular-nums ${
+                                r.manual_start && r.start !== r.base_start
+                                  ? "border-primary bg-primary/10 text-primary"
+                                  : "border-border bg-surface text-foreground"
+                              } disabled:bg-sunken disabled:text-muted`}
+                            />
+                            <span className="text-muted text-[12px]" aria-hidden>→</span>
+                            <input
+                              type="date"
+                              aria-label={`Due date for ${r.case_no}`}
+                              disabled={!initial.canEdit || r.closed || r.removed}
+                              min={r.start || undefined}
+                              value={r.end || ""}
+                              onChange={(e) => updateEndDate(r.id, r.start, e.target.value)}
+                              className={`h-9 min-w-[126px] flex-1 rounded-md border px-2 text-[12px] font-medium tabular-nums ${
+                                !r.added && r.end !== r.base_end
+                                  ? "border-primary bg-primary/10 text-primary"
+                                  : "border-border bg-surface text-foreground"
+                              } disabled:bg-sunken disabled:text-muted`}
+                            />
                           </div>
                           {!r.added && (r.start !== r.base_start || r.end !== r.base_end) && (
-                            <div className="text-[11px] text-muted">
+                            <div className="text-[11px] text-muted tabular-nums">
                               {hasVer ? `v${initial.currentVersionNo}` : "Saved"}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
                             </div>
                           )}
