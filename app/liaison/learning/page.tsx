@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LearningStepsNav } from "@/components/liaison/LearningStepsNav";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const metadata = { title: "Liaison learning guide · Chandak Workspace" };
 
@@ -211,7 +212,8 @@ const STEPS: Step[] = [
 
 const NAV = STEPS.map((s) => ({ id: s.id, title: s.title }));
 
-export default function LiaisonLearningPage() {
+export default async function LiaisonLearningPage() {
+  await requireLiaisonPage("LIAISON_LEARNING_VIEW");
   return (
     <div className="w-full space-y-4 pb-10">
       <PageHeader

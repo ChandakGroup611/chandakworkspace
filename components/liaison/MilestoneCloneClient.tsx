@@ -117,6 +117,7 @@ export function MilestoneCloneClient({
   currentUserId = "anon",
   caseNoById = {},
   canCreate = false,
+  canSavePack = false,
   canEdit = false,
   canDelete = false,
   canExport = false,
@@ -128,6 +129,7 @@ export function MilestoneCloneClient({
   currentUserId?: string;
   caseNoById?: Record<string, string>;
   canCreate?: boolean;
+  canSavePack?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   canExport?: boolean;
@@ -567,7 +569,7 @@ export function MilestoneCloneClient({
               <Save className="h-3.5 w-3.5" aria-hidden />
               <span>Save view</span>
             </button>
-            {canCreate && projects.length > 0 && (
+            {canSavePack && projects.length > 0 && (
               <AppButton
                 type="button"
                 variant="outline"

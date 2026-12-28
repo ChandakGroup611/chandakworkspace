@@ -5,6 +5,7 @@ import { ErrorState } from "@/components/ui/feedback/States";
 import { PerformanceClient, type PerfRange } from "@/components/liaison/PerformanceClient";
 import { getLiaisonContext } from "@/lib/actions/liaison";
 import { getLiaisonPerformanceTimeline, getLiaisonUserPerformance } from "@/lib/actions/liaison-daily";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "User performance · Liaison · Chandak Workspace" };
@@ -14,6 +15,7 @@ export default async function LiaisonPerformancePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  await requireLiaisonPage("LIAISON_PERFORMANCE_VIEW");
   const sp = await searchParams;
   const range: PerfRange = sp.range === "quarter" || sp.range === "week" || sp.range === "this_month" || sp.range === "custom" ? sp.range : "month";
   const projectId = sp.projectId || "";

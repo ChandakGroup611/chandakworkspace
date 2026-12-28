@@ -71,6 +71,7 @@ export function SettingsClient({
   extendedSettings = DEFAULT_EXTENDED_SETTINGS,
   workflows = [],
   canEdit,
+  canManageAccess,
   impact = [],
   projects = [],
   people = [],
@@ -80,6 +81,7 @@ export function SettingsClient({
   extendedSettings?: LiaisonExtendedSettings;
   workflows?: LiaisonApprovalWorkflow[];
   canEdit: boolean;
+  canManageAccess: boolean;
   impact?: HolidayImpact;
   projects?: { id: string; name: string }[];
   people?: { id: string; name: string; email?: string | null }[];
@@ -222,7 +224,7 @@ export function SettingsClient({
     { id: "workload", label: "Workload & SLA" },
     { id: "calendar", label: "Working days & holidays" },
     { id: "alerts", label: "Alerts & email reports" },
-    { id: "access", label: "Access & roles" },
+    ...(canManageAccess ? [{ id: "access" as const, label: "Access & roles" }] : []),
   ];
 
   return (
@@ -608,7 +610,7 @@ export function SettingsClient({
         </div>
       )}
 
-      {section === "access" && (
+      {section === "access" && canManageAccess && (
         <div className="grid gap-4 md:grid-cols-2">
           <Card title="Access & permissions">
             <p className="text-[13px] text-muted">Configure module roles, per-user project scopes, and granular permissions for Liaison Tracker, Daily Tracker, and Performance.</p>

@@ -62,10 +62,10 @@ const TABS: Record<string, Tab[]> = {
     { label: "Settings", href: "/hod-meet/settings", icon: ClipboardList, match: (p) => p.startsWith("/hod-meet/settings"), permission: "HOD_MEET_MANAGE" },
   ],
   liaison: [
-    { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_VIEW" },
-    { label: "Milestones", href: "/liaison/milestones", icon: FolderKanban, match: (p) => p.startsWith("/liaison/milestones") || p.startsWith("/liaison/cases"), permission: "LIAISON_VIEW" },
+    { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_DASHBOARD_VIEW" },
+    { label: "Milestones", href: "/liaison/milestones", icon: FolderKanban, match: (p) => p.startsWith("/liaison/milestones") || p.startsWith("/liaison/cases"), permission: "LIAISON_MILESTONE_VIEW" },
     // Timeline replaced Masters here (14 Dec 2026, approved redesign); Masters and Settings stay in More.
-    { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, match: (p) => p.startsWith("/liaison/timeline"), permission: "LIAISON_VIEW" },
+    { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, match: (p) => p.startsWith("/liaison/timeline"), permission: "LIAISON_TIMELINE_VIEW" },
   ],
   meet: [
     { label: "Overview", href: "/meet", icon: LayoutDashboard, match: (p) => p === "/meet", permission: "MEETINGS_VIEW" },

@@ -16,6 +16,7 @@ import { CaseTimeline } from "@/components/liaison/CaseTimeline";
 import { LIAISON_TASKS_ENABLED, projectHolidays } from "@/lib/liaison/constants";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Milestone · Liaison · Chandak Workspace" };
@@ -27,6 +28,7 @@ const fmtShort = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
 const SHOW_REGISTERS = false;
 
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireLiaisonPage("LIAISON_MILESTONE_VIEW");
   const { id } = await params;
   const [ctx, res, regs, lookups, settings] = await Promise.all([getLiaisonContext(), getLiaisonCase(id), getCaseRegisters(id), getLiaisonLookups(), getLiaisonSettings()]);
   if (!res.success) return <ErrorState title="Couldn't open this milestone" message={res.error} />;

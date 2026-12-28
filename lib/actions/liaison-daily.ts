@@ -47,6 +47,7 @@ import {
   syncLiaisonStageScheduleFromTaskExtension,
   syncLiaisonStageStatusFromTask,
 } from "@/lib/liaison/stage-sync";
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
 import { formatSessionNotes, parseSessionNotes } from "@/lib/liaison/session-notes";
@@ -87,7 +88,9 @@ const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_TASK_EDIT",
   "LIAISON_TASK_APPROVE",
   "LIAISON_CASE_EDIT",
+  "LIAISON_STAGE_UPDATE",
   "LIAISON_APPROVE",
+  "LIAISON_SETTINGS_EDIT",
   "LIAISON_MASTERS_CREATE",
   "LIAISON_MASTERS",
   "LIAISON_MASTERS_DELETE",
@@ -212,7 +215,7 @@ export async function saveLiaisonExtendedSettings(
 ): Promise<Result<LiaisonExtendedSettings>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can update settings.");
+  if (!hasPerm(ctx, "LIAISON_SETTINGS_EDIT")) return fail("Your role cannot change settings.");
 
   const cur = await readExtendedSettingsRaw();
   const nextSelf =
@@ -563,7 +566,7 @@ export async function saveLiaisonWorkflow(
 ): Promise<Result<{ id: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can change approval workflows.");
+  if (!hasPerm(ctx, "LIAISON_SETTINGS_EDIT")) return fail("Your role cannot change approval workflows.");
 
   const name = String(input.name || "").trim();
   if (!name) return fail("Add a workflow name.");
@@ -630,7 +633,7 @@ export async function saveLiaisonWorkflow(
 export async function archiveLiaisonWorkflow(id: string): Promise<Result<{ id: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can remove workflows.");
+  if (!hasPerm(ctx, "LIAISON_SETTINGS_EDIT")) return fail("Your role cannot remove workflows.");
   const { error } = await supabaseAdmin
     .from("liaison_approval_workflows")
     .update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() })
@@ -1598,6 +1601,7 @@ export async function addDailyTaskSubtask(
 export async function toggleDailyTaskSubtask(subtaskId: string): Promise<Result<{ status: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT") && !hasPerm(ctx, "LIAISON_TASK_EDIT")) return fail("Your role cannot update sub-tasks.");
 
   const { data: st } = await supabaseAdmin
     .from("liaison_tasks")
@@ -1896,6 +1900,7 @@ export async function requestLiaisonDateExtension(input: {
 export async function submitDailyWorkForApproval(logDate?: string): Promise<Result<{ count: number; request_id: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) return fail("Your role cannot send daily work for approval.");
 
   const date = logDate && DATE_RE.test(logDate) ? logDate : todayIST();
   const { data: draftLogs } = await supabaseAdmin
@@ -2733,7 +2738,7 @@ export async function getLiaisonUserPerformance(filters?: {
 > {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW") && !hasPerm(ctx, "LIAISON_VIEW")) {
+  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW")) {
     return fail("Your role cannot view performance.");
   }
 
@@ -3785,7 +3790,7 @@ export async function getLiaisonPerformanceTimeline(filters?: {
 > {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW") && !hasPerm(ctx, "LIAISON_VIEW")) {
+  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW")) {
     return fail("Your role cannot view performance.");
   }
 
@@ -4114,6 +4119,8 @@ export interface MultiActivityOptions {
   projects: { id: string; name: string }[];
   milestones: { id: string; project_id: string; case_no: string; title: string; status: string; is_closed: boolean }[];
   stages: { id: string; case_id: string; seq: number; name: string; status: string; is_closed: boolean }[];
+  can_reopen_milestone?: boolean;
+  can_reopen_stage?: boolean;
 }
 
 export interface MultiActivityLineInput {
@@ -4157,6 +4164,8 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
     : { data: [] as any[] };
 
   return ok({
+    can_reopen_milestone: hasPerm(ctx, "LIAISON_CASE_EDIT"),
+    can_reopen_stage: hasPerm(ctx, "LIAISON_STAGE_UPDATE"),
     projects: (pRes.data || []).map((p: any) => ({ id: String(p.id), name: String(p.name) })),
     milestones: caseRows.map((c: any) => {
       const st = String(c.status || "Open");
@@ -4186,6 +4195,7 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
 export async function reopenLiaisonMilestoneForActivity(caseId: string): Promise<Result<{ id: string; status: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_CASE_EDIT")) return fail("Your role cannot reopen milestones.");
   const { data: row } = await supabaseAdmin
     .from("liaison_cases")
     .select("id, project_id, status")
@@ -4210,6 +4220,7 @@ export async function reopenLiaisonMilestoneForActivity(caseId: string): Promise
 export async function reopenLiaisonStageForActivity(stageId: string): Promise<Result<{ id: string; status: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_STAGE_UPDATE")) return fail("Your role cannot reopen stages.");
   const { data: stage } = await supabaseAdmin
     .from("liaison_case_stages")
     .select("id, case_id")
@@ -4470,12 +4481,54 @@ export async function updateDailyActivityStructured(
   return ok({ id: rowId });
 }
 
+interface ActivityStatusChange {
+  project_id: string;
+  case_id: string | null;
+  stage_id: string | null;
+  status: string;
+}
+
+/**
+ * Copies the status picked on an activity to its stage or milestone, with the same permissions as
+ * changing it on the milestone page: stages need "Update milestone stages"; milestones need "Edit
+ * milestones", and closing one also needs "Approve". The activity keeps its own status either way.
+ * Returns how many changes the person's role did not allow.
+ */
+async function syncActivityStatuses(ctx: DailyCtx, changes: ActivityStatusChange[]): Promise<{ skipped: number; error: string | null }> {
+  let skipped = 0;
+  for (const u of changes) {
+    if (u.stage_id) {
+      const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("id, status, case_id").eq("id", u.stage_id).maybeSingle();
+      if (!st || st.status === u.status) continue;
+      const { data: cs } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", st.case_id).maybeSingle();
+      if (!cs || String(cs.project_id) !== u.project_id || !hasPerm(ctx, "LIAISON_STAGE_UPDATE")) {
+        skipped += 1;
+        continue;
+      }
+      const { error } = await supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", u.stage_id);
+      if (error) return { skipped, error: error.message };
+    } else if (u.case_id) {
+      const { data: cs } = await supabaseAdmin.from("liaison_cases").select("project_id, status").eq("id", u.case_id).maybeSingle();
+      if (!cs || cs.status === u.status) continue;
+      const allowed = hasPerm(ctx, "LIAISON_CASE_EDIT") && (!isClosedCaseStatus(u.status) || hasPerm(ctx, "LIAISON_APPROVE"));
+      if (String(cs.project_id) !== u.project_id || !allowed) {
+        skipped += 1;
+        continue;
+      }
+      const { error } = await supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: new Date().toISOString() }).eq("id", u.case_id);
+      if (error) return { skipped, error: error.message };
+    }
+  }
+  return { skipped, error: null };
+}
+
 export async function saveMultiLineActivities(input: {
   activity_date: string;
   lines: MultiActivityLineInput[];
-}): Promise<Result<{ saved: number }>> {
+}): Promise<Result<{ saved: number; status_skipped: number }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) return fail("Your role cannot log daily activities.");
   if (!Array.isArray(input.lines) || input.lines.length === 0) {
     return fail("Add at least one activity line.");
   }
@@ -4483,8 +4536,7 @@ export async function saveMultiLineActivities(input: {
   const logDate = /^\d{4}-\d{2}-\d{2}$/.test(input.activity_date || "") ? input.activity_date : todayIST();
   const nowIso = new Date().toISOString();
   const rowsToInsert: any[] = [];
-  const milestoneStatusUpdates: { id: string; status: string }[] = [];
-  const stageStatusUpdates: { id: string; status: string }[] = [];
+  const statusChanges: ActivityStatusChange[] = [];
   const batchKeys = new Set<string>();
 
   // Load existing activities (Project-only, Milestone, and Stage) for this date once
@@ -4577,33 +4629,24 @@ export async function saveMultiLineActivities(input: {
       updated_by: ctx.userId,
     });
 
-    if (l.stage_id && l.status) stageStatusUpdates.push({ id: l.stage_id, status: l.status });
-    else if (l.case_id && l.status) milestoneStatusUpdates.push({ id: l.case_id, status: l.status });
+    if (l.status && (l.stage_id || l.case_id)) {
+      statusChanges.push({ project_id: l.project_id, case_id: l.case_id || null, stage_id: l.stage_id || null, status: l.status });
+    }
   }
 
   const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert(rowsToInsert);
   if (insErr) return fail(insErr.message);
 
   // Sync status updates back to selected Milestone / Stage and surface any constraint error
-  const syncResults = await Promise.all([
-    ...stageStatusUpdates.map((u) =>
-      supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", u.id)
-    ),
-    ...milestoneStatusUpdates.map((u) =>
-      supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: nowIso }).eq("id", u.id)
-    ),
-  ]);
-  const firstSyncErr = syncResults.find((r) => r.error)?.error;
-  if (firstSyncErr) {
-    return fail(`Activity saved, but status sync failed: ${firstSyncErr.message}`);
-  }
+  const sync = await syncActivityStatuses(ctx, statusChanges);
+  if (sync.error) return fail(`Activity saved, but status sync failed: ${sync.error}`);
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
   revalidatePath("/liaison/performance");
   revalidatePath("/liaison/reports");
-  return ok({ saved: rowsToInsert.length });
+  return ok({ saved: rowsToInsert.length, status_skipped: sync.skipped });
 }
 
 export interface OpenActivityForQuickUpdate {
@@ -4700,13 +4743,15 @@ async function checkParentDeadlinePassed(
 
 export async function saveQuickActivityBatchUpdates(
   updates: { id: string; status: string; first_half?: string; second_half?: string; full_day?: string }[]
-): Promise<Result<{ saved: number }>> {
+): Promise<Result<{ saved: number; status_skipped: number }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) return fail("Your role cannot log daily activities.");
   if (!Array.isArray(updates) || updates.length === 0) return fail("Select at least one open activity.");
 
   const today = todayIST();
   const nowIso = new Date().toISOString();
+  let statusSkipped = 0;
 
   for (let i = 0; i < updates.length; i++) {
     const u = updates[i];
@@ -4753,16 +4798,14 @@ export async function saveQuickActivityBatchUpdates(
         updated_by: ctx.userId,
       });
 
-    if (orig.stage_id) {
-      await supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", orig.stage_id);
-    } else if (orig.case_id) {
-      await supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: nowIso }).eq("id", orig.case_id);
-    }
+    const sync = await syncActivityStatuses(ctx, [{ project_id: String(orig.project_id), case_id: orig.case_id || null, stage_id: orig.stage_id || null, status: u.status }]);
+    if (sync.error) return fail(`Activity saved, but status sync failed: ${sync.error}`);
+    statusSkipped += sync.skipped;
   }
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/performance");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/reports");
-  return ok({ saved: updates.length });
+  return ok({ saved: updates.length, status_skipped: statusSkipped });
 }

@@ -4,6 +4,7 @@ import { BackButton } from "@/components/liaison/BackButton";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { ProjectScheduleEditor } from "@/components/liaison/ProjectScheduleEditor";
 import { getProjectScheduleEditorData } from "@/lib/actions/liaison-schedule-batch";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Project Schedule · Liaison · Chandak Workspace" };
@@ -13,6 +14,7 @@ export default async function LiaisonProjectSchedulePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireLiaisonPage("LIAISON_MILESTONE_VIEW");
   const { id } = await params;
   const res = await getProjectScheduleEditorData(id);
   if (!res.success) {

@@ -7,6 +7,20 @@ import type { ModuleManifest } from "../types";
  */
 const ALL = [
   "LIAISON_VIEW",
+  // Sidebar pages
+  "LIAISON_DASHBOARD_VIEW",
+  "LIAISON_MILESTONE_VIEW",
+  "LIAISON_APPROVALS_VIEW",
+  "LIAISON_TIMELINE_VIEW",
+  "LIAISON_PACK_VIEW",
+  "LIAISON_REPORT_VIEW",
+  "LIAISON_MASTERS_VIEW",
+  "LIAISON_TEMPLATE_VIEW",
+  "LIAISON_SETTINGS_VIEW",
+  "LIAISON_LEARNING_VIEW",
+  "LIAISON_PACK_CREATE",
+  "LIAISON_PACK_DELETE",
+  "LIAISON_SETTINGS_EDIT",
   // Milestones / cases
   "LIAISON_CASE_CREATE",
   "LIAISON_CASE_EDIT",
@@ -59,6 +73,19 @@ const ALL = [
   "LIAISON_MANAGE",
 ];
 
+/** Pages every Liaison role opens by default. */
+const PAGES = [
+  "LIAISON_DASHBOARD_VIEW",
+  "LIAISON_MILESTONE_VIEW",
+  "LIAISON_APPROVALS_VIEW",
+  "LIAISON_TIMELINE_VIEW",
+  "LIAISON_PACK_VIEW",
+  "LIAISON_REPORT_VIEW",
+  "LIAISON_MASTERS_VIEW",
+  "LIAISON_TEMPLATE_VIEW",
+  "LIAISON_LEARNING_VIEW",
+];
+
 const liaisonManifest: ModuleManifest = {
   code: "LIAISON",
   name: "Liaison Tracker",
@@ -68,6 +95,7 @@ const liaisonManifest: ModuleManifest = {
   displayOrder: 9,
   status: "ACTIVE",
   rbacAdminRoute: "/liaison/settings/rbac",
+  entryPermission: "LIAISON_VIEW",
   scopeConfig: {
     supportedTypes: ["all", "projects"],
     defaultType: "all",
@@ -81,7 +109,22 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_ADMIN", name: "Liaison admin", description: "Module owner: everything, including masters and access settings.", isSystem: false },
   ],
   permissions: [
-    { code: "LIAISON_VIEW", name: "View liaison work", category: "VIEW", description: "View milestones, stages, tasks and registers in scope" },
+    { code: "LIAISON_VIEW", name: "Open Liaison Tracker", category: "VIEW", description: "Module entry. Given automatically with any page below" },
+
+    // Sidebar pages
+    { code: "LIAISON_DASHBOARD_VIEW", name: "View Dashboard", category: "VIEW" },
+    { code: "LIAISON_MILESTONE_VIEW", name: "View Milestones", category: "VIEW" },
+    { code: "LIAISON_APPROVALS_VIEW", name: "View Approvals", category: "VIEW" },
+    { code: "LIAISON_TIMELINE_VIEW", name: "View Timeline", category: "VIEW" },
+    { code: "LIAISON_PACK_VIEW", name: "View Pre Defined Templates", category: "VIEW" },
+    { code: "LIAISON_REPORT_VIEW", name: "View Activity Report", category: "VIEW" },
+    { code: "LIAISON_MASTERS_VIEW", name: "View Masters", category: "VIEW" },
+    { code: "LIAISON_TEMPLATE_VIEW", name: "View Saved routes", category: "VIEW" },
+    { code: "LIAISON_SETTINGS_VIEW", name: "View Settings", category: "VIEW" },
+    { code: "LIAISON_LEARNING_VIEW", name: "View Learning guide", category: "VIEW" },
+    { code: "LIAISON_PACK_CREATE", name: "Create Pre Defined Templates", category: "CREATE" },
+    { code: "LIAISON_PACK_DELETE", name: "Archive Pre Defined Templates", category: "DELETE", isSensitive: true },
+    { code: "LIAISON_SETTINGS_EDIT", name: "Edit Liaison settings", category: "CONFIGURE", isSensitive: true },
 
     // Milestones / cases
     { code: "LIAISON_CASE_CREATE", name: "Create milestones and cases", category: "CREATE" },
@@ -148,18 +191,45 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_MASTERS_DELETE", name: "Archive masters", category: "DELETE", isSensitive: true },
     { code: "LIAISON_MANAGE", name: "Access settings and module governance", category: "ADMINISTER", isSensitive: true },
   ],
+  // One row per sidebar page, in sidebar order and with the sidebar's labels (owner, 29 Dec 2026).
+  // Every row has its own view permission, so a tick on one row never depends on another.
+  // Letters, documents, payments, visits and risks have no row while the milestone page hides them
+  // (SHOW_REGISTERS in app/liaison/cases/[id]/page.tsx). Add their rows back with that section.
   submodules: [
     {
       code: "LIAISON_WORK",
-      name: "Milestones, stages and tasks",
+      name: "Liaison work",
       routePrefix: "/liaison",
       transactions: [
         {
+          code: "LIAISON_DASHBOARD",
+          name: "Dashboard",
+          description: "Liaison home page",
+          routePath: "/liaison",
+          actions: {
+            view: ["LIAISON_DASHBOARD_VIEW"],
+          },
+        },
+        {
+          code: "LIAISON_DAILY_TRACKER",
+          name: "Daily tracker",
+          description: "Daily work logs and their sub-tasks. Approve covers daily sheets, tasks and due date extensions",
+          routePath: "/liaison/daily-tracker",
+          actions: {
+            view: ["LIAISON_DAILY_TRACKER_VIEW"],
+            create: ["LIAISON_DAILY_TRACKER_CREATE", "LIAISON_TASK_CREATE"],
+            edit: ["LIAISON_DAILY_TRACKER_EDIT", "LIAISON_TASK_EDIT"],
+            delete: ["LIAISON_DAILY_TRACKER_DELETE", "LIAISON_TASK_DELETE"],
+            approve: ["LIAISON_DAILY_TRACKER_APPROVE", "LIAISON_EXTENSION_APPROVE", "LIAISON_TASK_APPROVE"],
+          },
+        },
+        {
           code: "LIAISON_CASES",
-          name: "Milestones / cases",
+          name: "Milestones",
+          description: "Milestone list, milestone page and project page. Approve covers closing a milestone",
           routePath: "/liaison/milestones",
           actions: {
-            view: ["LIAISON_VIEW"],
+            view: ["LIAISON_MILESTONE_VIEW"],
             create: ["LIAISON_CASE_CREATE"],
             edit: ["LIAISON_CASE_EDIT"],
             delete: ["LIAISON_CASE_DELETE"],
@@ -167,11 +237,12 @@ const liaisonManifest: ModuleManifest = {
           },
         },
         {
-          code: "LIAISON_STAGES",
-          name: "Milestone stages and approvals",
+          code: "LIAISON_APPROVALS",
+          name: "Approvals",
+          description: "Milestone stages: add, update, remove and approve",
           routePath: "/liaison/approvals",
           actions: {
-            view: ["LIAISON_VIEW"],
+            view: ["LIAISON_APPROVALS_VIEW"],
             create: ["LIAISON_STAGE_CREATE"],
             edit: ["LIAISON_STAGE_UPDATE"],
             delete: ["LIAISON_STAGE_DELETE"],
@@ -179,107 +250,79 @@ const liaisonManifest: ModuleManifest = {
           },
         },
         {
-          code: "LIAISON_DAILY_TRACKER",
-          name: "Daily work tracker and due date extensions",
-          routePath: "/liaison/daily-tracker",
+          code: "LIAISON_TIMELINE",
+          name: "Timeline",
+          description: "Milestones and stages on a calendar",
+          routePath: "/liaison/timeline",
           actions: {
-            view: ["LIAISON_DAILY_TRACKER_VIEW"],
-            create: ["LIAISON_DAILY_TRACKER_CREATE"],
-            edit: ["LIAISON_DAILY_TRACKER_EDIT"],
-            delete: ["LIAISON_DAILY_TRACKER_DELETE"],
-            approve: ["LIAISON_DAILY_TRACKER_APPROVE", "LIAISON_EXTENSION_APPROVE"],
+            view: ["LIAISON_TIMELINE_VIEW"],
+          },
+        },
+        {
+          code: "LIAISON_PACKS",
+          name: "Pre Defined Templates",
+          description: "Saved multi-milestone templates",
+          routePath: "/liaison/pre-defined-templates",
+          actions: {
+            view: ["LIAISON_PACK_VIEW"],
+            create: ["LIAISON_PACK_CREATE"],
+            delete: ["LIAISON_PACK_DELETE"],
           },
         },
         {
           code: "LIAISON_PERFORMANCE",
-          name: "User performance and workload",
+          name: "Performance",
+          description: "Everyone's scores and daily timeline, in the person's projects",
           routePath: "/liaison/performance",
           actions: {
             view: ["LIAISON_PERFORMANCE_VIEW"],
           },
         },
-      ],
-    },
-    {
-      code: "LIAISON_REGISTERS",
-      name: "Case registers",
-      routePrefix: "/liaison/cases",
-      transactions: [
-        {
-          code: "LIAISON_LETTERS",
-          name: "Letters register",
-          routePath: "/liaison/cases",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_LETTER_CREATE"],
-            edit: ["LIAISON_LETTER_EDIT"],
-            delete: ["LIAISON_LETTER_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_DOCUMENTS",
-          name: "Documents and files",
-          routePath: "/liaison/cases",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_DOC_UPLOAD"],
-            edit: ["LIAISON_DOC_EDIT"],
-            delete: ["LIAISON_DOC_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_PAYMENTS",
-          name: "Payments and fees",
-          routePath: "/liaison/cases",
-          isSensitive: true,
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_PAYMENT_RECORD"],
-            edit: ["LIAISON_PAYMENT_EDIT"],
-            delete: ["LIAISON_PAYMENT_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_FOLLOWUPS",
-          name: "Visits and follow-ups",
-          routePath: "/liaison/cases",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_FOLLOWUP"],
-            edit: ["LIAISON_FOLLOWUP_EDIT"],
-            delete: ["LIAISON_FOLLOWUP_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_RISKS",
-          name: "Risks register",
-          routePath: "/liaison/cases",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_RISK_CREATE"],
-            edit: ["LIAISON_RISK_EDIT"],
-            delete: ["LIAISON_RISK_DELETE"],
-          },
-        },
-      ],
-    },
-    {
-      code: "LIAISON_GOVERNANCE",
-      name: "Reports and recycle bin",
-      routePrefix: "/liaison/reports",
-      transactions: [
         {
           code: "LIAISON_REPORTS",
-          name: "Reports and timeline",
+          name: "Activity Report",
+          description: "Export covers the Excel buttons on every Liaison page",
           routePath: "/liaison/reports",
           actions: {
-            view: ["LIAISON_VIEW"],
+            view: ["LIAISON_REPORT_VIEW"],
             export: ["LIAISON_EXPORT"],
+          },
+        },
+      ],
+    },
+    {
+      code: "LIAISON_SETUP",
+      name: "Setup",
+      routePrefix: "/liaison/masters",
+      transactions: [
+        {
+          code: "LIAISON_MASTERS_PAGE",
+          name: "Masters",
+          description: "Projects, sub-projects, authorities, contacts, liaison types, statuses and priorities",
+          routePath: "/liaison/masters",
+          actions: {
+            view: ["LIAISON_MASTERS_VIEW"],
+            create: ["LIAISON_MASTERS_CREATE"],
+            edit: ["LIAISON_MASTERS"],
+            delete: ["LIAISON_MASTERS_DELETE"],
+          },
+        },
+        {
+          code: "LIAISON_TEMPLATES",
+          name: "Saved routes",
+          description: "Stage routes used to start a milestone",
+          routePath: "/liaison/masters/templates",
+          actions: {
+            view: ["LIAISON_TEMPLATE_VIEW"],
+            create: ["LIAISON_TEMPLATE_CREATE"],
+            edit: ["LIAISON_TEMPLATE_EDIT"],
+            delete: ["LIAISON_TEMPLATE_DELETE"],
           },
         },
         {
           code: "LIAISON_RECYCLE_BIN",
-          name: "Recycle bin and permanent purge",
+          name: "Recycle bin",
+          description: "View covers restoring. Delete removes records permanently",
           routePath: "/liaison/recycle-bin",
           isSensitive: true,
           actions: {
@@ -287,61 +330,52 @@ const liaisonManifest: ModuleManifest = {
             delete: ["LIAISON_PURGE"],
           },
         },
-      ],
-    },
-    {
-      code: "LIAISON_SETUP",
-      name: "Masters, saved routes and access",
-      routePrefix: "/liaison/masters",
-      transactions: [
         {
-          code: "LIAISON_TEMPLATES",
-          name: "Saved routes (templates)",
-          routePath: "/liaison/masters/templates",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_TEMPLATE_CREATE"],
-            edit: ["LIAISON_TEMPLATE_EDIT"],
-            delete: ["LIAISON_TEMPLATE_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_MASTER_DATA",
-          name: "Projects, sub-projects, authorities, contacts, liaison types",
-          routePath: "/liaison/masters",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_MASTERS_CREATE"],
-            edit: ["LIAISON_MASTERS"],
-            delete: ["LIAISON_MASTERS_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_REPORT_SCHEDULES",
-          name: "Email report schedules",
+          code: "LIAISON_SETTINGS_PAGE",
+          name: "Settings",
+          description: "Create covers email report schedules. Edit covers rules, workflows and working days",
           routePath: "/liaison/settings",
+          isSensitive: true,
           actions: {
-            view: ["LIAISON_REPORT_SCHEDULE"],
-            edit: ["LIAISON_REPORT_SCHEDULE"],
+            view: ["LIAISON_SETTINGS_VIEW"],
+            create: ["LIAISON_REPORT_SCHEDULE"],
+            edit: ["LIAISON_SETTINGS_EDIT"],
           },
         },
         {
-          code: "LIAISON_ACCESS",
-          name: "Settings and project access",
+          code: "LIAISON_RBAC",
+          name: "Access & roles",
+          description: "View gives full control of Liaison Tracker, including this page",
           routePath: "/liaison/settings/rbac",
           isSensitive: true,
           actions: {
             view: ["LIAISON_MANAGE"],
-            edit: ["LIAISON_MANAGE"],
+          },
+        },
+      ],
+    },
+    {
+      code: "LIAISON_HELP",
+      name: "Help",
+      routePrefix: "/liaison/learning",
+      transactions: [
+        {
+          code: "LIAISON_LEARNING",
+          name: "Learning guide",
+          description: "How to use Liaison Tracker",
+          routePath: "/liaison/learning",
+          actions: {
+            view: ["LIAISON_LEARNING_VIEW"],
           },
         },
       ],
     },
   ],
   defaultPolicies: {
-    STANDARD: ["LIAISON_VIEW", "LIAISON_DAILY_TRACKER_VIEW"],
+    STANDARD: ["LIAISON_VIEW", ...PAGES, "LIAISON_DAILY_TRACKER_VIEW"],
     LIAISON_EXECUTIVE: [
       "LIAISON_VIEW",
+      ...PAGES,
       "LIAISON_DAILY_TRACKER_VIEW",
       "LIAISON_DAILY_TRACKER_CREATE",
       "LIAISON_DAILY_TRACKER_EDIT",
@@ -359,6 +393,8 @@ const liaisonManifest: ModuleManifest = {
     ],
     LIAISON_MANAGER: [
       "LIAISON_VIEW",
+      ...PAGES,
+      "LIAISON_SETTINGS_VIEW",
       "LIAISON_DAILY_TRACKER_VIEW",
       "LIAISON_DAILY_TRACKER_CREATE",
       "LIAISON_DAILY_TRACKER_EDIT",

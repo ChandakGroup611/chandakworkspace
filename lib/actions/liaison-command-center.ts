@@ -164,7 +164,7 @@ export async function getLiaisonCommandCenterData(
     getModuleRole(user.id, "LIAISON"),
     isSuperAdmin(user.id),
     supabaseAdmin.from("user_master").select("full_name, email").eq("id", user.id).maybeSingle(),
-    canLiaison(user.id, "LIAISON_VIEW"),
+    Promise.all([canLiaison(user.id, "LIAISON_DASHBOARD_VIEW"), canLiaison(user.id, "LIAISON_REPORT_VIEW")]).then((r) => r.some(Boolean)),
     canLiaison(user.id, "LIAISON_CASE_CREATE"),
     canLiaison(user.id, "LIAISON_MANAGE"),
     readExtendedSettingsRaw(),

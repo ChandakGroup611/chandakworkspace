@@ -4,6 +4,7 @@ import { ErrorState } from "@/components/ui/feedback/States";
 import { DailyTrackerClient } from "@/components/liaison/DailyTrackerClient";
 import { getDailyTrackerData } from "@/lib/actions/liaison-daily";
 import { getLiaisonContext } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Daily work tracker · Liaison · Chandak Workspace" };
@@ -13,6 +14,7 @@ export default async function LiaisonDailyTrackerPage({
 }: {
   searchParams: Promise<{ date?: string; q?: string; projectId?: string; ownerId?: string; status?: string; priority?: string; sla?: string; entry?: string; kind?: string; link?: string }>;
 }) {
+  await requireLiaisonPage("LIAISON_DAILY_TRACKER_VIEW");
   const sp = await searchParams;
   const [res, ctx] = await Promise.all([getDailyTrackerData(sp.date), getLiaisonContext()]);
   if (!res.success) return <ErrorState message={res.error} />;

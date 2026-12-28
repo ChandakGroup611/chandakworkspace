@@ -12,12 +12,14 @@ import { getLiaisonContext, listLiaisonStageApprovals, listLiaisonTasks, listPen
 import { LIAISON_TASKS_ENABLED } from "@/lib/liaison/constants";
 import { listWorkflowApprovalRequests } from "@/lib/actions/liaison-daily";
 import { listPendingScheduleBatchRequests } from "@/lib/actions/liaison-schedule-batch";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Approvals · Liaison · Chandak Workspace" };
 
 /** Everything waiting for the signed-in user's decision: milestone stages before their task is made, and tasks before they are done. */
 export default async function LiaisonApprovalsPage({ searchParams }: { searchParams: Promise<{ review?: string; filter?: string }> }) {
+  await requireLiaisonPage("LIAISON_APPROVALS_VIEW");
   const sp = await searchParams;
   const [ctx, stages, tasks, wfRes, pendingMsRes, batchRes] = await Promise.all([
     getLiaisonContext(),

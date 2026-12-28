@@ -8,6 +8,7 @@ import type { SheetSpec } from "@/components/liaison/excel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonMaster, type MasterKind } from "@/lib/actions/liaison";
 import { listLiaisonPriorityMaster, listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison masters · Chandak Workspace" };
@@ -15,6 +16,7 @@ export const metadata = { title: "Liaison masters · Chandak Workspace" };
 const KINDS: MasterKind[] = ["projects", "sub_projects", "authorities", "contacts", "types"];
 
 export default async function LiaisonMastersPage() {
+  await requireLiaisonPage("LIAISON_MASTERS_VIEW");
   const [ctx, lookups, statusesRes, prioritiesRes, ...lists] = await Promise.all([
     getLiaisonContext(),
     getLiaisonLookups(),

@@ -9,11 +9,13 @@ import type { SheetSpec } from "@/components/liaison/excel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
 import { isProjectPackDescription } from "@/lib/liaison/project-pack";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Saved routes · Liaison · Chandak Workspace" };
 
 export default async function LiaisonTemplatesPage() {
+  await requireLiaisonPage("LIAISON_TEMPLATE_VIEW");
   const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonTemplates(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;

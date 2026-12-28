@@ -127,6 +127,7 @@ export function ActivityQuickUpdateModal({
       return;
     }
     toast.success(`Updated ${res.data.saved} open ${res.data.saved === 1 ? "activity" : "activities"}.`);
+    if (res.data.status_skipped) toast.info("Your role cannot change that milestone or stage status, so it stays as it was.");
     onOpenChange(false);
     onSaved?.();
   };

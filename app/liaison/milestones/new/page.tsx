@@ -4,6 +4,7 @@ import { BackButton } from "@/components/liaison/BackButton";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { MilestoneEditorPage } from "@/components/liaison/MilestoneEditorPage";
 import { getLiaisonContext, getLiaisonExtensionPolicyInfo, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Create milestone · Liaison · Chandak Workspace" };
@@ -13,6 +14,7 @@ export default async function NewLiaisonMilestonePage({
 }: {
   searchParams: Promise<{ project?: string; template?: string }>;
 }) {
+  await requireLiaisonPage("LIAISON_MILESTONE_VIEW");
   const sp = await searchParams;
   const [ctx, lookups, templates, extPolicy] = await Promise.all([
     getLiaisonContext(),
