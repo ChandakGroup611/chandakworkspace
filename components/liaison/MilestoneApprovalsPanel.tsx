@@ -72,7 +72,7 @@ export function MilestoneApprovalsPanel({
       if (!res.success) return void toast.error(res.error);
       toast.success(
         decision === "APPROVED"
-          ? `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} approved as v1 Baseline`
+          ? `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} approved. L1 approvals move on to L2; v1 is made after L2.${res.data.skipped ? ` ${res.data.skipped} skipped (not yours to approve at this level).` : ""}`
           : `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} sent back to Draft`
       );
       setNote("");
@@ -165,7 +165,7 @@ export function MilestoneApprovalsPanel({
                 </td>
                 <td className="px-3 py-3 text-subtle">{m.created_by_name}</td>
                 <td className="px-4 py-3">
-                  <AppBadge variant="warning">Pending approval</AppBadge>
+                  <AppBadge variant="warning">{m.approval_level === 2 ? "Waiting for L2" : "Waiting for L1"}</AppBadge>
                 </td>
               </tr>
             ))}
