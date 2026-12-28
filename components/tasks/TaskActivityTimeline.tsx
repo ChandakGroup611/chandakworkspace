@@ -2,7 +2,6 @@
 
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import React, { useState, useEffect } from "react";
-import { AppCard } from "@/components/ui/AppCard";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { Activity, Clock, CheckSquare, Edit, MessageSquare, AlertCircle, Paperclip, CalendarDays } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
@@ -17,6 +16,7 @@ export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskI
   const [logs, setLogs] = useState<any[]>([]);
   const [statuses, setStatuses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("all");
 
   useEffect(() => {
     async function fetchLogs() {
@@ -143,49 +143,82 @@ export default function TaskActivityTimeline({ taskId, refreshKey = 0 }: { taskI
     }
   };
 
-  return (
-    <AppCard className={`p-5 space-y-4 border-smooth theme-card-structural shadow-sm`}>
-      <div className="flex items-center gap-2 border-b pb-3 mb-4 border-border dark:border-border">
-        <Clock className={`h-4 w-4 text-theme-icon`} />
-        <h3 className={`text-sm font-bold tracking-tight ${"text-foreground"}`}>Activity timeline</h3>
-      </div>
+  const FILTERS: { id: string; label: string; match: (a: string) => boolean }[] = [
+    { id: 'all', label: 'All', match: () => true },
+    { id: 'updates', label: 'Updates', match: (a) => a === 'COMMENT' || a === 'STATUS_CHANGE' || a === 'DEPARTMENT_CHANGE' },
+    { id: 'people', label: 'People', match: (a) => a === 'WATCHERS_CHANGE' || a === 'ASSIGNMENT_CHANGE' },
+    { id: 'files', label: 'Files', match: (a) => a.startsWith('ATTACHMENT_') },
+    { id: 'dates', label: 'Dates', match: (a) => a === 'DATE_EXTENDED' },
+  ];
+  const isDetail = (a: string) => !FILTERS.slice(1).some((f) => f.match(a));
+  const allFilters = [...FILTERS.slice(0, 2), { id: 'details', label: 'Details', match: isDetail }, ...FILTERS.slice(2)];
+  const active = allFilters.find((f) => f.id === filter) || allFilters[0];
+  const shown = logs.filter((l) => active.match(String(l.action || '')));
+  const timeOf = (iso: string) =>
+    new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+  const days: { day: string; items: any[] }[] = [];
+  for (const l of shown) {
+    const d = formatDate(l.created_at);
+    const last = days[days.length - 1];
+    if (last && last.day === d) last.items.push(l);
+    else days.push({ day: d, items: [l] });
+  }
 
+  return (
+    <div className="space-y-3">
       {loading ? (
         <div className="flex py-8 w-full items-center justify-center"><ChandakLoader size="sm" subtitle="Loading timeline…" /></div>
       ) : (
-        <div className="relative border-l border-border dark:border-border ml-3 space-y-6">
-          {logs.map((log, idx) => (
-            <div key={log.id || idx} className="relative pl-6 animate-in fade-in slide-in-from-bottom-2">
-              <span className={`absolute -left-3.5 top-0.5 h-7 w-7 rounded-full border-4 flex items-center justify-center ${ "theme-card-structural border-border shadow-sm" }`}>
-                {getActionIcon(log.action)}
-              </span>
-              <div className={`p-3 rounded-xl border ${
-                "bg-elevated/50 border-border"
-              }`}>
-                <p className={`text-xs text-foreground`}>
-                  <strong className={"text-theme-icon"}>
-                    {log.actor?.full_name || 'System Administrator'}
-                  </strong> {getActionText(log)}
-                </p>
-                {(log.action === 'COMMENT' || log.action === 'STATUS_CHANGE') && log.new_state?.message && (
-                  <div className={`mt-2 p-2 rounded-md text-xs ${ "theme-card-structural text-muted" }`}>
-                    <SafeHtml html={log.new_state.message} />
-                  </div>
-                )}
-                <span className="text-xs text-muted font-mono mt-1 block">
-                  {formatDateTime(log.created_at)}
-                </span>
-              </div>
+        <>
+          <div role="group" aria-label="Filter activity" className="flex flex-wrap gap-1.5">
+            {allFilters.map((f) => {
+              const n = logs.filter((l) => f.match(String(l.action || ''))).length;
+              const on = f.id === active.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setFilter(f.id)}
+                  className={`inline-flex h-7 items-center rounded-full border px-3 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? 'border-primary bg-primary font-semibold text-primary-foreground' : 'border-border bg-surface text-subtle hover:bg-surface-hover'}`}
+                >
+                  {f.label} {n}
+                </button>
+              );
+            })}
+          </div>
+          {days.map((g) => (
+            <div key={g.day}>
+              <div className="pb-1 pt-2 text-[12px] font-semibold text-muted">{g.day}</div>
+              <ul className="divide-y divide-border/60">
+                {g.items.map((log, idx) => (
+                  <li key={log.id || idx} className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-2.5 py-2">
+                    <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-sunken [&>svg]:h-3.5 [&>svg]:w-3.5">
+                      {getActionIcon(log.action)}
+                    </span>
+                    <div className="min-w-0 pt-1 text-[13px] leading-relaxed text-foreground">
+                      <strong className="font-semibold text-heading">{log.actor?.full_name || 'System'}</strong> {getActionText(log)}
+                      {(log.action === 'COMMENT' || log.action === 'STATUS_CHANGE') && log.new_state?.message && (
+                        <div className="mt-1.5 rounded-lg border border-border bg-sunken px-3 py-2 text-[13px] text-foreground">
+                          <SafeHtml html={log.new_state.message} />
+                        </div>
+                      )}
+                    </div>
+                    <span className="whitespace-nowrap pt-1 text-[12px] text-muted" title={formatDateTime(log.created_at)}>
+                      {timeOf(log.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
-          {logs.length === 0 && !loading && (
-            <div className="text-center py-6 text-xs text-muted italic">
-              No activity found for this task yet.
+          {shown.length === 0 && (
+            <div className="py-6 text-center text-[13px] text-muted">
+              {logs.length === 0 ? 'No activity on this task yet.' : 'Nothing of this kind yet.'}
             </div>
           )}
-        </div>
+        </>
       )}
-    </AppCard>
+    </div>
   );
 }
-

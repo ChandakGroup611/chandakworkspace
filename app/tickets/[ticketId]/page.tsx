@@ -11,7 +11,7 @@ import { ArrowLeft, Pencil, ShieldAlert, Eye } from "lucide-react";
 import Link from "next/link";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppCard } from "@/components/ui/AppCard";
-import { StatusBadge, PriorityIndicator } from "@/components/ui/data";
+import { StatusBadge } from "@/components/ui/data";
 import { EmptyState } from "@/components/ui/feedback/States";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import DOMPurify from 'dompurify';
@@ -196,7 +196,7 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
                   className={BACK_BUTTON_CLASS}
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden />
-                  Back to Reports
+                  Back to reports
                 </button>
                 <span aria-hidden className="text-muted">/</span>
                 <Link href="/tickets/reports" onClick={() => markReturningBack("/tickets/reports")} className="font-semibold text-primary transition-colors hover:underline">
@@ -221,7 +221,7 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
                   className={BACK_BUTTON_CLASS}
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden />
-                  Back to Tickets
+                  Back to tickets
                 </button>
                 <span aria-hidden className="text-muted">/</span>
                 <Link href="/tickets" onClick={() => markReturningBack("/tickets")} className="font-medium text-muted transition-colors hover:text-foreground">All tickets</Link>
@@ -242,10 +242,7 @@ function TicketDetailsContent({ ticketId }: { ticketId: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[12px] font-semibold text-accent-soft-text">{ticketData.id}</span>
           <StatusBadge status={ticketData.statusObj?.name || null} />
-          {ticketData.priorityObj?.name && <PriorityIndicator priority={ticketData.priorityObj.name} className="text-[12.5px] text-subtle" />}
-          <span className="text-[12.5px] text-muted">
-            {scopeName ? `${scopeName} · ` : ""}{ticketData.departmentObj?.name || "No department"}
-          </span>
+          {scopeName && <span className="text-[12.5px] text-muted">{scopeName}</span>}
           {isViewMode && (
             <Link
               href={`/tickets/${ticketData.dbId}`}

@@ -17,7 +17,7 @@ import { fetchAssignees } from "@/lib/actions/users";
 import { updateTicketDetails, extendTicketDueDate, fetchTicketRelations, linkTicket, searchTickets, fetchTicketComments, addTicketRemark, fetchTicketAuditLogs, convertTicketToRequirement } from "@/lib/actions/tickets";
 import { EnterpriseUploader } from "@/components/ui/EnterpriseUploader";
 import { AppButton } from "@/components/ui/AppButton";
-import { formatDate, formatDateTime } from "@/components/ui/data";
+import { formatDate, formatDateTime, PriorityIndicator } from "@/components/ui/data";
 import { toISTDateString, todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -430,11 +430,7 @@ export function TicketWorkspaceConsole({
   const slaTone = slaStatus === "BREACHED" ? "late" : slaStatus === "MET" ? "done" : slaPercent < 25 ? "soon" : "ok";
   const slaText = slaTimeRemaining ? slaTimeRemaining.replace("SLA BREACHED", "Breached").replace("SLA MET", "Met").replace(" remaining", " left") : "Working out…";
   const factStrip = (
-    <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4 lg:grid-cols-[1.2fr_1fr_1fr_1fr_1.6fr] [&>div]:min-w-0">
-      <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
-        <span className="text-[12px] text-muted">Raised by</span>
-        <span className="truncate text-[14px] font-semibold text-foreground">{ticket.creator?.full_name || "System"}</span>
-      </div>
+    <div className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-3 lg:grid-cols-[1.2fr_1fr_1fr_1.8fr] [&>div]:min-w-0">
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Assignee</span>
         {heroAssignee ? (
@@ -448,13 +444,13 @@ export function TicketWorkspaceConsole({
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Priority</span>
-        <span className="truncate text-[14px] font-semibold text-foreground">{heroPriority}</span>
+        {heroPriority === "Not set" ? <span className="text-[14px] font-semibold text-muted">Not set</span> : <PriorityIndicator priority={heroPriority} className="text-[14px] font-semibold" />}
       </div>
       <div className="flex flex-col gap-1.5 bg-surface px-4 py-3 sm:px-5">
         <span className="text-[12px] text-muted">Department</span>
         <span className={`truncate text-[14px] font-semibold ${heroDept ? "text-foreground" : "text-muted"}`}>{heroDept || "Not set"}</span>
       </div>
-      <div className={`col-span-2 flex flex-col justify-center gap-2 px-4 py-3 sm:col-span-4 sm:px-5 lg:col-span-1 ${slaTone === "late" ? "bg-danger-soft" : slaTone === "soon" ? "bg-warning-soft" : "bg-surface"}`}>
+      <div className={`col-span-2 flex flex-col justify-center gap-2 px-4 py-3 sm:col-span-3 sm:px-5 lg:col-span-1 ${slaTone === "late" ? "bg-danger-soft" : slaTone === "soon" ? "bg-warning-soft" : "bg-surface"}`}>
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12px] text-muted">SLA</span>
           <span className={`text-[12.5px] font-bold ${slaTone === "late" ? "text-danger-text" : slaTone === "soon" ? "text-warning-text" : slaTone === "done" ? "text-success-text" : "text-foreground"}`}>{slaText}</span>
@@ -462,8 +458,7 @@ export function TicketWorkspaceConsole({
         <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="img" aria-label={`SLA: ${slaText}`}>
           <div className={`h-full rounded-full transition-[width] duration-700 ${slaTone === "late" ? "bg-danger" : slaTone === "soon" ? "bg-warning" : slaTone === "done" ? "bg-success" : "bg-primary"}`} style={{ width: `${slaTone === "late" || slaTone === "done" ? 100 : Math.max(4, 100 - slaPercent)}%` }} />
         </div>
-        <div className="flex justify-between gap-2 text-[11.5px] text-muted">
-          <span>Raised {ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span>
+        <div className="flex justify-end gap-2 text-[11.5px] text-muted">
           <span className="inline-flex items-center gap-1">
             Due {ticket.due_date ? formatDate(ticket.due_date) : "not set"}
             {(() => {
@@ -531,11 +526,11 @@ export function TicketWorkspaceConsole({
         }}
       />
 
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-5">
-      <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+      <div className="flex flex-col gap-4 lg:gap-5">
+      <div className="contents">
 
       {/* 3. Post an update: status, priority and remark (1 Dec 2026) */}
-      <div className="order-1 lg:order-none">
+      <div className="order-1 lg:order-2">
       <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-border bg-surface px-4 py-3 sm:px-5">
           <h3 className="text-[15px] font-semibold text-heading">Post an update</h3>
@@ -570,7 +565,7 @@ export function TicketWorkspaceConsole({
                 >
                   <option value="" disabled>Select priority</option>
                   {priorities.map((p: any) => (
-                    <option key={p.id} value={p.id}>{p.name || p.priority_name}</option>
+                    <option key={p.id} value={p.id}>{(() => { const t = String(p.name || p.priority_name || ""); return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t; })()}</option>
                   ))}
                 </select>
               ) : (
@@ -768,7 +763,7 @@ export function TicketWorkspaceConsole({
       </Dialog>
 
       {/* 4. Activity, checklist, attachments, chat, time logs, links */}
-      <div className="order-4 lg:order-none">
+      <div className="order-4 lg:order-3">
       <AppCard className="overflow-hidden border border-border p-0 shadow-xs">
         <div className="p-5">
           <div role="tablist" aria-label="Ticket details" className="hide-scrollbar -mx-5 -mt-5 mb-2 flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border px-5">
@@ -998,11 +993,11 @@ export function TicketWorkspaceConsole({
       </AppCard>
       </div>
       </div>
-      <aside aria-label="Ticket people, schedule and classification" className="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:sticky lg:top-4">
+      <aside aria-label="Ticket people, schedule and classification" className="order-3 grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 lg:order-1 lg:grid-cols-3">
         <section aria-label="People" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
-          <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">People</h3>
+          <h3 className="mb-0.5 text-[14px] font-semibold text-heading">People</h3>
           <div className="divide-y divide-border">
-            <div className={railRow}><span className={railLabel}>Raised by</span><span className="truncate">{ticket.creator?.full_name || "System"}</span></div>
+            <div className={railRow}><span className={railLabel}>Raised by</span><span className="flex min-w-0 flex-col items-end text-right"><span className="max-w-full truncate">{ticket.creator?.full_name || "System"}</span>{ticket.created_at && <span className="whitespace-nowrap text-[12px] text-muted">{formatDateTime(ticket.created_at)}</span>}</span></div>
             <div className={railRow}><label htmlFor="tk-assignee" className={railLabel}>Executive</label>
               <select
                 id="tk-assignee"
@@ -1028,7 +1023,7 @@ export function TicketWorkspaceConsole({
           </div>
         </section>
         <section aria-label="Schedule" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
-          <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Schedule</h3>
+          <h3 className="mb-0.5 text-[14px] font-semibold text-heading">Schedule</h3>
           {(() => {
             const extInfo = extractDateExtension(ticket);
             const isAlreadyExtended = Boolean(extInfo?.isExtended);
@@ -1054,7 +1049,6 @@ export function TicketWorkspaceConsole({
 
             return (
               <div className="divide-y divide-border">
-                <div className={railRow}><span className={railLabel}>Raised on</span><span className="whitespace-nowrap text-[13px]">{ticket.created_at ? formatDateTime(ticket.created_at) : "—"}</span></div>
                 <div className={railRow}>
                   <label htmlFor="tk-due" className={railLabel}>
                     {isAlreadyExtended ? "Original due date" : "Due date"}
@@ -1263,7 +1257,7 @@ export function TicketWorkspaceConsole({
           })()}
         </section>
         <section aria-label="Classification" className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
-          <h3 className="mb-0.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Classification</h3>
+          <h3 className="mb-0.5 text-[14px] font-semibold text-heading">Classification</h3>
           <div className="divide-y divide-border">
             <div className={railRow}><label htmlFor="tk-dept" className={railLabel}>Department</label>
               <select id="tk-dept" value={pendingChanges.department_id !== undefined ? pendingChanges.department_id : defaultDeptId} onChange={(e) => handleFieldUpdate({ department_id: e.target.value })} disabled={isClassificationLocked} className={railSelect}>
