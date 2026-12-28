@@ -1335,7 +1335,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                     </div>
                   ) : null}
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {(detail.can_stage_approve || detail.can_approve) && waitingApproval && !closed && !s.task_id && !s.plan_status && (
+                    {detail.can_stage_approve && waitingApproval && !closed && !s.task_id && !s.plan_status && (
                       <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, description: `"${s.name}" can then be marked done.`, confirmLabel: "Approve" })) act(s.id, { approve: true }, `Stage ${s.seq} approved`); }}>
                         Approve
                       </AppButton>

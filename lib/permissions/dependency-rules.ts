@@ -209,16 +209,18 @@ export function getDefaultActiveScopeForManifest(manifest: ModuleManifest): Data
 
 /**
  * Returns which CRUD checkboxes MUST be disabled in UI for a given transaction row.
+ * A row without access stays clickable: ticking any action turns the row and its View on
+ * (see updateDraftRowAction). Actions the row does not have are
+ * disabled, and so is a row with no View of its own (its codes come from other rows).
  */
-export function getDisabledActionsForRow(row: Pick<TransactionMatrixRow, "scope" | "view" | "supportedActions">): Record<CrudActionKey, boolean> {
-  const noAccess = isNoAccessScope(row.scope);
+export function getDisabledActionsForRow(row: Pick<TransactionMatrixRow, "supportedActions">): Record<CrudActionKey, boolean> {
   return {
-    view: noAccess || !row.supportedActions.view,
-    create: noAccess || !row.view || !row.supportedActions.create,
-    edit: noAccess || !row.view || !row.supportedActions.edit,
-    delete: noAccess || !row.view || !row.supportedActions.delete,
-    approve: noAccess || !row.view || !row.supportedActions.approve,
-    export: noAccess || !row.view || !row.supportedActions.export,
+    view: !row.supportedActions.view,
+    create: !row.supportedActions.view || !row.supportedActions.create,
+    edit: !row.supportedActions.view || !row.supportedActions.edit,
+    delete: !row.supportedActions.view || !row.supportedActions.delete,
+    approve: !row.supportedActions.view || !row.supportedActions.approve,
+    export: !row.supportedActions.view || !row.supportedActions.export,
   };
 }
 
@@ -271,18 +273,23 @@ export function normalizeTransactionRow(row: TransactionMatrixRow): TransactionM
 
 /**
  * Applies a single user interaction cleanly on a transaction row.
+ * Ticking Create, Edit, Delete, Approve or Export ticks View too, and a "No Access" row takes
+ * `activeScope`. Unticking View clears the rest.
  */
 export function updateTransactionRowAction(
   row: TransactionMatrixRow,
   action: CrudActionKey,
-  checked: boolean
+  checked: boolean,
+  activeScope: DataScopeCode = "ALL"
 ): TransactionMatrixRow {
-  if (isNoAccessScope(row.scope)) {
+  if (isNoAccessScope(row.scope) && (!checked || !row.supportedActions[action] || activeScope === "NONE")) {
     return normalizeTransactionRow({ ...row, scope: "NONE" });
   }
+  const scope = isNoAccessScope(row.scope) ? activeScope : row.scope;
   if (action === "view") {
     return normalizeTransactionRow({
       ...row,
+      scope,
       view: checked,
       ...(checked
         ? {}
@@ -295,14 +302,42 @@ export function updateTransactionRowAction(
           }),
     });
   }
-  // Dependent mutations cannot be turned ON when View is OFF
-  if (checked && !row.view) {
-    return normalizeTransactionRow(row);
-  }
+  // No action works without View, so ticking one ticks View
   return normalizeTransactionRow({
     ...row,
+    scope,
+    view: row.view || (checked && row.supportedActions[action]),
     [action]: checked,
   });
+}
+
+/**
+ * Applies one tick on a matrix row inside the whole draft. Ticking a row in a switched-off group
+ * switches the group on; its other rows stay without access.
+ */
+export function updateDraftRowAction(
+  draft: ModuleMatrixDraft,
+  subModuleCode: string,
+  transactionCode: string,
+  action: CrudActionKey,
+  checked: boolean
+): ModuleMatrixDraft {
+  if (!draft.enabled) return draft;
+  const activeScope: DataScopeCode = isNoAccessScope(draft.defaultScope) ? "ALL" : draft.defaultScope;
+  return {
+    ...draft,
+    subModules: draft.subModules.map((sub) => {
+      if (sub.subModuleCode !== subModuleCode) return sub;
+      const transactions = sub.transactions.map((tx) =>
+        tx.transactionCode === transactionCode
+          ? updateTransactionRowAction(tx, action, checked, activeScope)
+          : sub.enabled
+            ? tx
+            : normalizeTransactionRow({ ...tx, scope: "NONE" })
+      );
+      return { ...sub, enabled: sub.enabled || transactions.some((tx) => tx.view), transactions };
+    }),
+  };
 }
 
 export function updateTransactionRowScope(
