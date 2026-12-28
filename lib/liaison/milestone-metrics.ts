@@ -55,7 +55,8 @@ export function getMilestoneWindow(row: MilestoneDateFields): {
   days: number | null;
 } {
   const start = row.start_date || row.original_start_date || null;
-  const end = row.forecast_end || row.end_date || row.target_date || row.original_end_date || null;
+  // The milestone's own dates, not the stage roll-up: stages can run past it, and the Days column must show the milestone's planned length (28 Dec 2026).
+  const end = row.end_date || row.target_date || row.original_end_date || null;
   const days = start && end && end >= start ? diffCalendarDays(start, end) : null;
   return { start, end, days };
 }
@@ -66,6 +67,10 @@ export function getMilestoneExtensionInfo(row: MilestoneDateFields): {
   extendedDate: string | null;
   extendedDays: number;
 } {
+  // Before final approval the dates are still being planned: a changed date is the plan, not an extension (28 Dec 2026).
+  if (String(row.approval_status || "APPROVED").toUpperCase() !== "APPROVED") {
+    return { isExtended: false, extendedDate: null, extendedDays: 0 };
+  }
   const explicitDays = Number(row.extended_days || 0);
   const explicitCount = Number(row.extension_count || 0);
   const activeEnd = row.extended_end_date || row.end_date || row.target_date || null;

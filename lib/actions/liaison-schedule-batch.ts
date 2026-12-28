@@ -589,6 +589,58 @@ export async function decideScheduleBatchRequest(
     return ok({ status: decisionLabel });
   }
 
+  // Multi-level approval (28 Dec 2026): an approval at L1 only hands the request on to L2.
+  // Dates, extensions and the new version are applied only when the last level approves.
+  {
+    const { data: stepRows } = await supabaseAdmin
+      .from("liaison_approval_step_logs")
+      .select("id, step_seq, approver_id, decision")
+      .eq("request_id", requestId)
+      .order("step_seq", { ascending: true });
+    const ordered = stepRows || [];
+    const curSeq = Number(reqRow.current_step_seq || 1);
+    const curIdx = ordered.findIndex((st) => Number(st.step_seq) === curSeq);
+    const cur = curIdx >= 0 ? ordered[curIdx] : null;
+    const next = curIdx >= 0 ? ordered[curIdx + 1] : null;
+    if (cur) {
+      await supabaseAdmin
+        .from("liaison_approval_step_logs")
+        .update({ decision: "Approved", note: cleanNote || null, decided_by: ctx.userId, decided_at: nowIso })
+        .eq("id", cur.id);
+    }
+    if (next) {
+      await supabaseAdmin.from("liaison_approval_step_logs").update({ decision: "Pending" }).eq("id", next.id);
+      await supabaseAdmin
+        .from("liaison_approval_requests")
+        .update({
+          current_step_seq: Number(next.step_seq),
+          current_approver_id: next.approver_id || null,
+          ...(typeof approvedTriggerDays === "number" ? { payload_json: { ...p, trigger_requested_days: Math.max(1, approvedTriggerDays) } } : {}),
+          updated_at: nowIso,
+        })
+        .eq("id", requestId);
+      if (next.approver_id) {
+        try {
+          const { dispatchNotification } = await import("@/lib/actions/notifications");
+          await dispatchNotification(
+            String(next.approver_id),
+            `Schedule revision waiting for your approval: ${p.project_name} (v${p.target_version_no})`,
+            `${ctx.name} approved level ${curSeq}. The schedule revision for ${p.project_name} now needs your decision.`,
+            "/liaison/approvals",
+            "LIAISON",
+            "LIAISON_EXTENSION_REQUESTED",
+            { project_name: p.project_name, version: `v${p.target_version_no}`, approver_name: ctx.name, milestone_count: String(p.items?.length || 0) }
+          );
+        } catch {
+          // Non-blocking notification
+        }
+      }
+      revalidatePath("/liaison/approvals");
+      revalidatePath(`/liaison/projects/${p.project_id}/schedule`);
+      return ok({ status: `Approved at level ${curSeq}, sent to level ${Number(next.step_seq)}` });
+    }
+  }
+
   // Recompute exact cascade server-side with approver's final trigger days
   const computed = computeCascadeChain(
     p.items || [],
