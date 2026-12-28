@@ -32,7 +32,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const canDelete = ctx.data.permissions.includes("LIAISON_CASE_DELETE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const canSavePack = ctx.data.permissions.includes("LIAISON_PACK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
-  // One way to start one: the full planner (saved route, stages, approvers). Old "?new=1" links go there.
+  // One way to start one: the full planner (Pre Defined Template, stages, approvers). Old "?new=1" links go there.
   if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""));
   const today = todayIST();
   const status = sp.status || "all";
@@ -98,7 +98,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface">
-          <EmptyState title="No milestones yet" description={canCreate ? "Create a milestone and plan its stages, or start from a saved route." : "Milestones your manager creates show up here."} />
+          <EmptyState title="No milestones yet" description={canCreate ? "Create a milestone and plan its stages, or start from a Pre Defined Template." : "Milestones your manager creates show up here."} />
         </div>
       ) : (
         <MilestoneCloneClient

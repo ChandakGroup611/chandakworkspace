@@ -4,7 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Archive, ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Layers, Loader2, Search, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
@@ -28,19 +28,15 @@ import { parseProjectPack, projectPackSummaryText } from "@/lib/liaison/project-
 type Opt = { id: string; name: string };
 
 export function TemplatesClient({
-  mode = "routes",
   templates,
   canCreate,
-  canEdit,
   canArchive,
   types,
   projects = [],
   pageHeader,
 }: {
-  mode?: "routes" | "packs";
   templates: TemplateDetail[];
   canCreate: boolean;
-  canEdit: boolean;
   canArchive: boolean;
   types: Opt[];
   projects?: Opt[];
@@ -51,7 +47,6 @@ export function TemplatesClient({
     exportAction?: React.ReactNode;
   };
 }) {
-  const isPacks = mode === "packs";
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState("");
@@ -134,7 +129,7 @@ export function TemplatesClient({
     start(async () => {
       const res = await archiveLiaisonTemplate(t.id);
       if (!res.success) return void toast.error(res.error);
-      toast.success(isPacks ? "Pre Defined Template archived" : "Saved route archived");
+      toast.success("Pre Defined Template archived");
       router.refresh();
     });
   }
@@ -149,7 +144,7 @@ export function TemplatesClient({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {pageHeader.exportAction}
-              {isPacks && canCreate && projects.length > 0 && (
+              {canCreate && projects.length > 0 && (
                 <AppButton
                   type="button"
                   variant="primary"
@@ -166,40 +161,36 @@ export function TemplatesClient({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
         <label className="relative min-w-[200px] flex-1">
-          <span className="sr-only">{isPacks ? "Search Pre Defined Templates" : "Search saved routes"}</span>
+          <span className="sr-only">Search Pre Defined Templates</span>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <input
-            id={isPacks ? "templates-pack-search" : "templates-route-search"}
+            id="templates-pack-search"
             name="q"
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={isPacks ? "Search Pre Defined Templates" : "Search saved routes or type"}
+            placeholder="Search Pre Defined Templates"
             className="h-[var(--control-h,36px)] w-full rounded-[var(--radius-button)] border border-border bg-surface pl-8 pr-3 text-[13.5px] text-foreground focus:border-primary focus:outline-none"
           />
         </label>
         <span className="shrink-0 px-1 text-[12.5px] font-medium text-muted tabular-nums">
-          {shown.length} of {templates.length} {isPacks ? "template" : "route"}{templates.length === 1 ? "" : "s"}
+          {shown.length} of {templates.length} template{templates.length === 1 ? "" : "s"}
         </span>
       </div>
       {!templates.length ? (
         <div className="rounded-xl border border-border bg-surface">
           <EmptyState
-            title={isPacks ? "No Pre Defined Templates yet" : "No saved routes yet"}
+            title="No Pre Defined Templates yet"
             description={
-              isPacks
-                ? canCreate
-                  ? "Save a project's timeline milestones (and their nested stages) once, then reuse it on any new project."
-                  : "Ask your liaison admin to save a project timeline template."
-                : canCreate
-                  ? "Save the stages an approval usually goes through. On Create milestone, pick it to fill the stages in one go."
-                  : "Ask your liaison admin to add one."
+              canCreate
+                ? "Save a project's timeline milestones (and their nested stages) once, then reuse it on any new project."
+                : "Ask your liaison admin to save a project timeline template."
             }
           />
         </div>
       ) : !shown.length ? (
         <div className="rounded-xl border border-border bg-surface">
-          <EmptyState compact title="No saved routes match" description="Try another search term." />
+          <EmptyState compact title="No Pre Defined Templates match" description="Try another search term." />
         </div>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
@@ -211,13 +202,7 @@ export function TemplatesClient({
               <li key={t.id} className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    {canEdit && !pack ? (
-                      <Link href={`/liaison/masters/templates/${t.id}`} className="text-[15px] font-semibold text-heading hover:text-primary hover:underline">
-                        {t.name}
-                      </Link>
-                    ) : (
-                      <p className="text-[15px] font-semibold text-heading">{t.name}</p>
-                    )}
+                    <p className="text-[15px] font-semibold text-heading">{t.name}</p>
                     <p className="text-[12.5px] text-muted">
                       {[pack ? "Multi-milestone template" : t.liaison_type_id ? typeName.get(t.liaison_type_id) : "Any type", t.is_active ? null : "Not offered"].filter(Boolean).join(" · ")}
                     </p>
@@ -228,29 +213,18 @@ export function TemplatesClient({
                         {packSummary}
                       </span>
                     )}
-                    {canEdit && !pack && (
-                      <Link href={`/liaison/masters/templates/${t.id}`} aria-label={`Edit ${t.name}`} className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground sm:h-9 sm:w-9">
-                        <Pencil className="h-4 w-4" />
-                      </Link>
-                    )}
                     {canArchive && (
                       <AppButton
                         size="sm"
                         variant="ghost"
-                        aria-label={`${isPacks ? "Delete" : "Archive"} ${t.name}`}
-                        title={isPacks ? `Delete ${t.name}` : `Archive ${t.name}`}
+                        aria-label={`Delete ${t.name}`}
+                        title={`Delete ${t.name}`}
                         disabled={pending}
                         onClick={() => archive(t)}
-                        className={isPacks ? "gap-1 text-danger-text hover:bg-danger-soft/50" : ""}
+                        className="gap-1 text-danger-text hover:bg-danger-soft/50"
                       >
-                        {isPacks ? (
-                          <>
-                            <Trash2 className="h-4 w-4" aria-hidden />
-                            <span className="hidden sm:inline">Delete</span>
-                          </>
-                        ) : (
-                          <Archive className="h-4 w-4" aria-hidden />
-                        )}
+                        <Trash2 className="h-4 w-4" aria-hidden />
+                        <span className="hidden sm:inline">Delete</span>
                       </AppButton>
                     )}
                   </div>

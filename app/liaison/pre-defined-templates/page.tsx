@@ -72,10 +72,8 @@ export default async function LiaisonPreDefinedTemplatesPage() {
   return (
     <div className="space-y-3 pb-6">
       <TemplatesClient
-        mode="packs"
         templates={packTemplates}
         canCreate={res.data.can_create_pack}
-        canEdit={res.data.can_edit}
         canArchive={res.data.can_delete_pack}
         types={types}
         projects={projects}

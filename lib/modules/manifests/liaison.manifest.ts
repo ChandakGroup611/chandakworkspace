@@ -15,7 +15,6 @@ const ALL = [
   "LIAISON_PACK_VIEW",
   "LIAISON_REPORT_VIEW",
   "LIAISON_MASTERS_VIEW",
-  "LIAISON_TEMPLATE_VIEW",
   "LIAISON_SETTINGS_VIEW",
   "LIAISON_LEARNING_VIEW",
   "LIAISON_PACK_CREATE",
@@ -59,14 +58,11 @@ const ALL = [
   "LIAISON_RISK_CREATE",
   "LIAISON_RISK_EDIT",
   "LIAISON_RISK_DELETE",
-  // Governance, masters & templates
+  // Governance & masters
   "LIAISON_EXPORT",
   "LIAISON_REPORT_SCHEDULE",
   "LIAISON_DELETE",
   "LIAISON_PURGE",
-  "LIAISON_TEMPLATE_CREATE",
-  "LIAISON_TEMPLATE_EDIT",
-  "LIAISON_TEMPLATE_DELETE",
   "LIAISON_MASTERS_CREATE",
   "LIAISON_MASTERS",
   "LIAISON_MASTERS_DELETE",
@@ -82,7 +78,6 @@ const PAGES = [
   "LIAISON_PACK_VIEW",
   "LIAISON_REPORT_VIEW",
   "LIAISON_MASTERS_VIEW",
-  "LIAISON_TEMPLATE_VIEW",
   "LIAISON_LEARNING_VIEW",
 ];
 
@@ -119,7 +114,6 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_PACK_VIEW", name: "View Pre Defined Templates", category: "VIEW" },
     { code: "LIAISON_REPORT_VIEW", name: "View Activity Report", category: "VIEW" },
     { code: "LIAISON_MASTERS_VIEW", name: "View Masters", category: "VIEW" },
-    { code: "LIAISON_TEMPLATE_VIEW", name: "View Saved routes", category: "VIEW" },
     { code: "LIAISON_SETTINGS_VIEW", name: "View Settings", category: "VIEW" },
     { code: "LIAISON_LEARNING_VIEW", name: "View Learning guide", category: "VIEW" },
     { code: "LIAISON_PACK_CREATE", name: "Create Pre Defined Templates", category: "CREATE" },
@@ -183,9 +177,6 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_REPORT_SCHEDULE", name: "Manage email report schedules", category: "CONFIGURE", description: "Create, change and send scheduled email reports, and pick who gets them" },
     { code: "LIAISON_DELETE", name: "Access recycle bin and restore", category: "DELETE", isSensitive: true },
     { code: "LIAISON_PURGE", name: "Permanently delete from recycle bin", category: "DELETE", isSensitive: true },
-    { code: "LIAISON_TEMPLATE_CREATE", name: "Create saved routes (templates)", category: "CREATE" },
-    { code: "LIAISON_TEMPLATE_EDIT", name: "Edit saved routes (templates)", category: "EDIT" },
-    { code: "LIAISON_TEMPLATE_DELETE", name: "Archive saved routes (templates)", category: "DELETE", isSensitive: true },
     { code: "LIAISON_MASTERS_CREATE", name: "Add masters", category: "CREATE" },
     { code: "LIAISON_MASTERS", name: "Edit masters", category: "CONFIGURE" },
     { code: "LIAISON_MASTERS_DELETE", name: "Archive masters", category: "DELETE", isSensitive: true },
@@ -305,18 +296,6 @@ const liaisonManifest: ModuleManifest = {
             create: ["LIAISON_MASTERS_CREATE"],
             edit: ["LIAISON_MASTERS"],
             delete: ["LIAISON_MASTERS_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_TEMPLATES",
-          name: "Saved routes",
-          description: "Stage routes used to start a milestone",
-          routePath: "/liaison/masters/templates",
-          actions: {
-            view: ["LIAISON_TEMPLATE_VIEW"],
-            create: ["LIAISON_TEMPLATE_CREATE"],
-            edit: ["LIAISON_TEMPLATE_EDIT"],
-            delete: ["LIAISON_TEMPLATE_DELETE"],
           },
         },
         {

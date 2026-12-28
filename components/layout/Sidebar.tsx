@@ -27,7 +27,6 @@ import {
   Video, StickyNote, Wallet, DoorOpen, Zap, Search, PauseCircle, ChevronRight, Flag,
   BarChart3,
   GanttChart,
-  ListChecks,
   CalendarCheck2,
   TrendingUp,
   ClipboardList,
@@ -399,7 +398,6 @@ const liaisonNavGroups: NavGroup[] = [
     label: "Setup",
     items: [
       { label: "Masters", href: "/liaison/masters", icon: Database, permission: "LIAISON_MASTERS_VIEW" },
-      { label: "Saved routes", href: "/liaison/masters/templates", icon: ListChecks, permission: "LIAISON_TEMPLATE_VIEW" },
       { label: "Recycle bin", href: "/liaison/recycle-bin", icon: Trash2, permission: "LIAISON_DELETE" },
       { label: "Settings", href: "/liaison/settings", icon: Settings, permission: "LIAISON_SETTINGS_VIEW" },
       { label: "Access & roles", href: "/liaison/settings/rbac", icon: Key, permission: "LIAISON_MANAGE" },
@@ -629,8 +627,7 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
     case "/liaison": return pathname === "/liaison";
     case "/hod-meet": return pathname === "/hod-meet";
     case "/hod-meet/settings": return pathname === "/hod-meet/settings";
-    // Masters and Settings have their own sub-pages in the sidebar (Saved routes, Access & roles): light only the closest one
-    case "/liaison/masters": return pathname === "/liaison/masters" || (pathname.startsWith("/liaison/masters/") && !pathname.startsWith("/liaison/masters/templates"));
+    // Settings has its own sub-page in the sidebar (Access & roles): light only the closest one
     case "/liaison/settings": return pathname === "/liaison/settings" || (pathname.startsWith("/liaison/settings/") && !pathname.startsWith("/liaison/settings/rbac"));
     case "/meet": return pathname === "/meet";
     // "All dashboards" is the list only; "All deliverables" (/dashboards/details) and each dashboard are other pages

@@ -188,8 +188,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
     ((segs[2] === "tasks" && segs.length >= 4) ||
       (segs[2] === "daily-tracker" && segs.length >= 4) ||
       (segs[2] === "cases" && segs.length === 4) ||
-      (segs[2] === "milestones" && segs.length >= 4) ||
-      (segs[2] === "masters" && segs[3] === "templates" && segs.length === 5));
+      (segs[2] === "milestones" && segs.length >= 4));
   const onRecord =
     onLiaisonRecordOrForm ||
     (segs.length === 3 && (segs[1] === "tasks" || (segs[1] === "tickets" && !["reports", "dashboard", "automations"].includes(segs[2])) || (segs[1] === "requirements" && !["reports", "approvals", "grooming"].includes(segs[2]))));

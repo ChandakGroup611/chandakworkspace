@@ -19,7 +19,7 @@ export default async function LiaisonTimelinePage({
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
   const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
-  const canCreateTemplate = ctx.data.permissions.includes("LIAISON_TEMPLATE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
+  const canCreateTemplate = ctx.data.permissions.includes("LIAISON_PACK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   return (
     <div className="w-full space-y-4 pb-6">
       <PageHeader title="Timeline" description="Every milestone and its stages on a calendar." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
