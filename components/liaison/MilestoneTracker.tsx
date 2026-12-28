@@ -70,9 +70,13 @@ export interface MilestoneTrackerProps {
   nextKeyLabel: string | null;
   today?: string;
   calendar?: { weekly_off: number[]; holidays: string[] };
+  /** The stage table with each stage's status menu and actions; shown as the first tab. */
+  stagesPanel?: React.ReactNode;
+  /** The milestone history; shown as the last tab. */
+  historyPanel?: React.ReactNode;
 }
 
-type SectionTab = "details" | "calendar" | "progress" | "owners";
+type SectionTab = "stages" | "details" | "calendar" | "progress" | "owners" | "history";
 type ZoomMode = "day" | "week" | "month";
 type FilterMode = "all" | "active" | "keys" | "missing";
 type MobileView = "cards" | "calendar";
@@ -295,6 +299,8 @@ export function MilestoneTracker({
   nextKeyLabel,
   today,
   calendar,
+  stagesPanel,
+  historyPanel,
 }: MilestoneTrackerProps) {
   const { steps } = summary;
   const todayIso = today || todayISTClient();
@@ -307,8 +313,21 @@ export function MilestoneTracker({
   );
 
   const [sel, setSel] = useState<number>(defaultIndex);
-  const [activeSection, setActiveSection] = useState<SectionTab>("details");
+  const [activeSection, setActiveSection] = useState<SectionTab>(stagesPanel ? "stages" : "details");
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  // "Add stage" in the page header opens the stage form, which lives on the Stages tab: switch there first, then pass the request on.
+  useEffect(() => {
+    if (!stagesPanel) return;
+    function onAdd(e: Event) {
+      if ((e as CustomEvent).detail === "relay") return;
+      setActiveSection((cur) => {
+        if (cur !== "stages") window.setTimeout(() => window.dispatchEvent(new CustomEvent("liaison:add-stage", { detail: "relay" })), 60);
+        return "stages";
+      });
+    }
+    window.addEventListener("liaison:add-stage", onAdd);
+    return () => window.removeEventListener("liaison:add-stage", onAdd);
+  }, [stagesPanel]);
   const [showPlanGhost, setShowPlanGhost] = useState<boolean>(true);
   const [whatIfOffset, setWhatIfOffset] = useState<number>(0); // 0 = live, -999 = simulate 0d cleared, +3/+7 = extra risk
   const [mobileView, setMobileView] = useState<MobileView>("cards");
@@ -781,20 +800,22 @@ export function MilestoneTracker({
   ];
 
   const sectionTabs: { id: SectionTab; label: string; badge?: string; badgeTone?: string }[] = [
-    { id: "details", label: "Today & Stage Details" },
-    { id: "calendar", label: "Calendar Timeline" },
+    ...(stagesPanel ? [{ id: "stages" as SectionTab, label: "Stages" }] : []),
+    { id: "details", label: stagesPanel ? "Stage details" : "Today & Stage Details" },
+    { id: "calendar", label: stagesPanel ? "Calendar" : "Calendar Timeline" },
     {
       id: "progress",
-      label: "Progress & Delays",
+      label: stagesPanel ? "Delays" : "Progress & Delays",
       badge: activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d` : "0d",
       badgeTone: activeWhatIfSlip > 0 ? "bg-danger-soft text-danger-text" : "bg-success-soft text-success-text",
     },
     {
       id: "owners",
-      label: "Owners & Inputs",
+      label: stagesPanel ? "Inputs" : "Owners & Inputs",
       badge: pendingChecksCount > 0 ? String(pendingChecksCount) : undefined,
       badgeTone: "bg-warning-soft text-warning-text",
     },
+    ...(historyPanel ? [{ id: "history" as SectionTab, label: "History" }] : []),
   ];
 
   return (
@@ -898,6 +919,8 @@ export function MilestoneTracker({
 
       {/* Section Panel Content */}
       <div className="bg-sunken/30 p-2.5 sm:p-3">
+        {activeSection === "stages" && stagesPanel && <div id="stages" className="scroll-mt-20 rounded-xl border border-border bg-surface p-3 sm:p-4">{stagesPanel}</div>}
+        {activeSection === "history" && historyPanel && <div className="rounded-xl border border-border bg-surface p-3 sm:p-4">{historyPanel}</div>}
         {/* SECTION 1: TODAY & STAGE DETAILS */}
         {activeSection === "details" && (
           <div className="grid gap-3 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
@@ -1081,11 +1104,13 @@ export function MilestoneTracker({
                     )}
                     <button
                       type="button"
-                      onClick={() =>
-                        document
-                          .getElementById(`liaison-stage-${step.id}`)
-                          ?.scrollIntoView({ behavior: "smooth", block: "center" })
-                      }
+                      onClick={() => {
+                        const go = () => document.getElementById(`liaison-stage-${step.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        if (stagesPanel) {
+                          setActiveSection("stages");
+                          window.setTimeout(go, 60);
+                        } else go();
+                      }}
                       className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-foreground hover:bg-surface-hover cursor-pointer sm:min-h-8"
                     >
                       Jump to stage actions <ChevronRight className="h-3.5 w-3.5" aria-hidden />

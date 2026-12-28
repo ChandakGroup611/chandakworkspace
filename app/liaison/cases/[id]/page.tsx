@@ -225,6 +225,8 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           startLabel={c.start_date ? fmtDate(c.start_date as string) : d.stages[0].planned_start ? fmtDate(d.stages[0].planned_start) : null}
           plannedEndLabel={tracker.plannedEnd ? fmtDate(tracker.plannedEnd) : null}
           forecastLabel={tracker.forecastEnd ? fmtDate(tracker.forecastEnd) : null}
+          stagesPanel={lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
+          historyPanel={<CaseHistory rows={d.history} />}
           nextKeyLabel={tracker.nextKey ? `${tracker.nextKey.name}${d.stages.find((x) => x.id === tracker.nextKey!.id)?.planned_end ? ` · ${fmtShort(d.stages.find((x) => x.id === tracker.nextKey!.id)!.planned_end!)}` : ""}` : null}
         />
       )}
@@ -251,6 +253,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         </details>
       )}
 
+      {(d.stages.length === 0 || LIAISON_TASKS_ENABLED) && (
       <div className={`grid gap-4 ${LIAISON_TASKS_ENABLED ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}>
         <div className="min-w-0">
           <Card title="Stages" className="scroll-mt-20" id="stages">
@@ -295,6 +298,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           )}
         </aside>
       </div>
+      )}
 
       {regs.success && (
         <CaseRegisters
@@ -305,9 +309,11 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         />
       )}
 
-      <Card title="History">
-        <CaseHistory rows={d.history} />
-      </Card>
+      {d.stages.length === 0 && (
+        <Card title="History">
+          <CaseHistory rows={d.history} />
+        </Card>
+      )}
     </div>
   );
 }
