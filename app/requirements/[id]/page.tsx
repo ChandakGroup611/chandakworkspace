@@ -80,6 +80,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
   const { hasPermission } = usePermissions();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || "details");
+  const [baTab, setBaTab] = useState('classification');
   const initialTabSelectedRef = useRef(false);
   const lastSyncRef = useRef<{ status: string | null; updatedAt: string | null; flowSig: string }>({
     status: null,
@@ -1503,6 +1504,44 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           />
         </div>
 
+        {/* Where the requirement is (approved preview, 28 Dec 2026): read from its status, display only */}
+        {(() => {
+          const code = String(requirement.status?.code || "").toUpperCase();
+          const steps = ["Registration", "Business analysis", "Approvals", "Sign-off", "Development", "UAT", "Put to use"];
+          const at =
+            code === "REQ_CLOSED" || requirement.put_to_use_date ? 7
+            : code === "REQ_UAT" || code === "REQ_DEPLOYED" ? 5
+            : code === "REQ_APPROVED" || code === "REQ_PLANNING" || code === "REQ_DEVELOPMENT" ? 4
+            : requirement.approval_status === "Pending SignOff" ? 3
+            : code === "REQ_PENDING" ? 2
+            : code === "REQ_ANALYSIS" || code === "REQ_CLARIFICATION" ? 1
+            : 0;
+          const paused = code === "REQ_HOLD" ? "On hold" : code === "REQ_REJECTED" ? "Rejected" : null;
+          return (
+            <nav aria-label="Requirement progress" className="mb-4 overflow-x-auto rounded-xl border border-border bg-surface px-4 py-3 shadow-xs hide-scrollbar">
+              <ol className="flex items-center gap-2 max-lg:min-w-max">
+                {steps.map((label, i) => {
+                  const done = i < at;
+                  const current = i === at && !paused;
+                  return (
+                    <li key={label} className="flex flex-1 items-center gap-2 last:flex-none" aria-current={current ? "step" : undefined}>
+                      <span className={cn(
+                        "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11.5px] font-semibold",
+                        done ? "border-success bg-success text-primary-foreground" : current ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-muted"
+                      )}>
+                        {done ? <CheckCircle className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+                      </span>
+                      <span className={cn("whitespace-nowrap text-[13px]", done ? "text-success-text" : current ? "font-semibold text-accent-soft-text" : "text-muted")}>{label}</span>
+                      {i < steps.length - 1 && <span aria-hidden className={cn("h-px min-w-3 flex-1", done ? "bg-success" : "bg-border")} />}
+                    </li>
+                  );
+                })}
+                {paused && <li><AppBadge variant={paused === "Rejected" ? "danger" : "warning"}>{paused}</AppBadge></li>}
+              </ol>
+            </nav>
+          );
+        })()}
+
         {/* Navigation Tabs - Accessible Active State per Theme */}
         <div
           role="tablist"
@@ -1961,7 +2000,39 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
               </div>
             )}
 
+            {(() => {
+              const showDomain = editDomain || formData.requirement_domain === 'IT & Software System' || formData.requirement_domain === 'Infrastructure & Hardware';
+              const baTabs = [
+                { id: 'classification', label: 'Business classification' },
+                { id: 'scope', label: 'Functional & technical scope' },
+                ...(showDomain ? [{ id: 'domain', label: 'Domain scope' }] : []),
+                { id: 'timelines', label: 'Timelines & resources' },
+                { id: 'approval', label: 'Approval sequence' },
+              ];
+              return (
+                <div role="tablist" aria-label="Business analysis sections" className="flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1.5 shadow-xs">
+                  {baTabs.map((t, i) => {
+                    const on = baTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={on}
+                        onClick={() => setBaTab(t.id)}
+                        className={cn("inline-flex items-center gap-2 rounded-md px-3 py-2 text-[13px] transition-colors", on ? "bg-accent-soft font-semibold text-accent-soft-text" : "text-subtle hover:bg-surface-hover hover:text-foreground")}
+                      >
+                        <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular", on ? "bg-primary text-primary-foreground" : "bg-sunken text-subtle")}>{i + 1}</span>
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
             {/* 1. CARD: Business Classification */}
+            {baTab === 'classification' && (<>
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
               <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -2160,8 +2231,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
             </AppCard>
+            </>)}
 
             {/* 2. CARD: Functional & Technical Scope */}
+            {baTab === 'scope' && (<>
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
               <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -2257,9 +2330,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
             </AppCard>
+            </>)}
 
             {/* 3. CARD: Domain Scope (IT & Software / Infrastructure) */}
-            {(editDomain || formData.requirement_domain === 'IT & Software System' || formData.requirement_domain === 'Infrastructure & Hardware') && (
+            {baTab === 'domain' && (editDomain || formData.requirement_domain === 'IT & Software System' || formData.requirement_domain === 'Infrastructure & Hardware') && (
               <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
                 <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -2389,6 +2463,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
             )}
 
             {/* 4. CARD: Timelines & Resources */}
+            {baTab === 'timelines' && (<>
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
               <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -2673,8 +2748,10 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 })()}
               </div>
             </AppCard>
+            </>)}
 
             {/* 5. CARD: Impacted Departments & Define Approval Sequence */}
+            {baTab === 'approval' && (<>
             <AppCard className="overflow-hidden border border-border bg-surface p-0 mb-4">
               <div className="bg-surface px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -3087,6 +3164,7 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 })()}
               </div>
             </AppCard>
+            </>)}
 
           </div>
           );
@@ -3103,73 +3181,47 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                   <p className="text-xs text-muted">No approval workflow has been initiated yet.</p>
                 </div>
               ) : (
-                <div className="space-y-6">
-                  {Object.entries(
-                    approvalFlow.reduce((acc, flow) => {
-                      const deptName = flow.department?.name || '-';
-                      if (!acc[deptName]) acc[deptName] = [];
-                      acc[deptName].push(flow);
-                      return acc;
-                    }, {} as Record<string, any[]>)
-                  ).map(([deptName, flows]: any) => (
-                    <div key={deptName} className="p-4 bg-surface rounded-lg border border-border shadow-sm">
-                      <h3 className="text-sm font-bold text-foreground mb-4 border-b border-border pb-2">
-                        {deptName} Approvals
-                      </h3>
-                      <div className="relative">
-                        {/* Connecting Line */}
-                        <div className="absolute top-5 left-4 bottom-5 w-0.5 bg-sunken" />
-                        
-                        <div className="space-y-6 relative z-10">
-                          {flows.map((flow: any, index: number) => {
-                            const isApproved = flow.status === 'Approved' || flow.status === 'Bypassed';
-                            const isPending = flow.status === 'Pending';
-                            const isRejected = flow.status === 'Rejected';
-                            
-                            let statusColor = "bg-surface border-border text-muted";
-                            let icon = <Clock className="h-3.5 w-3.5" />;
-                            
-                            if (isApproved) {
-                              statusColor = "bg-success-soft border-success-border text-success-text";
-                              icon = <CheckCircle className="h-3.5 w-3.5" />;
-                            } else if (isRejected) {
-                              statusColor = "bg-danger-soft border-danger-border text-danger-text";
-                              icon = <XCircle className="h-3.5 w-3.5" />;
-                            } else if (isPending) {
-                              statusColor = "bg-warning-soft border-warning-border text-warning-text";
-                              icon = <AlertTriangle className="h-3.5 w-3.5" />;
-                            }
-                            
+                <div className="space-y-3">
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-heading">Approval levels</h3>
+                    <p className="text-[12.5px] text-muted">
+                      {approvalFlow.filter((f: any) => f.status === 'Approved' || f.status === 'Bypassed').length} of {approvalFlow.length} done. Bypassed means another approver completed that level.
+                    </p>
+                  </div>
+                  <AppTableContainer>
+                    <AppTable>
+                      <AppTableHeader>
+                        <AppTableRow>
+                          <AppTableHead>Level</AppTableHead>
+                          <AppTableHead>Department</AppTableHead>
+                          <AppTableHead>Approver</AppTableHead>
+                          <AppTableHead>Status</AppTableHead>
+                          <AppTableHead>Remarks</AppTableHead>
+                          <AppTableHead>Actioned on</AppTableHead>
+                        </AppTableRow>
+                      </AppTableHeader>
+                      <AppTableBody>
+                        {[...approvalFlow]
+                          .sort((a: any, b: any) => (Number(a.level) || 0) - (Number(b.level) || 0))
+                          .map((flow: any) => {
+                            const st = String(flow.status || '');
+                            const variant = st === 'Approved' ? 'success' : st === 'Rejected' ? 'danger' : st === 'Pending' || st === 'On Hold' ? 'warning' : 'neutral';
                             return (
-                              <div key={flow.id} className="flex gap-4 items-start pl-2">
-                                <div className={`w-5 h-5 rounded-full flex items-center justify-center border-2 shrink-0 bg-surface mt-1 z-10 ${isApproved ? 'border-success text-success' : isRejected ? 'border-danger text-danger' : isPending ? 'border-warning text-warning' : 'border-border text-muted'}`}>
-                                  {isApproved ? <CheckCircle className="w-3 h-3" /> : isRejected ? <XCircle className="w-3 h-3" /> : <div className="w-1.5 h-1.5 rounded-full bg-current" />}
-                                </div>
-                                <div className={`flex-1 p-3 rounded-lg border ${statusColor} transition-colors`}>
-                                  <div className="flex justify-between items-start mb-1">
-                                    <div className="font-semibold text-sm">Level {flow.level}: {flow.approver?.full_name || '-'}</div>
-                                    <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider px-2 py-0.5 rounded-full bg-surface">
-                                      {icon} {flow.status}
-                                    </div>
-                                  </div>
-                                  {flow.actioned_at && (
-                                    <div className="text-[11px] text-muted mb-2">
-                                      {formatDateTime(flow.actioned_at)}
-                                    </div>
-                                  )}
-                                  {flow.remarks && (
-                                    <div className="text-xs bg-surface p-2 rounded text-subtle italic border border-border">
-                                      <SafeHtml html={flow.remarks} />
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
+                              <AppTableRow key={flow.id}>
+                                <AppTableCell className="tabular">{flow.level}</AppTableCell>
+                                <AppTableCell>{flow.department?.name || '-'}</AppTableCell>
+                                <AppTableCell>{flow.approver?.full_name || '-'}</AppTableCell>
+                                <AppTableCell><AppBadge variant={variant as any}>{st || '-'}</AppBadge></AppTableCell>
+                                <AppTableCell className="max-w-[22rem] text-[13px] text-subtle">
+                                  {flow.remarks ? <SafeHtml html={flow.remarks} /> : <span className="text-muted">—</span>}
+                                </AppTableCell>
+                                <AppTableCell className="whitespace-nowrap">{flow.actioned_at ? formatDateTime(flow.actioned_at) : <span className="text-muted">—</span>}</AppTableCell>
+                              </AppTableRow>
                             );
                           })}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                      </AppTableBody>
+                    </AppTable>
+                  </AppTableContainer>
                 </div>
               )}
             
@@ -3186,24 +3238,12 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
           const canAssignHere = !isViewMode && (requirement.approval_status === 'Approved' || requirement.approval_status === 'In Progress' || requirement.approval_status === 'Pending UAT') && (isSuperAdmin || hasPermission('TASKS_CREATE') || requirement.creator_id === currentUserId || requirement.current_assignee_id === currentUserId);
           return (
             <div className="space-y-4 animate-in fade-in duration-300 pt-2 pb-10">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
-                <div className="flex items-center gap-2">
-                  <Server className="h-5 w-5 text-theme-icon" />
-                  <div>
-                    <h2 className="text-sm font-bold text-foreground">Implementation tasks</h2>
-                    {linkedTasks.length > 0 && (
-                      <p className="text-xs text-muted tabular">
-                        {closedCount} of {linkedTasks.length} completed ({pct}%)
-                      </p>
-                    )}
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-heading">Implementation tasks</h2>
+                  <p className="text-[12.5px] text-muted">Tasks can be added while the requirement is approved or in UAT.</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  {linkedTasks.length > 0 && (
-                    <div className="w-32 h-2 rounded-full bg-sunken overflow-hidden">
-                      <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                  )}
                   {canAssignHere && (
                     <AppButton variant="primary" size="sm" leftIcon={<FilePlus className="h-4 w-4" />} onClick={() => setShowWorkspaceSelector(true)}>
                       Assign task
@@ -3212,6 +3252,17 @@ const RequirementAnalyzePageContent = ({ params }: { params: Promise<{ id: strin
                 </div>
               </div>
               
+              {linkedTasks.length > 0 && (
+                <div className="space-y-2 border-b border-border pb-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[12px] text-muted">Completion</span>
+                    <span className="text-[14px] font-semibold text-foreground tabular">{pct}% · {closedCount} of {linkedTasks.length} tasks closed</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Tasks closed">
+                    <div className="h-full rounded-full bg-success transition-all" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )}
               {linkedTasks.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 mt-2 rounded-lg border border-border bg-elevated/30">
                   <Server className="h-7 w-7 mb-2 text-muted" />
