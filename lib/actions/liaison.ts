@@ -55,6 +55,7 @@ import {
 } from "@/lib/liaison/schedule-rules";
 import {
   fetchMilestoneVersionsForCase,
+  getRequesterManagerChain,
   isLiaisonAdminOrManagement,
   snapshotMilestoneVersion,
   type MilestoneVersionRow,
@@ -8040,6 +8041,8 @@ export interface PendingApprovalMilestoneRow {
   created_by_name: string;
   created_at: string;
   approval_status: string;
+  /** 1 = waiting for the requester's L1 manager, 2 = L1 approved, waiting for the L2 manager. */
+  approval_level: number;
 }
 
 /** Lists milestones currently awaiting approval (scoped to the signed-in user's accessible projects). */
@@ -8048,7 +8051,7 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data, error } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, start_date, target_date, end_date, created_by, created_at, approval_status")
+    .select("id, case_no, title, project_id, start_date, target_date, end_date, created_by, created_at, approval_status, approval_level")
     .eq("is_deleted", false)
     .eq("approval_status", "PENDING")
     .order("created_at", { ascending: false });
@@ -8089,6 +8092,7 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
       created_by_name: r.created_by ? userName.get(String(r.created_by)) || "Unknown" : "Unknown",
       created_at: String(r.created_at),
       approval_status: String(r.approval_status || "PENDING"),
+      approval_level: Number((r as Record<string, unknown>).approval_level || 1),
     }))
   );
 }
@@ -8115,7 +8119,7 @@ export async function bulkDecideLiaisonMilestones(
 
   const { data: rows, error: loadErr } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, owner_id, approval_status, created_by, project:liaison_projects(name)")
+    .select("id, case_no, title, project_id, owner_id, approval_status, approval_level, approval_requested_by, created_by, project:liaison_projects(name)")
     .in("id", uniqueIds)
     .eq("is_deleted", false);
   if (loadErr) return fail(loadErr.message);
@@ -8134,18 +8138,76 @@ export async function bulkDecideLiaisonMilestones(
       skipped += 1;
       continue;
     }
+    if (String(r.approval_status || "").toUpperCase() !== "PENDING") {
+      skipped += 1;
+      continue;
+    }
+    // Two levels (28 Dec 2026): L1 is the requester's manager, L2 their level-2 manager (user settings).
+    // L1 approval only hands the milestone to L2; it becomes Approved, and version 1 is made, after L2.
+    const level = Number((r as Record<string, unknown>).approval_level || 1) === 2 ? 2 : 1;
+    const requesterId = String((r as Record<string, unknown>).approval_requested_by || r.created_by || "");
+    const chain = await getRequesterManagerChain(requesterId);
+    const levelApprover = level === 1 ? chain.l1Id : chain.l2Id;
+    if (!isAdmin && levelApprover && levelApprover !== ctx.userId) {
+      skipped += 1;
+      continue;
+    }
+    const toL2 = decision === "APPROVED" && level === 1 && !!chain.l2Id && chain.l2Id !== ctx.userId;
     const { error: upErr } = await supabaseAdmin
       .from("liaison_cases")
-      .update({
-        approval_status: nextStatus,
-        approval_note: cleanNote || (decision === "APPROVED" ? "Approved" : null),
-        approved_by: ctx.userId,
-        approved_at: nowIso,
-        updated_at: nowIso,
-      })
+      .update(
+        toL2
+          ? {
+              approval_level: 2,
+              approval_l1_by: ctx.userId,
+              approval_l1_at: nowIso,
+              approval_note: cleanNote || "Approved at L1",
+              updated_at: nowIso,
+            }
+          : {
+              approval_status: nextStatus,
+              approval_level: 1,
+              ...(decision === "APPROVED" && level === 1 ? { approval_l1_by: ctx.userId, approval_l1_at: nowIso } : {}),
+              ...(decision !== "APPROVED" ? { approval_l1_by: null, approval_l1_at: null } : {}),
+              approval_note: cleanNote || (decision === "APPROVED" ? "Approved" : null),
+              approved_by: ctx.userId,
+              approved_at: nowIso,
+              updated_at: nowIso,
+            }
+      )
       .eq("id", r.id);
     if (upErr) {
       skipped += 1;
+      continue;
+    }
+    if (toL2) {
+      await writeAudit(ctx, [
+        {
+          entity_type: "case",
+          entity_id: String(r.id),
+          case_id: String(r.id),
+          action: "Approved at L1",
+          field_label: "Approval status",
+          old_display: "Pending L1",
+          new_display: "Pending L2",
+          reason: cleanNote || null,
+        },
+      ]);
+      try {
+        const { dispatchNotification } = await import("@/lib/actions/notifications");
+        await dispatchNotification(
+          String(chain.l2Id),
+          `Milestone waiting for your approval: ${r.case_no}`,
+          `${ctx.name} approved "${r.title}" at L1. It now needs your L2 approval.`,
+          "/liaison/approvals",
+          "LIAISON",
+          "LIAISON_EXTENSION_REQUESTED",
+          { _disableEmail: false }
+        );
+      } catch {
+        // Non-blocking notification
+      }
+      updated += 1;
       continue;
     }
     if (decision === "APPROVED") {
@@ -8164,7 +8226,7 @@ export async function bulkDecideLiaisonMilestones(
         case_id: String(r.id),
         action: decision === "APPROVED" ? "Milestone approved" : "Sent back to Draft",
         field_label: "Approval status",
-        old_display: String(r.approval_status || "PENDING"),
+        old_display: level === 2 ? "Pending L2" : "Pending L1",
         new_display: decision === "APPROVED" ? "APPROVED (v1 Baseline)" : "DRAFT",
         reason: cleanNote || null,
       },
@@ -8247,7 +8309,7 @@ export async function submitLiaisonMilestoneForApproval(caseId: string): Promise
 
   const { error } = await supabaseAdmin
     .from("liaison_cases")
-    .update({ approval_status: "PENDING", updated_at: new Date().toISOString() })
+    .update({ approval_status: "PENDING", approval_level: 1, approval_requested_by: ctx.userId, approval_l1_by: null, approval_l1_at: null, updated_at: new Date().toISOString() })
     .eq("id", caseId);
   if (error) return fail(error.message);
 
