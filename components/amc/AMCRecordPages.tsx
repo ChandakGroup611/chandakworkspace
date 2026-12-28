@@ -17,8 +17,6 @@ import { EmptyState } from "@/components/ui/feedback/States";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { recordCreatedHref } from "@/components/ui/record";
 import { AMCRecordForm } from "./AMCRecordForm";
-import { AMCContractModal } from "./AMCContractModal";
-import { SubscriptionContractModal } from "./SubscriptionContractModal";
 import { ContractDetailDrawer } from "./ContractDetailDrawer";
 import { AMCShell } from "./AMCShell";
 import { useAMCData, amcRecordHref } from "./useAMCData";
@@ -114,23 +112,19 @@ export function AMCRecordViewPage({ kind, id }: { kind: Kind; id: string }) {
   const record = records.find((r) => r.id === id);
   const section = sectionOf(kind);
   // Overview = the same form as create and edit, read-only, so a saved record looks like its entry screen.
-  const readOnlyForm = record
-    ? (() => {
-        const props = {
-          variant: "page" as const,
-          isOpen: true,
-          readOnly: true,
-          onEdit: () => router.push(amcRecordHref(record, "/edit")),
-          onClose: () => router.push(section),
-          onSaved: () => fetchRecords(),
-          initialRecord: record,
-          vendors,
-          departments,
-          users,
-        };
-        return record.contract_type === "Subscription" ? <SubscriptionContractModal {...props} /> : <AMCContractModal {...props} />;
-      })()
-    : null;
+  const readOnlyForm = record ? (
+    <AMCRecordForm
+      kind={record.contract_type === "Subscription" ? "subscription" : "amc"}
+      readOnly
+      onEdit={() => router.push(amcRecordHref(record, "/edit"))}
+      onClose={() => router.push(section)}
+      onSaved={() => fetchRecords()}
+      initialRecord={record}
+      vendors={vendors}
+      departments={departments}
+      users={users}
+    />
+  ) : null;
 
   return (
     <AMCShell

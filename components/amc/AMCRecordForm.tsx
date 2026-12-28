@@ -7,7 +7,7 @@
  * Every field of the earlier AMC and subscription forms is kept, with the same names in the database.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Download, Eye, FileText, Loader2, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Download, Eye, FileText, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppInput } from "@/components/ui/AppInput";
@@ -42,7 +42,7 @@ const parse = <T,>(v: unknown, fb: T): T => {
 interface Attachment { id: string; docName: string; file: File | null }
 
 export function AMCRecordForm({
-  kind, initialRecord, vendors, departments, users, onSaved, onClose,
+  kind, initialRecord, vendors, departments, users, onSaved, onClose, readOnly = false, onEdit,
 }: {
   kind: Kind;
   initialRecord?: any;
@@ -51,6 +51,9 @@ export function AMCRecordForm({
   users: any[];
   onSaved: (id?: string) => void;
   onClose: () => void;
+  /** Saved-record overview: every field shown, nothing editable, Edit opens the edit page. */
+  readOnly?: boolean;
+  onEdit?: () => void;
 }) {
   const isSub = kind === "subscription";
   const isEdit = Boolean(initialRecord?.id);
@@ -63,7 +66,7 @@ export function AMCRecordForm({
   const [assignedTo, setAssignedTo] = useState("");
   const [status, setStatus] = useState("Active");
   const [contractType, setContractType] = useState(isSub ? "Subscription" : "AMC");
-  const [showVendor, setShowVendor] = useState(false);
+  const [showVendor, setShowVendor] = useState(readOnly);
   const [vendorContactName, setVendorContactName] = useState("");
   const [vendorContactEmail, setVendorContactEmail] = useState("");
   const [vendorContactPhone, setVendorContactPhone] = useState("");
@@ -440,7 +443,7 @@ export function AMCRecordForm({
   const deptOpts = departments.map((d) => <option key={d.id} value={d.id}>{d.name || d.department_name}</option>);
 
   return (
-    <form onSubmit={save} className="space-y-4" noValidate>
+    <form onSubmit={(e) => { if (readOnly) { e.preventDefault(); return; } return save(e); }} className="space-y-4" noValidate>
       {errorMsg && (
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-danger-border bg-danger-soft p-3 text-[13px] text-danger-text">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -468,12 +471,13 @@ export function AMCRecordForm({
             >
               <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular", on ? "bg-primary text-primary-foreground" : "bg-sunken text-subtle")}>{i + 1}</span>
               {t.label}
-              {need > 0 && <span className="text-[11px] font-medium text-warning-text">{need} to fill</span>}
+              {need > 0 && !readOnly && <span className="text-[11px] font-medium text-warning-text">{need} to fill</span>}
             </button>
           );
         })}
       </div>
 
+      <fieldset disabled={readOnly} className={cn("contents", readOnly && "cw-readonly")}>
       {tab === "agreement" && (
         <FormSection title={isSub ? "Tool and owner" : "Agreement"} description="Who it is from and who looks after it." actions={
           <AppButton type="button" variant="ghost" size="sm" onClick={() => setShowVendor((v) => !v)} leftIcon={showVendor ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}>
@@ -788,16 +792,18 @@ export function AMCRecordForm({
         </FormSection>
       )}
 
+      </fieldset>
+
       {tab === "documents" && (
         <FormSection
           title="Documents"
           description={isEdit ? undefined : `Upload the purchase order and the ${isSub ? "agreement or invoice" : "signed agreement"}. Both are needed to create.`}
-          actions={<AppButton type="button" variant="outline" size="sm" onClick={() => setAttachments((p) => [...p, { id: lineId(), docName: "Contract document", file: null }])} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add file</AppButton>}
+          actions={readOnly ? undefined : <AppButton type="button" variant="outline" size="sm" onClick={() => setAttachments((p) => [...p, { id: lineId(), docName: "Contract document", file: null }])} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add file</AppButton>}
         >
           {isEdit && !loadingFiles && (
             <div className="mb-3"><AppBadge variant={hasPo && hasAgreement ? "success" : "warning"}>{hasPo && hasAgreement ? "Purchase order and agreement on file" : "Purchase order or agreement missing"}</AppBadge></div>
           )}
-          <div className="space-y-2">
+          {!readOnly && <div className="space-y-2">
             {attachments.map((a) => (
               <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2.5">
                 <AppInput value={a.docName} onChange={(e) => setAttachments((p) => p.map((x) => (x.id === a.id ? { ...x, docName: e.target.value } : x)))} placeholder="Document name" className="min-w-[180px] flex-1" aria-label="Document name" />
@@ -807,7 +813,8 @@ export function AMCRecordForm({
                 )}
               </div>
             ))}
-          </div>
+          </div>}
+          {readOnly && !loadingFiles && existing.length === 0 && <p className="text-[13px] text-muted">No files on this record.</p>}
           {loadingFiles ? <p className="mt-3 text-[13px] text-muted">Loading files…</p> : existing.length > 0 && (
             <div className="mt-4 border-t border-border pt-3">
               <p className="mb-2 text-[13px] font-medium text-heading">On file ({existing.length})</p>
@@ -818,7 +825,7 @@ export function AMCRecordForm({
                     <span className="flex items-center gap-1">
                       <AppButton type="button" variant="outline" size="sm" onClick={() => openExisting(f, false)} leftIcon={<Eye className="h-3.5 w-3.5" />}>View</AppButton>
                       <AppButton type="button" variant="ghost" size="sm" onClick={() => openExisting(f, true)} leftIcon={<Download className="h-3.5 w-3.5" />}>Download</AppButton>
-                      <AppButton type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${f.displayName}`} onClick={() => removeExisting(f)}><Trash2 className="h-4 w-4 text-danger-text" /></AppButton>
+                      {!readOnly && <AppButton type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${f.displayName}`} onClick={() => removeExisting(f)}><Trash2 className="h-4 w-4 text-danger-text" /></AppButton>}
                     </span>
                   </div>
                 ))}
@@ -837,12 +844,16 @@ export function AMCRecordForm({
         <span className="text-[13px] text-muted">
           Total {inr(totalValue, currency)}{lines.length ? ` · ${lines.length} line${lines.length === 1 ? "" : "s"}` : ""}{lineMaxEnd || expiryDate ? ` · ends ${dmy(coTerm ? expiryDate : lineMaxEnd || expiryDate)}` : ""}
         </span>
+        {readOnly ? (
+          onEdit ? <AppButton type="button" variant="primary" onClick={onEdit} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</AppButton> : null
+        ) : (
         <div className="flex items-center gap-2">
           <AppButton type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</AppButton>
           <AppButton type="submit" variant="primary" disabled={saving} leftIcon={saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}>
             {saving ? "Saving…" : isEdit ? "Save changes" : isSub ? "Create subscription" : "Create contract"}
           </AppButton>
         </div>
+        )}
       </div>
     </form>
   );
