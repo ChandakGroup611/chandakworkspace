@@ -1654,11 +1654,6 @@ export function MilestoneEditorPage({
                       Approved · v{milestone.current_version_no || 1}
                     </span>
                   )}
-                  {milestone.approval_status === "REJECTED" && (
-                    <span className="inline-flex items-center rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-[11px] font-semibold text-danger-text">
-                      Rejected
-                    </span>
-                  )}
                 </>
               )}
               {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false && (
@@ -1684,14 +1679,14 @@ export function MilestoneEditorPage({
                 Cancel
               </AppButton>
               <AppButton
-                variant={milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") ? "outline" : "primary"}
+                variant={milestone && milestone.approval_status === "DRAFT" ? "outline" : "primary"}
                 onClick={save}
                 isLoading={saving}
                 disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
               >
-                {milestone ? (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED" ? "Save as draft" : "Save") : "Save as draft"}
+                {milestone ? (milestone.approval_status === "DRAFT" ? "Save as draft" : "Save") : "Save as draft"}
               </AppButton>
-              {milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") && (
+              {milestone && milestone.approval_status === "DRAFT" && (
                 <AppButton
                   variant="primary"
                   isLoading={saving}
@@ -1797,15 +1792,15 @@ export function MilestoneEditorPage({
           Cancel
         </AppButton>
         <AppButton
-          variant={milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") ? "outline" : "primary"}
+          variant={milestone && milestone.approval_status === "DRAFT" ? "outline" : "primary"}
           className="flex-1"
           onClick={save}
           isLoading={saving}
           disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
         >
-          {milestone ? (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED" ? "Save as draft" : "Save") : "Save as draft"}
+          {milestone ? (milestone.approval_status === "DRAFT" ? "Save as draft" : "Save") : "Save as draft"}
         </AppButton>
-        {milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") && (
+        {milestone && milestone.approval_status === "DRAFT" && (
           <AppButton
             variant="primary"
             className="flex-1"

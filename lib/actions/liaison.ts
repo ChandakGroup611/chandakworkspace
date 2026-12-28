@@ -7957,10 +7957,10 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
   );
 }
 
-/** Bulk approve or reject newly created milestones. Approval stamps each milestone's frozen v1 Baseline snapshot. */
+/** Bulk approve or send back newly submitted milestones. Sending back returns them to DRAFT with the remark logged. */
 export async function bulkDecideLiaisonMilestones(
   caseIds: string[],
-  decision: "APPROVED" | "REJECTED",
+  decision: "APPROVED" | "SEND_BACK",
   note?: string
 ): Promise<Result<{ updated: number; skipped: number }>> {
   const ctx = await loadContext();
@@ -7974,7 +7974,8 @@ export async function bulkDecideLiaisonMilestones(
   const uniqueIds = Array.from(new Set(caseIds.filter((x) => UUID_RE.test(String(x)))));
   if (!uniqueIds.length) return fail("Select at least one milestone.");
   const cleanNote = String(note || "").trim();
-  if (decision === "REJECTED" && !cleanNote) return fail("Give a reason before rejecting milestones.");
+  if (decision === "SEND_BACK" && !cleanNote) return fail("Give a reason before sending milestones back to Draft.");
+  const nextStatus = decision === "APPROVED" ? "APPROVED" : "DRAFT";
 
   const { data: rows, error: loadErr } = await supabaseAdmin
     .from("liaison_cases")
@@ -8000,7 +8001,7 @@ export async function bulkDecideLiaisonMilestones(
     const { error: upErr } = await supabaseAdmin
       .from("liaison_cases")
       .update({
-        approval_status: decision,
+        approval_status: nextStatus,
         approval_note: cleanNote || (decision === "APPROVED" ? "Approved" : null),
         approved_by: ctx.userId,
         approved_at: nowIso,
@@ -8025,10 +8026,10 @@ export async function bulkDecideLiaisonMilestones(
         entity_type: "case",
         entity_id: String(r.id),
         case_id: String(r.id),
-        action: decision === "APPROVED" ? "Milestone approved" : "Milestone rejected",
+        action: decision === "APPROVED" ? "Milestone approved" : "Sent back to Draft",
         field_label: "Approval status",
         old_display: String(r.approval_status || "PENDING"),
-        new_display: decision === "APPROVED" ? "APPROVED (v1 Baseline)" : "REJECTED",
+        new_display: decision === "APPROVED" ? "APPROVED (v1 Baseline)" : "DRAFT",
         reason: cleanNote || null,
       },
     ]);
@@ -8040,13 +8041,13 @@ export async function bulkDecideLiaisonMilestones(
         const { dispatchNotification } = await import("@/lib/actions/notifications");
         const projName = String(((r as Record<string, unknown>).project as { name?: string } | null)?.name || "");
         const eventCode = decision === "APPROVED" ? "LIAISON_MILESTONE_APPROVED" : "LIAISON_MILESTONE_REJECTED";
-        const decisionLabel = decision === "APPROVED" ? "Approved (v1 Baseline)" : "Rejected";
+        const decisionLabel = decision === "APPROVED" ? "Approved (v1 Baseline)" : "Sent back to Draft";
         await Promise.all(
           recipientIds.map((uid) =>
             dispatchNotification(
               uid,
-              `Milestone ${decision === "APPROVED" ? "approved" : "rejected"}: ${r.case_no}`,
-              `${ctx.name} ${decision === "APPROVED" ? "approved" : "rejected"} "${r.title}".${cleanNote ? ` Remark: ${cleanNote}` : ""}`,
+              `Milestone ${decision === "APPROVED" ? "approved" : "sent back to Draft"}: ${r.case_no}`,
+              `${ctx.name} ${decision === "APPROVED" ? "approved" : "sent back to Draft"} "${r.title}".${cleanNote ? ` Remark: ${cleanNote}` : ""}`,
               `/liaison/milestones/${r.id}`,
               "LIAISON",
               eventCode,

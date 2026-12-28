@@ -43,27 +43,27 @@ export function MilestoneApprovalsPanel({
     setSelected(allSelected ? new Set() : new Set(milestones.map((m) => m.id)));
   }
 
-  async function decide(decision: "APPROVED" | "REJECTED") {
+  async function decide(decision: "APPROVED" | "SEND_BACK") {
     const ids = Array.from(selected).filter((id) => milestones.some((m) => m.id === id));
     if (!ids.length) {
       toast.error("Select at least one milestone.");
       return;
     }
     const cleanNote = note.trim();
-    if (decision === "REJECTED" && !cleanNote) {
-      toast.error("Enter a reason before rejecting milestones.");
+    if (decision === "SEND_BACK" && !cleanNote) {
+      toast.error("Enter a reason before sending milestones back to Draft.");
       return;
     }
     const ok = await confirmAction({
       title:
         decision === "APPROVED"
           ? `Approve ${ids.length} milestone${ids.length === 1 ? "" : "s"}?`
-          : `Reject ${ids.length} milestone${ids.length === 1 ? "" : "s"}?`,
+          : `Send ${ids.length} milestone${ids.length === 1 ? "" : "s"} back to Draft?`,
       description:
         decision === "APPROVED"
           ? "Each approved milestone is locked as v1 Baseline. Standard users can only request due date extensions afterward."
-          : "Selected milestones will be marked Rejected with your remark.",
-      confirmLabel: decision === "APPROVED" ? "Approve & lock v1" : "Reject",
+          : "Selected milestones will return to Draft with your remark so the owner can edit and resend them.",
+      confirmLabel: decision === "APPROVED" ? "Approve & lock v1" : "Send back to Draft",
     });
     if (!ok) return;
 
@@ -73,7 +73,7 @@ export function MilestoneApprovalsPanel({
       toast.success(
         decision === "APPROVED"
           ? `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} approved as v1 Baseline`
-          : `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} rejected`
+          : `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} sent back to Draft`
       );
       setNote("");
       router.refresh();
@@ -109,10 +109,10 @@ export function MilestoneApprovalsPanel({
               size="sm"
               variant="outline"
               disabled={pending || count === 0}
-              onClick={() => decide("REJECTED")}
-              leftIcon={<X className="h-3.5 w-3.5 text-danger-text" />}
+              onClick={() => decide("SEND_BACK")}
+              leftIcon={<X className="h-3.5 w-3.5 text-warning-text" />}
             >
-              Bulk reject ({count})
+              Send back to Draft ({count})
             </AppButton>
           </div>
         )}

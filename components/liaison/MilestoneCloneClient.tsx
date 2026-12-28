@@ -748,9 +748,6 @@ export function MilestoneCloneClient({
                   {c.approval_status === "PENDING" && (
                     <AppBadge variant="warning">Pending approval</AppBadge>
                   )}
-                  {c.approval_status === "REJECTED" && (
-                    <AppBadge variant="danger">Rejected</AppBadge>
-                  )}
                   {c.parent_case_id && (
                     <AppBadge variant="neutral">
                       ↳ {parentNo ? `Sub-milestone of ${parentNo}` : "Sub-milestone"}
@@ -1013,9 +1010,6 @@ export function MilestoneCloneClient({
                                 )}
                                 {c.approval_status === "PENDING" && (
                                   <AppBadge variant="warning">Pending approval</AppBadge>
-                                )}
-                                {c.approval_status === "REJECTED" && (
-                                  <AppBadge variant="danger">Rejected</AppBadge>
                                 )}
                                 {c.priority === "High" && <PriorityBadge priority={c.priority} />}
                               </div>
