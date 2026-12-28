@@ -625,6 +625,13 @@ export function MilestoneTracker({
   function openStageInDetails(idx: number) {
     const safeIdx = Math.max(0, Math.min(steps.length - 1, idx));
     setSel(safeIdx);
+    if (stagesPanel) {
+      // The Stages tab already shows each stage in full, so a stage opens there.
+      setActiveSection("stages");
+      const id = steps[safeIdx]?.id;
+      if (id) window.setTimeout(() => document.getElementById(`liaison-stage-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+      return;
+    }
     setActiveSection("details");
   }
 
@@ -799,7 +806,8 @@ export function MilestoneTracker({
     { val: 7, label: "+7d" },
   ];
 
-  const sectionTabs: { id: SectionTab; label: string; badge?: string; badgeTone?: string }[] = [
+  type TabDef = { id: SectionTab; label: string; badge?: string; badgeTone?: string };
+  const allTabs: TabDef[] = [
     ...(stagesPanel ? [{ id: "stages" as SectionTab, label: "Stages" }] : []),
     { id: "details", label: stagesPanel ? "Stage details" : "Today & Stage Details" },
     { id: "calendar", label: stagesPanel ? "Calendar" : "Calendar Timeline" },
@@ -817,10 +825,12 @@ export function MilestoneTracker({
     },
     ...(historyPanel ? [{ id: "history" as SectionTab, label: "History" }] : []),
   ];
+  // With the Stages tab, Stage details and Inputs repeat what the stage rows and the registers below already show.
+  const sectionTabs = allTabs.filter((t) => !stagesPanel || (t.id !== "details" && t.id !== "owners"));
 
   return (
     <section
-      className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm"
+      className={`${stagesPanel ? "" : "overflow-hidden "}rounded-xl border border-border bg-surface shadow-sm`}
       aria-label="Milestone control tower"
     >
       {/* Always-Visible Compact Header Strip */}
