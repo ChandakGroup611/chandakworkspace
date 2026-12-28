@@ -893,6 +893,13 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
   const [statusModalTarget, setStatusModalTarget] = useState<{ id: string; name: string } | null>(null);
   const [loadingEditMembers, setLoadingEditMembers] = useState(false);
   const [assigneeSearch, setAssigneeSearch] = useState("");
+  const [membersOpen, setMembersOpen] = useState(false);
+  // Full-page form: start at the top when it opens, and close the people list with it
+  useEffect(() => {
+    if (wsModalMode !== null) window.scrollTo({ top: 0 });
+    else setMembersOpen(false);
+  }, [wsModalMode]);
+  const closeWsForm = () => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); };
   const [assigneeDropdownOpen, setAssigneeDropdownOpen] = useState(false);
   const [activeView, setActiveView] = useState<'HIERARCHY' | 'SPRINTS'>('HIERARCHY');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1469,6 +1476,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
   return (
     <PageContainer>
+      {/* The list stays mounted (filters and scroll kept) while the full-page form is open */}
+      <div className={wsModalMode !== null ? "hidden" : "contents"}>
       <PageHeader
         title="Workspaces"
         description="Workspaces, sub-workspaces and their tasks in one hierarchy"
@@ -2250,26 +2259,36 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
         </div>
       )}
 
-      {/* Creation Overlays */}
-      <SidePeekDrawer
-        isOpen={wsModalMode !== null}
-        onClose={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }}
-        title={
-          wsModalMode === 'SHARE'
-            ? (newWS.parent_workspace_id ? "Share sub-workspace" : "Share workspace")
-            : (wsModalMode === 'EDIT'
-              ? (newWS.parent_workspace_id ? "Edit sub-workspace" : "Edit workspace")
-              : (wsModalMode === 'SUB' ? "New sub-workspace" : "New workspace"))
-        }
-        subtitle={
-          wsModalMode === 'SHARE'
-            ? `Manage members and sharing access for "${newWS.name || 'this workspace'}"`
-            : undefined
-        }
-        width="lg"
-      >
-        <div className="flex flex-col h-full">
-          <div className="flex-1 space-y-7 overflow-y-auto p-6">
+      </div>
+
+      {/* New, edit and share workspace: full-page form (approved preview, 28 Dec 2026) */}
+      {wsModalMode !== null && (
+      <section aria-label="Workspace form" className="mx-auto w-full max-w-[1040px] space-y-4">
+        <div className="space-y-1 border-b border-border pb-4">
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+            <button type="button" onClick={closeWsForm} className="hover:text-foreground">Workspaces</button>
+            <span aria-hidden>›</span>
+            <span className="text-foreground">
+              {wsModalMode === 'SHARE' ? "Share" : wsModalMode === 'EDIT' ? "Edit" : "New"}
+            </span>
+          </nav>
+          <h1 className="text-[24px] font-bold leading-tight tracking-[-0.01em] text-heading">
+            {wsModalMode === 'SHARE'
+              ? (newWS.parent_workspace_id ? "Share sub-workspace" : "Share workspace")
+              : (wsModalMode === 'EDIT'
+                ? (newWS.parent_workspace_id ? "Edit sub-workspace" : "Edit workspace")
+                : (wsModalMode === 'SUB' ? "New sub-workspace" : "New workspace"))}
+          </h1>
+          <p className="text-[13.5px] text-muted">
+            {wsModalMode === 'SHARE'
+              ? `Manage members and sharing access for "${newWS.name || 'this workspace'}".`
+              : (wsModalMode === 'SUB' || newWS.parent_workspace_id
+                ? "A sub-workspace sits inside a workspace and holds its own tasks."
+                : "A workspace holds sub-workspaces and tasks for one company.")}
+          </p>
+        </div>
+        <div className="flex flex-col gap-4">
+          <div className="space-y-4">
             {wsModalMode === 'SHARE' && (
               <div className="rounded-lg border border-border bg-sunken p-4">
                 <div className="flex items-center justify-between">
@@ -2290,8 +2309,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
             {/* Section 1: Workspace Identity */}
             {wsModalMode !== 'SHARE' && (
               <>
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 border-b border-border pb-2">
+                <div className="space-y-4 rounded-xl border border-border bg-surface p-5 shadow-xs">
+                  <div className="-mx-5 flex items-center gap-2 border-b border-border px-5 pb-3">
                     <Building2 className="h-4 w-4 text-muted" aria-hidden />
                     <h3 className={SECTION_TITLE}>Details</h3>
                   </div>
@@ -2361,8 +2380,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                 </div>
 
                 {/* Section 2: Timeline & Objectives */}
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 border-b border-border pb-2">
+                <div className="space-y-4 rounded-xl border border-border bg-surface p-5 shadow-xs">
+                  <div className="-mx-5 flex items-center gap-2 border-b border-border px-5 pb-3">
                     <Target className="h-4 w-4 text-muted" aria-hidden />
                     <h3 className={SECTION_TITLE}>Timeline and objective</h3>
                   </div>
@@ -2491,8 +2510,8 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
             )}
 
             {/* Section 3: Access & Security */}
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 border-b border-border pb-2">
+            <div className="space-y-4 rounded-xl border border-border bg-surface p-5 shadow-xs">
+              <div className="-mx-5 flex items-center gap-2 border-b border-border px-5 pb-3">
                 <ShieldCheck className="h-4 w-4 text-muted" aria-hidden />
                 <h3 className={SECTION_TITLE}>Access and people</h3>
               </div>
@@ -2529,6 +2548,31 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                   </AppButton>
                 </div>
 
+                <div
+                  className="relative"
+                  onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMembersOpen(false); }}
+                >
+                {(newWS.assigneeIds || []).length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {(newWS.assigneeIds || []).map((id: string) => {
+                      const u = availableUsers.find((x: any) => x.id === id);
+                      if (!u) return null;
+                      return (
+                        <span key={id} className="inline-flex h-7 items-center gap-1 rounded-full bg-accent-soft pl-2.5 pr-1 text-[12.5px] font-medium text-accent-soft-text">
+                          {u.full_name}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${u.full_name}`}
+                            onClick={() => setNewWS(prev => ({ ...prev, assigneeIds: (prev.assigneeIds || []).filter((x: string) => x !== id) }))}
+                            className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-surface-hover"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
                   <input
@@ -2536,14 +2580,17 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                     aria-label="Search people"
                     placeholder="Search people"
                     value={assigneeSearch}
-                    onChange={e => setAssigneeSearch(e.target.value)}
-                    onClick={e => e.stopPropagation()}
+                    onChange={e => { setAssigneeSearch(e.target.value); setMembersOpen(true); }}
+                    onFocus={() => setMembersOpen(true)}
+                    aria-expanded={membersOpen}
+                    onClick={e => { e.stopPropagation(); setMembersOpen(true); }}
                     onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
                     className="h-9 w-full pl-8 pr-3 text-[13.5px]"
                   />
                 </div>
 
-                <div className="max-h-[220px] overflow-y-auto rounded-md border border-border bg-surface p-1">
+                {membersOpen && (
+                <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-[260px] overflow-y-auto rounded-md border border-border bg-elevated p-1 shadow-lg">
                   {availableUsers
                     .filter(u =>
                       u.full_name?.toLowerCase().includes(assigneeSearch.toLowerCase()) ||
@@ -2596,6 +2643,11 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
                     </p>
                   )}
                 </div>
+                )}
+                </div>
+                <p className="text-[12px] text-muted">
+                  {(newWS.assigneeIds || []).length} selected. Only these people can be picked on its tasks.
+                </p>
               </div>
 
               <div className={cn("flex items-start gap-3 rounded-md border p-3 transition-colors", newWS.is_public ? "border-border-active bg-accent-soft" : "border-border bg-surface")}>
@@ -2623,8 +2675,9 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-6 py-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-5 py-3 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              {wsModalMode !== 'SHARE' && <span className="text-[12.5px] text-muted">Fields marked * are required.</span>}
               {wsModalMode === 'EDIT' && editWSId && (
                 <AppButton
                   type="button"
@@ -2638,14 +2691,15 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
               )}
             </div>
             <div className="flex items-center gap-2">
-              <AppButton variant="ghost" onClick={() => { setWsModalMode(null); setEditWSId(null); setEditingWsSavedDates({ start: "", end: "" }); }} disabled={isSubmitting}>Cancel</AppButton>
+              <AppButton variant="outline" onClick={closeWsForm} disabled={isSubmitting}>Cancel</AppButton>
               <AppButton variant="primary" onClick={handleCreateWorkspace} disabled={isSubmitting || loadingEditMembers || loadingParentMembers} isLoading={isSubmitting}>
                 {isSubmitting ? "Saving…" : (loadingEditMembers || loadingParentMembers ? "Loading members…" : (wsModalMode === 'SHARE' ? "Save changes" : (editWSId ? "Save changes" : (wsModalMode === 'SUB' ? "Create sub-workspace" : "Create workspace"))))}
               </AppButton>
             </div>
           </div>
         </div>
-      </SidePeekDrawer>
+      </section>
+      )}
 
       <WorkspaceStatusesModal
         open={Boolean(statusModalTarget)}
