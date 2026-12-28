@@ -168,7 +168,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
         <div>
           <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Approval thresholds</div>
           <div className="mt-0.5 text-[12.5px] font-semibold tabular-nums text-foreground">
-            Self ≤ {scope.selfMaxDays}d · L1 ≤ {scope.managerMaxDays}d · L2 &gt; {scope.managerMaxDays}d
+            Self ≤ {scope.selfMaxDays}d · L1 ≤ {scope.managerMaxDays}d · L1 then L2 &gt; {scope.managerMaxDays}d
           </div>
         </div>
         <div>
@@ -231,7 +231,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
             <AppBadge variant={kpis.escalationsCount > 0 ? "danger" : "neutral"}>Tier</AppBadge>
           </div>
           <div className="mt-1 text-[26px] font-bold leading-tight tabular-nums text-primary">{kpis.escalationsCount}</div>
-          <div className="mt-0.5 text-[11.5px] text-muted">Multi-step approvals in progress</div>
+          <div className="mt-0.5 text-[11.5px] text-muted">Approved at L1, waiting for L2</div>
         </Link>
 
         <div className="rounded-xl border border-border bg-surface p-3.5 shadow-xs">

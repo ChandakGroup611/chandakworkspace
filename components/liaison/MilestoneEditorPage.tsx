@@ -1673,7 +1673,7 @@ export function MilestoneEditorPage({
                         toast.error(res.error);
                         return;
                       }
-                      toast.success(`${milestone.case_no} sent for approval.`);
+                      toast.success(res.data.message);
                       router.push(returnTo || `/liaison/cases/${milestone.id}`);
                       router.refresh();
                     } finally {
@@ -1788,7 +1788,7 @@ export function MilestoneEditorPage({
                   toast.error(res.error);
                   return;
                 }
-                toast.success(`${milestone.case_no} sent for approval.`);
+                toast.success(res.data.message);
                 router.push(returnTo || `/liaison/cases/${milestone.id}`);
                 router.refresh();
               } finally {

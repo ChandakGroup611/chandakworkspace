@@ -313,8 +313,8 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                           {!gov.requiresWorkflow
                             ? "Self-approved immediately"
                             : gov.tier === "MANAGEMENT"
-                            ? "Requires L2 · Management approval"
-                            : "Requires L1 · Liaison manager approval"}
+                            ? "Needs L1 and then L2 approval"
+                            : "Needs L1 approval"}
                         </p>
                       );
                     })()}
@@ -342,7 +342,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                           ? "Saving…"
                           : extPreviewDays !== null && resolveLiaisonExtensionGovernance(extPreviewDays, detail.extension_policy?.settings, detail.extension_policy?.hasCustomWorkflow).requiresWorkflow
                           ? resolveLiaisonExtensionGovernance(extPreviewDays, detail.extension_policy?.settings, detail.extension_policy?.hasCustomWorkflow).tier === "MANAGEMENT"
-                            ? "Submit for L2 approval"
+                            ? "Submit for L1 and L2 approval"
                             : "Submit for L1 approval"
                           : "Extend now (Self-approved)"}
                       </AppButton>

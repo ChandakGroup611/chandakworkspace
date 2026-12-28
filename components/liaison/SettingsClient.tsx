@@ -281,7 +281,7 @@ export function SettingsClient({
                 <div className="min-w-0">
                   <p className="text-[14px] font-medium text-foreground">Day-based extension approval tiers</p>
                   <p className="mt-0.5 text-[13px] text-muted">
-                    Up to {selfMaxDaysInput || 2} days: self-approved (unless custom workflow applies). Up to {mgrMaxDaysInput || 10} days: Liaison Manager. Above {mgrMaxDaysInput || 10} days: Management (custom rule based).
+                    Up to {selfMaxDaysInput || 2} days: no approval. Up to {mgrMaxDaysInput || 10} days: L1 only. Above {mgrMaxDaysInput || 10} days: L1, then L2. L1 is the person&apos;s manager and L2 their level 2 manager, set in Users.
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-end gap-2.5">
@@ -325,7 +325,7 @@ export function SettingsClient({
                         setMgrMaxDaysInput(String(mgrD));
                         saveExt(
                           { self_extend_max_days: selfD, manager_extend_max_days: mgrD },
-                          `Extension tiers saved (self ≤ ${selfD}d, manager ≤ ${mgrD}d, > ${mgrD}d management)`
+                          `Extension tiers saved (self ≤ ${selfD}d, L1 ≤ ${mgrD}d, L1 then L2 above ${mgrD}d)`
                         );
                       }}
                     >
@@ -338,7 +338,7 @@ export function SettingsClient({
               <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-[14px] font-medium text-foreground">Follow active custom workflow for date changes</p>
-                  <p className="mt-0.5 text-[13px] text-muted">When an active Due date extension workflow exists below, route applicable date extensions through its steps.</p>
+                  <p className="mt-0.5 text-[13px] text-muted">When an active Due date extension workflow exists below, route date extensions through its steps. Its Management steps apply only above {mgrMaxDaysInput || 10} days.</p>
                 </div>
                 <YesNo
                   label="Follow custom workflow"
@@ -367,7 +367,7 @@ export function SettingsClient({
               <div className="flex flex-col gap-3 pt-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-[14px] font-medium text-foreground">Require end-of-day work sign-off</p>
-                  <p className="mt-0.5 text-[13px] text-muted">Submitting daily logs creates an approval request for the manager workflow.</p>
+                  <p className="mt-0.5 text-[13px] text-muted">Yes = a submitted day goes to the person&apos;s L1 manager. No = it is final once submitted.</p>
                 </div>
                 <YesNo
                   label="Require end-of-day work sign-off"
@@ -390,7 +390,7 @@ export function SettingsClient({
             }
           >
             {workflows.length === 0 ? (
-              <p className="text-[13px] text-muted">No custom workflows defined yet. Default routes fall back to Liaison manager.</p>
+              <p className="text-[13px] text-muted">No custom workflows defined yet. Requests go to L1, and date extensions above the manager limit then go to L2.</p>
             ) : (
               <div className="divide-y divide-border">
                 {workflows.map((wf) => (

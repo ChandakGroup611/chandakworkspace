@@ -48,6 +48,8 @@ import {
   syncLiaisonStageStatusFromTask,
 } from "@/lib/liaison/stage-sync";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
+import { stepsForTier } from "@/lib/liaison/approval-levels";
+import { addL2Step, assignStepApprovers, L2_STEP, type ApprovalStep } from "@/lib/liaison/approval-chain";
 import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
@@ -652,6 +654,22 @@ export async function archiveLiaisonWorkflow(id: string): Promise<Result<{ id: s
   return ok({ id });
 }
 
+const L1_STEP: ApprovalStep = { seq: 1, approver_type: "LIAISON_MANAGER", specific_user_id: null, step_label: "L1 · Liaison manager" };
+
+async function readWorkflowSteps(workflowId: string): Promise<ApprovalStep[]> {
+  const { data } = await supabaseAdmin
+    .from("liaison_approval_workflow_steps")
+    .select("*")
+    .eq("workflow_id", workflowId)
+    .order("seq", { ascending: true });
+  return (data || []).map((s) => ({
+    seq: Number(s.seq),
+    approver_type: s.approver_type as WorkflowApproverType,
+    specific_user_id: s.specific_user_id ? String(s.specific_user_id) : null,
+    step_label: String(s.step_label),
+  }));
+}
+
 /** Resolves active workflow, extension day-tier governance, and approver steps cleanly. */
 export async function resolveWorkflowAndSteps(
   trigger: WorkflowTriggerType,
@@ -659,7 +677,7 @@ export async function resolveWorkflowAndSteps(
   opts?: { deltaDays?: number; settings?: LiaisonExtendedSettings }
 ): Promise<{
   workflowId: string | null;
-  steps: { seq: number; approver_type: WorkflowApproverType; specific_user_id: string | null; step_label: string }[];
+  steps: ApprovalStep[];
   autoApproved: boolean;
   governance?: ExtensionGovernanceResolution;
 }> {
@@ -684,110 +702,18 @@ export async function resolveWorkflowAndSteps(
       return { workflowId: null, steps: [], autoApproved: true, governance: gov };
     }
 
-    if (wf && gov.useCustomWorkflow) {
-      const { data: stepRows } = await supabaseAdmin
-        .from("liaison_approval_workflow_steps")
-        .select("*")
-        .eq("workflow_id", wf.id)
-        .order("seq", { ascending: true });
-      const steps = (stepRows || []).length
-        ? (stepRows || []).map((s) => ({
-            seq: Number(s.seq),
-            approver_type: s.approver_type as WorkflowApproverType,
-            specific_user_id: s.specific_user_id ? String(s.specific_user_id) : null,
-            step_label: String(s.step_label),
-          }))
-        : [
-            {
-              seq: 1,
-              approver_type: (gov.approverType || "LIAISON_MANAGEMENT") as WorkflowApproverType,
-              specific_user_id: null,
-              step_label: "L2 · Management",
-            },
-          ];
-      return { workflowId: String(wf.id), steps, autoApproved: false, governance: gov };
-    }
-
-    const tierApprover = (gov.approverType || "LIAISON_MANAGEMENT") as WorkflowApproverType;
+    // Day limits: up to the manager limit needs L1 only; above it needs L1 and then L2.
+    const custom = wf && gov.useCustomWorkflow ? stepsForTier(await readWorkflowSteps(String(wf.id)), gov.tier) : [];
     return {
-      workflowId: null,
-      steps: [
-        {
-          seq: 1,
-          approver_type: tierApprover,
-          specific_user_id: null,
-          step_label: "L2 · Management",
-        },
-      ],
+      workflowId: custom.length ? String(wf!.id) : null,
+      steps: custom.length ? custom : gov.tier === "MANAGEMENT" ? [L1_STEP, L2_STEP] : [L1_STEP],
       autoApproved: false,
       governance: gov,
     };
   }
 
-  if (!wf) {
-    return {
-      workflowId: null,
-      steps: [{ seq: 1, approver_type: "LIAISON_MANAGEMENT" as WorkflowApproverType, specific_user_id: null, step_label: "L2 · Management" }],
-      autoApproved: false,
-    };
-  }
-  const { data: stepRows } = await supabaseAdmin
-    .from("liaison_approval_workflow_steps")
-    .select("*")
-    .eq("workflow_id", wf.id)
-    .order("seq", { ascending: true });
-
-  const steps = (stepRows || []).length
-    ? (stepRows || []).map((s) => ({
-        seq: Number(s.seq),
-        approver_type: s.approver_type as WorkflowApproverType,
-        specific_user_id: s.specific_user_id ? String(s.specific_user_id) : null,
-        step_label: String(s.step_label),
-      }))
-    : [{ seq: 1, approver_type: "LIAISON_MANAGEMENT" as WorkflowApproverType, specific_user_id: null, step_label: "L2 · Management" }];
-
-  return { workflowId: String(wf.id), steps, autoApproved: false };
-}
-
-export async function resolveApproverUserId(
-  approverType: WorkflowApproverType,
-  specificUserId: string | null,
-  projectId: string | null,
-  requesterId: string
-): Promise<string | null> {
-  if (approverType === "SPECIFIC_USER" && specificUserId) return specificUserId;
-  if (approverType === "PROJECT_HEAD" && projectId) {
-    const { data: proj } = await supabaseAdmin
-      .from("liaison_projects")
-      .select("project_head_id")
-      .eq("id", projectId)
-      .maybeSingle();
-    if (proj?.project_head_id && proj.project_head_id !== requesterId) return String(proj.project_head_id);
-  }
-  const scoped = await getModuleScopedUsers("LIAISON", {
-    includeSuperAdmins: true,
-    entityScope: projectId ? { projectId } : undefined,
-  });
-  const scopedIds = new Set(scoped.map((u) => u.id));
-
-  // Respect Workspace User L1 (manager_id) / L2 (level2_manager_id) hierarchy when eligible in Liaison scope
-  if (requesterId && approverType !== "PROJECT_HEAD") {
-    const { getRequesterManagerChain } = await import("@/lib/liaison/milestone-versions");
-    const chain = await getRequesterManagerChain(requesterId);
-    const preferredId =
-      approverType === "LIAISON_MANAGEMENT"
-        ? (chain.l2Id || chain.l3Id || null)
-        : (chain.l1Id || null);
-    if (preferredId && preferredId !== requesterId && scopedIds.has(preferredId)) {
-      return preferredId;
-    }
-  }
-
-  const targetRole = approverType === "LIAISON_MANAGEMENT" ? "LIAISON_MANAGEMENT" : "LIAISON_MANAGER";
-  const match = scoped.find((u) => u.role_code === targetRole && u.id !== requesterId);
-  if (match) return match.id;
-  const fallbackAdmin = scoped.find((u) => ["LIAISON_ADMIN", "LIAISON_MANAGEMENT", "LIAISON_MANAGER"].includes(u.role_code || "") && u.id !== requesterId);
-  return fallbackAdmin?.id || null;
+  const steps = wf ? await readWorkflowSteps(String(wf.id)) : [];
+  return { workflowId: wf ? String(wf.id) : null, steps: steps.length ? steps : [L1_STEP], autoApproved: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -805,6 +731,8 @@ export interface DailyTrackerData {
   people: { id: string; name: string; roleCode: string | null; projectIds: string[] | null }[];
   canCreate: boolean;
   canApproveDaily: boolean;
+  /** false: a submitted day is final and needs no manager (Settings > end-of-day work sign-off). */
+  signOffRequired: boolean;
   canApproveExtension: boolean;
   /** the signed-in person (Submit day counts their draft logs) */
   me: string;
@@ -1121,6 +1049,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     })),
     canCreate: hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") || hasPerm(ctx, "LIAISON_TASK_CREATE"),
     canApproveDaily: hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE"),
+    signOffRequired: (await readExtendedSettingsRaw()).require_daily_signoff,
     canApproveExtension: hasPerm(ctx, "LIAISON_EXTENSION_APPROVE"),
   });
 }
@@ -1746,7 +1675,7 @@ export async function requestLiaisonDateExtension(input: {
   const ext = computed as Exclude<typeof computed, { error: string }>;
 
   const extSettings = await readExtendedSettingsRaw();
-  const { workflowId, steps, autoApproved, governance } = await resolveWorkflowAndSteps(
+  const { workflowId, steps: levelSteps, autoApproved, governance } = await resolveWorkflowAndSteps(
     "DUE_DATE_EXTENSION",
     String(task.project_id),
     { deltaDays: ext.added_days, settings: extSettings }
@@ -1829,7 +1758,8 @@ export async function requestLiaisonDateExtension(input: {
     .maybeSingle();
   if (existingPending) return fail("A due date extension request is already pending approval for this task.");
 
-  const firstApprover = await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, String(task.project_id), ctx.userId);
+  const steps = await assignStepApprovers(levelSteps, String(task.project_id), ctx.userId, "DUE_DATE_EXTENSION");
+  const firstApprover = steps[0].approver_id;
 
   const { data: reqRow, error: reqErr } = await supabaseAdmin
     .from("liaison_approval_requests")
@@ -1860,16 +1790,14 @@ export async function requestLiaisonDateExtension(input: {
     .single();
   if (reqErr) return fail(reqErr.message);
 
-  const stepLogs = await Promise.all(
-    steps.map(async (s, i) => ({
-      request_id: reqRow.id,
-      step_seq: s.seq,
-      step_label: s.step_label,
-      approver_type: s.approver_type,
-      approver_id: i === 0 ? firstApprover : await resolveApproverUserId(s.approver_type, s.specific_user_id, String(task.project_id), ctx.userId),
-      decision: i === 0 ? "Pending" : "Waiting",
-    }))
-  );
+  const stepLogs = steps.map((s, i) => ({
+    request_id: reqRow.id,
+    step_seq: s.seq,
+    step_label: s.step_label,
+    approver_type: s.approver_type,
+    approver_id: s.approver_id,
+    decision: i === 0 ? "Pending" : "Waiting",
+  }));
   await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
 
   await supabaseAdmin.from("liaison_task_audit_logs").insert({
@@ -1922,9 +1850,20 @@ export async function submitDailyWorkForApproval(logDate?: string): Promise<Resu
   if (!drafts.length) return fail(`No draft daily activities found for ${formatTenantDate(date)}.`);
 
   const primaryProjectId = String(drafts[0].project_id);
-  const { workflowId, steps } = await resolveWorkflowAndSteps("DAILY_SIGNOFF", primaryProjectId);
-  if (!steps.length) return fail("The daily sign-off workflow has no steps. Ask an admin to add one in Liaison settings.");
-  const firstApprover = await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, primaryProjectId, ctx.userId);
+  if (!(await readExtendedSettingsRaw()).require_daily_signoff) {
+    // Sign-off is switched off in Settings: the day is final as soon as it is submitted.
+    const { error } = await supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .update({ approval_status: "Approved", updated_by: ctx.userId, updated_at: new Date().toISOString() })
+      .in("id", drafts.map((d) => d.id));
+    if (error) return fail(error.message);
+    revalidatePath("/liaison/daily-tracker");
+    return ok({ count: drafts.length, request_id: "direct" });
+  }
+
+  const { workflowId, steps: levelSteps } = await resolveWorkflowAndSteps("DAILY_SIGNOFF", primaryProjectId);
+  const steps = await assignStepApprovers(levelSteps, primaryProjectId, ctx.userId, "DAILY_SIGNOFF");
+  const firstApprover = steps[0].approver_id;
   // Without an approver the request would wait forever with nobody to act on it (21 Dec 2026).
   if (!firstApprover) return fail("No manager was found to sign off your day for this project. Ask an admin to set the daily sign-off approver.");
 
@@ -1952,16 +1891,14 @@ export async function submitDailyWorkForApproval(logDate?: string): Promise<Resu
     .single();
   if (reqErr) return fail(reqErr.message);
 
-  const stepLogs = await Promise.all(
-    steps.map(async (s, i) => ({
-      request_id: reqRow.id,
-      step_seq: s.seq,
-      step_label: s.step_label,
-      approver_type: s.approver_type,
-      approver_id: i === 0 ? firstApprover : await resolveApproverUserId(s.approver_type, s.specific_user_id, primaryProjectId, ctx.userId),
-      decision: i === 0 ? "Pending" : "Waiting",
-    }))
-  );
+  const stepLogs = steps.map((s, i) => ({
+    request_id: reqRow.id,
+    step_seq: s.seq,
+    step_label: s.step_label,
+    approver_type: s.approver_type,
+    approver_id: s.approver_id,
+    decision: i === 0 ? "Pending" : "Waiting",
+  }));
   await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
 
   await supabaseAdmin
@@ -2060,7 +1997,7 @@ export async function listWorkflowApprovalRequests(
       const canAct =
         r.status === "Pending" &&
         hasRolePerm &&
-        (isAdmin || (r.requester_id !== ctx.userId && (!r.current_approver_id || r.current_approver_id === ctx.userId)));
+        (isAdmin || (r.requester_id !== ctx.userId && r.current_approver_id === ctx.userId));
 
       const payload = (r.payload_json || {}) as Record<string, unknown>;
       return {
@@ -2125,8 +2062,8 @@ export async function decideWorkflowApprovalRequest(
     (reqType === "TASK_COMPLETION" && (hasPerm(ctx, "LIAISON_TASK_APPROVE")));
   if (!permOk) return fail("Your role cannot approve this request.");
   if (!isAdmin && reqRow.requester_id === ctx.userId) return fail("You cannot approve your own request.");
-  if (!isAdmin && reqRow.current_approver_id && String(reqRow.current_approver_id) !== ctx.userId) {
-    return fail("This approval step is assigned to another approver.");
+  if (!isAdmin && String(reqRow.current_approver_id || "") !== ctx.userId) {
+    return fail(reqRow.current_approver_id ? "This approval step is assigned to another approver." : "Only Management can decide this request.");
   }
 
   const cleanNote = String(note || "").trim();
@@ -2288,7 +2225,25 @@ export async function decideWorkflowApprovalRequest(
   }
 
   // Approved current step — check if next step exists
-  const nextStep = (steps || []).find((s) => Number(s.step_seq) === curSeq + 1);
+  let nextStep = (steps || []).find((s) => Number(s.step_seq) === curSeq + 1);
+  if (!nextStep && !isAdmin && reqType === "DUE_DATE_EXTENSION" && effectivePayload.date_modified_by_approver) {
+    // The approver gave more days than L1 may approve alone, so L2 decides too.
+    const days =
+      effectivePayload.kind === "STAGE_BOUNDARY_EXTENSION"
+        ? Number(effectivePayload.delta_days || 0) +
+          diffCalendarDays(String(effectivePayload.original_requested_end_date), String(effectivePayload.approved_end_date))
+        : Number(effectivePayload.extended_days || 0);
+    nextStep = await addL2Step(reqRow, steps || [], ctx.userId, days, await readExtendedSettingsRaw());
+  }
+  // Someone who also holds the next level has already decided: do not ask them again.
+  while (nextStep && String(nextStep.approver_id || "") === ctx.userId) {
+    const done: typeof nextStep = nextStep;
+    await supabaseAdmin
+      .from("liaison_approval_step_logs")
+      .update({ decision, note: cleanNote || null, decided_by: ctx.userId, decided_at: nowIso })
+      .eq("id", done.id);
+    nextStep = (steps || []).find((s) => Number(s.step_seq) === Number(done.step_seq) + 1);
+  }
   if (nextStep) {
     await supabaseAdmin
       .from("liaison_approval_step_logs")
@@ -2298,7 +2253,7 @@ export async function decideWorkflowApprovalRequest(
     await supabaseAdmin
       .from("liaison_approval_requests")
       .update({
-        current_step_seq: curSeq + 1,
+        current_step_seq: Number(nextStep.step_seq),
         current_approver_id: nextStep.approver_id || null,
         payload_json: effectivePayload,
         updated_at: nowIso,
@@ -2309,7 +2264,7 @@ export async function decideWorkflowApprovalRequest(
       await notifyDaily(
         [String(nextStep.approver_id)],
         ctx.userId,
-        `Approval step L${curSeq + 1}: ${reqRow.request_no}`,
+        `Approval step L${nextStep.step_seq}: ${reqRow.request_no}`,
         `${ctx.name} approved L${curSeq}. "${reqRow.title}" is ready for your decision.`,
         `/liaison/approvals`,
         "LIAISON_APPROVAL_NEEDED"
@@ -2317,7 +2272,7 @@ export async function decideWorkflowApprovalRequest(
     }
     revalidatePath("/liaison/approvals");
     revalidatePath("/approvals/extensions");
-    return ok({ status: `Pending L${curSeq + 1}` });
+    return ok({ status: `Pending L${nextStep.step_seq}` });
   }
 
   // Final step approved! Execute side effects atomically

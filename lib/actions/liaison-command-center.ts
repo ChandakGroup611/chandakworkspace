@@ -7,7 +7,8 @@ import { canLiaison } from "@/lib/permissions/modules/liaison";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
 import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
-import { getRequesterManagerChain, isLiaisonAdminOrManagement } from "@/lib/liaison/milestone-versions";
+import { getApprovalLevels, milestoneApprovers } from "@/lib/liaison/approval-chain";
+import { isLiaisonAdminOrManagement } from "@/lib/liaison/milestone-versions";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -161,7 +162,7 @@ export async function getLiaisonCommandCenterData(
   const user = await getSessionUser();
   if (!user) return fail("Please sign in to view Liaison Tracker.");
 
-  const [role, superAdmin, profile, canView, canCreateMs, canManage, extSettings, mgrChain] = await Promise.all([
+  const [role, superAdmin, profile, canView, canCreateMs, canManage, extSettings, myLevels] = await Promise.all([
     getModuleRole(user.id, "LIAISON"),
     isSuperAdmin(user.id),
     supabaseAdmin.from("user_master").select("full_name, email").eq("id", user.id).maybeSingle(),
@@ -169,7 +170,7 @@ export async function getLiaisonCommandCenterData(
     canLiaison(user.id, "LIAISON_CASE_CREATE"),
     canLiaison(user.id, "LIAISON_MANAGE"),
     readExtendedSettingsRaw(),
-    getRequesterManagerChain(user.id),
+    getApprovalLevels(user.id, null, "MILESTONE"),
   ]);
 
   if ((!role && !superAdmin) || role?.scope?.type === "none" || !canView) {
@@ -222,7 +223,7 @@ export async function getLiaisonCommandCenterData(
     supabaseAdmin
       .from("liaison_cases")
       .select(
-        "id, case_no, title, project_id, owner_id, parent_case_id, status, approval_status, current_version_no, start_date, end_date, target_date, original_start_date, original_end_date, extended_days, created_at"
+        "id, case_no, title, project_id, owner_id, parent_case_id, status, approval_status, approval_level, approval_requested_by, created_by, current_version_no, start_date, end_date, target_date, original_start_date, original_end_date, extended_days, created_at"
       )
       .eq("is_deleted", false)
       .in("project_id", inProj)
@@ -287,8 +288,10 @@ export async function getLiaisonCommandCenterData(
 
   // Build scoped active Liaison users map (strict Universal User Scope)
   const eligibleUserIds = new Set<string>();
-  if (mgrChain.l1Id) eligibleUserIds.add(mgrChain.l1Id);
-  if (mgrChain.l2Id) eligibleUserIds.add(mgrChain.l2Id);
+  const milestoneApprover = await milestoneApprovers(
+    cases.filter((m) => !["Closed", "Dropped", "Completed"].includes(String(m.status || "")) && String(m.approval_status || "").toUpperCase() === "PENDING")
+  );
+  for (const id of [myLevels.l1.id, myLevels.l2.id, ...milestoneApprover.values()]) if (id) eligibleUserIds.add(id);
   for (const ar of accessRowsRes.data || []) {
     if (coversLiaisonProject(ar.scope, queryProjIds)) eligibleUserIds.add(String(ar.user_id));
   }
@@ -353,7 +356,9 @@ export async function getLiaisonCommandCenterData(
   const pendingWorkflowReqs = pendingReqs.filter(
     (r) => (r.payload_json as Record<string, unknown> | undefined)?.kind !== "SCHEDULE_BATCH_REVISION"
   );
-  const escalationsCount = pendingReqs.filter((r) => Number(r.total_steps || 1) > 1).length;
+  const escalationsCount =
+    pendingReqs.filter((r) => Number(r.current_step_seq || 1) > 1).length +
+    pendingNewMilestones.filter((m) => Number(m.approval_level || 1) === 2).length;
 
   const decidedReqs = allReqs.filter((r) => r.status !== "Pending" && r.decided_at && r.created_at);
   const avgTurnaroundDays = decidedReqs.length
@@ -463,7 +468,7 @@ export async function getLiaisonCommandCenterData(
         tone: (totalSteps > 1 ? "danger" : "warning") as "danger" | "warning",
         typeLabel: isBatch ? "Schedule Batch" : "Extension / Workflow",
         requesterName: userNameMap.get(String(r.requester_id)) || "User",
-        approverName: r.current_approver_id ? userNameMap.get(String(r.current_approver_id)) || "Approver" : "Approver",
+        approverName: r.current_approver_id ? userNameMap.get(String(r.current_approver_id)) || "Approver" : "Management",
         ageDays: Math.max(0, diffDaysIso(String(r.created_at), today)),
       };
     }),
@@ -472,16 +477,13 @@ export async function getLiaisonCommandCenterData(
       ref: String(m.case_no),
       title: String(m.title),
       subtitle: `${projectMap.get(String(m.project_id)) || "Project"}${m.parent_case_id ? " · Sub-milestone" : ""}`,
-      routing: "Bulk Queue",
+      routing: Number(m.approval_level || 1) === 2 ? "L2" : "L1",
       impactLabel: "Lock v1",
       href: "/liaison/approvals",
       tone: "info" as const,
       typeLabel: "New Milestone",
       requesterName: m.owner_id ? userNameMap.get(String(m.owner_id)) || "User" : "User",
-      approverName: (() => {
-        const l1Id = m.owner_id ? userMgrMap.get(String(m.owner_id)) : null;
-        return (l1Id && userNameMap.get(l1Id)) || "L1 Approver";
-      })(),
+      approverName: userNameMap.get(milestoneApprover.get(String(m.id)) || "") || "Management",
       ageDays: Math.max(0, diffDaysIso(String(m.created_at), today)),
     })),
   ];
@@ -604,7 +606,7 @@ export async function getLiaisonCommandCenterData(
 
   const pendingOnMeCount =
     pendingReqs.filter((r) => String(r.current_approver_id) === user.id || isFullEdit).length +
-    (isFullEdit ? pendingNewMilestones.length : 0);
+    pendingNewMilestones.filter((m) => isFullEdit || milestoneApprover.get(String(m.id)) === user.id).length;
 
   return ok({
     today,
@@ -626,8 +628,8 @@ export async function getLiaisonCommandCenterData(
       activeProjectCount: scopedProjects.length,
       selfMaxDays: extSettings.self_extend_max_days,
       managerMaxDays: extSettings.manager_extend_max_days,
-      l1Name: mgrChain.l1Id ? userNameMap.get(mgrChain.l1Id) || null : null,
-      l2Name: mgrChain.l2Id ? userNameMap.get(mgrChain.l2Id) || null : null,
+      l1Name: myLevels.l1.id ? userNameMap.get(myLevels.l1.id) || null : null,
+      l2Name: myLevels.l2.id ? userNameMap.get(myLevels.l2.id) || null : null,
       pendingOnMeCount,
     },
     kpis: {
