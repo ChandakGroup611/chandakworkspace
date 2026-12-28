@@ -2656,6 +2656,61 @@ function istDayOf(ts: unknown): string | null {
   return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
 }
 
+/**
+ * Liaison tasks were removed (28 Dec 2026): performance counts each person's milestone stages instead
+ * (stage owner, else the milestone owner; planned dates; "Done" category from the status master).
+ * Rows carry the same fields the task-based figures read.
+ */
+const LIAISON_TASKS_ENABLED_PERF = false;
+async function stagesAsPerformanceRows(projIn: string[]): Promise<Record<string, unknown>[]> {
+  const { data: cases, error } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, project_id, sub_project_id, owner_id, priority, project:liaison_projects(name), sub_project:liaison_sub_projects(name)")
+    .eq("is_deleted", false)
+    .in("project_id", projIn);
+  if (error) throw new Error(error.message);
+  const byId = new Map((cases || []).map((c) => [String(c.id), c]));
+  if (!byId.size) return [];
+  const [{ data: stages, error: sErr }, { data: masters }] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_case_stages")
+      .select("id, case_id, seq, name, status, owner_id, planned_start, planned_end, original_end_date, extended_days, extension_count, actual_end, updated_at, plan_status")
+      .in("case_id", Array.from(byId.keys())),
+    supabaseAdmin.from("liaison_task_statuses").select("name, category").eq("is_deleted", false),
+  ]);
+  if (sErr) throw new Error(sErr.message);
+  const doneNames = new Set(["done", "skipped", ...(masters || []).filter((m) => m.category === "Done").map((m) => String(m.name).toLowerCase())]);
+  const out: Record<string, unknown>[] = [];
+  for (const st of stages || []) {
+    const c = byId.get(String(st.case_id));
+    if (!c || !st.planned_end) continue;
+    const done = doneNames.has(String(st.status || "").toLowerCase());
+    out.push({
+      id: st.id,
+      task_no: st.seq,
+      title: `${c.case_no} · ${st.name}`,
+      status: done ? "Done" : st.status || "Not Started",
+      priority: c.priority || "Medium",
+      project_id: c.project_id,
+      sub_project_id: c.sub_project_id,
+      case_id: c.id,
+      owner_id: st.owner_id || c.owner_id,
+      start_date: st.planned_start,
+      due_date: st.planned_end,
+      original_end_date: st.original_end_date,
+      extended_days: st.extended_days,
+      extension_count: st.extension_count,
+      completed_at: done ? st.actual_end || st.updated_at : null,
+      approval_status: st.plan_status === "Pending" ? "Pending" : null,
+      parent_task_id: null,
+      project: c.project,
+      sub_project: c.sub_project,
+      kase: { case_no: c.case_no },
+    });
+  }
+  return out;
+}
+
 export async function getLiaisonUserPerformance(filters?: {
   projectId?: string;
   userId?: string;
@@ -2727,7 +2782,7 @@ export async function getLiaisonUserPerformance(filters?: {
   let rejections: { requester_id: string }[];
   try {
     [tasks, dailyLogs, rejections] = await Promise.all([
-      allPages<Record<string, unknown>>((a, b) =>
+      !LIAISON_TASKS_ENABLED_PERF ? stagesAsPerformanceRows(projIn) : allPages<Record<string, unknown>>((a, b) =>
         supabaseAdmin
           .from("liaison_tasks")
           .select(
@@ -2932,7 +2987,7 @@ export async function getLiaisonUserPerformance(filters?: {
       band,
       active_tasks: activeTasks.map((at) => ({
         id: String(at.id),
-        code: `T-${at.task_no}`,
+        code: LIAISON_TASKS_ENABLED_PERF ? `T-${at.task_no}` : `Stage ${at.task_no}`,
         title: String(at.title),
         project_name: one(at.project as { name?: string } | null)?.name || "—",
         sub_project_name: one(at.sub_project as { name?: string } | null)?.name || null,

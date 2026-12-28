@@ -3800,10 +3800,96 @@ export interface LiaisonDashboardFilters {
   owner?: string;
 }
 
+/**
+ * With Liaison tasks removed (28 Dec 2026) the dashboard counts milestone stages as the work:
+ * a stage's owner (or its milestone's owner), its planned dates, and its status from the status master
+ * ("Done" category counts as done). Shaped like task rows so the dashboard sums stay the same.
+ */
+async function listStagesAsWorkRows(ctx: NonNullable<Awaited<ReturnType<typeof loadContext>>>): Promise<Result<TaskListRow[]>> {
+  let cq = supabaseAdmin
+    .from("liaison_cases")
+    .select("id, case_no, title, project_id, sub_project_id, owner_id, priority, status, project:liaison_projects(name)")
+    .eq("is_deleted", false);
+  if (ctx.projectIds) cq = cq.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+  const { data: cases, error: cErr } = await cq;
+  if (cErr) return fail(cErr.message);
+  const caseById = new Map((cases || []).map((c) => [String(c.id), c]));
+  if (!caseById.size) return ok([]);
+  const ids = Array.from(caseById.keys());
+  const [stagesRes, masters] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_case_stages")
+      .select("id, case_id, seq, name, authority_id, planned_start, planned_end, actual_end, status, owner_id, needs_approval, plan_status, updated_at, authority:liaison_authorities(name)")
+      .in("case_id", ids),
+    getLiaisonMasterStatuses(),
+  ]);
+  if (stagesRes.error) return fail(stagesRes.error.message);
+  const doneNames = new Set(masters.filter((m) => m.category === "Done").map((m) => m.name.toLowerCase()));
+  doneNames.add("done");
+  doneNames.add("skipped");
+  const ownerIds = Array.from(new Set((stagesRes.data || []).map((st) => String(st.owner_id || caseById.get(String(st.case_id))?.owner_id || "")).filter(Boolean)));
+  const { data: users } = ownerIds.length ? await supabaseAdmin.from("user_master").select("id, full_name").in("id", ownerIds) : { data: [] as { id: string; full_name: string | null }[] };
+  const nameOf = new Map((users || []).map((u) => [String(u.id), String(u.full_name || "Unknown")]));
+  const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+  const rows: TaskListRow[] = [];
+  for (const st of stagesRes.data || []) {
+    const c = caseById.get(String(st.case_id));
+    if (!c || !st.planned_end) continue;
+    const done = doneNames.has(String(st.status || "").toLowerCase());
+    const owner = String(st.owner_id || c.owner_id || "");
+    rows.push({
+      id: String(st.id),
+      task_no: Number(st.seq),
+      title: `${c.case_no} · ${st.name}`,
+      description: null,
+      task_type: "Stage",
+      priority: (String(c.priority || "Medium") as TaskListRow["priority"]),
+      status: (done ? "Done" : String(st.status || "Not Started")) as TaskListRow["status"],
+      project_id: String(c.project_id),
+      sub_project_id: (c.sub_project_id as string) || null,
+      case_id: String(c.id),
+      stage_id: String(st.id),
+      authority_id: (st.authority_id as string) || null,
+      contact_id: null,
+      owner_id: owner,
+      co_owner_ids: [],
+      watcher_ids: [],
+      reviewer_id: null,
+      start_date: (st.planned_start as string) || null,
+      due_date: String(st.planned_end),
+      due_time: null,
+      reminder: "None",
+      repeat_rule: "None",
+      estimated_hours: null,
+      depends_on_task_id: null,
+      needs_approval: Boolean(st.needs_approval),
+      approval_status: st.plan_status === "Pending" ? "Pending" : null,
+      expected_outcome: null,
+      location: null,
+      expected_cost: null,
+      tags: [],
+      checklist: [],
+      linked_documents: [],
+      completed_at: done ? ((st.actual_end as string) || (st.updated_at as string) || null) : null,
+      created_by: null,
+      created_at: String(st.updated_at || st.planned_start || ""),
+      updated_at: String(st.updated_at || ""),
+      project_name: one(c.project as unknown as { name: string } | null)?.name || "—",
+      owner_name: owner ? nameOf.get(owner) || "Unknown" : "Unassigned",
+      authority_name: one(st.authority as unknown as { name: string } | null)?.name || null,
+      case_no: String(c.case_no),
+      can_edit: false,
+      can_delete: false,
+      approval_required: st.plan_status === "Pending",
+    });
+  }
+  return ok(rows);
+}
+
 export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {}): Promise<Result<LiaisonDashboard>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const [tasksRes, casesRes, settings] = await Promise.all([listLiaisonTasks({ status: "all" }), listLiaisonCases(), readSettings()]);
+  const [tasksRes, casesRes, settings] = await Promise.all([LIAISON_TASKS_ENABLED ? listLiaisonTasks({ status: "all" }) : listStagesAsWorkRows(ctx), listLiaisonCases(), readSettings()]);
   if (!tasksRes.success) return fail(tasksRes.error);
   const everyTask = tasksRes.data;
   const everyCase = casesRes.success ? casesRes.data : [];
@@ -3839,7 +3925,7 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
   const scopeParams = new URLSearchParams({ owner: personal ? "me" : ownerFilter || "all" });
   if (projectFilter) scopeParams.set("project", projectFilter);
   const scope = scopeParams.toString();
-  const tasksHref = (o: Record<string, string> = {}) => withScope(scope, o, "/liaison/tasks");
+  const tasksHref = (o: Record<string, string> = {}) => withScope(scope, o, LIAISON_TASKS_ENABLED ? "/liaison/tasks" : "/liaison/milestones");
   const milestonesHref = (o: Record<string, string>) => `/liaison/milestones?${qs({ ...o, ...(projectFilter ? { project: projectFilter } : {}) })}`;
 
   const open = all.filter((t) => t.status !== "Done");

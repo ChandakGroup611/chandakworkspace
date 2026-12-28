@@ -37,9 +37,9 @@ const RANGES: { id: PerfRange; label: string }[] = [
 ];
 const SORTS: { id: SortKey; label: string }[] = [
   { id: "overdue", label: "Most overdue first" },
-  { id: "workload", label: "Most open tasks first" },
+  { id: "workload", label: "Most open stages first" },
   { id: "on_time", label: "Lowest on time first" },
-  { id: "closed", label: "Most tasks closed first" },
+  { id: "closed", label: "Most stages closed first" },
   { id: "logged", label: "Fewest days logged first" },
   { id: "name", label: "Name (A to Z)" },
 ];
@@ -192,7 +192,7 @@ export function PerformanceClient({
     return [...list].sort(by[sort]);
   }, [data.rows, q, role, workload, rating, overdueOnly, sort]);
 
-  // Team figures weighted by work done: a person with 50 closed tasks counts 50 times, not once.
+  // Team figures weighted by work done: a person with 50 closed stages counts 50 times, not once.
   const team = useMemo(() => {
     const t = rows.reduce(
       (acc, r) => ({
@@ -241,7 +241,7 @@ export function PerformanceClient({
     ws.columns = [
       { header: "Person", key: "name", width: 24 },
       { header: "Role", key: "role", width: 18 },
-      { header: "Open tasks", key: "active", width: 11 },
+      { header: "Open stages", key: "active", width: 11 },
       { header: "Overdue", key: "overdue", width: 10 },
       { header: "Workload", key: "workload", width: 12 },
       { header: "Closed", key: "closed", width: 9 },
@@ -337,22 +337,22 @@ export function PerformanceClient({
         <>
           {showHelp && (
             <div className="space-y-1.5 rounded-xl border border-info-border bg-info-soft p-3.5 text-[13px] text-info-text">
-              <p><strong>On time, first plan:</strong> closed tasks finished by the due date they started with.</p>
-              <p><strong>On time, with extensions:</strong> closed tasks finished by their approved (extended) due date.</p>
+              <p><strong>On time, first plan:</strong> closed stages finished by the due date they started with.</p>
+              <p><strong>On time, with extensions:</strong> closed stages finished by their approved (extended) due date.</p>
               <p><strong>Days taken / planned:</strong> average days from start to done, against the days planned.</p>
               <p><strong>Approved first time:</strong> share of closed work that was not sent back by an approver.</p>
               <p><strong>Days logged:</strong> working days this person wrote a daily log, out of {data.workingDays} in the period (weekly offs and holidays from Settings left out).</p>
-              <p><strong>Workload:</strong> Overloaded when open tasks are more than the capacity of {data.capacity}, or 2 or more are overdue. Loaded when over half the capacity. Otherwise available.</p>
+              <p><strong>Workload:</strong> Overloaded when open stages are more than the capacity of {data.capacity}, or 2 or more are overdue. Loaded when over half the capacity. Otherwise available.</p>
               <p><strong>Rating:</strong> Exceeds at 90% or more on time with extensions and 80% or more on the first plan. On track at 70% or more with extensions. Needs attention below that. No data when nothing closed in the period.</p>
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Tile label="People" value={String(rows.length)} hint={`${team.active} open tasks · ${team.overdue} overdue`} tone={team.overdue ? "text-danger-text" : "text-heading"} onClick={() => setOverdueOnly((v) => !v)} active={overdueOnly} title="Show only people with overdue work" />
-            <Tile label="On time, first plan" value={team.origPct === null ? "—" : `${team.origPct}%`} hint={`${team.orig} of ${team.closed} closed tasks`} tone="text-heading" />
+            <Tile label="People" value={String(rows.length)} hint={`${team.active} open stages · ${team.overdue} overdue`} tone={team.overdue ? "text-danger-text" : "text-heading"} onClick={() => setOverdueOnly((v) => !v)} active={overdueOnly} title="Show only people with overdue work" />
+            <Tile label="On time, first plan" value={team.origPct === null ? "—" : `${team.origPct}%`} hint={`${team.orig} of ${team.closed} closed stages`} tone="text-heading" />
             <Tile label="On time, with extensions" value={team.apprPct === null ? "—" : `${team.apprPct}%`} hint={team.ext ? `${team.ext} extensions, +${team.extDays} days` : "No extensions"} tone="text-success-text" />
-            <Tile label="Days taken / planned" value={team.avgTat === null ? "—" : `${team.avgTat} / ${team.avgSla}`} hint="Average per closed task" tone="text-heading" />
-            <Tile label="Overloaded" value={String(team.overloaded)} hint={`Capacity ${data.capacity} open tasks each`} tone={team.overloaded ? "text-danger-text" : "text-heading"} onClick={() => setWorkload(workload.length === 1 && workload[0] === "Overloaded" ? [] : ["Overloaded"])} active={workload.length === 1 && workload[0] === "Overloaded"} title="Show only overloaded people" />
+            <Tile label="Days taken / planned" value={team.avgTat === null ? "—" : `${team.avgTat} / ${team.avgSla}`} hint="Average per closed stage" tone="text-heading" />
+            <Tile label="Overloaded" value={String(team.overloaded)} hint={`Capacity ${data.capacity} open stages each`} tone={team.overloaded ? "text-danger-text" : "text-heading"} onClick={() => setWorkload(workload.length === 1 && workload[0] === "Overloaded" ? [] : ["Overloaded"])} active={workload.length === 1 && workload[0] === "Overloaded"} title="Show only overloaded people" />
           </div>
 
           <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-sm">
@@ -437,13 +437,13 @@ export function PerformanceClient({
                     <thead className="border-b border-border bg-sunken text-left text-xs font-medium text-muted">
                       <tr>
                         <th className="whitespace-nowrap px-3 py-2.5">Person</th>
-                        <th className="whitespace-nowrap px-2.5 py-2.5" title="Open tasks against capacity">Workload</th>
-                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Open tasks past their due date">Overdue</th>
-                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Tasks closed in the period">Closed</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5" title="Open stages against capacity">Workload</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Open stages past their due date">Overdue</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Stages closed in the period">Closed</th>
                         <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Closed by the first due date">On time (1st)</th>
                         <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Closed by the approved, extended due date">On time (ext)</th>
                         <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Average days from start to done / days planned">Days / plan</th>
-                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Due date extensions on closed tasks">Ext.</th>
+                        <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Due date extensions on closed stages">Ext.</th>
                         <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title="Closed work not sent back by an approver">1st approval</th>
                         <th className="whitespace-nowrap px-2.5 py-2.5 text-right" title={`Working days with a daily log, of ${data.workingDays}`}>Days logged</th>
                         <th className="whitespace-nowrap px-2.5 py-2.5">Rating</th>
@@ -454,7 +454,7 @@ export function PerformanceClient({
                       {rows.map((r) => (
                         <tr key={r.user_id} className="hover:bg-surface-hover">
                           <td className="max-w-[220px] px-3 py-2.5">
-                            <Link href={`/liaison/tasks?owner=${r.user_id}&status=open`} className="block truncate font-semibold text-heading hover:text-primary hover:underline" title={`Open tasks of ${r.user_name}`}>
+                            <Link href={`/liaison/milestones?owner=${r.user_id}`} className="block truncate font-semibold text-heading hover:text-primary hover:underline" title={`Open stages of ${r.user_name}`}>
                               {r.user_name}
                             </Link>
                             <div className="truncate text-[11.5px] text-muted">{r.role_name} · {r.projects_label}</div>
@@ -464,7 +464,7 @@ export function PerformanceClient({
                               type="button"
                               onClick={() => setWorkloadUser(r)}
                               className="inline-flex items-center gap-1.5 rounded-md border border-transparent p-0.5 text-left transition-colors hover:border-border hover:bg-sunken"
-                              title="See the open tasks behind this"
+                              title="See the open stages behind this"
                             >
                               <AppBadge variant={workloadVariant(r.workload)} withDot>
                                 {r.workload}
@@ -475,7 +475,7 @@ export function PerformanceClient({
                             </button>
                           </td>
                           <td className={`px-2.5 py-2.5 text-right tabular-nums ${r.overdue_count ? "font-semibold text-danger-text" : "text-subtle"}`}>
-                            {r.overdue_count ? <Link href={`/liaison/tasks?owner=${r.user_id}&status=open&due=overdue`} className="hover:underline">{r.overdue_count}</Link> : "0"}
+                            {r.overdue_count ? <Link href={`/liaison/milestones?owner=${r.user_id}`} className="hover:underline">{r.overdue_count}</Link> : "0"}
                           </td>
                           <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed}</td>
                           <td className="px-2.5 py-2.5 text-right font-medium tabular-nums text-foreground">{r.completed > 0 ? `${r.orig_sla_pct}%` : "—"}</td>
@@ -520,7 +520,7 @@ export function PerformanceClient({
                     <li key={r.user_id} className="space-y-2.5 p-3.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <Link href={`/liaison/tasks?owner=${r.user_id}&status=open`} className="text-[14.5px] font-semibold text-heading hover:underline">{r.user_name}</Link>
+                          <Link href={`/liaison/milestones?owner=${r.user_id}`} className="text-[14.5px] font-semibold text-heading hover:underline">{r.user_name}</Link>
                           <p className="text-[12px] text-muted">{r.role_name}</p>
                         </div>
                         <AppBadge variant={perfBandVariant(r.band)}>{r.band}</AppBadge>
@@ -584,7 +584,7 @@ export function PerformanceClient({
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-lg border border-border bg-sunken/50 p-2.5">
-                  <p className="text-[11.5px] text-muted">Open tasks of capacity</p>
+                  <p className="text-[11.5px] text-muted">Open stages of capacity</p>
                   <p className="mt-0.5 text-[17px] font-bold tabular-nums text-heading">
                     {workloadUser.active_count} of {workloadUser.capacity}
                   </p>
@@ -606,21 +606,21 @@ export function PerformanceClient({
               <p className="rounded-lg border border-border bg-sunken/40 px-3 py-2 text-[12.5px] text-subtle">
                 {workloadUser.workload === "Overloaded"
                   ? workloadUser.overdue_count >= 2
-                    ? `Overloaded because ${workloadUser.overdue_count} open tasks are past their due date (2 or more counts as overloaded).`
-                    : `Overloaded because ${workloadUser.active_count} open tasks are more than the capacity of ${workloadUser.capacity}.`
+                    ? `Overloaded because ${workloadUser.overdue_count} open stages are past their due date (2 or more counts as overloaded).`
+                    : `Overloaded because ${workloadUser.active_count} open stages are more than the capacity of ${workloadUser.capacity}.`
                   : workloadUser.workload === "Loaded"
-                    ? `Loaded because ${workloadUser.active_count} open tasks are more than half the capacity of ${workloadUser.capacity}.`
-                    : `Available because ${workloadUser.active_count} open tasks are within half the capacity of ${workloadUser.capacity}.`}
+                    ? `Loaded because ${workloadUser.active_count} open stages are more than half the capacity of ${workloadUser.capacity}.`
+                    : `Available because ${workloadUser.active_count} open stages are within half the capacity of ${workloadUser.capacity}.`}
               </p>
 
               {workloadUser.active_tasks.length === 0 ? (
-                <p className="py-2 text-[13px] text-muted">No open tasks assigned currently.</p>
+                <p className="py-2 text-[13px] text-muted">No open stages assigned currently.</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-[12.5px]">
                     <thead className="border-b border-border bg-sunken text-left text-[12px] font-semibold text-subtle">
                       <tr>
-                        <th className="px-3 py-2">Task</th>
+                        <th className="px-3 py-2">Stage</th>
                         <th className="px-3 py-2">Project</th>
                         <th className="px-3 py-2">Priority</th>
                         <th className="px-3 py-2">Due</th>
@@ -666,7 +666,7 @@ export function PerformanceClient({
           </DialogHeader>
           {breakdownUser && (
             breakdownUser.breakdown.length === 0 ? (
-              <p className="py-4 text-[13px] text-muted">No completed tasks in the selected period.</p>
+              <p className="py-4 text-[13px] text-muted">No completed stages in the selected period.</p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full text-[13px]">
