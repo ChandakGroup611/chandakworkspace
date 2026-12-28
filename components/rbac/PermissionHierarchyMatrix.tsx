@@ -93,8 +93,7 @@ export function PermissionHierarchyMatrix({
 
   const scopeChoices = useMemo(() => {
     const allowed = new Set<DataScopeCode>([
-      ...(draft.supportedScopes || ["ALL"]),
-      "ASSIGNED_ONLY",
+      ...(draft.supportedScopes || ["ALL", "ASSIGNED_ONLY"]),
       "NONE",
     ]);
     return DATA_SCOPE_OPTIONS.filter((opt) => allowed.has(opt.value));

@@ -95,6 +95,7 @@ const liaisonManifest: ModuleManifest = {
     supportedTypes: ["all", "projects"],
     defaultType: "all",
     entityLabel: "Liaison project",
+    perUser: true,
   },
   roles: [
     { code: "STANDARD", name: "Liaison viewer", description: "Views cases, stages, tasks and documents in their projects.", isSystem: true },

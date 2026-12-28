@@ -279,6 +279,16 @@ export function UniversalRbacConsole({
       }
     }
 
+    // 2. Someone limited to projects needs at least one, or they would see nothing
+    const noProjects = manifest?.scopeConfig?.perUser
+      ? dirtyUsers.find((u) => u.enabled && u.scopeType === "projects" && u.entityIds.length === 0)
+      : undefined;
+    if (noProjects) {
+      setActiveTab("users");
+      setErrorMsg(`Choose at least one project for ${noProjects.fullName}, or give them all projects.`);
+      return;
+    }
+
     setSaving(true);
     try {
       const roleUpdates = dirtyRoleCodes.map((roleCode) => {

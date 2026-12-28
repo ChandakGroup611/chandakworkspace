@@ -198,7 +198,7 @@ export function getSupportedScopesForManifest(manifest: ModuleManifest): DataSco
   const mapped = (manifest.scopeConfig?.supportedTypes || ["all"]).map((s) =>
     normalizeDataScope(s)
   );
-  const unique = Array.from(new Set<DataScopeCode>([...mapped, "ASSIGNED_ONLY", "NONE"]));
+  const unique = Array.from(new Set<DataScopeCode>([...mapped, ...(manifest.scopeConfig?.perUser ? [] : (["ASSIGNED_ONLY"] as const)), "NONE"]));
   return unique;
 }
 
@@ -634,7 +634,7 @@ export function buildModuleDraftFromManifest(
   isModuleEnabled = true
 ): { draft: ModuleMatrixDraft; normalizedIssues: boolean } {
   const grantedSet = new Set(grantedCodes);
-  const supportedScopes = getSupportedScopesForManifest(manifest);
+  const supportedScopes: DataScopeCode[] = manifest.scopeConfig?.perUser ? ["ALL", "NONE"] : getSupportedScopesForManifest(manifest);
   const defaultActive = getDefaultActiveScopeForManifest(manifest);
   const moduleScope =
     !isModuleEnabled

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { FolderKanban, Plus, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "react-toastify";
 import type {
   ModuleUserMasterCandidate,
@@ -11,6 +11,7 @@ import {
   addUsersToModuleMasterAction,
   getModuleUserMasterBootstrapAction,
   removeUserFromModuleMasterAction,
+  updateLiaisonUserProjectsAction,
   updateModuleUserRoleAction,
 } from "@/lib/actions/module-users";
 import type { ModuleCode } from "@/lib/permissions/module-access";
@@ -22,9 +23,39 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { EmptyState, InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { cn } from "@/lib/utils";
+import { liaisonProjectIds } from "@/lib/liaison/project-scope";
+import { LiaisonProjectScope } from "@/components/users/LiaisonProjectScope";
 
 const fieldCls =
   "h-11 md:h-9 w-full min-w-0 rounded-md border border-border bg-surface px-3 text-[16px] md:text-[13.5px] text-foreground focus:border-primary focus:outline-none";
+
+/** "All projects", or the number of projects a Liaison member is limited to. */
+function projectsLabel(scope: Record<string, any> | null): string {
+  const ids = liaisonProjectIds(scope);
+  if (ids === null) return "All projects";
+  return ids.length === 1 ? "1 project" : `${ids.length} projects`;
+}
+
+/** Every project, or only the ones ticked. null means every project. */
+function LiaisonProjectsField({ value, onChange }: { value: string[] | null; onChange: (ids: string[] | null) => void }) {
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="mb-1 text-[12px] font-medium text-muted">Projects they can see</legend>
+      <div className="flex flex-wrap gap-x-5">
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[13px] text-foreground md:min-h-8">
+          <input type="radio" name="mum-projects" checked={value === null} onChange={() => onChange(null)} className="h-4 w-4 accent-primary" />
+          All projects
+        </label>
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-[13px] text-foreground md:min-h-8">
+          <input type="radio" name="mum-projects" checked={value !== null} onChange={() => onChange(value ?? [])} className="h-4 w-4 accent-primary" />
+          Only chosen projects
+        </label>
+      </div>
+      {value !== null && <LiaisonProjectScope value={value} onChange={onChange} />}
+      <p className="text-[12px] text-muted">Super admins always see every project.</p>
+    </fieldset>
+  );
+}
 
 interface ModuleUserMasterClientProps {
   initialCanManage: boolean;
@@ -56,11 +87,19 @@ export function ModuleUserMasterClient({
   const [addRole, setAddRole] = useState("");
   const [selectedAddIds, setSelectedAddIds] = useState<string[]>([]);
   const [savingAdd, setSavingAdd] = useState(false);
+  const [addProjects, setAddProjects] = useState<string[] | null>(null);
+
+  // Change a Liaison member's projects
+  const [projectsFor, setProjectsFor] = useState<{ id: string; name: string } | null>(null);
+  const [editProjects, setEditProjects] = useState<string[] | null>(null);
+  const [savingProjects, setSavingProjects] = useState(false);
 
   const activeModule = useMemo(
     () => modules.find((m) => m.code === selectedCode) || modules[0],
     [modules, selectedCode]
   );
+
+  const hasProjects = activeModule?.code === "LIAISON";
 
   const departments = useMemo(() => {
     const set = new Set<string>();
@@ -111,6 +150,7 @@ export function ModuleUserMasterClient({
   const handleOpenAddModal = () => {
     setAddSearch("");
     setSelectedAddIds([]);
+    setAddProjects(null);
     const defRole =
       activeModule?.roles.find((r) => r.roleCode === "STANDARD")?.roleCode ||
       activeModule?.roles[0]?.roleCode ||
@@ -128,6 +168,7 @@ export function ModuleUserMasterClient({
         moduleCode: activeModule.code,
         userIds: selectedAddIds,
         roleCode: addRole,
+        ...(hasProjects ? { liaisonProjectIds: addProjects } : {}),
       });
       if (!res.success) {
         toast.error(res.error || "Failed to add users.");
@@ -158,6 +199,29 @@ export function ModuleUserMasterClient({
       await refreshData();
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const openProjects = (member: ModuleUserMasterEntry["members"][number]) => {
+    setEditProjects(liaisonProjectIds(member.scope));
+    setProjectsFor({ id: member.id, name: member.full_name });
+  };
+
+  const handleSaveProjects = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projectsFor) return;
+    setSavingProjects(true);
+    try {
+      const res = await updateLiaisonUserProjectsAction({ userId: projectsFor.id, projectIds: editProjects });
+      if (!res.success) {
+        toast.error(res.error || "Could not update projects.");
+        return;
+      }
+      toast.success(`Projects updated for ${projectsFor.name}`);
+      setProjectsFor(null);
+      await refreshData();
+    } finally {
+      setSavingProjects(false);
     }
   };
 
@@ -313,6 +377,7 @@ export function ModuleUserMasterClient({
                         <AppTableHead>Email</AppTableHead>
                         <AppTableHead>Department</AppTableHead>
                         <AppTableHead className="w-52">Module Role</AppTableHead>
+                        {hasProjects && <AppTableHead className="w-40">Projects</AppTableHead>}
                         {canManage && <AppTableHead className="w-24 text-right">Remove</AppTableHead>}
                       </AppTableRow>
                     </AppTableHeader>
@@ -348,6 +413,24 @@ export function ModuleUserMasterClient({
                               <AppBadge variant="neutral">{member.role_code || "STANDARD"}</AppBadge>
                             )}
                           </AppTableCell>
+                          {hasProjects && (
+                            <AppTableCell>
+                              {canManage ? (
+                                <AppButton
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  leftIcon={<FolderKanban className="h-3.5 w-3.5" aria-hidden />}
+                                  aria-label={`Projects for ${member.full_name}: ${projectsLabel(member.scope)}`}
+                                  onClick={() => openProjects(member)}
+                                >
+                                  {projectsLabel(member.scope)}
+                                </AppButton>
+                              ) : (
+                                <span className="text-[12.5px] text-subtle">{projectsLabel(member.scope)}</span>
+                              )}
+                            </AppTableCell>
+                          )}
                           {canManage && (
                             <AppTableCell className="text-right">
                               <AppButton
@@ -406,6 +489,20 @@ export function ModuleUserMasterClient({
                         ))}
                       </select>
                     )}
+                    {hasProjects &&
+                      (canManage ? (
+                        <AppButton
+                          type="button"
+                          variant="outline"
+                          leftIcon={<FolderKanban className="h-4 w-4" aria-hidden />}
+                          className="min-h-11 w-full"
+                          onClick={() => openProjects(member)}
+                        >
+                          {projectsLabel(member.scope)}
+                        </AppButton>
+                      ) : (
+                        <div className="text-[12px] text-muted">{projectsLabel(member.scope)}</div>
+                      ))}
                   </div>
                 ))}
               </div>
@@ -438,6 +535,8 @@ export function ModuleUserMasterClient({
                 ))}
               </select>
             </div>
+
+            {hasProjects && <LiaisonProjectsField value={addProjects} onChange={setAddProjects} />}
 
             <div>
               <label htmlFor="mum-search" className="mb-1 block text-[12px] font-medium text-muted">
@@ -503,9 +602,29 @@ export function ModuleUserMasterClient({
               <AppButton
                 type="submit"
                 isLoading={savingAdd}
-                disabled={selectedAddIds.length === 0}
+                disabled={selectedAddIds.length === 0 || (hasProjects && addProjects?.length === 0)}
               >
                 Grant Module Access ({selectedAddIds.length})
+              </AppButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change a Liaison member's projects */}
+      <Dialog open={!!projectsFor} onOpenChange={(open) => !open && setProjectsFor(null)}>
+        <DialogContent aria-describedby={undefined} className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Liaison projects for {projectsFor?.name}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveProjects} className="space-y-3.5">
+            <LiaisonProjectsField value={editProjects} onChange={setEditProjects} />
+            <DialogFooter className="gap-2 pt-2">
+              <AppButton type="button" variant="outline" onClick={() => setProjectsFor(null)}>
+                Cancel
+              </AppButton>
+              <AppButton type="submit" isLoading={savingProjects} disabled={editProjects?.length === 0}>
+                Save projects
               </AppButton>
             </DialogFooter>
           </form>

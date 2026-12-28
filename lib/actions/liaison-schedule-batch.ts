@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/permissions/authorize";
 import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { canLiaison } from "@/lib/permissions/modules/liaison";
 import { todayIST, formatTenantDate } from "@/lib/utils/date-utils";
+import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
 import {
   readExtendedSettingsRaw,
   resolveApproverUserId,
@@ -47,11 +48,7 @@ async function loadBatchCtx() {
     superAdmin ||
     canManage ||
     (await canLiaison(user.id, "LIAISON_EXTENSION_APPROVE"));
-  const scope = role?.scope;
-  const projectIds =
-    superAdmin || !scope || scope.type === "all" || !Array.isArray(scope.project_ids)
-      ? null
-      : scope.project_ids.map(String);
+  const projectIds = superAdmin ? null : liaisonProjectIds(role?.scope);
 
   return {
     userId: user.id,
@@ -103,11 +100,7 @@ async function loadScopedProjectPeople(projectId: string): Promise<{ id: string;
     .eq("module_code", "LIAISON");
   const eligibleIds = new Set<string>();
   for (const row of accessRows || []) {
-    const sc = (row.scope || {}) as { type?: string; project_ids?: string[] };
-    if (sc.type === "none") continue;
-    if (sc.type === "all" || !Array.isArray(sc.project_ids) || sc.project_ids.map(String).includes(projectId)) {
-      eligibleIds.add(String(row.user_id));
-    }
+    if (coversLiaisonProject(row.scope, [projectId])) eligibleIds.add(String(row.user_id));
   }
   if (!eligibleIds.size) return [];
   const { data: users } = await supabaseAdmin

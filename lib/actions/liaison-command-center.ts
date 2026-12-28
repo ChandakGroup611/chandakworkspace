@@ -6,6 +6,7 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { canLiaison } from "@/lib/permissions/modules/liaison";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
+import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { getRequesterManagerChain, isLiaisonAdminOrManagement } from "@/lib/liaison/milestone-versions";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
@@ -186,10 +187,7 @@ export async function getLiaisonCommandCenterData(
       permissions: canManage ? ["LIAISON_MANAGE"] : [],
     });
 
-  const scopeProjectIds =
-    superAdmin || !role?.scope || role.scope.type === "all" || !Array.isArray(role.scope.project_ids)
-      ? null
-      : role.scope.project_ids.map(String);
+  const scopeProjectIds = superAdmin ? null : liaisonProjectIds(role?.scope);
 
   const today = todayIST();
   const dayWindow = Math.max(7, Math.min(365, Number(filters.days || 30)));
@@ -292,15 +290,7 @@ export async function getLiaisonCommandCenterData(
   if (mgrChain.l1Id) eligibleUserIds.add(mgrChain.l1Id);
   if (mgrChain.l2Id) eligibleUserIds.add(mgrChain.l2Id);
   for (const ar of accessRowsRes.data || []) {
-    const sc = (ar.scope || {}) as { type?: string; project_ids?: string[] };
-    if (sc.type === "none") continue;
-    if (
-      sc.type === "all" ||
-      !Array.isArray(sc.project_ids) ||
-      queryProjIds.some((pid) => sc.project_ids!.map(String).includes(pid))
-    ) {
-      eligibleUserIds.add(String(ar.user_id));
-    }
+    if (coversLiaisonProject(ar.scope, queryProjIds)) eligibleUserIds.add(String(ar.user_id));
   }
   for (const c of rawCases) {
     if (c.owner_id) eligibleUserIds.add(String(c.owner_id));
