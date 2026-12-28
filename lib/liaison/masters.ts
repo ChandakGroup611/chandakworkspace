@@ -34,7 +34,7 @@ export async function getLiaisonMasterStatuses(): Promise<LiaisonActiveStatus[]>
       id: `fallback-${i}`,
       name,
       code: name.toUpperCase().replace(/[^A-Z0-9]+/g, "_"),
-      category: name === "Closed" || name === "Done" ? "Done" : name,
+      category: name === "Closed" ? "Done" : name,
       color: "slate",
       is_default: i === 0,
       sort_order: i + 1,
