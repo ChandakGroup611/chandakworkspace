@@ -9,7 +9,13 @@ const nextConfig = {
     // because `npx tsc --noEmit` already gates every CI workflow before `next build` starts.
     ignoreBuildErrors: true,
   },
-  turbopack: {},
+  // Local `npm run dev` uses Turbopack; production builds use webpack (config below).
+  // Same as the webpack alias: the app does not use unzipper's optional S3 v3 helper.
+  turbopack: {
+    resolveAlias: {
+      '@aws-sdk/client-s3': './lib/stubs/empty-module.js',
+    },
+  },
   // Vehicle photo background removal (lib/vehicle/cutout.ts) runs a WebAssembly model on the server.
   // Keep these packages out of the bundle and ship the .wasm files with the standalone build.
   serverExternalPackages: ['onnxruntime-web', 'sharp'],
