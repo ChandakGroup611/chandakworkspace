@@ -9,6 +9,7 @@ import { MilestoneApprovalsPanel } from "@/components/liaison/MilestoneApprovals
 import { ScheduleBatchApprovalsPanel } from "@/components/liaison/ScheduleBatchApprovalsPanel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, listLiaisonStageApprovals, listLiaisonTasks, listPendingApprovalMilestones } from "@/lib/actions/liaison";
+import { LIAISON_TASKS_ENABLED } from "@/lib/liaison/constants";
 import { listWorkflowApprovalRequests } from "@/lib/actions/liaison-daily";
 import { listPendingScheduleBatchRequests } from "@/lib/actions/liaison-schedule-batch";
 
@@ -36,7 +37,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
   const perms = ctx.data.permissions;
   const admin = perms.includes("LIAISON_MANAGE");
   const canApproveMilestones = admin || perms.includes("LIAISON_APPROVE") || perms.includes("LIAISON_STAGE_APPROVE");
-  const canApproveTasks = admin || perms.includes("LIAISON_TASK_APPROVE");
+  const canApproveTasks = LIAISON_TASKS_ENABLED && (admin || perms.includes("LIAISON_TASK_APPROVE"));
   const canExport = admin || perms.includes("LIAISON_EXPORT");
   const myTasks = tasks.success && canApproveTasks ? tasks.data.filter((t) => t.reviewer_id === me || (admin && t.owner_id !== me)) : [];
   const mine = stages.success ? stages.data.mine : [];

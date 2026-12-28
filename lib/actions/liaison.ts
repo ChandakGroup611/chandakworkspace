@@ -4108,7 +4108,7 @@ function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
 
 /** Open tasks as one timeline: start (or created) date to due date, by owner. Shown even when no case has a plan. */
 function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
-  const rows = tasks.filter((t) => t.due_date).sort((a, b) => (a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : a.task_no - b.task_no));
+  const rows = (LIAISON_TASKS_ENABLED ? tasks : []).filter((t) => t.due_date).sort((a, b) => (a.due_date < b.due_date ? -1 : a.due_date > b.due_date ? 1 : a.task_no - b.task_no));
   if (!rows.length) return [];
   return [
     {
@@ -5192,7 +5192,7 @@ const BIN_REGISTER: Partial<Record<BinKind, RegisterKind>> = { letters: "letters
 function binKindsFor(ctx: LiaisonContext): BinKind[] {
   const kinds: BinKind[] = [];
   if (hasPerm(ctx, "LIAISON_CASE_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("cases");
-  if (hasPerm(ctx, "LIAISON_TASK_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("tasks");
+  if (LIAISON_TASKS_ENABLED && (hasPerm(ctx, "LIAISON_TASK_DELETE") || hasPerm(ctx, "LIAISON_DELETE"))) kinds.push("tasks");
   if (hasPerm(ctx, "LIAISON_LETTER_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("letters");
   if (hasPerm(ctx, "LIAISON_DOC_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("documents", "files");
   if (hasPerm(ctx, "LIAISON_PAYMENT_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("payments");
