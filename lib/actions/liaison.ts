@@ -32,6 +32,8 @@ import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
 import {
   getDefaultLiaisonPriorityName,
   getDefaultLiaisonStatusName,
+  getLiaisonMasterPriorities,
+  getLiaisonMasterStatuses,
   isValidLiaisonMasterStatus,
 } from "@/lib/liaison/masters";
 import { parseSessionNotes, formatSessionCell } from "@/lib/liaison/session-notes";
@@ -2113,14 +2115,15 @@ export async function updateLiaisonCaseStatus(id: string, status: string, reason
   if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
   if (status !== c.status && !(await isValidLiaisonMasterStatus(status))) return fail("Choose an active status from Masters.");
   if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot change milestones.");
-  const closing = status === "Closed" || status === "Dropped";
+  const closingMaster = (await getLiaisonMasterStatuses()).find((m) => m.name.toLowerCase() === status.toLowerCase())?.category === "Done";
+  const closing = status === "Closed" || status === "Dropped" || closingMaster;
   if (closing && !(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: c.project_id }))) return fail("Only someone who can approve may close or drop a milestone.");
   if (c.status === status) return ok({ id });
   const why = (reason || "").trim();
   if (closing && !why) return fail(`Give a reason for marking the milestone ${status.toLowerCase()}.`);
   const { error } = await supabaseAdmin
     .from("liaison_cases")
-    .update({ status, closed_at: status === "Closed" ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
+    .update({ status, closed_at: status === "Closed" || closingMaster ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: "case", entity_id: id, case_id: id, action: "Status changed", field_label: "Case status", old_display: c.status, new_display: status, reason: why || null }]);
@@ -2198,6 +2201,9 @@ export interface CaseDetail {
   can_edit_case: boolean;
   can_close: boolean;
   can_export: boolean;
+  /** Active statuses and priorities from Liaison masters (Settings > Masters), in their set order. */
+  master_statuses: { name: string; category: string }[];
+  master_priorities: string[];
   approval_mandatory: boolean;
   has_template: boolean;
   parent_case?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | null;
@@ -2265,7 +2271,10 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
     (live || []).forEach((t: { id: string }) => liveTaskIds.add(String(t.id)));
   }
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+  const [masterStatuses, masterPriorities] = await Promise.all([getLiaisonMasterStatuses(), getLiaisonMasterPriorities()]);
   return ok({
+    master_statuses: masterStatuses.map((m) => ({ name: m.name, category: m.category })),
+    master_priorities: masterPriorities.map((m) => m.name),
     case: { ...c, last_extended_by_name: c.last_extended_by ? (extActorMap.get(String(c.last_extended_by)) || null) : null },
     project_name: one(c.project as { name: string } | null)?.name || "—",
     type_name: one(c.type as { name: string } | null)?.name || null,

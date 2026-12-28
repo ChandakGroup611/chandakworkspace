@@ -135,7 +135,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} />}
+            {d.can_edit_case && <CaseStatusSelect id={c.id} status={c.status} canClose={d.can_close} openStages={openStages} openTasks={openTasks.length} statuses={d.master_statuses} />}
             {(d.can_edit_case || d.can_delete_case || (d.can_export && regs.success)) && (
               <MoreMenu label="More">
                 {d.can_edit_case && !["Closed", "Dropped"].includes(c.status) && (

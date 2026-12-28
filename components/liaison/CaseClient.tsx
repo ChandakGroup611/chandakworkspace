@@ -254,7 +254,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               </Field>
               <Field label="Priority">
                 <select className={fieldClass} value={f.priority} onChange={(e) => set("priority", e.target.value)}>
-                  {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
+                  {(detail.master_priorities?.length ? detail.master_priorities : [...PRIORITIES]).map((p) => <option key={p}>{p}</option>)}
                 </select>
               </Field>
               <Field label="Company name">
@@ -678,7 +678,12 @@ export function ReplanButton({ id }: { id: string }) {
   );
 }
 
-export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }: { id: string; status: string; canClose: boolean; openStages: number; openTasks: number }) {
+export function CaseStatusSelect({ id, status, canClose, openStages, openTasks, statuses }: { id: string; status: string; canClose: boolean; openStages: number; openTasks: number; statuses?: { name: string; category: string }[] }) {
+  // Options come from Liaison masters; a finishing status ("Done" category) needs the close right.
+  const master = statuses && statuses.length ? statuses : CASE_STATUSES.map((n) => ({ name: n, category: n === "Closed" ? "Done" : n === "Dropped" ? "Dropped" : "Open" }));
+  const isClosing = (v: string) => v === "Closed" || v === "Dropped" || master.find((m) => m.name === v)?.category === "Done";
+  const options = master.filter((m) => canClose || !isClosing(m.name) || m.name === status).map((m) => m.name);
+  if (status && !options.includes(status)) options.unshift(status);
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
@@ -690,13 +695,13 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
       onChange={async (e) => {
         const v = e.target.value;
         let reason: string | undefined;
-        if (v === "Closed" || v === "Dropped") {
+        if (isClosing(v)) {
           const open = [openStages ? `${openStages} stage${openStages > 1 ? "s are" : " is"} not done` : null, openTasks ? `${openTasks} task${openTasks > 1 ? "s are" : " is"} still open` : null].filter(Boolean).join(" and ");
           const r = await promptAction({
             title: `Mark this milestone ${v.toLowerCase()}?`,
             description: open ? `${open[0].toUpperCase()}${open.slice(1)}. They stay as they are.` : "Every stage and task is finished.",
             label: "Reason",
-            confirmLabel: v === "Closed" ? "Close milestone" : "Drop milestone",
+            confirmLabel: v === "Dropped" ? "Drop milestone" : `Mark ${v.toLowerCase()}`,
             tone: v === "Dropped" || open ? "danger" : "default",
           });
           if (!r) return;
@@ -710,7 +715,7 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks }
         });
       }}
     >
-      {CASE_STATUSES.filter((s) => canClose || (s !== "Closed" && s !== "Dropped") || s === status).map((s) => (
+      {options.map((s) => (
         <option key={s}>{s}</option>
       ))}
     </select>
@@ -1323,7 +1328,10 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                     )}
                     {canRecord ? (
                       <select aria-label={`Status of stage ${s.seq}`} className={`${fieldClass} h-9 text-[13px] sm:h-8 sm:w-40`} value={s.status} disabled={pending} onChange={(e) => setStatus(s, e.target.value)}>
-                        {STAGE_STATUSES.map((x) => (
+                        {(() => {
+                          const names = detail.master_statuses?.length ? detail.master_statuses.map((m) => m.name) : [...STAGE_STATUSES];
+                          return names.includes(s.status) ? names : [s.status, ...names];
+                        })().map((x) => (
                           <option key={x} value={x} disabled={(x === "Done" && waitingApproval && s.status !== "Done") || (waitingOn.length > 0 && (x === "Done" || x === "In progress") && s.status !== x)}>
                             {waitingOn.length > 0 && (x === "Done" || x === "In progress") && s.status !== x
                               ? `${x} (waiting on stage ${waitingOn.map((w) => w.seq).join(", ")})`
