@@ -1233,6 +1233,14 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
     });
   }
 
+  // Timeline bars: every stage on one scale, from the earliest start to the latest end, with today marked.
+  const spanStart = detail.stages.map((x) => x.planned_start).filter(Boolean).sort()[0] || null;
+  const spanEnd = detail.stages.flatMap((x) => [x.planned_end, x.actual_end]).filter(Boolean).sort().slice(-1)[0] || null;
+  const dayNo = (v: string) => Date.parse(`${v.slice(0, 10)}T00:00:00Z`) / 86400000;
+  const spanDays = spanStart && spanEnd ? Math.max(1, dayNo(spanEnd) - dayNo(spanStart)) : 0;
+  const pos = (v: string) => Math.min(100, Math.max(0, ((dayNo(v) - dayNo(spanStart as string)) / spanDays) * 100));
+  const todayPos = spanDays && spanStart && today >= spanStart && today <= (spanEnd as string) ? pos(today) : null;
+
   return (
     <>
       {!detail.stages.length && <p className="mb-3 text-[13.5px] text-muted">No stages yet.{canPlan ? " Add the steps this approval goes through." : ""}</p>}
@@ -1275,7 +1283,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                         `Done ${fmtDate(s.actual_end)}${s.planned_end ? ` (plan ${fmtDate(s.planned_end)})` : ""}`
                       ) : s.planned_start ? (
                         <>
-                          <span>Plan {fmtDate(s.planned_start)} to</span>
+                          <span>{fmtDate(s.planned_start)} –</span>
                           <DueDateCell value={s.planned_end} done={closed} extension={extractDateExtension(s)} />
                           {s.duration_days ? <span className="tabular-nums text-subtle">({s.duration_days}d)</span> : null}
                         </>
@@ -1321,6 +1329,17 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                       </div>
                     )}
                   </div>
+                  {spanDays > 0 && s.planned_start && s.planned_end ? (
+                    <div className="hidden w-48 shrink-0 self-center lg:block" aria-label={`Planned ${fmtDate(s.planned_start)} to ${fmtDate(s.planned_end)}`}>
+                      <div className="relative h-2 rounded-full bg-sunken">
+                        <div
+                          className={`absolute inset-y-0 rounded-full ${closed ? "bg-[var(--status-closed)]" : late ? "bg-[var(--status-behind)]" : "bg-primary/45"}`}
+                          style={{ left: `${pos(s.planned_start)}%`, width: `${Math.max(2, pos(s.planned_end) - pos(s.planned_start))}%` }}
+                        />
+                        {todayPos !== null && <div className="absolute -top-1 h-4 w-0.5 rounded bg-heading" style={{ left: `${todayPos}%` }} title="Today" />}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {(detail.can_stage_approve || detail.can_approve) && waitingApproval && !closed && !s.task_id && !s.plan_status && (
                       <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, description: `"${s.name}" can then be marked done.`, confirmLabel: "Approve" })) act(s.id, { approve: true }, `Stage ${s.seq} approved`); }}>
