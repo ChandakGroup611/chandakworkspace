@@ -268,7 +268,7 @@ export function LiaisonReportSnapshot({
     snapshot.frequency === "weekly" ? "Weekly" : snapshot.frequency === "monthly" ? "Monthly" : "Daily";
   const todayPct = Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100));
   const linkBtnCls =
-    "cursor-pointer border-b border-dashed border-primary/45 text-left font-semibold text-primary transition-colors hover:border-solid hover:bg-accent-soft/60";
+    "cursor-pointer text-left font-semibold text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:bg-accent-soft/60 hover:decoration-primary";
 
   return (
     <div className="min-h-screen bg-bg px-3 py-4 sm:px-6 sm:py-6">
@@ -583,7 +583,7 @@ export function LiaisonReportSnapshot({
                                   <td className="py-2 pl-7 pr-3">
                                     <button
                                       type="button"
-                                      className="cursor-pointer border-b border-dashed border-primary/40 text-left font-medium text-primary hover:border-solid hover:bg-accent-soft/60"
+                                      className="cursor-pointer text-left font-medium text-primary underline decoration-primary/35 underline-offset-2 hover:bg-accent-soft/60 hover:decoration-primary"
                                       onClick={() =>
                                         drillToActivity({
                                           project: t.project_name,
