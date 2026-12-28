@@ -22,7 +22,7 @@ import {
   isNoAccessScope,
   toggleModuleDraftEnabled,
   toggleSubModuleEnabled,
-  updateTransactionRowAction,
+  updateDraftRowAction,
   updateTransactionRowScope,
   validateModuleDraft,
 } from "@/lib/permissions/dependency-rules";
@@ -146,16 +146,7 @@ export function PermissionHierarchyMatrix({
   ) => {
     if (readOnly) return;
     setActivePreset(null);
-    const nextSubs = draft.subModules.map((sub) => {
-      if (sub.subModuleCode !== subCode) return sub;
-      const nextTxs = sub.transactions.map((tx) =>
-        tx.transactionCode === txCode
-          ? updateTransactionRowAction(tx, action, checked)
-          : tx
-      );
-      return { ...sub, transactions: nextTxs };
-    });
-    onChange({ ...draft, subModules: nextSubs });
+    onChange(updateDraftRowAction(draft, subCode, txCode, action, checked));
   };
 
   const handleTransactionScope = (
@@ -425,7 +416,6 @@ export function PermissionHierarchyMatrix({
                                   const isDisabled =
                                     readOnly ||
                                     !draft.enabled ||
-                                    !sub.enabled ||
                                     disabledMap[action];
                                   const checked = Boolean(tx[action]);
 

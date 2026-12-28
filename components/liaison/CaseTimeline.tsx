@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { BookmarkPlus, Check, FileSpreadsheet } from "lucide-react";
-import { saveMilestoneAsTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
+import { saveProjectAsPreDefinedTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { todayIST } from "@/lib/utils/date-utils";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
@@ -466,7 +466,7 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
       calendar={cal}
       labelHead={isTasks ? "Task" : "Activity"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
-      emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is created from a saved route."
+      emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is given planned dates."
       summary={
         <>
           {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
@@ -545,7 +545,7 @@ export function CasesOverviewTimeline({
       labelHead="Milestone"
       groupHead="Project"
       ownerHead="Owner"
-      emptyText="No milestone has planned stage dates yet. Create a milestone from a saved route to plan its stages."
+      emptyText="No milestone has planned stage dates yet. Add dates to a milestone's stages to see them here."
       summary={
         <>
           <span><span className="text-muted">Milestones</span> {rows.length}</span>
@@ -776,10 +776,10 @@ export function TimelineExplorer({
     });
   }, [tplSource]);
   const handleSaveTemplate = async () => {
-    if (!tplSourceId) return;
+    if (!tplSource?.project_id) return;
     setSavingTpl(true);
     try {
-      const res = await saveMilestoneAsTemplate(tplSourceId, tplName);
+      const res = await saveProjectAsPreDefinedTemplate(tplSource.project_id, tplName, [tplSource.id]);
       if (!res.success) {
         toast.error(res.error);
         return;
@@ -1020,7 +1020,7 @@ export function TimelineExplorer({
       <Dialog open={tplModalOpen} onOpenChange={setTplModalOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Save timeline as template</DialogTitle>
+            <DialogTitle>Save as Pre Defined Template</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-1">
             <label className="block space-y-1">

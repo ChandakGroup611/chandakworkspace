@@ -60,9 +60,8 @@ export function NewCaseButton({ lookups, me, initialOpen = false, initialProject
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const firstProject = initialProject && lookups.projects.some((p) => p.id === initialProject) ? initialProject : lookups.projects[0]?.id || "";
-  const [f, setF] = useState({ title: "", project_id: firstProject, sub_project_id: "", liaison_type_id: "", template_id: "", company_name: "", route: "", owner_id: me, manager_id: "", start_date: todayIST(), priority: "Medium" });
+  const [f, setF] = useState({ title: "", project_id: firstProject, sub_project_id: "", liaison_type_id: "", company_name: "", route: "", owner_id: me, manager_id: "", start_date: todayIST(), priority: "Medium" });
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
-  const templates = lookups.templates.filter((t) => !f.liaison_type_id || t.liaison_type_id === f.liaison_type_id);
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -103,13 +102,8 @@ export function NewCaseButton({ lookups, me, initialOpen = false, initialProject
                 </select>
               </Field>
               <Field label="Liaison type">
-                <select className={fieldClass} value={f.liaison_type_id} onChange={(e) => setF((p) => ({ ...p, liaison_type_id: e.target.value, template_id: "" }))}>
+                <select className={fieldClass} value={f.liaison_type_id} onChange={(e) => set("liaison_type_id", e.target.value)}>
                   {opts(lookups.types.map((t) => ({ id: t.id, label: t.name })), "Choose a type")}
-                </select>
-              </Field>
-              <Field label="Saved route" hint="Copies its stages with planned dates, documents and risks">
-                <select className={fieldClass} value={f.template_id} onChange={(e) => set("template_id", e.target.value)}>
-                  {opts(templates.map((t) => ({ id: t.id, label: t.name })), "No saved route, add stages later")}
                 </select>
               </Field>
               <Field label="Owner">
@@ -1341,7 +1335,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                     </div>
                   ) : null}
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    {(detail.can_stage_approve || detail.can_approve) && waitingApproval && !closed && !s.task_id && !s.plan_status && (
+                    {detail.can_stage_approve && waitingApproval && !closed && !s.task_id && !s.plan_status && (
                       <AppButton size="sm" variant="secondary" disabled={pending} leftIcon={<CheckCircle2 className="h-4 w-4" />} onClick={async () => { if (await confirmAction({ title: `Approve stage ${s.seq}?`, description: `"${s.name}" can then be marked done.`, confirmLabel: "Approve" })) act(s.id, { approve: true }, `Stage ${s.seq} approved`); }}>
                         Approve
                       </AppButton>

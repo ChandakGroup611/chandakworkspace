@@ -46,7 +46,6 @@ async function loadBatchCtx() {
   const canApprove =
     superAdmin ||
     canManage ||
-    (await canLiaison(user.id, "LIAISON_APPROVE")) ||
     (await canLiaison(user.id, "LIAISON_EXTENSION_APPROVE"));
   const scope = role?.scope;
   const projectIds =
@@ -377,6 +376,7 @@ export async function submitProjectScheduleBatch(input: {
 export async function listPendingScheduleBatchRequests(): Promise<Result<PendingScheduleBatchRow[]>> {
   const ctx = await loadBatchCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!(await canLiaison(ctx.userId, "LIAISON_APPROVALS_VIEW"))) return fail("Your role cannot view approvals.");
 
   const { data: reqs, error } = await supabaseAdmin
     .from("liaison_approval_requests")

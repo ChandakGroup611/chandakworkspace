@@ -77,6 +77,7 @@ function loggerFor(userId: string, task: { owner_id?: unknown; co_owner_ids?: un
 
 const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_VIEW",
+  "LIAISON_APPROVALS_VIEW",
   "LIAISON_DAILY_TRACKER_VIEW",
   "LIAISON_DAILY_TRACKER_CREATE",
   "LIAISON_DAILY_TRACKER_EDIT",
@@ -87,7 +88,9 @@ const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_TASK_CREATE",
   "LIAISON_TASK_EDIT",
   "LIAISON_TASK_APPROVE",
+  "LIAISON_TASK_DELETE",
   "LIAISON_CASE_EDIT",
+  "LIAISON_CASE_DELETE",
   "LIAISON_STAGE_UPDATE",
   "LIAISON_APPROVE",
   "LIAISON_SETTINGS_EDIT",
@@ -1114,8 +1117,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       };
     }),
     canCreate: hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") || hasPerm(ctx, "LIAISON_TASK_CREATE"),
-    canApproveDaily: hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"),
-    canApproveExtension: hasPerm(ctx, "LIAISON_EXTENSION_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"),
+    canApproveDaily: hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE"),
+    canApproveExtension: hasPerm(ctx, "LIAISON_EXTENSION_APPROVE"),
   });
 }
 
@@ -1495,6 +1498,7 @@ export async function updateDailyTrackerStatus(
 export async function listDailyTaskSubtasks(parentTaskId: string): Promise<Result<LiaisonSubtaskRow[]>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
 
   const { data: parent } = await supabaseAdmin
     .from("liaison_tasks")
@@ -1987,6 +1991,7 @@ export async function listWorkflowApprovalRequests(
 ): Promise<Result<LiaisonApprovalRequest[]>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_APPROVALS_VIEW")) return fail("Your role cannot view approvals.");
 
   let q = supabaseAdmin
     .from("liaison_approval_requests")
@@ -2031,9 +2036,9 @@ export async function listWorkflowApprovalRequests(
   }
 
   const isAdmin = hasPerm(ctx, "LIAISON_MANAGE");
-  const canApproveExt = isAdmin || hasPerm(ctx, "LIAISON_EXTENSION_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE");
-  const canApproveDaily = isAdmin || hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE");
-  const canApproveTask = isAdmin || hasPerm(ctx, "LIAISON_TASK_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE");
+  const canApproveExt = isAdmin || hasPerm(ctx, "LIAISON_EXTENSION_APPROVE");
+  const canApproveDaily = isAdmin || hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE");
+  const canApproveTask = isAdmin || hasPerm(ctx, "LIAISON_TASK_APPROVE");
 
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 
@@ -2112,9 +2117,9 @@ export async function decideWorkflowApprovalRequest(
   const isAdmin = hasPerm(ctx, "LIAISON_MANAGE");
   const permOk =
     isAdmin ||
-    (reqType === "DUE_DATE_EXTENSION" && (hasPerm(ctx, "LIAISON_EXTENSION_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"))) ||
-    (reqType === "DAILY_SIGNOFF" && (hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE"))) ||
-    (reqType === "TASK_COMPLETION" && (hasPerm(ctx, "LIAISON_TASK_APPROVE") || hasPerm(ctx, "LIAISON_APPROVE")));
+    (reqType === "DUE_DATE_EXTENSION" && (hasPerm(ctx, "LIAISON_EXTENSION_APPROVE"))) ||
+    (reqType === "DAILY_SIGNOFF" && (hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE"))) ||
+    (reqType === "TASK_COMPLETION" && (hasPerm(ctx, "LIAISON_TASK_APPROVE")));
   if (!permOk) return fail("Your role cannot approve this request.");
   if (!isAdmin && reqRow.requester_id === ctx.userId) return fail("You cannot approve your own request.");
   if (!isAdmin && reqRow.current_approver_id && String(reqRow.current_approver_id) !== ctx.userId) {
@@ -3102,6 +3107,7 @@ export async function getDailyTrackerQuickOptions(targetDate?: string, forUserId
 > {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
 
   const currentDay = todayIST();
   const validTarget = targetDate && DATE_RE.test(targetDate) && targetDate <= currentDay ? targetDate : currentDay;
@@ -3947,6 +3953,7 @@ export async function getQuickActivityOptions(
 ): Promise<Result<QuickActivityOptions>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
 
   const none = ["00000000-0000-0000-0000-000000000000"];
   let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
@@ -4139,6 +4146,7 @@ export interface MultiActivityLineInput {
 export async function getMultiActivityOptions(): Promise<Result<MultiActivityOptions>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
 
   let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
   let caseQ = supabaseAdmin
@@ -4268,6 +4276,7 @@ export async function getExistingActivitiesForDate(
 ): Promise<Result<ExistingDayActivityRef[]>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
   const targetDate = DATE_RE.test(activityDate || "") ? activityDate : todayIST();
   let q = supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -4665,6 +4674,7 @@ export interface OpenActivityForQuickUpdate {
 export async function getOpenActivitiesForQuickUpdate(): Promise<Result<OpenActivityForQuickUpdate[]>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
 
   let q = supabaseAdmin
     .from("liaison_daily_work_logs")

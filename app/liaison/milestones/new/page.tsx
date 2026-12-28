@@ -27,7 +27,7 @@ export default async function NewLiaisonMilestonePage({
   const perms = ctx.data.permissions;
   if (!perms.includes("LIAISON_CASE_CREATE") && !perms.includes("LIAISON_MANAGE")) return <EmptyState kind="empty" title="Your role cannot create milestones" description="Ask your liaison admin for “Create milestones and cases”." />;
   if (!lookups.data.projects.length) return <EmptyState kind="empty" title="No projects yet" description="Add a project in Masters first." />;
-  const canManageTemplates = perms.includes("LIAISON_TEMPLATE_CREATE") || perms.includes("LIAISON_MANAGE");
+  const canManageTemplates = perms.includes("LIAISON_PACK_CREATE") || perms.includes("LIAISON_MANAGE");
   return (
     <div className="w-full space-y-3 pb-6">
       <div className="flex items-center gap-2">

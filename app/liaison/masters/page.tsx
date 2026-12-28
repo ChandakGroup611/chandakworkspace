@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { MastersClient } from "@/components/liaison/MastersClient";
@@ -72,12 +71,6 @@ export default async function LiaisonMastersPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canExport && <ExportWorkbookButton fileName={`liaison-masters-${todayIST()}.xlsx`} sheets={exportSheets} />}
-            <Link
-              href="/liaison/masters/templates"
-              className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover sm:h-9"
-            >
-              Saved routes
-            </Link>
           </div>
         }
       />

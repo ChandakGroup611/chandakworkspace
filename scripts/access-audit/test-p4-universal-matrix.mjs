@@ -31,9 +31,41 @@ const {
   extractGrantedPermissionCodes,
   applyPresetToModuleDraft,
   buildModuleDraftFromManifest,
+  updateDraftRowAction,
+  getDisabledActionsForRow,
+  validateModuleDraft,
 } = await import("../../lib/permissions/dependency-rules.ts");
 
 const manifests = Object.values(MODULE_REGISTRY);
+
+// 0. One tick on an empty role: ticks View with it, touches no other row, saves as valid; unticking View clears the row
+for (const m of manifests) {
+  const { draft: empty } = buildModuleDraftFromManifest(m, [], "ALL", true);
+  let ticks = 0;
+  const bad = [];
+  for (const sub of empty.subModules) {
+    for (const tx of sub.transactions) {
+      for (const action of Object.keys(tx.supportedActions).filter((a) => !getDisabledActionsForRow(tx)[a])) {
+        ticks++;
+        const where = `${tx.transactionCode}.${action}`;
+        const next = updateDraftRowAction({ ...empty, enabled: true }, sub.subModuleCode, tx.transactionCode, action, true);
+        const rows = next.subModules.flatMap((x) => x.transactions);
+        const row = rows.find((x) => x.transactionCode === tx.transactionCode);
+        if (!row.view || !row[action]) bad.push(`${where}: View or the action stayed off`);
+        if (rows.some((x) => x !== row && x.view)) bad.push(`${where}: another row was switched on`);
+        const codes = extractGrantedPermissionCodes(next);
+        for (const c of [...(tx.permissionCodesByAction.view || []), ...(tx.permissionCodesByAction[action] || [])]) {
+          if (!codes.includes(c)) bad.push(`${where}: ${c} not granted`);
+        }
+        if (!validateModuleDraft(next).valid || !validateFlatPermissionsAgainstManifest(m, codes, "ALL").valid) bad.push(`${where}: not valid to save`);
+        const off = updateDraftRowAction(next, sub.subModuleCode, tx.transactionCode, "view", false);
+        if (extractGrantedPermissionCodes(off).length) bad.push(`${where}: unticking View left permissions`);
+      }
+    }
+  }
+  if (bad.length) fail(`${m.code}: ${bad.slice(0, 5).join("; ")}${bad.length > 5 ? ` and ${bad.length - 5} more` : ""}`);
+  else ok(`${m.code}: ${ticks} single ticks bring View and clear with it`);
+}
 
 // 1-3. Matrix validation across all 9 modules
 for (const m of manifests) {

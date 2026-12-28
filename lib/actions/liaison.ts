@@ -109,7 +109,6 @@ const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_PACK_VIEW",
   "LIAISON_REPORT_VIEW",
   "LIAISON_MASTERS_VIEW",
-  "LIAISON_TEMPLATE_VIEW",
   "LIAISON_SETTINGS_VIEW",
   "LIAISON_LEARNING_VIEW",
   "LIAISON_PACK_CREATE",
@@ -153,9 +152,6 @@ const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_REPORT_SCHEDULE",
   "LIAISON_DELETE",
   "LIAISON_PURGE",
-  "LIAISON_TEMPLATE_CREATE",
-  "LIAISON_TEMPLATE_EDIT",
-  "LIAISON_TEMPLATE_DELETE",
   "LIAISON_MASTERS_CREATE",
   "LIAISON_MASTERS",
   "LIAISON_MASTERS_DELETE",
@@ -397,6 +393,7 @@ export async function saveLiaisonHolidayCalendar(input: HolidayCalendar): Promis
 export async function getLiaisonHolidayImpact(): Promise<Result<{ date: string; case_id: string; case_no: string; seq: number; name: string }[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_SETTINGS_VIEW")) return fail("Your role cannot view settings.");
   const settings = await readSettings();
   const today = todayIST();
   const upcoming = Array.from(new Set(settings.holiday_list.map((h) => h.date))).filter((h) => h >= today).sort();
@@ -560,7 +557,6 @@ export interface LiaisonLookups {
   authorities: { id: string; name: string; authority_type: string }[];
   contacts: { id: string; authority_id: string; name: string; designation: string | null }[];
   types: { id: string; name: string; category: string }[];
-  templates: { id: string; name: string; liaison_type_id: string | null }[];
   cases: { id: string; case_no: string; title: string; project_id: string; start_date?: string | null; end_date?: string | null; target_date?: string | null; parent_case_id?: string | null }[];
   stages: { id: string; case_id: string; seq: number; name: string; planned_start?: string | null; planned_end?: string | null }[];
   people: LiaisonPerson[];
@@ -595,12 +591,11 @@ export async function getLiaisonLookups(): Promise<Result<LiaisonLookups>> {
 
   let projQ = supabaseAdmin.from("liaison_projects").select("id, code, name, status").eq("is_deleted", false).order("name");
   if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
-  const [projects, authorities, contacts, types, templates, people] = await Promise.all([
+  const [projects, authorities, contacts, types, people] = await Promise.all([
     projQ,
     supabaseAdmin.from("liaison_authorities").select("id, name, authority_type").eq("is_deleted", false).order("name"),
     supabaseAdmin.from("liaison_authority_contacts").select("id, authority_id, name, designation").eq("is_deleted", false).order("name"),
     supabaseAdmin.from("liaison_types").select("id, name, category").eq("is_deleted", false).order("name"),
-    supabaseAdmin.from("liaison_process_templates").select("id, name, liaison_type_id").eq("is_active", true).order("name"),
     liaisonPeople(),
   ]);
   if (projects.error) return fail(projects.error.message);
@@ -623,7 +618,6 @@ export async function getLiaisonLookups(): Promise<Result<LiaisonLookups>> {
     authorities: authorities.data || [],
     contacts: contacts.data || [],
     types: types.data || [],
-    templates: templates.data || [],
     cases: safeCases,
     stages: stages.data || [],
     people,
@@ -951,6 +945,13 @@ export interface TaskListRow extends LiaisonTask {
 }
 
 export async function listLiaisonTasks(filters: TaskFilters = {}): Promise<Result<TaskListRow[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW") && !hasPerm(ctx, "LIAISON_APPROVALS_VIEW") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view tasks.");
+  return visibleTasks(filters);
+}
+
+async function visibleTasks(filters: TaskFilters = {}): Promise<Result<TaskListRow[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
 
@@ -1709,11 +1710,18 @@ export async function getLiaisonTaskDeletePlan(id: string): Promise<Result<TaskD
 
 export type { CaseRow } from "@/lib/liaison/case-rows";
 
-export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
+async function visibleCases(): Promise<Result<CaseRow[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const res = await loadCaseRows(ctx.projectIds);
   return res.error ? fail(res.error) : ok(res.rows);
+}
+
+export async function listLiaisonCases(): Promise<Result<CaseRow[]>> {
+  const ctx = await loadContext();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
+  return visibleCases();
 }
 
 export interface CaseInput {
@@ -2230,6 +2238,7 @@ export interface CaseDetail {
 export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
   const { data: c, error } = await supabaseAdmin
     .from("liaison_cases")
     .select("*, project:liaison_projects(name), type:liaison_types(name), owner:user_master!liaison_cases_owner_id_fkey(full_name)")
@@ -2240,7 +2249,7 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
   if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found, or it is in a project you cannot see.");
   const [stages, tasks, history, settings, extPolicy] = await Promise.all([
     supabaseAdmin.from("liaison_case_stages").select("*, authority:liaison_authorities(name), approver:user_master!liaison_case_stages_approved_by_fkey(full_name)").eq("case_id", id).order("seq"),
-    listLiaisonTasks({ case_id: id, status: "all" }),
+    visibleTasks({ case_id: id, status: "all" }),
     supabaseAdmin
       .from("liaison_audit_logs")
       .select("id, entity_type, action, field_label, old_display, new_display, reason, actor_name, actor_role, created_at")
@@ -2370,7 +2379,7 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
   const label = `Stage ${s.seq}: ${s.name}`;
 
   if (patch.approve) {
-    if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_APPROVE", { project_id: kase.project_id })) && !(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: kase.project_id }))) {
+    if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_APPROVE", { project_id: kase.project_id }))) {
       return fail("Your role cannot approve stages.");
     }
     if (s.approved_at) return fail("This stage is already approved.");
@@ -3716,12 +3725,8 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
     }
   }
   if (kind === "authorities") {
-    const [{ data: stageRefs }, { data: tplRefs }] = await Promise.all([
-      supabaseAdmin.from("liaison_case_stages").select("id, kase:liaison_cases!inner(status, is_deleted)").eq("authority_id", id).not("status", "in", "(Done,Skipped)").eq("liaison_cases.is_deleted", false).not("liaison_cases.status", "in", "(Closed,Dropped)"),
-      supabaseAdmin.from("liaison_template_stages").select("id, tpl:liaison_process_templates!inner(is_deleted)").eq("authority_id", id).eq("liaison_process_templates.is_deleted", false),
-    ]);
+    const { data: stageRefs } = await supabaseAdmin.from("liaison_case_stages").select("id, kase:liaison_cases!inner(status, is_deleted)").eq("authority_id", id).not("status", "in", "(Done,Skipped)").eq("liaison_cases.is_deleted", false).not("liaison_cases.status", "in", "(Closed,Dropped)");
     if ((stageRefs?.length || 0) > 0) return fail(`This is still used by ${stageRefs!.length} open stage${stageRefs!.length === 1 ? "" : "s"}. Close or move those first.`);
-    if ((tplRefs?.length || 0) > 0) return fail(`This is still used by ${tplRefs!.length} saved route stage${tplRefs!.length === 1 ? "" : "s"}. Update or archive those routes first.`);
   }
   const { data: row } = await supabaseAdmin.from(MASTER_TABLE[kind]).select("*").eq("id", id).maybeSingle();
   const error = await markDeleted(MASTER_TABLE[kind], { id }, ctx);
@@ -3905,7 +3910,7 @@ async function listStagesAsWorkRows(ctx: NonNullable<Awaited<ReturnType<typeof l
 export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {}): Promise<Result<LiaisonDashboard>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  const [tasksRes, casesRes, settings] = await Promise.all([LIAISON_TASKS_ENABLED ? listLiaisonTasks({ status: "all" }) : listStagesAsWorkRows(ctx), listLiaisonCases(), readSettings()]);
+  const [tasksRes, casesRes, settings] = await Promise.all([LIAISON_TASKS_ENABLED ? visibleTasks({ status: "all" }) : listStagesAsWorkRows(ctx), visibleCases(), readSettings()]);
   if (!tasksRes.success) return fail(tasksRes.error);
   const everyTask = tasksRes.data;
   const everyCase = casesRes.success ? casesRes.data : [];
@@ -4118,8 +4123,8 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
     (ctx.view !== "user" && ctx.view !== "manager");
   const personal = ctx.view === "user" && !viewerOnly && !isSuperOrMgmt;
   const [casesRes, tasksRes, settings] = await Promise.all([
-    listLiaisonCases(),
-    listLiaisonTasks({ status: "open", owner: personal ? "me" : "all" }),
+    visibleCases(),
+    visibleTasks({ status: "open", owner: personal ? "me" : "all" }),
     readSettings(),
   ]);
   if (!casesRes.success) return fail(casesRes.error);
@@ -4401,6 +4406,7 @@ export interface ProjectDetail {
 export async function getLiaisonProject(id: string): Promise<Result<ProjectDetail>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
   if (!inScope(ctx, id)) return fail("This project was not found, or you cannot see it.");
   const { data: p, error } = await supabaseAdmin
     .from("liaison_projects")
@@ -4412,8 +4418,8 @@ export async function getLiaisonProject(id: string): Promise<Result<ProjectDetai
   if (!p) return fail("This project was not found.");
   const [subs, cases, tasks] = await Promise.all([
     supabaseAdmin.from("liaison_sub_projects").select("id, name, status, target_date").eq("project_id", id).eq("is_deleted", false).order("name"),
-    listLiaisonCases(),
-    listLiaisonTasks({ project_id: id, status: "all" }),
+    visibleCases(),
+    visibleTasks({ project_id: id, status: "all" }),
   ]);
   const taskRows = tasks.success ? tasks.data : [];
   const head = p.head as { full_name?: string } | { full_name?: string }[] | null;
@@ -4559,6 +4565,7 @@ async function caseInScope(ctx: LiaisonContext, caseId: string): Promise<boolean
 export async function getCaseRegisters(caseId: string): Promise<Result<CaseRegisters>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
   if (!(await caseInScope(ctx, caseId))) return fail("This milestone was not found, or it is in a project you cannot see.");
   const q = (table: string, order: string) => supabaseAdmin.from(table).select("*").eq("case_id", caseId).eq("is_deleted", false).order(order, { ascending: false });
   const [letters, documents, payments, followups, risks, files] = await Promise.all([
@@ -4803,6 +4810,7 @@ export async function uploadLiaisonFile(form: FormData): Promise<Result<LiaisonF
 export async function getLiaisonFileLink(id: string, download = false): Promise<Result<{ url: string; file_name: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW") && !hasPerm(ctx, "LIAISON_APPROVALS_VIEW")) return fail("Your role cannot open milestone files.");
   const { data: f } = await supabaseAdmin.from("liaison_files").select("case_id, file_name, storage_path, is_deleted").eq("id", id).maybeSingle();
   if (!f || f.is_deleted || !(await caseInScope(ctx, f.case_id))) return fail("This file was not found.");
   const { data, error } = await supabaseAdmin.storage.from(LIAISON_BUCKET).createSignedUrl(f.storage_path, 300, download ? { download: f.file_name } : undefined);
@@ -4827,7 +4835,7 @@ export async function deleteLiaisonFile(id: string): Promise<Result<{ id: string
 }
 
 /* ------------------------------------------------------------------ */
-/* Process templates (Masters)                                         */
+/* Pre Defined Templates                                               */
 /* ------------------------------------------------------------------ */
 
 export interface TemplateStageInput {
@@ -4868,12 +4876,13 @@ export interface TemplateDetail {
   cases_using: number;
 }
 
-export async function listLiaisonTemplates(): Promise<Result<{ templates: TemplateDetail[]; can_edit: boolean; can_create: boolean; can_delete: boolean; can_create_pack: boolean; can_delete_pack: boolean }>> {
+export async function listLiaisonTemplates(): Promise<Result<{ templates: TemplateDetail[]; can_create_pack: boolean; can_delete_pack: boolean }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_PACK_VIEW") && !hasPerm(ctx, "LIAISON_CASE_CREATE")) return fail("Your role cannot view Pre Defined Templates.");
   const { data: tpls, error } = await supabaseAdmin.from("liaison_process_templates").select("id, name, description, liaison_type_id, is_active, is_deleted").order("name");
   if (error) return fail(error.message);
-  const live = (tpls || []).filter((t) => !t.is_deleted);
+  const live = (tpls || []).filter((t) => !t.is_deleted && isProjectPackDescription(t.description));
   const ids = live.map((t) => t.id);
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [stages, docs, risks, cases] = await Promise.all([
@@ -4883,9 +4892,6 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
     supabaseAdmin.from("liaison_cases").select("template_id").eq("is_deleted", false).in("template_id", ids.length ? ids : none),
   ]);
   return ok({
-    can_edit: hasPerm(ctx, "LIAISON_TEMPLATE_EDIT"),
-    can_create: hasPerm(ctx, "LIAISON_TEMPLATE_CREATE"),
-    can_delete: hasPerm(ctx, "LIAISON_TEMPLATE_DELETE"),
     can_create_pack: hasPerm(ctx, "LIAISON_PACK_CREATE"),
     can_delete_pack: hasPerm(ctx, "LIAISON_PACK_DELETE"),
     templates: live.map((t) => ({
@@ -4904,107 +4910,15 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
   });
 }
 
-/**
- * Creates or replaces a process template with its stages, documents and risks. Cases already
- * opened keep their own copy of the stages, so editing a template never changes them.
- */
-export async function saveLiaisonTemplate(
-  input: { name: string; description?: string | null; liaison_type_id?: string | null; is_active?: boolean; stages: TemplateStageInput[]; documents: TemplateDocumentInput[]; risks: TemplateRiskInput[] },
-  id?: string
-): Promise<Result<{ id: string }>> {
-  const ctx = await loadContext();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, id ? "LIAISON_TEMPLATE_EDIT" : "LIAISON_TEMPLATE_CREATE")) return fail("Your role cannot change saved routes.");
-  const name = (input.name || "").trim();
-  if (!name) return fail("Add a template name.");
-  // Stages left without a name are dropped, so positions used by "depends on" are renumbered to match.
-  const named = (input.stages || []).map((st, i) => ({ ...st, name: (st.name || "").trim(), inputSeq: i + 1 })).filter((st) => st.name);
-  const newSeq = new Map(named.map((st, i) => [st.inputSeq, i + 1]));
-  const stages = named.map((st) => ({ ...st, depends_on_seqs: Array.from(new Set((st.depends_on_seqs || []).map((d) => newSeq.get(Number(d))).filter((d): d is number => !!d))).sort((a, b) => a - b) }));
-  if (!stages.length) return fail("Add at least one stage.");
-  for (const st of stages) if (!st.needs_approval) st.default_approver_id = null;
-  const people = stages.some((st) => st.default_owner_id || st.default_approver_id) ? await liaisonPeople() : [];
-  for (const [i, st] of stages.entries()) {
-    if (st.depends_on_seqs.some((d) => d >= i + 1)) return fail(`Stage ${i + 1}: it can depend only on stages above it.`);
-    if (st.default_owner_id && !people.some((p) => p.id === st.default_owner_id)) return fail(`Stage ${i + 1}: choose an owner who has access to Liaison.`);
-    if (st.default_approver_id && !(people.some((p) => p.id === st.default_approver_id) && (await canLiaison(st.default_approver_id, "LIAISON_STAGE_APPROVE")))) {
-      return fail(`Stage ${i + 1}: the approver's role cannot approve stages. Choose someone else, or give their role "Approve milestone stages".`);
-    }
-  }
-  for (const [i, st] of stages.entries()) {
-    const d = Number(st.default_days);
-    if (!Number.isInteger(d) || d < 1 || d > 365) return fail(`Stage ${i + 1}: days must be a whole number from 1 to 365.`);
-    if (st.start_offset_days !== null && st.start_offset_days !== undefined && String(st.start_offset_days) !== "") {
-      const o = Number(st.start_offset_days);
-      if (!Number.isInteger(o) || o < 0 || o > 3650) return fail(`Stage ${i + 1}: start day must be a whole number, 0 or more.`);
-    }
-  }
-  const docs = (input.documents || []).map((d) => ({ ...d, name: (d.name || "").trim() })).filter((d) => d.name);
-  for (const d of docs) if (d.stage_seq && (d.stage_seq < 1 || d.stage_seq > stages.length)) return fail(`Document "${d.name}" points to a stage that does not exist.`);
-  const risks = (input.risks || []).map((r) => ({ ...r, risk: (r.risk || "").trim() })).filter((r) => r.risk);
-
-  const head = { name, description: (input.description || "").trim() || null, liaison_type_id: input.liaison_type_id || null, is_active: input.is_active !== false, updated_at: new Date().toISOString() };
-  let tplId = id;
-  if (id) {
-    const { data, error } = await supabaseAdmin.from("liaison_process_templates").update(head).eq("id", id).eq("is_deleted", false).select("id");
-    if (error) return fail(error.message);
-    if (!data?.length) return fail("This template was not found.");
-  } else {
-    const { data, error } = await supabaseAdmin.from("liaison_process_templates").insert(head).select("id").single();
-    if (error) return fail(error.message);
-    tplId = data.id;
-  }
-  const t = tplId as string;
-  for (const table of ["liaison_template_stages", "liaison_template_documents", "liaison_template_risks"]) {
-    const { error } = await supabaseAdmin.from(table).delete().eq("template_id", t);
-    if (error) return fail(error.message);
-  }
-  const useLinks = stages.some((st) => st.default_owner_id || st.depends_on_seqs.length);
-  // Sent only when a stage names an approver, so routes still save before its script has run.
-  const useApprover = stages.some((st) => st.default_approver_id);
-  const ins = await supabaseAdmin.from("liaison_template_stages").insert(
-    stages.map((st, i) => ({
-      template_id: t,
-      seq: i + 1,
-      name: st.name,
-      responsible_party: (st.responsible_party || "").trim() || null,
-      authority_id: st.authority_id || null,
-      default_days: Number(st.default_days),
-      start_offset_days: st.start_offset_days === null || st.start_offset_days === undefined || String(st.start_offset_days) === "" ? null : Number(st.start_offset_days),
-      unscheduled: Boolean(st.unscheduled),
-      is_milestone: Boolean(st.is_milestone),
-      needs_approval: Boolean(st.needs_approval),
-      // Only sent when used, so templates still save before the stage-owner script has run. When
-      // sent, every row carries both keys: a bulk insert fills a missing key with null, not the default.
-      ...(useLinks ? { default_owner_id: st.default_owner_id || null, depends_on_seqs: st.depends_on_seqs } : {}),
-      ...(useApprover ? { default_approver_id: st.default_approver_id || null } : {}),
-    }))
-  );
-  if (ins.error) return fail(ins.error.message);
-  if (docs.length) {
-    const r = await supabaseAdmin.from("liaison_template_documents").insert(docs.map((d, i) => ({ template_id: t, seq: i + 1, name: d.name, party: (d.party || "").trim() || null, stage_seq: d.stage_seq || null })));
-    if (r.error) return fail(r.error.message);
-  }
-  if (risks.length) {
-    const r = await supabaseAdmin.from("liaison_template_risks").insert(risks.map((x, i) => ({ template_id: t, seq: i + 1, risk: x.risk, mitigation: (x.mitigation || "").trim() || null, impact: (RISK_LEVELS as readonly string[]).includes(String(x.impact)) ? x.impact : "Medium" })));
-    if (r.error) return fail(r.error.message);
-  }
-  await writeAudit(ctx, [{ entity_type: "template", entity_id: t, case_id: null, action: id ? "Template updated" : "Template added", field_label: name, new_display: `${stages.length} stages, ${docs.length} documents, ${risks.length} risks` }]);
-  revalidatePath("/liaison/masters/templates");
-  return ok({ id: t });
-}
-
 export async function archiveLiaisonTemplate(id: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: t } = await supabaseAdmin.from("liaison_process_templates").select("name, description").eq("id", id).maybeSingle();
-  if (!t) return fail("This template was not found.");
-  const isPack = isProjectPackDescription(t.description);
-  if (!hasPerm(ctx, isPack ? "LIAISON_PACK_DELETE" : "LIAISON_TEMPLATE_DELETE")) return fail(isPack ? "Your role cannot archive Pre Defined Templates." : "Your role cannot archive saved routes.");
+  if (!t || !isProjectPackDescription(t.description)) return fail("This template was not found.");
+  if (!hasPerm(ctx, "LIAISON_PACK_DELETE")) return fail("Your role cannot archive Pre Defined Templates.");
   const error = await markDeleted("liaison_process_templates", { id }, ctx, { is_active: false, updated_at: new Date().toISOString() });
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: "template", entity_id: id, case_id: null, action: "Template archived", field_label: t.name, new_display: "Archived" }]);
-  revalidatePath("/liaison/masters/templates");
   return ok({ id });
 }
 
@@ -5068,7 +4982,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_REPORT_VIEW")) return fail("Your role cannot view the activity report.");
-  const casesRes = await listLiaisonCases();
+  const casesRes = await visibleCases();
   if (!casesRes.success) return fail(casesRes.error);
   const cases = casesRes.data;
   const ids = cases.map((c) => c.id);
@@ -5305,7 +5219,7 @@ function binKindsFor(ctx: LiaisonContext): BinKind[] {
   if (hasPerm(ctx, "LIAISON_PAYMENT_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("payments");
   if (hasPerm(ctx, "LIAISON_FOLLOWUP_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("followups");
   if (hasPerm(ctx, "LIAISON_RISK_DELETE") || hasPerm(ctx, "LIAISON_DELETE")) kinds.push("risks");
-  if (hasPerm(ctx, "LIAISON_TEMPLATE_DELETE") || (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS"))) kinds.push("templates");
+  if (hasPerm(ctx, "LIAISON_PACK_DELETE") || (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS"))) kinds.push("templates");
   if (hasPerm(ctx, "LIAISON_MASTERS_DELETE") || (hasPerm(ctx, "LIAISON_DELETE") && hasPerm(ctx, "LIAISON_MASTERS"))) {
     kinds.push("projects", "sub_projects", "authorities", "contacts", "types");
   }
@@ -5508,7 +5422,7 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
   const out: BinOutcome = { done: 0, failed: [] };
   const linked = "It is still linked to other records, so it stays in the recycle bin.";
 
-  // Always purge in dependency order (children first → Milestones → Saved routes → Masters → Sub-projects → Projects last)
+  // Always purge in dependency order (children first → Milestones → Pre Defined Templates → Masters → Sub-projects → Projects last)
   // so selecting "All" in Recycle Bin succeeds in one click without false FK/dependency errors.
   const PURGE_ORDER: BinKind[] = [
     "files",
@@ -6193,8 +6107,6 @@ export interface MilestoneInput {
   stages: MilestoneStageInput[];
   /** Needed when a saved stage's dates move. */
   reason?: string | null;
-  /** Optional saved route (process template) this milestone was built from. */
-  template_id?: string | null;
   /** True when user clicked Yes to extend Milestone bounds on stage boundary popup. */
   confirm_boundary_extension?: boolean;
 }
@@ -6270,6 +6182,7 @@ type StageRow = Record<string, any> & { id: string; case_id: string; seq: number
 export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneDetail>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("*").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found, or it is in a project you cannot see.");
   const [{ data: stages }, { data: docs }, extPolicy] = await Promise.all([
@@ -6725,17 +6638,6 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   }
 
   // 3. The milestone itself.
-  let templateId: string | null = null;
-  if (!existing && input.template_id && UUID_RE.test(String(input.template_id))) {
-    const { data: tpl } = await supabaseAdmin
-      .from("liaison_process_templates")
-      .select("id")
-      .eq("id", String(input.template_id))
-      .eq("is_deleted", false)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (tpl) templateId = String(tpl.id);
-  }
   const target = effectiveEnd;
   let caseId: string;
   let caseNo: string;
@@ -6750,7 +6652,6 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
         ? { parent_case_id: normalizedParentIds[0], parent_case_ids: normalizedParentIds }
         : {}),
       liaison_type_id: nullIfBlank(input.liaison_type_id),
-      template_id: templateId,
       owner_id: ownerId || ctx.userId,
       start_date: boundaryAutoApproved ? effectiveStart : start,
       end_date: boundaryAutoApproved ? effectiveEnd : endDate,
@@ -7088,24 +6989,6 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   await rescheduleDependents(ctx, caseId);
   await syncStageTaskDependencies(caseId);
   await syncCaseTarget(caseId);
-  if (!existing && templateId) {
-    const [tplDocs, tplRisks] = await Promise.all([
-      supabaseAdmin.from("liaison_template_documents").select("name, stage_seq").eq("template_id", templateId).is("stage_seq", null).order("seq"),
-      supabaseAdmin.from("liaison_template_risks").select("risk, mitigation, impact").eq("template_id", templateId).order("seq"),
-    ]);
-    if (tplDocs.data?.length) {
-      const { error } = await supabaseAdmin
-        .from("liaison_case_documents")
-        .insert(tplDocs.data.map((d) => ({ case_id: caseId, stage_id: null, name: d.name, status: "Needed", needed_by: null, created_by: ctx.userId })));
-      if (error) console.warn("[liaison] general template documents not copied:", error.message);
-    }
-    if (tplRisks.data?.length) {
-      const { error } = await supabaseAdmin
-        .from("liaison_case_risks")
-        .insert(tplRisks.data.map((r) => ({ case_id: caseId, risk: r.risk, mitigation: r.mitigation, impact: r.impact, created_by: ctx.userId })));
-      if (error) console.warn("[liaison] template risks not copied:", error.message);
-    }
-  }
   await writeAudit(ctx, [...caseAudit, ...audit]);
   revalidatePath("/liaison");
   revalidatePath("/liaison/approvals");
@@ -7178,6 +7061,7 @@ export interface StageApprovalRow {
 export async function listLiaisonStageApprovals(): Promise<Result<{ mine: StageApprovalRow[]; sent_back: StageApprovalRow[]; can_approve: boolean }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_APPROVALS_VIEW")) return fail("Your role cannot view approvals.");
   const { data, error } = await supabaseAdmin
     .from("liaison_case_stages")
     .select("id, seq, name, case_id, approver_id, owner_id, planned_start, planned_end, plan_status, plan_note, updated_at, kase:liaison_cases(case_no, title, project_id, owner_id, created_by, is_deleted, status, project:liaison_projects(name))")
@@ -7346,6 +7230,7 @@ export interface StageReview {
 export async function getLiaisonStageReview(stageId: string): Promise<Result<StageReview>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_APPROVALS_VIEW") && !hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view approvals.");
   const { data: s, error } = await supabaseAdmin
     .from("liaison_case_stages")
     .select("id, seq, name, case_id, responsible_party, authority_id, owner_id, approver_id, planned_start, planned_end, remarks, plan_status, plan_note, task_type, kase:liaison_cases(case_no, title, project_id, is_deleted, project:liaison_projects(name))")
@@ -7567,106 +7452,6 @@ export async function cloneLiaisonMilestones(input: CloneMilestonesInput): Promi
   });
 }
 
-/**
- * Saves an existing milestone's stages, relative date offsets, owners, authorities,
- * approvers, dependencies, and documents as a reusable Saved Route template.
- * Zero new DB tables — reuses liaison_process_templates via saveLiaisonTemplate().
- */
-export async function saveMilestoneAsTemplate(
-  caseId: string,
-  templateName: string
-): Promise<Result<{ id: string; name: string; stageCount: number }>> {
-  const ctx = await loadContext();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_TEMPLATE_CREATE")) {
-    return fail("Your role cannot create saved routes / templates.");
-  }
-  const cleanName = (templateName || "").trim();
-  if (!cleanName) return fail("Enter a template name.");
-
-  const { data: kase, error: kErr } = await supabaseAdmin
-    .from("liaison_cases")
-    .select("id, case_no, title, description, liaison_type_id, project_id, is_deleted")
-    .eq("id", caseId)
-    .eq("is_deleted", false)
-    .maybeSingle();
-
-  if (kErr || !kase) return fail("Milestone not found.");
-  if (!inScope(ctx, kase.project_id)) return fail("You do not have access to this project.");
-
-  const { data: stages, error: sErr } = await supabaseAdmin
-    .from("liaison_case_stages")
-    .select("id, seq, name, responsible_party, authority_id, owner_id, approver_id, planned_start, planned_end, is_milestone, needs_approval, depends_on_stage_ids")
-    .eq("case_id", caseId)
-    .order("seq", { ascending: true });
-
-  if (sErr) return fail(sErr.message);
-  if (!stages || stages.length === 0) return fail("This milestone has no stages to save as a template.");
-
-  const dayDiff = (fromIso: string, toIso: string): number => {
-    const a = new Date(`${fromIso.slice(0, 10)}T00:00:00Z`).getTime();
-    const b = new Date(`${toIso.slice(0, 10)}T00:00:00Z`).getTime();
-    if (Number.isNaN(a) || Number.isNaN(b)) return 0;
-    return Math.round((b - a) / 86400000);
-  };
-
-  const datedStarts = stages.map((st) => st.planned_start).filter((d): d is string => Boolean(d)).sort();
-  const baseStart = datedStarts[0] || todayIST();
-  const seqById = new Map<string, number>();
-  stages.forEach((st, idx) => seqById.set(st.id, idx + 1));
-
-  const templateStages: TemplateStageInput[] = stages.map((st, idx) => {
-    const ps = st.planned_start ? st.planned_start.slice(0, 10) : null;
-    const pe = st.planned_end ? st.planned_end.slice(0, 10) : null;
-    const duration = ps && pe && pe >= ps ? Math.min(365, Math.max(1, dayDiff(ps, pe) + 1)) : 1;
-    const offset = ps ? Math.min(3650, Math.max(0, dayDiff(baseStart, ps))) : idx;
-    const deps = Array.isArray(st.depends_on_stage_ids)
-      ? st.depends_on_stage_ids
-          .map((depId: string) => seqById.get(depId))
-          .filter((n: number | undefined): n is number => typeof n === "number" && n < idx + 1)
-      : [];
-    return {
-      name: st.name || `Stage ${idx + 1}`,
-      responsible_party: st.responsible_party || null,
-      authority_id: st.authority_id || null,
-      default_days: duration,
-      start_offset_days: offset,
-      unscheduled: false,
-      is_milestone: Boolean(st.is_milestone),
-      needs_approval: Boolean(st.needs_approval),
-      default_owner_id: st.owner_id || null,
-      default_approver_id: st.needs_approval ? st.approver_id || null : null,
-      depends_on_seqs: deps,
-    };
-  });
-
-  const { data: docs } = await supabaseAdmin
-    .from("liaison_case_documents")
-    .select("stage_id, name")
-    .eq("case_id", caseId)
-    .eq("is_deleted", false);
-
-  const templateDocs: TemplateDocumentInput[] = (docs || [])
-    .filter((d) => Boolean(d.name))
-    .map((d) => ({
-      name: String(d.name),
-      stage_seq: d.stage_id ? seqById.get(d.stage_id) || null : null,
-    }));
-
-  const saved = await saveLiaisonTemplate({
-    name: cleanName,
-    description: kase.description || `Saved from milestone ${kase.case_no} (${kase.title})`,
-    liaison_type_id: kase.liaison_type_id || null,
-    is_active: true,
-    stages: templateStages,
-    documents: templateDocs,
-    risks: [],
-  });
-
-  if (!saved.success) return saved;
-  return ok({ id: saved.data.id, name: cleanName, stageCount: templateStages.length });
-}
-
 /* ------------------------------------------------------------------ */
 /* Multi-milestone Pre Defined Templates & Stages Drawer               */
 /* ------------------------------------------------------------------ */
@@ -7690,6 +7475,7 @@ export async function getMilestoneStagesForDrawer(
 ): Promise<Result<{ case_id: string; case_no: string; title: string; project_id: string; stages: DrawerStageRow[] }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
 
   const { data: kase, error: kErr } = await supabaseAdmin
     .from("liaison_cases")
@@ -7781,6 +7567,7 @@ export async function getProjectMilestonesForTemplate(
 ): Promise<Result<ProjectTemplateMilestonePreview[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_PACK_CREATE")) return fail("Your role cannot create Pre Defined Templates.");
   if (!inScope(ctx, projectId)) return fail("You do not have access to this project.");
 
   const { data: cases, error: cErr } = await supabaseAdmin
@@ -8021,7 +7808,6 @@ export async function saveProjectAsPreDefinedTemplate(
   ]);
 
   revalidatePath("/liaison/pre-defined-templates");
-  revalidatePath("/liaison/masters/templates");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/milestones/new");
   return ok({
@@ -8173,6 +7959,7 @@ export interface PendingApprovalMilestoneRow {
 export async function listPendingApprovalMilestones(): Promise<Result<PendingApprovalMilestoneRow[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_APPROVALS_VIEW")) return fail("Your role cannot view approvals.");
   const { data, error } = await supabaseAdmin
     .from("liaison_cases")
     .select("id, case_no, title, project_id, start_date, target_date, end_date, created_by, created_at, approval_status, approval_level")
@@ -8403,6 +8190,7 @@ export async function bulkDecideLiaisonMilestones(
 export async function getMilestoneVersions(caseId: string): Promise<Result<MilestoneVersionRow[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MILESTONE_VIEW")) return fail("Your role cannot view milestones.");
   if (!UUID_RE.test(String(caseId))) return fail("Invalid milestone id.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("id, project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, String(c.project_id))) return fail("Milestone not found.");

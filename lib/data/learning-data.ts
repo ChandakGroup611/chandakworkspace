@@ -1333,9 +1333,9 @@ export const learningModules: LearningModule[] = [
     code: "LIAISON",
     title: "Liaison Tracker",
     category: "CORE_OPS",
-    description: "Approvals and permissions pursued with authorities (MTNL, MHADA, MCGM, Fire, Police, utilities), project by project: milestones planned as stages (optionally copied from saved routes), letters, documents, payments, visits, risks, tasks, approvals and a recycle bin.",
+    description: "Approvals and permissions pursued with authorities (MTNL, MHADA, MCGM, Fire, Police, utilities), project by project: milestones planned as stages (optionally from a Pre Defined Template), letters, documents, payments, visits, risks, tasks, approvals and a recycle bin.",
     icon: Landmark,
-    businessPurpose: "Gives management one view of every approval in motion: which stage each milestone is at, what is late, which letters wait for a reply, what has been paid, and who owes the next step. Saved routes fill the usual stages in one go, stage and task approvals stop work being closed without sign-off, and every change is kept in an audit log.",
+    businessPurpose: "Gives management one view of every approval in motion: which stage each milestone is at, what is late, which letters wait for a reply, what has been paid, and who owes the next step. Pre Defined Templates fill the usual milestones and stages in one go, stage and task approvals stop work being closed without sign-off, and every change is kept in an audit log.",
     databaseTables: [
       "liaison_settings",
       "liaison_projects",
@@ -1370,12 +1370,12 @@ export const learningModules: LearningModule[] = [
     ],
     rippleImpactSummary: "Changing working days or holidays changes how new and re-planned milestones are dated. Turning Approval mandatory on makes every open task and stage need approval before it is done. Removing a stage renumbers the later stages and moves the milestone target date.",
     startInfo: {
-      overview: "Work happens in this order: give access, set the rules, set up masters, save a route (optional), create a milestone, approve its stages, run them, keep the registers, plan and finish tasks, approve, follow up on the dashboard, report, close the milestone, and fix mistakes from the recycle bin. The Learning guide inside the module walks through each step with a link to the screen.",
-      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Milestones (/liaison/milestones), Approvals (/liaison/approvals), Timeline (/liaison/timeline), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Saved routes (/liaison/masters/templates), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
+      overview: "Work happens in this order: give access, set the rules, set up masters, create a milestone, approve its stages, run them, keep the registers, plan and finish tasks, approve, follow up on the dashboard, report, close the milestone, and fix mistakes from the recycle bin. The Learning guide inside the module walks through each step with a link to the screen.",
+      navigation: "Liaison Tracker > Learning guide (/liaison/learning). Work: Dashboard (/liaison), Tasks (/liaison/tasks), Milestones (/liaison/milestones), Approvals (/liaison/approvals), Timeline (/liaison/timeline), Reports (/liaison/reports). Setup: Masters (/liaison/masters), Recycle bin (/liaison/recycle-bin), Settings (/liaison/settings), Access & roles (/liaison/settings/rbac).",
       prerequisites: [
         "A Liaison role given in Access & roles, with the projects you work on.",
         "Projects, authorities and liaison types set up in Masters.",
-        "Optional: a saved route for the kind of approval you pursue often."
+        "Optional: a Pre Defined Template saved from an earlier project."
       ]
     },
     crudOperations: [
@@ -1383,7 +1383,7 @@ export const learningModules: LearningModule[] = [
         operation: "CREATE",
         code: "C",
         title: "Create milestones, add tasks and register entries",
-        overview: "Create a milestone with its stages (or copy them from a saved route); each stage becomes a task, after approval where it needs one. Add tasks to stages, and record letters with files, documents, payments, visits and risks.",
+        overview: "Create a milestone with its stages (or start from a Pre Defined Template); each stage becomes a task, after approval where it needs one. Add tasks to stages, and record letters with files, documents, payments, visits and risks.",
         navigationPath: "Milestones > Create milestone; Approvals > Approve; Milestone > Add task to this stage; Milestone > Letters / Documents / Payments / Visits and calls / Risks > Add",
         whoCanPerform: ["Liaison manager (milestones)", "Liaison executive (tasks, registers)", "Management", "Liaison admin"],
         requiredInputs: ["Milestone: name, project, owner, start and end date, stages with owner and due date", "Task: title, type, priority, owner, due date; reviewer when approval is needed", "Letter: direction, date, subject", "Payment: purpose and amount; paid date when paid"],
@@ -1451,16 +1451,15 @@ export const learningModules: LearningModule[] = [
       { title: "Step 1: Give access", instruction: "In Access & roles, give each person a Liaison role and the projects they work on." },
       { title: "Step 2: Set the rules", instruction: "In Settings, choose Approval mandatory, email alerts, weekly off days and holidays." },
       { title: "Step 3: Set up masters", instruction: "Add projects, sub-projects, authorities, contacts and liaison types." },
-      { title: "Step 4: Save a route (optional)", instruction: "Save the usual stages with days, owners, dependencies and approvals, plus documents and risks." },
-      { title: "Step 5: Create a milestone", instruction: "Give the project, owner and dates, add stages (or copy them from a saved route); stages that need approval go to the Approvals page." },
-      { title: "Step 6: Run the stages", instruction: "Move each stage through its statuses, approve where needed, and add, move or remove stages with a reason." },
-      { title: "Step 7: Keep the registers", instruction: "Record letters with files, documents, payments with GST and TDS, visits and risks." },
-      { title: "Step 8: Plan and finish tasks", instruction: "Add tasks to stages with reminders, repeats and dependencies; post updates and mark them done." },
-      { title: "Step 9: Approve or reject", instruction: "Reviewers approve, or reject with a reason; owners fix and send again." },
-      { title: "Step 10: Follow up", instruction: "Use the dashboard, reminders and recent activity every day." },
-      { title: "Step 11: Report and export", instruction: "Use Reports and Export to Excel, or Export on one milestone." },
-      { title: "Step 12: Close the milestone", instruction: "Set the milestone to Closed (or Dropped) with a reason." },
-      { title: "Step 13: Fix mistakes", instruction: "Restore removed records from the recycle bin; an admin can delete permanently with a reason." }
+      { title: "Step 4: Create a milestone", instruction: "Give the project, owner and dates, add stages (or start from a Pre Defined Template); stages that need approval go to the Approvals page." },
+      { title: "Step 5: Run the stages", instruction: "Move each stage through its statuses, approve where needed, and add, move or remove stages with a reason." },
+      { title: "Step 6: Keep the registers", instruction: "Record letters with files, documents, payments with GST and TDS, visits and risks." },
+      { title: "Step 7: Plan and finish tasks", instruction: "Add tasks to stages with reminders, repeats and dependencies; post updates and mark them done." },
+      { title: "Step 8: Approve or reject", instruction: "Reviewers approve, or reject with a reason; owners fix and send again." },
+      { title: "Step 9: Follow up", instruction: "Use the dashboard, reminders and recent activity every day." },
+      { title: "Step 10: Report and export", instruction: "Use Reports and Export to Excel, or Export on one milestone." },
+      { title: "Step 11: Close the milestone", instruction: "Set the milestone to Closed (or Dropped) with a reason." },
+      { title: "Step 12: Fix mistakes", instruction: "Restore removed records from the recycle bin; an admin can delete permanently with a reason." }
     ],
     results: [
       { action: "Milestone created", outcome: "Each stage gets its task, or goes for approval first; documents listed.", technicalDetail: "liaison_cases, liaison_case_stages, liaison_case_documents, liaison_tasks; audit line 'milestone created'." },

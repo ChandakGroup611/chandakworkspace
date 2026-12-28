@@ -169,50 +169,6 @@ function stageOutcome(x: StageDraft, approverName: string | undefined): { text: 
   return { text: "Task made on save", tone: "success" };
 }
 
-function buildDraftFromTemplate(base: Draft, t: TemplateDetail): { draft: Draft; count: number } | null {
-  const start = base.start_date || todayIST();
-  const keyBySeq = new Map<number, string>();
-  const endByKey = new Map<string, string>();
-  let last = "";
-  const stages: StageDraft[] = t.stages
-    .filter((x) => !x.unscheduled)
-    .map((x) => {
-      const st = blankStage(s(x.default_owner_id) || base.owner_id);
-      keyBySeq.set(x.seq, st.key);
-      const deps = (x.depends_on_seqs || []).map((q) => keyBySeq.get(q)).filter((k): k is string => !!k);
-      const after = deps.length ? deps.map((k) => endByKey.get(k) || "").reduce((m, v) => (v > m ? v : m), "") : last;
-      const ps = x.start_offset_days !== null && x.start_offset_days !== undefined ? addDaysYYYYMMDD(start, Number(x.start_offset_days)) || start : after ? addDaysYYYYMMDD(after, 1) || after : start;
-      const pe = addDaysYYYYMMDD(ps, Math.max(1, Number(x.default_days) || 1) - 1) || ps;
-      endByKey.set(st.key, pe);
-      if (!last || pe > last) last = pe;
-      return {
-        ...st,
-        name: x.name,
-        authority_id: s(x.authority_id),
-        planned_start: ps,
-        planned_end: pe,
-        duration_days: String(Math.max(1, Number(x.default_days) || 1)),
-        depends_on: deps,
-        is_milestone: Boolean(x.is_milestone),
-        needs_approval: Boolean(x.needs_approval),
-        approver_id: x.needs_approval ? s(x.default_approver_id) : "",
-        documents: t.documents.filter((doc) => doc.stage_seq === x.seq).map((doc) => ({ key: newKey(), id: null, name: doc.name, status: null, files: [], pending: [] })),
-      };
-    });
-  if (!stages.length) return null;
-  return {
-    count: stages.length,
-    draft: {
-      ...base,
-      title: base.title || t.name,
-      description: base.description || s(t.description),
-      liaison_type_id: base.liaison_type_id || s(t.liaison_type_id),
-      end_date: last || base.end_date,
-      stages,
-    },
-  };
-}
-
 /** Create or change a milestone: its details, then its stages, each with who does it, dates, documents and approval. */
 export function MilestoneEditorPage({
   milestone,
@@ -250,14 +206,7 @@ export function MilestoneEditorPage({
     () => (!milestone && initialTemplate ? templates.find((t) => t.id === initialTemplate) || null : null),
     [milestone, initialTemplate, templates]
   );
-  const [d, setD] = useState<Draft>(() => {
-    const base = toDraft(milestone, me, projects, initialProject);
-    if (initialTpl) {
-      const built = buildDraftFromTemplate(base, initialTpl);
-      if (built) return built.draft;
-    }
-    return base;
-  });
+  const [d, setD] = useState<Draft>(() => toDraft(milestone, me, projects, initialProject));
   const [open, setOpen] = useState<string | null>(() => (milestone || initialTpl ? null : d.stages[0]?.key ?? null));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -273,7 +222,6 @@ export function MilestoneEditorPage({
   const [bulkOwnerId, setBulkOwnerId] = useState(() => me || "");
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-  const [defaultOwnersByKey, setDefaultOwnersByKey] = useState<Record<string, string>>({});
   const [section, setSection] = useState<"details" | "stages">("details");
   const bad = (empty: boolean) => (tried && empty ? `${fieldClass.replace("border-border", "border-danger")} ring-1 ring-danger/30` : fieldClass);
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
@@ -559,7 +507,6 @@ export function MilestoneEditorPage({
         end_date: d.end_date,
         reason,
         confirm_boundary_extension: confirmed,
-        template_id: !milestone && templateId ? templateId : null,
         stages: d.stages.map((x) => ({
           id: x.id,
           key: x.key,
@@ -693,11 +640,6 @@ export function MilestoneEditorPage({
         ...p,
         stages: p.stages.map((st) => (st.locked ? st : { ...st, owner_id: targetOwner })),
       }));
-    } else if (mode === "default") {
-      setD((p) => ({
-        ...p,
-        stages: p.stages.map((st) => (st.locked ? st : { ...st, owner_id: defaultOwnersByKey[st.key] || st.owner_id })),
-      }));
     }
   }
 
@@ -745,33 +687,6 @@ export function MilestoneEditorPage({
     const name = st?.docInput.trim();
     if (!st || !name) return;
     setStage(key, { documents: [...st.documents, { key: newKey(), id: null, name, status: null, files: [], pending: [] }], docInput: "" });
-  }
-
-  /** Fills the stages, target end date, and metadata from a saved route. */
-  function copyFromTemplate(id: string) {
-    setTemplateId(id);
-    if (!id) return;
-    const t = templates.find((x) => x.id === id);
-    if (!t) return;
-    if (parseProjectPack(t.description)) {
-      return; // Rendered via ProjectPackApplyPanel below
-    }
-    const built = buildDraftFromTemplate(d, t);
-    if (!built) {
-      toast.info(`"${t.name}" has no scheduled stages yet.`);
-      return;
-    }
-    const ownersMap: Record<string, string> = {};
-    built.draft.stages.forEach((st) => {
-      ownersMap[st.key] = st.owner_id;
-    });
-    setDefaultOwnersByKey(ownersMap);
-    const finalDraft = ownerMode === "custom" && bulkOwnerId
-      ? { ...built.draft, stages: built.draft.stages.map((st) => ({ ...st, owner_id: bulkOwnerId })) }
-      : built.draft;
-    setD(finalDraft);
-    setOpen(null);
-    toast.info(`${built.count} stages filled from "${t.name}". Change anything you need before you save.`);
   }
 
   const orderedTemplates = useMemo(() => {
@@ -837,32 +752,22 @@ export function MilestoneEditorPage({
                 <div className="rounded-lg border border-primary/25 bg-primary/[0.04] p-3.5 sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <span className="text-[13px] font-semibold text-heading">Use Pre Defined Template</span>
-                    {templateId && !selectedPack && (
-                      <button
-                        type="button"
-                        onClick={() => copyFromTemplate(templateId)}
-                        className="text-[12px] font-semibold text-primary hover:underline cursor-pointer"
-                      >
-                        Re-apply dates from start date
-                      </button>
-                    )}
                   </div>
                   {orderedTemplates.length > 0 ? (
                     <Field
                       label="Choose a Pre Defined Template"
-                      hint="Supports both multi-milestone project packs and single-milestone templates."
+                      hint="Creates every milestone in the template, with its stages."
                     >
                       <select
                         className={fieldClass}
                         value={templateId}
-                        onChange={(e) => copyFromTemplate(e.target.value)}
+                        onChange={(e) => setTemplateId(e.target.value)}
                       >
                         <option value="">Start from blank (add stages manually)</option>
                         {orderedTemplates.map((t) => {
-                          const packSummary = projectPackSummaryText(t.description);
                           return (
                             <option key={t.id} value={t.id}>
-                              {t.name} ({packSummary || `${t.stages.length} stage${t.stages.length === 1 ? "" : "s"}${t.risks.length ? ` · ${t.risks.length} risk${t.risks.length === 1 ? "" : "s"}` : ""}`})
+                              {t.name} ({projectPackSummaryText(t.description)})
                             </option>
                           );
                         })}
@@ -872,7 +777,7 @@ export function MilestoneEditorPage({
                     <p className="text-[12.5px] text-muted">
                       No active Pre Defined Templates yet.{" "}
                       {canManageTemplates ? (
-                        <Link href="/liaison/masters/templates/new" className="font-semibold text-primary hover:underline">
+                        <Link href="/liaison/pre-defined-templates" className="font-semibold text-primary hover:underline">
                           Create a template →
                         </Link>
                       ) : (
@@ -1212,27 +1117,12 @@ export function MilestoneEditorPage({
             {d.stages.length === 0 && (
               <div className="rounded-lg border border-border bg-sunken/50 p-3.5">
                 <p className="text-[13px] text-subtle">
-                  No stages yet. Add your own stages for this case, or fill them from a saved route and change what you need. You can also save now and add stages later.
+                  No stages yet. Add your own stages for this milestone. You can also save now and add stages later.
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <AppButton variant="secondary" leftIcon={<Plus className="h-4 w-4" />} onClick={addStage}>
                     Add stage manually
                   </AppButton>
-                  {orderedTemplates.length > 0 && (
-                    <select
-                      aria-label="Fill stages from a saved route"
-                      className={`${fieldClass} sm:w-72`}
-                      value=""
-                      onChange={(e) => copyFromTemplate(e.target.value)}
-                    >
-                      <option value="">Or fill from a saved route…</option>
-                      {orderedTemplates.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
                 </div>
               </div>
             )}
@@ -1242,7 +1132,7 @@ export function MilestoneEditorPage({
                   <span className="font-semibold text-subtle">Stage owners:</span>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 text-foreground">
                     <input type="radio" name="milestone-owner-mode" checked={ownerMode === "default"} onChange={() => applyOwnerMode("default")} className="accent-primary" />
-                    Keep template defaults
+                    Set stage by stage
                   </label>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 text-foreground">
                     <input type="radio" name="milestone-owner-mode" checked={ownerMode === "custom"} onChange={() => applyOwnerMode("custom")} className="accent-primary" />
@@ -1269,7 +1159,6 @@ export function MilestoneEditorPage({
                 const deps = x.depends_on.map((k) => posOf(k)).filter((n) => n > 0 && n < i + 1).sort((a, b) => a - b);
                 const outcome = stageOutcome(x, x.approver_id ? personName.get(x.approver_id) : undefined);
                 const invalid = tried && !x.locked && (!x.name.trim() || !x.owner_id || !x.planned_end || (x.needs_approval && !x.approver_id));
-                const isDefaultOwner = Boolean(defaultOwnersByKey[x.key]) && x.owner_id === defaultOwnersByKey[x.key];
                 return (
                   <React.Fragment key={x.key}>
                   <li
@@ -1346,9 +1235,6 @@ export function MilestoneEditorPage({
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}
                         </select>
-                        {defaultOwnersByKey[x.key] && (
-                          <AppBadge variant={isDefaultOwner ? "neutral" : "info"}>{isDefaultOwner ? "Default" : "Changed"}</AppBadge>
-                        )}
                       </div>
                       <span className="flex flex-wrap items-center gap-0.5 sm:shrink-0">
                         <AppButton size="icon" variant="ghost" aria-label={`Move stage ${i + 1} up`} disabled={i === 0} onClick={() => moveStageTo(i, i - 1)}>

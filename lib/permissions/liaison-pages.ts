@@ -13,7 +13,6 @@ export const LIAISON_PAGES: { href: string; permission: LiaisonPermission }[] = 
   { href: "/liaison/performance", permission: "LIAISON_PERFORMANCE_VIEW" },
   { href: "/liaison/reports", permission: "LIAISON_REPORT_VIEW" },
   { href: "/liaison/masters", permission: "LIAISON_MASTERS_VIEW" },
-  { href: "/liaison/masters/templates", permission: "LIAISON_TEMPLATE_VIEW" },
   { href: "/liaison/recycle-bin", permission: "LIAISON_DELETE" },
   { href: "/liaison/settings", permission: "LIAISON_SETTINGS_VIEW" },
   { href: "/liaison/settings/rbac", permission: "LIAISON_MANAGE" },

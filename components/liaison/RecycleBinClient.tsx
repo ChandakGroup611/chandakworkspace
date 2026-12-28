@@ -19,7 +19,7 @@ function hrefFor(r: BinRow): string | null {
   if (r.kind === "cases") return `/liaison/cases/${r.id}`;
   if (r.kind === "tasks") return `/liaison/tasks/${r.id}`;
   if (r.case_id) return `/liaison/cases/${r.case_id}`;
-  if (r.kind === "templates") return "/liaison/masters/templates";
+  if (r.kind === "templates") return "/liaison/pre-defined-templates";
   return "/liaison/masters";
 }
 
