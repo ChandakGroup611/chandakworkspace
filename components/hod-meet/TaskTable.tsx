@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Columns3, Plus } from "lucide-react";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
 import { RowLink } from "@/components/hod-meet/shared/RowLink";
-import { Avatar, DueBadge, HodStatus, LateBadge, PriorityPill, ScheduleBar, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
+import { DueBadge, HodStatus, LateBadge, PriorityPill, ScheduleBar, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { InlineField, InlineSelect } from "@/components/hod-meet/InlineTaskCells";
 import { TaskRowMenu } from "@/components/hod-meet/TaskRowMenu";
 import { daysLate, durationDays, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
@@ -216,14 +216,12 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                         {t.title}
                       </Link>
                     )}
-                    {/* Only the code under the title (owner, 28 Dec 2026: no extra information on the row) */}
-                    <span className="mt-0.5 block text-[12.5px] text-muted tabular-nums">{t.code}</span>
+                    {/* Title only: no code or other details under it (owner, 28 Dec 2026) */}
                   </td>
                   {show("project") && <td className="px-3 py-2 text-subtle">{t.project_name}</td>}
                   {show("owner") && (
                     <td className="min-w-[180px] px-3 py-2.5">
-                      <span className="flex items-center gap-2.5">
-                        <Avatar name={ownerLabel(t)} size={30} />
+                      <span className="flex items-center">
                         <span className="min-w-0">
                           <span className="block font-semibold">{inlineEdit ? <InlineField taskId={t.id} kind="owner" value={t.owner_id} people={people} label={<span>{ownerLabel(t)}</span>} /> : ownerLabel(t)}</span>
                           {t.helper_names.length > 0 && <span className="block text-[12.5px] text-muted">with {t.helper_names.map((n) => n.split(" ")[0]).join(", ")}</span>}
@@ -282,7 +280,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           ...g.rows.map((t) => (
           <li key={t.id}>
             <Link href={`/hod-meet/tasks/${t.id}`} className="block rounded-xl border border-border bg-surface p-3 shadow-sm">
-              <span className="block text-[12px] text-muted">{t.code}{showProject ? ` · ${t.project_name}` : ""}</span>
+              {showProject && <span className="block text-[12px] text-muted">{t.project_name}</span>}
               <span className="mt-0.5 block text-[14px] font-medium text-foreground">{t.title}</span>
               <RollUp t={t} />
               <span className="mt-2 flex flex-wrap items-center gap-2">

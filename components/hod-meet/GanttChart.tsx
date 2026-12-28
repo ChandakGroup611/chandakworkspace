@@ -145,7 +145,7 @@ export function GanttChart({
             ) : (
               <Link key={l.t.id} href={`/hod-meet/tasks/${l.t.id}`} className="flex flex-col justify-center truncate border-b border-border/50 px-3 hover:bg-surface-hover" style={{ height: ROW, paddingLeft: l.t.parent_task_id ? 24 : 12 }} title={`${l.t.code} ${l.t.title}`}>
                 <span className="truncate text-[12.5px] font-medium">{l.t.parent_task_id ? "↳ " : ""}{l.t.title}</span>
-                <span className="truncate text-[11px] text-muted">{l.t.code} · {ownerLabel(l.t)}</span>
+                <span className="truncate text-[11px] text-muted">{ownerLabel(l.t)}</span>
               </Link>
             ),
           )}
@@ -208,7 +208,7 @@ export function GanttChart({
                 const y = i * ROW + 10;
                 return (
                   <a key={t.id} href={`/hod-meet/tasks/${t.id}`}>
-                    <title>{`${t.code} ${t.title}\n${t.start_date ? fmtDate(t.start_date) : "No start"} to ${fmtDate(t.due_date)} · ${t.status}${pct ? ` · ${pct}% done` : ""}${clash.has(t.id) ? "\nStarts before a task it waits for is due" : ""}`}</title>
+                    <title>{`${t.title}\n${t.start_date ? fmtDate(t.start_date) : "No start"} to ${fmtDate(t.due_date)} · ${t.status}${pct ? ` · ${pct}% done` : ""}${clash.has(t.id) ? "\nStarts before a task it waits for is due" : ""}`}</title>
                     <rect x={s} y={y} width={w} height={ROW - 20} rx={4} fill={late ? "var(--status-danger-bg, #fde2e2)" : st.backgroundColor} stroke={clash.has(t.id) ? "var(--status-warning-text, #b45309)" : late ? "var(--status-danger-border, #f5a3a3)" : st.borderColor} strokeWidth={clash.has(t.id) ? 2 : 1} />
                     {pct > 0 && <rect x={s} y={y} width={(w * pct) / 100} height={ROW - 20} rx={4} fill={st.color} fillOpacity={0.35} />}
                     {showBaseline && (t.baseline_due || t.baseline_start) && (() => {
@@ -218,7 +218,7 @@ export function GanttChart({
                     })()}
                     {labels && (
                       <text x={s + w + 6} y={y + (ROW - 20) / 2 + 4} className="fill-subtle" fontSize={11}>
-                        {`${t.code} · ${ownerLabel(t)} · ${fmtDate(t.due_date)}`}
+                        {`${ownerLabel(t)} · ${fmtDate(t.due_date)}`}
                       </text>
                     )}
                   </a>

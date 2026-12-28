@@ -15,7 +15,7 @@ export function BinTable({ rows }: { rows: HodDeletedRow[] }) {
       {rows.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[13px]">
           <div className="min-w-0 flex-1 basis-64">
-            <p className="font-medium">{r.title} <span className="font-normal text-muted">{r.code} · {r.project_name}{r.is_subtask ? " · sub-task" : ""}</span></p>
+            <p className="font-medium">{r.title} <span className="font-normal text-muted">{r.project_name}{r.is_subtask ? " · sub-task" : ""}</span></p>
             <p className="text-[12px] text-muted">Deleted {r.deleted_at ? fmtDateTime(r.deleted_at) : ""}{r.deleted_by_name ? ` by ${r.deleted_by_name}` : ""}{r.reason ? ` · ${r.reason}` : ""}</p>
           </div>
           <button

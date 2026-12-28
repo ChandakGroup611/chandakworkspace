@@ -173,7 +173,6 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
           <Link href={`/hod-meet/projects/${t.project_id}`} className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
             <ChevronLeft className="h-3.5 w-3.5" /> Back to {t.project_name}
           </Link>
-          <span>· {t.code}</span>
           {data.parent && (
             <span>
               · Sub-task of <Link href={`/hod-meet/tasks/${data.parent.id}`} className="hover:underline">{data.parent.code}</Link>

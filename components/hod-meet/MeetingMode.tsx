@@ -127,7 +127,7 @@ export function MeetingMode({ rows, people }: { rows: HodTaskRow[]; people: HodP
           </div>
         </div>
         <article className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-          <p className="text-[12.5px] text-muted">{t.code} · {t.project_name}{t.tasklist_name ? ` · ${t.tasklist_name}` : ""}</p>
+          <p className="text-[12.5px] text-muted">{t.project_name}{t.tasklist_name ? ` · ${t.tasklist_name}` : ""}</p>
           <h2 className="mt-1 text-[20px] font-semibold text-heading">
             <Link href={`/hod-meet/tasks/${t.id}`} className="hover:underline">{t.title}</Link>
           </h2>

@@ -13,7 +13,7 @@ function Row({ t, onRemove, onType, pending }: { t: HodDepTask; onRemove?: () =>
   return (
     <li className="flex items-start gap-2 py-1.5 text-[13.5px]">
       <span className="min-w-0 flex-1">
-        <Link href={`/hod-meet/tasks/${t.id}`} className="font-medium hover:underline">{t.code} {t.title}</Link>
+        <Link href={`/hod-meet/tasks/${t.id}`} className="font-medium hover:underline">{t.title}</Link>
         <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-muted">
           <HodStatus status={t.status} />
           {t.due_date && <span>Due {fmtDate(t.due_date)}</span>}
@@ -71,7 +71,7 @@ export function DependenciesCard({ taskId, waitsFor, blocks, options, canEdit }:
         <div className="mt-2 flex flex-wrap gap-2">
           <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Task this one waits for" className={`${fieldClass} min-w-0 flex-1 basis-full sm:basis-auto`}>
             <option value="">Waits for…</option>
-            {options.map((o) => <option key={o.id} value={o.id}>{o.code} {o.title.slice(0, 70)}</option>)}
+            {options.map((o) => <option key={o.id} value={o.id}>{o.title.slice(0, 80)}</option>)}
           </select>
           <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Link type" className="h-10 rounded-md border border-border bg-surface px-2 text-[13px] sm:h-9">
             {DEP_TYPES.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
