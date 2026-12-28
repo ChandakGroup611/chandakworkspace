@@ -48,6 +48,7 @@ import {
   syncLiaisonStageStatusFromTask,
 } from "@/lib/liaison/stage-sync";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
+import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
 import { formatSessionNotes, parseSessionNotes } from "@/lib/liaison/session-notes";
@@ -127,11 +128,7 @@ async function loadDailyCtx(): Promise<DailyCtx | null> {
   }
   if (!granted.includes("LIAISON_VIEW")) return null;
 
-  const scope = role?.scope;
-  const projectIds =
-    superAdmin || !scope || scope.type === "all" || !Array.isArray(scope.project_ids)
-      ? null
-      : scope.project_ids.map(String);
+  const projectIds = superAdmin ? null : liaisonProjectIds(role?.scope);
 
   return {
     userId: user.id,
@@ -558,6 +555,13 @@ export async function listLiaisonWorkflows(): Promise<Result<LiaisonApprovalWork
   );
 }
 
+/** A workflow made for one project belongs to the people of that project; one for all projects is shared. */
+async function workflowInScope(ctx: DailyCtx, id: string): Promise<boolean> {
+  if (ctx.projectIds === null) return true;
+  const { data } = await supabaseAdmin.from("liaison_approval_workflows").select("project_id").eq("id", id).maybeSingle();
+  return !!data && (!data.project_id || inScope(ctx, String(data.project_id)));
+}
+
 export async function saveLiaisonWorkflow(
   input: {
     name: string;
@@ -580,6 +584,7 @@ export async function saveLiaisonWorkflow(
 
   const projectId = input.project_id && UUID_RE.test(input.project_id) ? input.project_id : null;
   if (projectId && !inScope(ctx, projectId)) return fail("Invalid project scope.");
+  if (id && !(await workflowInScope(ctx, id))) return fail("This workflow was not found.");
 
   // Enforce strict LIAISON user scope on specific_user_id approvers
   const specificIds = input.steps
@@ -637,6 +642,7 @@ export async function archiveLiaisonWorkflow(id: string): Promise<Result<{ id: s
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_SETTINGS_EDIT")) return fail("Your role cannot remove workflows.");
+  if (!(await workflowInScope(ctx, id))) return fail("This workflow was not found.");
   const { error } = await supabaseAdmin
     .from("liaison_approval_workflows")
     .update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() })
@@ -1107,15 +1113,12 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
     priorities,
     projects,
     subProjects: ((subRows || []) as { id: string; project_id: string; name: string }[]),
-    people: scopedUsers.map((u) => {
-      const st = String(u.scope?.type || "all").toLowerCase();
-      return {
-        id: u.id,
-        name: u.full_name,
-        roleCode: u.role_code,
-        projectIds: st === "projects" && Array.isArray(u.scope?.project_ids) ? u.scope.project_ids.map(String) : null,
-      };
-    }),
+    people: scopedUsers.map((u) => ({
+      id: u.id,
+      name: u.full_name,
+      roleCode: u.role_code,
+      projectIds: liaisonProjectIds(u.scope),
+    })),
     canCreate: hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") || hasPerm(ctx, "LIAISON_TASK_CREATE"),
     canApproveDaily: hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE"),
     canApproveExtension: hasPerm(ctx, "LIAISON_EXTENSION_APPROVE"),
@@ -2850,14 +2853,7 @@ export async function getLiaisonUserPerformance(filters?: {
 
   const eligibleUsers = scopedUsers.filter((u) => {
     if (pickUsers.length && !pickUsers.includes(u.id)) return false;
-    if (pickProjects.length) {
-      const st = String(u.scope?.type || "all").toLowerCase();
-      if (st === "projects" && Array.isArray(u.scope?.project_ids)) {
-        const mine = u.scope.project_ids.map(String);
-        return pickProjects.some((id) => mine.includes(id));
-      }
-    }
-    return true;
+    return !pickProjects.length || coversLiaisonProject(u.scope, pickProjects);
   });
 
   const rows: UserPerformanceRow[] = [];
@@ -3028,11 +3024,7 @@ export async function getLiaisonUserPerformance(filters?: {
     projects,
     // People who can work in the chosen project, for the Person filter.
     people: scopedUsers
-      .filter((u) => {
-        if (!pickProjects.length) return true;
-        const st = String(u.scope?.type || "all").toLowerCase();
-        return !(st === "projects" && Array.isArray(u.scope?.project_ids)) || pickProjects.some((id) => (u.scope?.project_ids as string[]).map(String).includes(id));
-      })
+      .filter((u) => !pickProjects.length || coversLiaisonProject(u.scope, pickProjects))
       .map((u) => ({ id: u.id, name: u.full_name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     rows: rows.sort((a, b) => b.active_count - a.active_count || b.completed - a.completed),

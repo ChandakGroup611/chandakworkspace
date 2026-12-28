@@ -264,6 +264,7 @@ export function UserAccessAssignmentPanel({
                                 enabled: true,
                                 scopeType: scopeTypeToDbScope(nextNorm),
                               });
+                              if (needsEntityPicker(scopeTypeToDbScope(nextNorm))) setExpandedUserId(row.userId);
                             }
                           }}
                           className="w-full min-h-9 rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-50"

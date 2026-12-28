@@ -242,11 +242,53 @@ async function syncSingleModuleLegacyRow(
   }
 }
 
+/** Checks a choice of Liaison projects: null means every project. */
+async function liaisonScopeFor(projectIds: string[] | null): Promise<{ scope: Record<string, unknown> } | { error: string }> {
+  if (projectIds === null) return { scope: { type: "all" } };
+  const ids = Array.from(new Set(projectIds.filter((id) => UUID_RE.test(id))));
+  if (!ids.length) return { error: "Choose at least one project, or give all projects." };
+  const { data, error } = await supabaseAdmin.from("liaison_projects").select("id").in("id", ids).eq("is_deleted", false);
+  if (error) return { error: error.message };
+  if ((data || []).length !== ids.length) return { error: "One of these projects no longer exists. Refresh and choose again." };
+  return { scope: { type: "projects", project_ids: ids } };
+}
+
+/** Sets which Liaison projects a member sees, from Module User Master. null means every project. */
+export async function updateLiaisonUserProjectsAction(params: {
+  userId: string;
+  projectIds: string[] | null;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const caller = await getCallerAuth();
+    if (!caller.canManage) return { success: false, error: "Only administrators can change project access." };
+    if (!UUID_RE.test(params.userId)) return { success: false, error: "Invalid user ID." };
+    const res = await liaisonScopeFor(params.projectIds);
+    if ("error" in res) return { success: false, error: res.error };
+    const { data, error } = await supabaseAdmin
+      .from("user_module_access")
+      .update({ scope: res.scope, granted_by: caller.userId, granted_at: new Date().toISOString() })
+      .eq("user_id", params.userId)
+      .eq("module_code", "LIAISON")
+      .select("id");
+    if (error) return { success: false, error: error.message };
+    if (!data?.length) return { success: false, error: "This person does not have Liaison Tracker access yet. Add them first." };
+    await invalidateAllAuthorizationCaches({ userIds: [params.userId], moduleCode: "LIAISON", actorId: caller.userId });
+    revalidatePath("/masters/module-users");
+    revalidatePath("/rbac");
+    revalidatePath("/liaison", "layout");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to update project access." };
+  }
+}
+
 /** Grants module access for one or more users inside Module User Master. */
 export async function addUsersToModuleMasterAction(params: {
   moduleCode: ModuleCode;
   userIds: string[];
   roleCode: string;
+  /** Liaison only: the projects these people see. Leave out or null for every project. */
+  liaisonProjectIds?: string[] | null;
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const caller = await getCallerAuth();
@@ -258,6 +300,13 @@ export async function addUsersToModuleMasterAction(params: {
 
     const roleCode = String(params.roleCode || "STANDARD").trim() || "STANDARD";
     const nowIso = new Date().toISOString();
+
+    let scope: Record<string, unknown> = { type: "all" };
+    if (params.moduleCode === "LIAISON") {
+      const res = await liaisonScopeFor(params.liaisonProjectIds ?? null);
+      if ("error" in res) return { success: false, error: res.error };
+      scope = res.scope;
+    }
 
     for (const userId of cleanIds) {
       await supabaseAdmin
@@ -282,7 +331,7 @@ export async function addUsersToModuleMasterAction(params: {
           user_id: userId,
           module_code: params.moduleCode,
           role_code: roleCode,
-          scope: { type: "all" },
+          scope,
           is_default: false,
           granted_by: caller.userId,
           granted_at: nowIso,

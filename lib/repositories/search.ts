@@ -7,6 +7,7 @@ import { hasAnyPermission, hasPermission } from "@/lib/permissions";
 import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
 import { resolveDesignProjectScopeFromModuleScope } from "@/lib/permissions/design-project-scope";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
+import { liaisonProjectIds } from "@/lib/liaison/project-scope";
 
 export type SearchResultType =
   | "TICKET"
@@ -340,11 +341,7 @@ async function searchLiaison(userId: string, superUser: boolean, ilikeTerm: stri
   ]);
   if (!canView) return [];
 
-  const scope = role?.scope;
-  const scopedProjectIds =
-    !superUser && scope?.type === "projects" && Array.isArray(scope.project_ids)
-      ? scope.project_ids.map(String).filter(Boolean)
-      : null;
+  const scopedProjectIds = superUser ? null : liaisonProjectIds(role?.scope);
 
   if (scopedProjectIds && scopedProjectIds.length === 0) return [];
 

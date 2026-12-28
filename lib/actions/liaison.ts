@@ -1,6 +1,7 @@
 "use server";
 
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
+import { liaisonProjectIds } from "@/lib/liaison/project-scope";
 /**
  * Liaison Tracker server actions.
  *
@@ -201,11 +202,7 @@ async function loadContext(): Promise<LiaisonContext | null> {
   }
   if (!granted.includes("LIAISON_VIEW")) return null;
 
-  const scope = role?.scope;
-  const projectIds =
-    superAdmin || !scope || scope.type === "all" || !Array.isArray(scope.project_ids)
-      ? null
-      : scope.project_ids.map(String);
+  const projectIds = superAdmin ? null : liaisonProjectIds(role?.scope);
 
   const has = (p: LiaisonPermission) => granted.includes(p);
   const roleCodeUpper = String(role?.role_code || (superAdmin ? "SUPER_ADMIN" : "STANDARD")).toUpperCase();
@@ -569,18 +566,13 @@ async function liaisonPeople(projectId?: string): Promise<LiaisonPerson[]> {
     entityScope: projectId ? { projectId } : undefined,
   });
   return users.map((u) => {
-    const scopeType = String(u.scope?.type || "all").toLowerCase();
-    const projectIds =
-      scopeType === "projects" && Array.isArray(u.scope?.project_ids)
-        ? u.scope.project_ids.map(String)
-        : null;
     return {
       id: u.id,
       name: u.full_name,
       email: u.email,
       department: u.department_name,
       roleCode: u.role_code,
-      projectIds,
+      projectIds: liaisonProjectIds(u.scope),
     };
   });
 }
@@ -3607,6 +3599,29 @@ const MASTER_FIELDS: Record<MasterKind, string[]> = {
   types: ["name", "category", "default_authority_id"],
 };
 
+/** Projects and sub-projects follow the person's projects; the other masters are shared by everyone. */
+async function masterInScope(ctx: LiaisonContext, kind: MasterKind, id: string): Promise<boolean> {
+  if (ctx.projectIds === null) return true;
+  if (kind === "projects") return inScope(ctx, id);
+  if (kind !== "sub_projects") return true;
+  const { data } = await supabaseAdmin.from("liaison_sub_projects").select("project_id").eq("id", id).maybeSingle();
+  return inScope(ctx, data?.project_id as string | undefined);
+}
+
+/** A person limited to some projects keeps the project they just added, or it would vanish from their list. */
+async function addOwnProjectToScope(ctx: LiaisonContext, projectId: string): Promise<string | null> {
+  if (ctx.projectIds === null) return null;
+  const { error } = await supabaseAdmin
+    .from("user_module_access")
+    .update({ scope: { type: "projects", project_ids: [...ctx.projectIds, projectId] } })
+    .eq("user_id", ctx.userId)
+    .eq("module_code", "LIAISON");
+  if (error) return error.message;
+  const { invalidateAllAuthorizationCaches } = await import("@/lib/permissions");
+  await invalidateAllAuthorizationCaches({ userIds: [ctx.userId], moduleCode: "LIAISON", actorId: ctx.userId });
+  return null;
+}
+
 export async function listLiaisonMaster(kind: MasterKind): Promise<Result<Record<string, unknown>[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
@@ -3655,7 +3670,7 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
   const err = validateMaster(kind, id ? { name: "x", code: "x", project_id: "x", authority_id: "x", ...v } : v);
   if (err) return fail(err);
   if (kind === "sub_projects" && v.project_id && !inScope(ctx, String(v.project_id))) return fail("You cannot add sub-projects to that project.");
-  if (kind === "projects" && id && !inScope(ctx, id)) return fail("This project was not found.");
+  if (id && !(await masterInScope(ctx, kind, id))) return fail(`This ${MASTER_LABEL[kind].toLowerCase()} was not found.`);
 
   if (kind !== "types") v.updated_at = new Date().toISOString();
   if (id) {
@@ -3698,6 +3713,10 @@ export async function saveLiaisonMaster(kind: MasterKind, payload: Record<string
   const { data, error } = await supabaseAdmin.from(table).insert(v).select("id").single();
   if (error) return fail(error.code === "23505" ? "That name or code is already used." : error.message);
   revalidatePath("/liaison/masters");
+  if (kind === "projects") {
+    const scopeError = await addOwnProjectToScope(ctx, String(data.id));
+    if (scopeError) return fail(`The project was added, but not to your own projects: ${scopeError}. Ask an administrator to give you access to it.`);
+  }
   return ok({ id: data.id });
 }
 
@@ -3706,6 +3725,8 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
+  if (!MASTER_TABLE[kind]) return fail("Unknown master.");
+  if (!(await masterInScope(ctx, kind, id))) return fail(`This ${MASTER_LABEL[kind].toLowerCase()} was not found.`);
   const usage: Record<MasterKind, [string, string][]> = {
     projects: [["liaison_tasks", "project_id"], ["liaison_cases", "project_id"], ["liaison_sub_projects", "project_id"]],
     sub_projects: [["liaison_tasks", "sub_project_id"], ["liaison_cases", "sub_project_id"]],
@@ -4383,6 +4404,7 @@ export async function listLiaisonProjectsForAccess(): Promise<Result<{ id: strin
     (await checkServerPermission("USERS_MANAGE")) ||
     (await checkServerPermission("USERS_UPDATE")) ||
     (await checkServerPermission("USERS_CREATE")) ||
+    (await checkServerPermission("IAM_MANAGE")) ||
     (await checkServerPermission("LIAISON_MANAGE"));
   if (!allowed) return fail("You cannot manage user access.");
   const { data, error } = await supabaseAdmin.from("liaison_projects").select("id, code, name").eq("is_deleted", false).order("name");
@@ -5329,6 +5351,7 @@ async function loadBinRow(ctx: LiaisonContext, item: BinItem): Promise<Record<st
   if (!data) return "It is no longer in the recycle bin.";
   const r = data as Record<string, unknown>;
   if ((item.kind === "cases" || item.kind === "tasks") && !inScope(ctx, r.project_id as string)) return "It is in a project you cannot see.";
+  if ((item.kind === "projects" || item.kind === "sub_projects") && !(await masterInScope(ctx, item.kind, item.id))) return "It is in a project you cannot see.";
   if (r.case_id && !(await caseInScope(ctx, String(r.case_id)))) return "It is in a project you cannot see.";
   return r;
 }

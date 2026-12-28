@@ -3,7 +3,7 @@
 import { getCachedUser } from "@/lib/auth/cached-user";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { invalidateAllAuthorizationCaches } from "@/lib/permissions";
-import { validateFlatPermissionsAgainstManifest, normalizeDataScope } from "@/lib/permissions/dependency-rules";
+import { getSupportedScopesForManifest, validateFlatPermissionsAgainstManifest, normalizeDataScope } from "@/lib/permissions/dependency-rules";
 import { normalizeModulePermissionList } from "@/lib/permissions/module-access";
 import { getModuleManifest, MODULE_REGISTRY } from "@/lib/modules/registry.generated";
 import { revalidatePath } from "next/cache";
@@ -747,6 +747,19 @@ export async function saveUniversalModuleRbacBatchAction(input: {
         throw new Error(depCheck.errors[0]?.message || `Dependency validation failed for ${upd.roleCode}`);
       }
       validatedRoles.push({ roleCode: upd.roleCode, cleanPerms });
+    }
+
+    // The same for people: a project-limited module takes "all" or a list of projects, nothing else
+    if (manifest.scopeConfig?.perUser) {
+      const allowed = getSupportedScopesForManifest(manifest);
+      for (const ua of userUpdates) {
+        const scope = normalizeDataScope(ua.scope?.type || "all");
+        if (!ua.enabled || scope === "NONE") continue;
+        if (!allowed.includes(scope)) throw new Error(`${manifest.name} access is for all projects or for chosen projects.`);
+        if (scope === "PROJECTS" && !(Array.isArray(ua.scope.project_ids) && ua.scope.project_ids.length)) {
+          throw new Error("Choose at least one project for each person limited to projects.");
+        }
+      }
     }
 
     // 2. Apply validated role updates atomically

@@ -18,6 +18,11 @@ export interface ScopeConfiguration {
   supportedTypes: ScopeType[];
   defaultType: ScopeType;
   entityLabel?: string;
+  /**
+   * Records are limited per person (User access), not per role row: rows then only offer All and No access,
+   * "Assigned records only" is not offered, and a limited person must have at least one project.
+   */
+  perUser?: boolean;
 }
 
 export type PermissionCategory =
