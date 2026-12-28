@@ -220,7 +220,7 @@ export function Gantt({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-subtle">
         <span>
-          <span className="text-muted">Period</span> {diff(first, last) + 1} {diff(first, last) === 0 ? "day" : "days"}, {shortY(first)} to {shortY(last)}
+          <span className="text-muted">Period</span> {Math.max(0, diff(first, last))} {diff(first, last) === 1 ? "day" : "days"}, {shortY(first)} to {shortY(last)}
         </span>
         {summary}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
@@ -322,7 +322,7 @@ export function Gantt({
               const rowHol = new Set(r.holidays || []);
               const rowHolIn = (c: { start: string; end: string }) => (r.holidays || []).some((h) => h >= c.start && h <= c.end);
               const color = r.tone?.color || colours.get((r.group || "Unassigned").trim()) || PALETTE[0];
-              const len = r.start && r.end ? diff(r.start, r.end) + 1 : null;
+              const len = r.start && r.end ? Math.max(0, diff(r.start, r.end)) : null;
               const left = r.start ? x(r.start) : 0;
               const right = r.end ? x(r.end) + dayW(r.end) : 0;
               const name = r.href ? (
@@ -770,7 +770,7 @@ export function TimelineExplorer({
         name: st.name,
         party: st.responsible_party || "",
         offset: ps ? Math.max(0, diff(base, ps)) : idx,
-        days: ps && pe && pe >= ps ? Math.max(1, diff(ps, pe) + 1) : 1,
+        days: ps && pe && pe >= ps ? Math.max(0, diff(ps, pe)) : 0,
       };
     });
   }, [tplSource]);

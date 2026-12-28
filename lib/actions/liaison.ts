@@ -6591,13 +6591,9 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       created_by: ctx.userId,
     };
     let ins = await supabaseAdmin.from("liaison_cases").insert(caseRow).select("id, case_no").single();
-    if (ins.error && /end_date|parent_case_id|approval_status|current_version_no|schema cache/.test(ins.error.message)) {
+    if (ins.error && /end_date|parent_case_id/.test(ins.error.message)) {
       if (/end_date/.test(ins.error.message)) delete caseRow.end_date;
       if (/parent_case_id/.test(ins.error.message)) delete caseRow.parent_case_id;
-      if (/approval_status|current_version_no|schema cache/.test(ins.error.message)) {
-        delete caseRow.approval_status;
-        delete caseRow.current_version_no;
-      }
       ins = await supabaseAdmin.from("liaison_cases").insert(caseRow).select("id, case_no").single();
     }
     const { data, error } = ins;

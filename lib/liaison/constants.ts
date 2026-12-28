@@ -557,9 +557,9 @@ export function computeDateSla(input: {
   today: string;
 }): { label: SlaHealthLabel; tatDays: number; planDays: number } {
   const baselineDue = input.originalEndDate || input.dueDate;
-  const planDays = Math.max(1, diffCalendarDays(input.startDate, baselineDue) + 1);
+  const planDays = Math.max(0, diffCalendarDays(input.startDate, baselineDue));
   const endRef = input.isDone ? (input.completedDate || input.today) : input.today;
-  const tatDays = Math.max(1, diffCalendarDays(input.startDate, endRef) + 1);
+  const tatDays = Math.max(0, diffCalendarDays(input.startDate, endRef));
 
   if (input.isDone) {
     if (endRef <= baselineDue) return { label: "On time", tatDays, planDays };

@@ -81,10 +81,10 @@ export function buildTracker(stages: TrackerStageInput[], today: string, waiting
     const closed = isClosed(s);
     const isCurrent = i === currentIndex;
     const started = closed || !!s.actual_start || s.status !== "Not started" || (isCurrent && !!s.planned_start && s.planned_start <= today);
-    const planDays = s.planned_start && s.planned_end ? daysBetween(s.planned_start, s.planned_end) + 1 : null;
+    const planDays = s.planned_start && s.planned_end ? Math.max(0, daysBetween(s.planned_start, s.planned_end)) : null;
     const from = s.actual_start || s.planned_start;
     const to = closed ? s.actual_end || s.planned_end : today;
-    const usedDays = started && from && to ? Math.max(0, daysBetween(from, to) + 1) : started ? null : 0;
+    const usedDays = started && from && to ? Math.max(0, daysBetween(from, to)) : started ? null : 0;
     const lateDays = s.planned_end
       ? closed
         ? s.actual_end

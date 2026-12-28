@@ -10,7 +10,7 @@ import { AppBadge } from "@/components/ui/AppBadge";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
-import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
+import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, submitLiaisonMilestoneForApproval, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
 import { DEFAULT_EXTENDED_SETTINGS, PRIORITIES, TASK_TYPES, type LiaisonExtendedSettings } from "@/lib/liaison/constants";
 import {
   cascadeStageSchedules,
@@ -1684,12 +1684,37 @@ export function MilestoneEditorPage({
                 Cancel
               </AppButton>
               <AppButton
+                variant={milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") ? "outline" : "primary"}
                 onClick={save}
                 isLoading={saving}
                 disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
               >
-                {milestone ? "Save" : "Create milestone"}
+                {milestone ? (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED" ? "Save as draft" : "Save") : "Save as draft"}
               </AppButton>
+              {milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") && (
+                <AppButton
+                  variant="primary"
+                  isLoading={saving}
+                  disabled={saving}
+                  onClick={async () => {
+                    setSaving(true);
+                    try {
+                      const res = await submitLiaisonMilestoneForApproval(milestone.id);
+                      if (!res.success) {
+                        toast.error(res.error);
+                        return;
+                      }
+                      toast.success(`${milestone.case_no} sent for approval.`);
+                      router.push(returnTo || `/liaison/cases/${milestone.id}`);
+                      router.refresh();
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  Send for approval
+                </AppButton>
+              )}
             </div>
           </div>
         )}
@@ -1772,13 +1797,39 @@ export function MilestoneEditorPage({
           Cancel
         </AppButton>
         <AppButton
+          variant={milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") ? "outline" : "primary"}
           className="flex-1"
           onClick={save}
           isLoading={saving}
           disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
         >
-          {milestone ? "Save" : "Create milestone"}
+          {milestone ? (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED" ? "Save as draft" : "Save") : "Save as draft"}
         </AppButton>
+        {milestone && (milestone.approval_status === "DRAFT" || milestone.approval_status === "REJECTED") && (
+          <AppButton
+            variant="primary"
+            className="flex-1"
+            isLoading={saving}
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                const res = await submitLiaisonMilestoneForApproval(milestone.id);
+                if (!res.success) {
+                  toast.error(res.error);
+                  return;
+                }
+                toast.success(`${milestone.case_no} sent for approval.`);
+                router.push(returnTo || `/liaison/cases/${milestone.id}`);
+                router.refresh();
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            Send for approval
+          </AppButton>
+        )}
       </div>
       )}
     </div>
