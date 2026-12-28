@@ -260,7 +260,6 @@ export class LifecycleManager {
       supabaseAdmin.from('tickets').update(clearPayload).eq('delete_batch_id', batchId),
       supabaseAdmin.from('requirements').update(clearPayload).eq('delete_batch_id', batchId),
       supabaseAdmin.from('software_amc').update(clearPayload).eq('delete_batch_id', batchId),
-      supabaseAdmin.from('amc_transactions').update(clearPayload).eq('delete_batch_id', batchId),
       supabaseAdmin.from('departments').update(clearPayload).eq('delete_batch_id', batchId),
       supabaseAdmin.from('designations').update(clearPayload).eq('delete_batch_id', batchId),
       supabaseAdmin.from('user_master').update({ ...clearPayload, is_active: true }).eq('delete_batch_id', batchId),

@@ -814,11 +814,12 @@ async function searchAuditLens(userId: string, superUser: boolean, ilikeTerm: st
 async function searchDashboards(userId: string, superUser: boolean, searchTerm: string): Promise<SearchResult[]> {
   let allowedKeys: Set<string> | null = null;
   if (!superUser) {
-    const { data: rows } = await supabaseAdmin
-      .from("user_dashboards")
-      .select("dashboard_key")
-      .eq("user_id", userId);
-    allowedKeys = new Set((rows || []).map((r: any) => String(r.dashboard_key)));
+    // Same grants the dashboard pages check (lib/dashboards/access.ts); there is no user_dashboards table (28 Dec 2026).
+    const [legacy, uma] = await Promise.all([
+      supabaseAdmin.from("dashboard_user_access").select("dashboard_key").eq("user_id", userId),
+      supabaseAdmin.from("user_module_access").select("dashboard_key").eq("user_id", userId).eq("module_code", "DASHBOARDS"),
+    ]);
+    allowedKeys = new Set([...(legacy.data || []), ...(uma.data || [])].map((r: any) => String(r.dashboard_key || "")).filter(Boolean));
   }
 
   return DASHBOARDS.filter((d) => {
