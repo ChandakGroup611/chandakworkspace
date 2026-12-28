@@ -276,7 +276,7 @@ export function resolveLiaisonExtensionGovernance(
       return {
         requiresWorkflow: true,
         tier: "SELF",
-        approverType: "LIAISON_MANAGER",
+        approverType: "LIAISON_MANAGEMENT",
         useCustomWorkflow: true,
         reasonSummary: `${days}d extension routed through active custom approval workflow.`,
       };
@@ -290,8 +290,7 @@ export function resolveLiaisonExtensionGovernance(
     };
   }
 
-  const approverType: WorkflowApproverType =
-    tier === "MANAGEMENT" ? "LIAISON_MANAGEMENT" : "LIAISON_MANAGER";
+  const approverType: WorkflowApproverType = "LIAISON_MANAGEMENT";
   const useCustom = Boolean(hasCustomWorkflow && (s.follow_custom_workflow ?? true));
 
   return {
@@ -301,7 +300,7 @@ export function resolveLiaisonExtensionGovernance(
     useCustomWorkflow: useCustom,
     reasonSummary:
       tier === "MANAGEMENT"
-        ? `Requires Management approval (${days}d > ${mgrMax}d).`
-        : `Requires Liaison Manager approval (${days}d > ${selfMax}d and ≤ ${mgrMax}d).`,
+        ? `Requires L2 / Management approval (${days}d > ${mgrMax}d).`
+        : `Requires L2 / Management approval (${days}d > ${selfMax}d and ≤ ${mgrMax}d).`,
   };
 }

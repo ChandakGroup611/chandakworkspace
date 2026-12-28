@@ -676,15 +676,15 @@ export async function resolveWorkflowAndSteps(
         : [
             {
               seq: 1,
-              approver_type: (gov.approverType || "LIAISON_MANAGER") as WorkflowApproverType,
+              approver_type: (gov.approverType || "LIAISON_MANAGEMENT") as WorkflowApproverType,
               specific_user_id: null,
-              step_label: gov.tier === "MANAGEMENT" ? "L1 · Management" : "L1 · Liaison manager",
+              step_label: "L2 · Management",
             },
           ];
       return { workflowId: String(wf.id), steps, autoApproved: false, governance: gov };
     }
 
-    const tierApprover = (gov.approverType || "LIAISON_MANAGER") as WorkflowApproverType;
+    const tierApprover = (gov.approverType || "LIAISON_MANAGEMENT") as WorkflowApproverType;
     return {
       workflowId: null,
       steps: [
@@ -692,7 +692,7 @@ export async function resolveWorkflowAndSteps(
           seq: 1,
           approver_type: tierApprover,
           specific_user_id: null,
-          step_label: tierApprover === "LIAISON_MANAGEMENT" ? "L1 · Management" : "L1 · Liaison manager",
+          step_label: "L2 · Management",
         },
       ],
       autoApproved: false,
@@ -703,7 +703,7 @@ export async function resolveWorkflowAndSteps(
   if (!wf) {
     return {
       workflowId: null,
-      steps: [{ seq: 1, approver_type: "LIAISON_MANAGER" as WorkflowApproverType, specific_user_id: null, step_label: "L1 · Liaison manager" }],
+      steps: [{ seq: 1, approver_type: "LIAISON_MANAGEMENT" as WorkflowApproverType, specific_user_id: null, step_label: "L2 · Management" }],
       autoApproved: false,
     };
   }
@@ -720,7 +720,7 @@ export async function resolveWorkflowAndSteps(
         specific_user_id: s.specific_user_id ? String(s.specific_user_id) : null,
         step_label: String(s.step_label),
       }))
-    : [{ seq: 1, approver_type: "LIAISON_MANAGER" as WorkflowApproverType, specific_user_id: null, step_label: "L1 · Liaison manager" }];
+    : [{ seq: 1, approver_type: "LIAISON_MANAGEMENT" as WorkflowApproverType, specific_user_id: null, step_label: "L2 · Management" }];
 
   return { workflowId: String(wf.id), steps, autoApproved: false };
 }
