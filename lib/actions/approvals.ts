@@ -102,17 +102,35 @@ export async function fetchPendingApprovals(): Promise<ApprovalItem[]> {
   // 2. Tasks awaiting review / closure (scoped via repository)
   if (canReviewTasks) {
     try {
-      const tasks = await getVisibleTasks(user.id, undefined, { limit: 60 });
-      for (const t of tasks as any[]) {
+      // Same visibility as the task list. tasks.assigned_to points at auth.users, not
+      // user_master, so names are looked up separately (the joined select always failed).
+      const tasks = await getVisibleTasks(
+        user.id,
+        "id, subject, task_code, code, created_at, assigned_to, status:status_master(status_name)",
+        { limit: 1000 }
+      );
+      const waiting = (tasks as any[]).filter((t) => {
         const sName = (t.status?.status_name || "").toUpperCase();
-        if (sName.includes("CHECK") || sName.includes("REVIEW")) {
+        return sName.includes("CHECK") || sName.includes("REVIEW");
+      });
+      const assigneeIds = [...new Set(waiting.map((t) => t.assigned_to).filter(Boolean))];
+      const names = new Map<string, string>();
+      if (assigneeIds.length > 0) {
+        const { data: people } = await supabaseAdmin
+          .from("user_master")
+          .select("id, full_name")
+          .in("id", assigneeIds);
+        for (const p of people || []) names.set(p.id, p.full_name);
+      }
+      for (const t of waiting) {
+        {
           items.push({
             id: t.id,
             module: "TASK_WORKFLOW",
             moduleName: "Tasks",
             title: t.subject,
             code: t.task_code || t.code,
-            submittedBy: t.assigned_user?.full_name || "Assignee",
+            submittedBy: names.get(t.assigned_to) || "Assignee",
             status: t.status?.status_name,
             createdAt: t.created_at,
             href: `/tasks/${t.id}`,
