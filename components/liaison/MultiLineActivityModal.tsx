@@ -22,6 +22,7 @@ import {
   type MultiActivityOptions,
 } from "@/lib/actions/liaison-daily";
 import { CASE_STATUSES, STAGE_STATUSES } from "@/lib/liaison/constants";
+import { listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
 import { parseSessionNotes } from "@/lib/liaison/session-notes";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 
@@ -121,6 +122,17 @@ export function MultiLineActivityModal({
 }) {
   const [activeMode, setActiveMode] = useState<"create" | "edit" | "view">(mode);
   const [activeRecord, setActiveRecord] = useState<ActivityModalRecord | null>(initialRecord);
+  // Milestone and stage statuses come from Liaison masters; the fixed lists are only a fallback.
+  const [masterStatuses, setMasterStatuses] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    listLiaisonStatusMaster().then((r) => {
+      if (live && r.success) setMasterStatuses(r.data.filter((m) => m.is_active !== false).map((m) => String(m.name)));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [opts, setOpts] = useState<MultiActivityOptions>({ projects: [], milestones: [], stages: [] });
@@ -848,10 +860,10 @@ export function MultiLineActivityModal({
                                 : "border-primary/50 bg-accent-soft/40"
                             }`}
                           >
-                            {(l.stage_id ? STAGE_STATUSES : CASE_STATUSES).map((s) => (
+                            {(masterStatuses.length ? masterStatuses : [...(l.stage_id ? STAGE_STATUSES : CASE_STATUSES)]).map((s) => (
                               <option key={s} value={s}>{s}</option>
                             ))}
-                            {!(l.stage_id ? (STAGE_STATUSES as readonly string[]) : (CASE_STATUSES as readonly string[])).includes(l.status) && l.status && (
+                            {!(masterStatuses.length ? masterStatuses : [...(l.stage_id ? STAGE_STATUSES : CASE_STATUSES)]).includes(l.status) && l.status && (
                               <option value={l.status}>{l.status}</option>
                             )}
                           </select>
