@@ -60,7 +60,7 @@ export default async function LiaisonPerformancePage({
     <div className="space-y-4 pb-6">
       <PageHeader
         title="User performance & workload"
-        description="How each person is doing on their tasks: open work and workload, on-time finish, extensions, approvals and daily logs."
+        description="How each person is doing on their stages: open work and workload, on-time finish, extensions, approvals and daily logs."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Performance" }]}
         actions={
           returnTo ? (

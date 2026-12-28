@@ -845,10 +845,8 @@ export function MilestoneTracker({
             </span>
           )}
 
-          <span className="inline-flex min-h-8 items-center rounded-lg border border-border bg-sunken px-2.5 py-1 text-[12px] font-medium tabular-nums text-foreground">
-            <strong className="mr-1 text-heading">{summary.done} of {summary.total}</strong> done ({isPct}%)
-          </span>
-
+          {/* Progress and forecast sit once in the page header tiles; the forecast chip shows here only during a simulation. */}
+          {whatIfOffset !== 0 && (
           <span
             className={`inline-flex min-h-8 items-center rounded-lg border px-2.5 py-1 text-[12px] font-medium tabular-nums ${
               activeWhatIfSlip > 0
@@ -859,6 +857,7 @@ export function MilestoneTracker({
             <strong className="mr-1">{activeWhatIfSlip > 0 ? `+${activeWhatIfSlip}d behind` : "On schedule"}</strong>
             · {displayForecastEnd ? fmtFullIso(displayForecastEnd) : forecastLabel || plannedEndLabel || "Not planned"}
           </span>
+          )}
         </div>
       </div>
 
@@ -987,7 +986,10 @@ export function MilestoneTracker({
                                   Today · Current
                                 </span>
                               ) : (
-                                <span>{fmtShortIso(item.liveEnd || item.planEnd)}</span>
+                                <span>
+                                  {item.planStart ? `${fmtShortIso(item.planStart)} – ` : ""}
+                                  {fmtShortIso(item.liveEnd || item.planEnd)}
+                                </span>
                               )}
                             </div>
                             <p className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${isCur ? "font-bold text-heading" : "font-semibold text-foreground"}`}>

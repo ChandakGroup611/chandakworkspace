@@ -116,6 +116,17 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     };
   }
 
+  // Header tiles: dates, progress, forecast and what is running today, each shown once on the page.
+  const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b.slice(0, 10)}T00:00:00Z`) - Date.parse(`${a.slice(0, 10)}T00:00:00Z`)) / 86400000);
+  const msStart = (c.start_date as string | null) || d.stages.map((s) => s.planned_start).filter(Boolean).sort()[0] || null;
+  const msEnd = ((c.end_date as string | null) || (c.target_date as string | null)) || null;
+  const msDays = msStart && msEnd ? dayDiff(msStart, msEnd) : null;
+  const dayNow = msStart && msDays !== null ? Math.min(Math.max(dayDiff(msStart, today), 0), msDays) : null;
+  const closedNow = ["Closed", "Dropped"].includes(c.status) || d.master_statuses.some((m) => m.name === c.status && m.category === "Done");
+  const pct = d.stages.length ? Math.round((done / d.stages.length) * 100) : 0;
+  const late = tracker.slipDays > 0;
+  const runningNow = d.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_start && s.planned_end && s.planned_start <= today && today <= s.planned_end).length;
+
   return (
     <div className="space-y-4 pb-6">
       <RecordHero
@@ -128,7 +139,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         title={c.title}
         chips={
           <>
-            <StatusBadge status={c.status} />
+            {!d.can_edit_case && <StatusBadge status={c.status} />}
             {c.priority && <PriorityBadge priority={String(c.priority)} />}
             {d.type_name && <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{d.type_name}</span>}
           </>
@@ -156,9 +167,6 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         }
         facts={[
           ["Owner", d.owner_name ? <span key="o" className="inline-flex items-center gap-1.5"><Avatar name={d.owner_name} size={20} />{d.owner_name}</span> : "—"],
-          ["Progress", `${done} of ${d.stages.length} stages`],
-          ["Started", fmtDate(c.start_date as string | null)],
-          ["Target", c.target_date ? <DueDateCell key="t" value={c.target_date} done={c.status === "Closed" || c.status === "Dropped"} extension={extractDateExtension(c)} /> : "—"],
           ...(d.parent_case
             ? [
                 [
@@ -172,6 +180,39 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           ...(c.route ? [["Route", <span key="r" className="font-semibold">{String(c.route)}</span>] as [string, React.ReactNode]] : []),
         ]}
       />
+
+      <section aria-label="Milestone summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+          <p className="text-[12px] font-medium text-muted">Dates</p>
+          <p className="mt-0.5 text-[15px] font-bold tabular-nums text-heading">
+            {msStart ? fmtDate(msStart) : "—"} – {msEnd ? <DueDateCell value={msEnd} done={closedNow} extension={extractDateExtension(c)} /> : "—"}
+          </p>
+          <p className="mt-0.5 text-[12px] tabular-nums text-subtle">
+            {msDays !== null ? `${msDays} days${dayNow !== null && !closedNow ? ` · day ${dayNow} today` : ""}` : "Dates not set"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+          <p className="text-[12px] font-medium text-muted">Progress</p>
+          <p className="mt-0.5 text-[15px] font-bold tabular-nums text-heading">{done} of {d.stages.length} stages done</p>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Stages done">
+            <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(pct, 2)}%` }} />
+          </div>
+        </div>
+        <div className={`rounded-xl border px-4 py-3 shadow-xs ${late ? "border-danger-border bg-danger-soft" : "border-success-border bg-success-soft"}`}>
+          <p className={`text-[12px] font-medium ${late ? "text-danger-text" : "text-success-text"}`}>Forecast</p>
+          <p className={`mt-0.5 text-[15px] font-bold ${late ? "text-danger-text" : "text-success-text"}`}>{closedNow ? "Finished" : late ? `${tracker.slipDays} days behind` : "On schedule"}</p>
+          <p className={`mt-0.5 text-[12px] tabular-nums ${late ? "text-danger-text" : "text-success-text"}`}>
+            {tracker.forecastEnd || msEnd ? `Expected end ${fmtDate((tracker.forecastEnd || msEnd) as string)}` : "No end date"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-xs">
+          <p className="text-[12px] font-medium text-muted">Running now</p>
+          <p className="mt-0.5 text-[15px] font-bold tabular-nums text-heading">
+            {runningNow ? `${runningNow} stage${runningNow === 1 ? "" : "s"}${runningNow > 1 ? " in parallel" : ""}` : "No stage today"}
+          </p>
+          <p className="mt-0.5 text-[12px] text-subtle">{openStages} of {d.stages.length} still open</p>
+        </div>
+      </section>
 
       {d.stages.length > 0 && (
         <MilestoneTracker
@@ -210,7 +251,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <Card title="Stages and their tasks" className="scroll-mt-20" id="stages">
+          <Card title="Stages" className="scroll-mt-20" id="stages">
             {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
           </Card>
         </div>
