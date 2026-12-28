@@ -1833,6 +1833,7 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
   const start = input.start_date || todayIST();
   const parentCheck = await validateParentMilestoneLink(input.project_id, input.parent_case_id, start);
   if (parentCheck.error) return fail(parentCheck.error);
+  const normalizedParentIds = parentCheck.normalizedIds ?? [];
 
   const settings = await readSettings(input.project_id);
   const templateStages = input.template_id ? await readTemplateStages(input.template_id) : [];
