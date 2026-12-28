@@ -105,10 +105,11 @@
 }
 
 .mt-container {
-  max-width: 1152px;
-  margin: 0 auto;
-  padding-left: 32px;
-  padding-right: 32px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding-left: clamp(12px, 1.8vw, 24px);
+  padding-right: clamp(12px, 1.8vw, 24px);
 }
 
 .mt-head-inner {
@@ -707,11 +708,11 @@
 .mt-table thead th {
   background: var(--thead);
   color: var(--soft);
-  font-family: "Libre Franklin", system-ui, sans-serif;
-  font-size: 12px;
+  font-family: "Montserrat", system-ui, sans-serif;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   text-align: left;
   padding: 13px 12px;
   border-bottom: 1px solid var(--line);
@@ -819,12 +820,25 @@
 /* Timeline track & continuous today line */
 .mt-cal-head {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  height: 16px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--soft);
+}
+
+.mt-cal-tick {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.mt-cal-tick.is-first {
+  transform: none;
+}
+
+.mt-cal-tick.is-last {
+  transform: translateX(-100%);
 }
 
 .mt-tl-cell {

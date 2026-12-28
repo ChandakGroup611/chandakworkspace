@@ -30,14 +30,6 @@ function fmtDate(iso: string | null | undefined): string {
   return `${iso.slice(8, 10)} ${SHORT_MONTHS[m] || ""} ${iso.slice(0, 4)}`;
 }
 
-function addDaysIso(iso: string, days: number): string {
-  const base = (iso || "").slice(0, 10);
-  const d = new Date(`${base}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return base;
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 function diffDays(a: string, b: string): number {
   return Math.round(
     (new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime() - new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime()) / 86400000
@@ -250,12 +242,10 @@ export function LiaisonReportSnapshot({
   const [tab, setTab] = useState<Tab>(
     initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
-  const [timelineRange, setTimelineRange] = useState<RangeKey>("all");
   const [reportRange, setReportRange] = useState<RangeKey>("7d");
-  const range = tab === "timeline" ? timelineRange : reportRange;
+  const range = reportRange;
   const setRange = (next: RangeKey) => {
-    if (tab === "timeline") setTimelineRange(next);
-    else setReportRange(next);
+    setReportRange(next);
   };
 
   const [search, setSearch] = useState("");
@@ -341,11 +331,14 @@ export function LiaisonReportSnapshot({
     return { pastEnd, underWay, toBegin };
   }, [enrichedTimelines, snapshot]);
 
-  // Status counts across all milestones (and stages for status row toggle)
+  // Status counts dynamically follow active Project / Milestone / Owner filters (excluding status filter itself).
   const statusCounts = useMemo(() => {
     const counts: Record<StatusKey, number> = { ns: 0, open: 0, prog: 0, rev: 0, hold: 0, late: 0, done: 0 };
     if (tab === "timeline") {
       for (const t of enrichedTimelines) {
+        if (selProjects.length > 0 && !selProjects.includes(t.project_name)) continue;
+        if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) continue;
+        if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) continue;
         counts[t.disp.key] += 1;
         for (const st of t.stages) {
           if (st.disp.key === "ns") counts.ns += 1;
@@ -353,24 +346,20 @@ export function LiaisonReportSnapshot({
       }
     } else {
       for (const a of snapshot?.daily_activities || []) {
+        if (selProjects.length > 0 && !selProjects.includes(a.project_name)) continue;
+        if (selMilestones.length > 0 && !selMilestones.includes(a.case_no)) continue;
+        if (selOwners.length > 0 && !selOwners.includes(a.user_name)) continue;
         const k = normalizeStatusKey(a.stage_status || a.case_status);
         counts[k] += 1;
       }
     }
     return counts;
-  }, [enrichedTimelines, snapshot, tab]);
-
-  const winStart = useMemo(() => {
-    if (!snapshot || timelineRange === "all") return null;
-    return addDaysIso(snapshot.as_of, timelineRange === "7d" ? -6 : -29);
-  }, [snapshot, timelineRange]);
+  }, [enrichedTimelines, snapshot, tab, selProjects, selMilestones, selOwners]);
 
   const filteredTimelines = useMemo(() => {
     if (!snapshot) return [];
     const q = search.trim().toLowerCase();
-    const ref = snapshot.as_of;
     return enrichedTimelines.filter((t) => {
-      if (winStart && (t.end < winStart || t.start > ref)) return false;
       if (selProjects.length > 0 && !selProjects.includes(t.project_name)) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
       if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) return false;
@@ -383,7 +372,7 @@ export function LiaisonReportSnapshot({
       }
       return true;
     });
-  }, [snapshot, enrichedTimelines, winStart, selProjects, selMilestones, selOwners, selStatuses, search]);
+  }, [snapshot, enrichedTimelines, selProjects, selMilestones, selOwners, selStatuses, search]);
 
   const filteredActivities = useMemo<SnapshotDailyActivity[]>(() => {
     if (!snapshot) return [];
@@ -473,7 +462,6 @@ export function LiaisonReportSnapshot({
 
   const resetFilters = () => {
     setSearch("");
-    setTimelineRange("all");
     setReportRange("7d");
     setSelProjects([]);
     setSelMilestones([]);
@@ -642,7 +630,7 @@ export function LiaisonReportSnapshot({
                 setTab("timeline");
               }}
             >
-              Daily Timeline
+              Project Timeline
             </button>
             <button
               type="button"
@@ -659,20 +647,22 @@ export function LiaisonReportSnapshot({
           </div>
         </div>
 
-        {/* 4. Filter row 1 */}
+        {/* 4. Filter row 1 (date range toggle shown only on Activity Report) */}
         <div className="mt-filter-row1">
-          <div className="mt-seg" role="group" aria-label="Date range">
-            {([["7d", "7 days"], ["30d", "30 days"], ["all", "All dates"]] as const).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                className={`mt-seg-btn ${range === k ? "is-active" : ""}`}
-                onClick={() => setRange(k)}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+          {tab === "report" && (
+            <div className="mt-seg" role="group" aria-label="Date range">
+              {([["7d", "7 days"], ["30d", "30 days"], ["all", "All dates"]] as const).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={`mt-seg-btn ${range === k ? "is-active" : ""}`}
+                  onClick={() => setRange(k)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="mt-search-wrap">
             <Search size={15} className="mt-search-ico" aria-hidden="true" />
             <input
@@ -823,8 +813,14 @@ export function LiaisonReportSnapshot({
                     <th style={{ width: "12%" }}>Status</th>
                     <th ref={tlHeadRef} style={{ width: "22%" }}>
                       <div className="mt-cal-head">
-                        {months.map((m) => (
-                          <span key={m.label}>{m.label}</span>
+                        {months.map((m, idx) => (
+                          <span
+                            key={m.label}
+                            className={`mt-cal-tick ${idx === 0 ? "is-first" : idx === months.length - 1 ? "is-last" : ""}`}
+                            style={{ left: `${m.pct}%` }}
+                          >
+                            {m.label}
+                          </span>
                         ))}
                       </div>
                     </th>
