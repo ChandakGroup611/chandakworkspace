@@ -5,6 +5,7 @@ import { ReportsClient } from "@/components/liaison/ReportsClient";
 import { ExecutiveReportsTabs } from "@/components/liaison/ExecutiveReportsTabs";
 import { getLiaisonReports } from "@/lib/actions/liaison";
 import { getLiaisonCommandCenterData } from "@/lib/actions/liaison-command-center";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison Activity Report · Chandak Workspace" };
@@ -21,6 +22,7 @@ export default async function LiaisonReportsPage({
     q?: string;
   }>;
 }) {
+  await requireLiaisonPage("LIAISON_REPORT_VIEW");
   const [{ tab, returnTo, projectId, owner, caseId, q }, res, ccRes] = await Promise.all([
     searchParams,
     getLiaisonReports(),

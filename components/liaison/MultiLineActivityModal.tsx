@@ -598,6 +598,7 @@ export function MultiLineActivityModal({
       return;
     }
     toast.success(`Saved ${res.data.saved} ${res.data.saved === 1 ? "activity" : "activities"}.`);
+    if (res.data.status_skipped) toast.info("Your role cannot change that milestone or stage status, so it stays as it was.");
     onOpenChange(false);
     onSaved?.();
   };
@@ -872,9 +873,9 @@ export function MultiLineActivityModal({
                       )}
                     </div>
 
-                    {!isView && (closedMilestones.length > 0 || closedStages.length > 0) && (
+                    {!isView && ((opts.can_reopen_milestone && closedMilestones.length > 0) || (opts.can_reopen_stage && closedStages.length > 0)) && (
                       <div className="flex flex-wrap gap-2">
-                        {closedMilestones.length > 0 && (
+                        {opts.can_reopen_milestone && closedMilestones.length > 0 && (
                           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning-text">
                             <span>
                               {closedMilestones.length} closed milestone{closedMilestones.length === 1 ? "" : "s"} hidden
@@ -888,7 +889,7 @@ export function MultiLineActivityModal({
                             </button>
                           </div>
                         )}
-                        {closedStages.length > 0 && (
+                        {opts.can_reopen_stage && closedStages.length > 0 && (
                           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-2.5 py-1.5 text-[11.5px] text-warning-text">
                             <span>
                               {closedStages.length} closed stage{closedStages.length === 1 ? "" : "s"} hidden

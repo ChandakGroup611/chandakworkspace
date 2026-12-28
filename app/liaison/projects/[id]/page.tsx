@@ -8,6 +8,7 @@ import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
 import { BackButton } from "@/components/liaison/BackButton";
 import { getLiaisonProject } from "@/lib/actions/liaison";
 import { todayIST } from "@/lib/utils/date-utils";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -18,6 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function LiaisonProjectPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireLiaisonPage("LIAISON_MILESTONE_VIEW");
   const { id } = await params;
   const res = await getLiaisonProject(id);
   if (!res.success) {

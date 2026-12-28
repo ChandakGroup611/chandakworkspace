@@ -11,11 +11,13 @@ import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/ac
 import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
 import { getMilestoneExtensionInfo, isMilestoneApprovedActive, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
 import { todayIST } from "@/lib/utils/date-utils";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Milestones · Liaison · Chandak Workspace" };
 
 export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; approval?: string; behind?: string; extended?: string; with?: string; q?: string }> }) {
+  await requireLiaisonPage("LIAISON_MILESTONE_VIEW");
   const sp = await searchParams;
   const [ctx, res, lookups, masterStatuses] = await Promise.all([
     getLiaisonContext(),
@@ -28,6 +30,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const canCreate = ctx.data.permissions.includes("LIAISON_CASE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const canEdit = ctx.data.permissions.includes("LIAISON_CASE_EDIT") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const canDelete = ctx.data.permissions.includes("LIAISON_CASE_DELETE") || ctx.data.permissions.includes("LIAISON_MANAGE");
+  const canSavePack = ctx.data.permissions.includes("LIAISON_PACK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   const canExport = ctx.data.permissions.includes("LIAISON_EXPORT") || ctx.data.permissions.includes("LIAISON_MANAGE");
   // One way to start one: the full planner (saved route, stages, approvers). Old "?new=1" links go there.
   if (sp.new === "1" && canCreate) redirect("/liaison/milestones/new" + (sp.project ? `?project=${encodeURIComponent(sp.project)}` : ""));
@@ -104,6 +107,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
           currentUserId={ctx.data.userId}
           caseNoById={caseNoById}
           canCreate={canCreate}
+          canSavePack={canSavePack}
           canEdit={canEdit}
           canDelete={canDelete}
           canExport={canExport}

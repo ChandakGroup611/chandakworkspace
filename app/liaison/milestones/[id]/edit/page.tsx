@@ -4,6 +4,7 @@ import { BackButton } from "@/components/liaison/BackButton";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { MilestoneEditorPage } from "@/components/liaison/MilestoneEditorPage";
 import { getLiaisonContext, getLiaisonLookups, getLiaisonMilestone } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function EditLiaisonMilestonePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ returnTo?: string }>;
 }) {
+  await requireLiaisonPage("LIAISON_MILESTONE_VIEW");
   const [{ id }, { returnTo }] = await Promise.all([params, searchParams]);
   const [ctx, lookups, res] = await Promise.all([getLiaisonContext(), getLiaisonLookups(), getLiaisonMilestone(id)]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;

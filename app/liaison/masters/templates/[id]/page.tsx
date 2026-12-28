@@ -4,6 +4,7 @@ import { BackButton } from "@/components/liaison/BackButton";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { TemplateEditorPage } from "@/components/liaison/TemplateEditorPage";
 import { getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function EditLiaisonTemplatePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireLiaisonPage("LIAISON_TEMPLATE_VIEW");
   const { id } = await params;
   const [res, lookups] = await Promise.all([listLiaisonTemplates(), getLiaisonLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;

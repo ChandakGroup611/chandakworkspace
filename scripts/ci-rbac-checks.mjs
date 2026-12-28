@@ -549,6 +549,25 @@ assertPresent(
   "Liaison summary email builder must filter officers to scoped @chandakgroup.com users"
 );
 
+// 12b. Liaison Access and Roles mirrors the sidebar: one row per page, same label, own view permission
+{
+  const sidebar = readRel("components/layout/Sidebar.tsx");
+  const nav = sidebar.slice(sidebar.indexOf("const liaisonNavGroups"), sidebar.indexOf("const auditNavGroups"));
+  const pages = [...nav.matchAll(/label: "([^"]+)", href: "([^"]+)", icon: \w+, permission: "(\w+)"/g)].map((m) => `${m[1]} | ${m[2]} | ${m[3]}`);
+  const manifest = readRel("lib/modules/manifests/liaison.manifest.ts");
+  const matrix = manifest.slice(manifest.indexOf("submodules: ["), manifest.indexOf("defaultPolicies: {"));
+  const rows = [...matrix.matchAll(/name: "([^"]+)",\s+description: "[^"]*",\s+routePath: "([^"]+)",(?:\s+isSensitive: true,)?\s+actions: \{\s+view: \["(\w+)"\]/g)].map((m) => `${m[1]} | ${m[2]} | ${m[3]}`);
+  if (!pages.length || pages.join("\n") !== rows.join("\n")) {
+    fail("LIAISON", `Access and Roles rows must match the Liaison sidebar.\nSidebar:\n${pages.join("\n")}\nRows:\n${rows.join("\n")}`);
+  }
+  // Permissions without a row are invisible to admins. Only the module entry and the hidden registers may have none.
+  const catalogue = manifest.slice(manifest.indexOf("permissions: ["), manifest.indexOf("submodules: ["));
+  for (const [, code] of catalogue.matchAll(/code: "(LIAISON_\w+)"/g)) {
+    if (code === "LIAISON_VIEW" || /^LIAISON_(LETTER|DOC|PAYMENT|FOLLOWUP|RISK)(_|$)/.test(code)) continue;
+    if (!matrix.includes(`"${code}"`)) fail("LIAISON", `${code} has no row in Access and Roles.`);
+  }
+}
+
 // 13. Chandak HOD Meet (HOD_MEET): scoped pickers, write validation, no cross-module reads
 assertPresent(
   "lib/actions/hod-meet.ts",

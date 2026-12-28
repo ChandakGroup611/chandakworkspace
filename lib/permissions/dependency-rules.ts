@@ -89,6 +89,8 @@ export type TransactionActionMap = Partial<Record<CrudActionKey, string[]>>;
 export interface TransactionMatrixRow {
   transactionCode: string;
   transactionName: string;
+  /** Short note under the row name, when the manifest gives one */
+  transactionDescription?: string;
   subModuleCode: string;
   scope: DataScopeCode;
   view: boolean;
@@ -122,6 +124,8 @@ export interface ModuleMatrixDraft {
   subModules: SubModuleMatrixState[];
   /** Extra module-level permission codes outside transaction grid (if any) */
   extraPermissionCodes: string[];
+  /** Module entry permission: granted whenever any row is ticked */
+  entryPermissionCode?: string;
 }
 
 export interface DependencyViolation {
@@ -661,6 +665,7 @@ export function buildModuleDraftFromManifest(
         const row = normalizeTransactionRow({
           transactionCode: tx.code,
           transactionName: tx.name,
+          transactionDescription: tx.description,
           subModuleCode: sub.code,
           scope: rowScope,
           view: rawView,
@@ -736,7 +741,7 @@ export function buildModuleDraftFromManifest(
   }
 
   const extraPermissionCodes = Array.from(grantedSet).filter(
-    (code) => permDefMap.has(code) && !mappedCodes.has(code)
+    (code) => permDefMap.has(code) && !mappedCodes.has(code) && code !== manifest.entryPermission
   );
 
   const rawDraft: ModuleMatrixDraft = {
@@ -747,6 +752,7 @@ export function buildModuleDraftFromManifest(
     supportedScopes,
     subModules,
     extraPermissionCodes,
+    entryPermissionCode: manifest.entryPermission,
   };
 
   const normalized = normalizeModuleDraft(rawDraft);
@@ -780,6 +786,7 @@ export function extractGrantedPermissionCodes(draft: ModuleMatrixDraft): string[
       }
     }
   }
+  if (draft.entryPermissionCode && out.size > 0) out.add(draft.entryPermissionCode);
   for (const extra of draft.extraPermissionCodes) {
     out.add(extra);
   }

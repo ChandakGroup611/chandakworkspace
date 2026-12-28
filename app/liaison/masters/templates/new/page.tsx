@@ -4,11 +4,13 @@ import { BackButton } from "@/components/liaison/BackButton";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { TemplateEditorPage } from "@/components/liaison/TemplateEditorPage";
 import { getLiaisonContext, getLiaisonLookups } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New saved route · Chandak Workspace" };
 
 export default async function NewLiaisonTemplatePage() {
+  await requireLiaisonPage("LIAISON_TEMPLATE_VIEW");
   const [ctx, lookups] = await Promise.all([getLiaisonContext(), getLiaisonLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!lookups.success) return <ErrorState message={lookups.error} />;

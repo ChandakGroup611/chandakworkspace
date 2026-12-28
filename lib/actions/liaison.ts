@@ -24,6 +24,7 @@ import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
 import {
   diffDaysIso,
   effectiveMilestoneDays,
+  isProjectPackDescription,
   serializeProjectPack,
   schedulePackMilestones,
   type PackMilestoneDraft,
@@ -101,6 +102,19 @@ const fail = (error: string): Result<never> => ({ success: false, error });
 
 const ALL_PERMISSIONS: LiaisonPermission[] = [
   "LIAISON_VIEW",
+  "LIAISON_DASHBOARD_VIEW",
+  "LIAISON_MILESTONE_VIEW",
+  "LIAISON_APPROVALS_VIEW",
+  "LIAISON_TIMELINE_VIEW",
+  "LIAISON_PACK_VIEW",
+  "LIAISON_REPORT_VIEW",
+  "LIAISON_MASTERS_VIEW",
+  "LIAISON_TEMPLATE_VIEW",
+  "LIAISON_SETTINGS_VIEW",
+  "LIAISON_LEARNING_VIEW",
+  "LIAISON_PACK_CREATE",
+  "LIAISON_PACK_DELETE",
+  "LIAISON_SETTINGS_EDIT",
   "LIAISON_CASE_CREATE",
   "LIAISON_CASE_EDIT",
   "LIAISON_CASE_DELETE",
@@ -301,13 +315,13 @@ export async function getLiaisonSettings(): Promise<Result<LiaisonSettings & { c
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const s = await readSettings();
-  return ok({ ...s, can_edit: hasPerm(ctx, "LIAISON_MANAGE") });
+  return ok({ ...s, can_edit: hasPerm(ctx, "LIAISON_SETTINGS_EDIT") });
 }
 
 export async function saveLiaisonSettings(patch: Partial<Pick<LiaisonSettings, "approval_mandatory" | "email_alerts" | "weekly_off" | "holidays">>): Promise<Result<LiaisonSettings>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can change settings.");
+  if (!hasPerm(ctx, "LIAISON_SETTINGS_EDIT")) return fail("Your role cannot change settings.");
   const before = await readSettings();
   const next: Record<string, unknown> = {};
   if (patch.approval_mandatory !== undefined) next.approval_mandatory = Boolean(patch.approval_mandatory);
@@ -341,7 +355,7 @@ export async function saveLiaisonSettings(patch: Partial<Pick<LiaisonSettings, "
 export async function saveLiaisonHolidayCalendar(input: HolidayCalendar): Promise<Result<LiaisonSettings>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_MANAGE")) return fail("Only a Liaison admin can change settings.");
+  if (!hasPerm(ctx, "LIAISON_SETTINGS_EDIT")) return fail("Your role cannot change settings.");
   const regions = Array.from(new Set((input.regions || []).map((x) => String(x).trim()).filter(Boolean))).sort();
   if (regions.some((x) => x.length > 60)) return fail("Keep region names under 60 characters.");
   const seen = new Set<string>();
@@ -3587,6 +3601,7 @@ const MASTER_FIELDS: Record<MasterKind, string[]> = {
 export async function listLiaisonMaster(kind: MasterKind): Promise<Result<Record<string, unknown>[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MASTERS_VIEW")) return fail("Your role cannot view masters.");
   const table = MASTER_TABLE[kind];
   if (!table) return fail("Unknown master.");
   let q = supabaseAdmin.from(table).select("*").eq("is_deleted", false).order("name").limit(2000);
@@ -4096,6 +4111,7 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
 export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTimelineData[]; calendar: TimelineCalendar }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_TIMELINE_VIEW")) return fail("Your role cannot view the timeline.");
   const viewerOnly = !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_TASK_EDIT");
   const isSuperOrMgmt =
     ["SUPER_ADMIN", "LIAISON_ADMIN", "LIAISON_MANAGEMENT"].includes(String(ctx.roleCode || "").toUpperCase()) ||
@@ -4852,7 +4868,7 @@ export interface TemplateDetail {
   cases_using: number;
 }
 
-export async function listLiaisonTemplates(): Promise<Result<{ templates: TemplateDetail[]; can_edit: boolean; can_create: boolean; can_delete: boolean }>> {
+export async function listLiaisonTemplates(): Promise<Result<{ templates: TemplateDetail[]; can_edit: boolean; can_create: boolean; can_delete: boolean; can_create_pack: boolean; can_delete_pack: boolean }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const { data: tpls, error } = await supabaseAdmin.from("liaison_process_templates").select("id, name, description, liaison_type_id, is_active, is_deleted").order("name");
@@ -4870,6 +4886,8 @@ export async function listLiaisonTemplates(): Promise<Result<{ templates: Templa
     can_edit: hasPerm(ctx, "LIAISON_TEMPLATE_EDIT"),
     can_create: hasPerm(ctx, "LIAISON_TEMPLATE_CREATE"),
     can_delete: hasPerm(ctx, "LIAISON_TEMPLATE_DELETE"),
+    can_create_pack: hasPerm(ctx, "LIAISON_PACK_CREATE"),
+    can_delete_pack: hasPerm(ctx, "LIAISON_PACK_DELETE"),
     templates: live.map((t) => ({
       id: t.id,
       name: t.name,
@@ -4979,9 +4997,10 @@ export async function saveLiaisonTemplate(
 export async function archiveLiaisonTemplate(id: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_TEMPLATE_DELETE")) return fail("Your role cannot archive saved routes.");
-  const { data: t } = await supabaseAdmin.from("liaison_process_templates").select("name").eq("id", id).maybeSingle();
+  const { data: t } = await supabaseAdmin.from("liaison_process_templates").select("name, description").eq("id", id).maybeSingle();
   if (!t) return fail("This template was not found.");
+  const isPack = isProjectPackDescription(t.description);
+  if (!hasPerm(ctx, isPack ? "LIAISON_PACK_DELETE" : "LIAISON_TEMPLATE_DELETE")) return fail(isPack ? "Your role cannot archive Pre Defined Templates." : "Your role cannot archive saved routes.");
   const error = await markDeleted("liaison_process_templates", { id }, ctx, { is_active: false, updated_at: new Date().toISOString() });
   if (error) return fail(error.message);
   await writeAudit(ctx, [{ entity_type: "template", entity_id: id, case_id: null, action: "Template archived", field_label: t.name, new_display: "Archived" }]);
@@ -5048,6 +5067,7 @@ const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T12:00:00Z
 export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_REPORT_VIEW")) return fail("Your role cannot view the activity report.");
   const casesRes = await listLiaisonCases();
   if (!casesRes.success) return fail(casesRes.error);
   const cases = casesRes.data;
@@ -5330,6 +5350,7 @@ const BIN_TABLE: Record<BinKind, string> = {
 export async function listRecycleBin(): Promise<Result<{ rows: BinRow[]; can_purge: boolean; kinds: BinKind[] }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DELETE")) return fail("Your role cannot open the recycle bin.");
   const kinds = binKindsFor(ctx);
   if (!kinds.length) return fail("Your role cannot see removed records.");
 
@@ -5402,6 +5423,7 @@ async function loadBinRow(ctx: LiaisonContext, item: BinItem): Promise<Record<st
 export async function restoreRecycleItems(items: BinItem[]): Promise<Result<BinOutcome>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_DELETE")) return fail("Your role cannot restore records.");
   if (!items.length) return fail("Choose at least one record.");
   if (items.length > 200) return fail("Restore up to 200 records at a time.");
   const out: BinOutcome = { done: 0, failed: [] };
@@ -7839,7 +7861,7 @@ export async function saveProjectAsPreDefinedTemplate(
 ): Promise<Result<{ id: string; name: string; milestoneCount: number; stageCount: number }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_TEMPLATE_CREATE")) {
+  if (!hasPerm(ctx, "LIAISON_PACK_CREATE")) {
     return fail("Your role cannot create Pre Defined Templates.");
   }
   const cleanName = (templateName || "").trim();

@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { TimelineExplorer } from "@/components/liaison/CaseTimeline";
 import { getLiaisonContext, getLiaisonTimeline } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison timeline · Chandak Workspace" };
@@ -12,6 +13,7 @@ export default async function LiaisonTimelinePage({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  await requireLiaisonPage("LIAISON_TIMELINE_VIEW");
   const sp = await searchParams;
   const [ctx, res] = await Promise.all([getLiaisonContext(), getLiaisonTimeline()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;

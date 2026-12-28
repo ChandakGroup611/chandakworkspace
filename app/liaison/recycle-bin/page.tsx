@@ -7,11 +7,13 @@ import type { SheetSpec } from "@/components/liaison/excel";
 import { BIN_LABEL } from "@/lib/liaison/constants";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, listRecycleBin } from "@/lib/actions/liaison";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Liaison recycle bin · Chandak Workspace" };
 
 export default async function LiaisonRecycleBinPage() {
+  await requireLiaisonPage("LIAISON_DELETE");
   const [ctx, res] = await Promise.all([getLiaisonContext(), listRecycleBin()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;

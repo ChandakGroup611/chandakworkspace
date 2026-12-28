@@ -82,6 +82,8 @@ export interface ModuleManifest {
   status: ModuleLifecycleStatus;
   scopeConfig: ScopeConfiguration;
   rbacAdminRoute?: string;
+  /** Permission that opens the module. Granted with any ticked row, so it needs no row of its own. */
+  entryPermission?: string;
   roles: RoleDeclaration[]; // MUST contain STANDARD
   permissions: PermissionDeclaration[];
   /** Hierarchical Module -> Sub-module -> Transaction -> Action matrix */

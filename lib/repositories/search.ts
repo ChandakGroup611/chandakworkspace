@@ -4,7 +4,7 @@ import { getVisibleRequirements } from "./requirements";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getModuleRole, getUserModuleAccess, hasModuleAccess, isSuperAdmin, type ModuleCode } from "@/lib/permissions/module-access";
 import { hasAnyPermission, hasPermission } from "@/lib/permissions";
-import { canLiaison } from "@/lib/permissions/modules/liaison";
+import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
 import { resolveDesignProjectScopeFromModuleScope } from "@/lib/permissions/design-project-scope";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 
@@ -84,6 +84,8 @@ interface ModulePageDef {
   code: string;
   url: string;
   keywords: string;
+  /** Hidden from people who do not hold this permission */
+  permission?: LiaisonPermission;
 }
 
 const MODULE_PAGES: Record<string, ModulePageDef[]> = {
@@ -104,12 +106,12 @@ const MODULE_PAGES: Record<string, ModulePageDef[]> = {
     { id: "pg-amc-rep", title: "AMC reports & analytics", code: "PAGE", url: "/amc/reports", keywords: "reports monthly amortization spend" },
   ],
   LIAISON: [
-    { id: "pg-lia-home", title: "Liaison tracker home", code: "PAGE", url: "/liaison", keywords: "liaison dashboard tracker overview" },
-    { id: "pg-lia-mil", title: "Liaison milestones & cases", code: "PAGE", url: "/liaison/milestones", keywords: "milestones cases stages routes" },
-    { id: "pg-lia-dt", title: "Daily tracker", code: "PAGE", url: "/liaison/daily-tracker", keywords: "daily tracker half day work logs" },
-    { id: "pg-lia-perf", title: "User performance & timeline", code: "PAGE", url: "/liaison/performance", keywords: "performance timeline scorecard officer" },
-    { id: "pg-lia-app", title: "Liaison approvals", code: "PAGE", url: "/liaison/approvals", keywords: "approvals extensions" },
-    { id: "pg-lia-rep", title: "Liaison reports", code: "PAGE", url: "/liaison/reports", keywords: "reports summary export" },
+    { id: "pg-lia-home", title: "Liaison tracker home", code: "PAGE", url: "/liaison", keywords: "liaison dashboard tracker overview", permission: "LIAISON_DASHBOARD_VIEW" },
+    { id: "pg-lia-mil", title: "Liaison milestones & cases", code: "PAGE", url: "/liaison/milestones", keywords: "milestones cases stages routes", permission: "LIAISON_MILESTONE_VIEW" },
+    { id: "pg-lia-dt", title: "Daily tracker", code: "PAGE", url: "/liaison/daily-tracker", keywords: "daily tracker half day work logs", permission: "LIAISON_DAILY_TRACKER_VIEW" },
+    { id: "pg-lia-perf", title: "User performance & timeline", code: "PAGE", url: "/liaison/performance", keywords: "performance timeline scorecard officer", permission: "LIAISON_PERFORMANCE_VIEW" },
+    { id: "pg-lia-app", title: "Liaison approvals", code: "PAGE", url: "/liaison/approvals", keywords: "approvals extensions", permission: "LIAISON_APPROVALS_VIEW" },
+    { id: "pg-lia-rep", title: "Liaison reports", code: "PAGE", url: "/liaison/reports", keywords: "reports summary export", permission: "LIAISON_REPORT_VIEW" },
   ],
   VEHICLE_DESK: [
     { id: "pg-veh-dash", title: "Fleet & Logistics dashboard", code: "PAGE", url: "/vehicle", keywords: "vehicle fleet dashboard overview" },
@@ -155,8 +157,10 @@ const MODULE_PAGES: Record<string, ModulePageDef[]> = {
   ],
 };
 
-function searchModulePages(moduleCode: string, searchTerm: string): SearchResult[] {
-  const defs = MODULE_PAGES[moduleCode] || [];
+async function searchModulePages(userId: string, superUser: boolean, moduleCode: string, searchTerm: string): Promise<SearchResult[]> {
+  const all = MODULE_PAGES[moduleCode] || [];
+  const allowed = await Promise.all(all.map((p) => superUser || !p.permission || canLiaison(userId, p.permission)));
+  const defs = all.filter((_, i) => allowed[i]);
   return defs
     .filter((p) => matchText(searchTerm, p.title, p.keywords, p.url))
     .slice(0, 4)
@@ -324,9 +328,10 @@ async function searchAmc(userId: string, superUser: boolean, searchTerm: string,
 }
 
 async function searchLiaison(userId: string, superUser: boolean, ilikeTerm: string): Promise<SearchResult[]> {
-  const [role, canView, canDailyView, canDailyTeam] = await Promise.all([
+  const [role, canView, canMilestones, canDailyView, canDailyTeam] = await Promise.all([
     getModuleRole(userId, "LIAISON"),
     superUser || canLiaison(userId, "LIAISON_VIEW"),
+    superUser || canLiaison(userId, "LIAISON_MILESTONE_VIEW"),
     superUser || canLiaison(userId, "LIAISON_DAILY_TRACKER_VIEW"),
     superUser ||
       canLiaison(userId, "LIAISON_DAILY_TRACKER_APPROVE") ||
@@ -392,7 +397,8 @@ async function searchLiaison(userId: string, superUser: boolean, ilikeTerm: stri
   ]);
 
   const results: SearchResult[] = [];
-  for (const p of projectsRes.data || []) {
+  // Projects, milestones and their tasks open on the milestone pages
+  for (const p of canMilestones ? projectsRes.data || [] : []) {
     results.push({
       id: p.id,
       type: "LIAISON_PROJECT",
@@ -404,7 +410,7 @@ async function searchLiaison(userId: string, superUser: boolean, ilikeTerm: stri
       metadata: { location: p.location || undefined },
     });
   }
-  for (const c of casesRes.data || []) {
+  for (const c of canMilestones ? casesRes.data || [] : []) {
     results.push({
       id: c.id,
       type: "LIAISON_CASE",
@@ -416,7 +422,7 @@ async function searchLiaison(userId: string, superUser: boolean, ilikeTerm: stri
       metadata: { company: c.company_name || undefined },
     });
   }
-  for (const t of tasksRes.data || []) {
+  for (const t of canMilestones ? tasksRes.data || [] : []) {
     results.push({
       id: t.id,
       type: "LIAISON_TASK",
@@ -874,7 +880,7 @@ export async function executeGlobalSearch(
       console.error(`[GlobalSearch:${activeModule}] error:`, err);
       return [] as SearchResult[];
     }),
-    Promise.resolve(searchModulePages(activeModule, searchTerm)),
+    searchModulePages(userId, superUser, activeModule, searchTerm),
   ]);
 
   return [...records, ...pages].slice(0, 30);

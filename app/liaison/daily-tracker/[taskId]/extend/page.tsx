@@ -5,11 +5,13 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { ExtendDueDateForm } from "@/components/liaison/ExtendDueDateForm";
 import { getLiaisonTaskForExtension } from "@/lib/actions/liaison-daily";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Extend due date · Daily tracker · Liaison · Chandak Workspace" };
 
 export default async function ExtendDueDatePage({ params }: { params: Promise<{ taskId: string }> }) {
+  await requireLiaisonPage("LIAISON_DAILY_TRACKER_VIEW");
   const { taskId } = await params;
   const res = await getLiaisonTaskForExtension(taskId);
   if (!res.success) return <ErrorState message={res.error} />;

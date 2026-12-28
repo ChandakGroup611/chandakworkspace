@@ -6,11 +6,13 @@ import type { SheetSpec } from "@/components/liaison/excel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonTemplates } from "@/lib/actions/liaison";
 import { isProjectPackDescription, parseProjectPack, projectPackSummaryText } from "@/lib/liaison/project-pack";
+import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pre Defined Templates · Liaison · Chandak Workspace" };
 
 export default async function LiaisonPreDefinedTemplatesPage() {
+  await requireLiaisonPage("LIAISON_PACK_VIEW");
   const [ctx, res, lookups] = await Promise.all([
     getLiaisonContext(),
     listLiaisonTemplates(),
@@ -72,9 +74,9 @@ export default async function LiaisonPreDefinedTemplatesPage() {
       <TemplatesClient
         mode="packs"
         templates={packTemplates}
-        canCreate={res.data.can_create}
+        canCreate={res.data.can_create_pack}
         canEdit={res.data.can_edit}
-        canArchive={res.data.can_delete}
+        canArchive={res.data.can_delete_pack}
         types={types}
         projects={projects}
         pageHeader={{

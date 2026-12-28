@@ -412,6 +412,11 @@ export function PermissionHierarchyMatrix({
                                     Sensitive
                                   </span>
                                 )}
+                                {tx.transactionDescription && (
+                                  <span className="basis-full text-xs text-muted-foreground">
+                                    {tx.transactionDescription}
+                                  </span>
+                                )}
                               </div>
 
                               {/* Center: Single-line Permission Pill Group (keeps all 6 pills on 1 row on desktop) */}
