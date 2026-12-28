@@ -178,7 +178,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         } else {
           const { data: drawingDoc } = await supabaseAdmin
             .from('design_drawings')
-            .select('project_id, file_name, title, code, file_type')
+            .select('project_id, title, code')
             .eq('file_url', directStorageUrl)
             .maybeSingle();
           if (!drawingDoc) {
@@ -187,9 +187,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           designFile = true;
           designProjectId = drawingDoc.project_id || null;
           attachment = {
-            file_name: drawingDoc.file_name || drawingDoc.title || `${drawingDoc.code || 'drawing'}.pdf`,
+            file_name: drawingDoc.title || `${drawingDoc.code || 'drawing'}.pdf`,
             file_url: directStorageUrl,
-            file_type: drawingDoc.file_type || null
+            file_type: null
           };
         }
       } else if (bucketName === 'vehicle-documents') {

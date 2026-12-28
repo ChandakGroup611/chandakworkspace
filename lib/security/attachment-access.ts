@@ -156,27 +156,14 @@ export async function canModifyAttachmentTarget(
           return true;
         }
       }
-      const [participantRes, assigneeRes] = await Promise.all([
-        supabaseAdmin
-          .from("task_participants")
-          .select("participation_role")
-          .eq("task_id", recordId)
-          .eq("user_id", userId)
-          .maybeSingle(),
-        supabaseAdmin
-          .from("task_assignees")
-          .select("id")
-          .eq("task_id", recordId)
-          .eq("user_id", userId)
-          .eq("is_deleted", false)
-          .limit(1)
-          .maybeSingle(),
-      ]);
-      const participant = participantRes.data;
-      return Boolean(
-        assigneeRes.data ||
-        (participant && (participant.participation_role === "EXECUTOR" || participant.participation_role === "PRIMARY"))
-      );
+      // The assignee is tasks.assigned_to (checked above); there is no task_assignees table (28 Dec 2026).
+      const { data: participant } = await supabaseAdmin
+        .from("task_participants")
+        .select("participation_role")
+        .eq("task_id", recordId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      return Boolean(participant && (participant.participation_role === "EXECUTOR" || participant.participation_role === "PRIMARY"));
     }
     case "ticket": {
       if (!UUID_RE.test(recordId)) return false;
