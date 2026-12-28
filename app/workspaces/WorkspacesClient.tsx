@@ -2331,7 +2331,7 @@ export default function WorkspacesClient({ initialData, initialTaskId }: { initi
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div className="space-y-1.5">
-                      <label className={FIELD_LABEL}>{wsModalMode === 'SUB' || !!newWS.parent_workspace_id ? "Sub-workspace Name" : "Workspace Name"} <span className="text-danger-text" aria-hidden>*</span></label>
+                      <label className={FIELD_LABEL}>{wsModalMode === 'SUB' || !!newWS.parent_workspace_id ? "Sub-workspace name" : "Workspace name"} <span className="text-danger-text" aria-hidden>*</span></label>
                       <AppInput placeholder={wsModalMode === 'SUB' || !!newWS.parent_workspace_id ? "e.g. CRM, Sales, Marketing" : "e.g. Q4 Platform Migration"} value={newWS.name || ""} onChange={e => setNewWS({ ...newWS, name: e.target.value })} className="h-9 text-[13.5px]" />
                       {(() => {
                         const isSub = wsModalMode === 'SUB' || !!newWS.parent_workspace_id;
