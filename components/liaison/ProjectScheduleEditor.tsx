@@ -4,11 +4,12 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Lock, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Lock, Plus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
+  saveProjectScheduleDraft,
   submitProjectScheduleBatch,
   type ProjectScheduleEditorData,
 } from "@/lib/actions/liaison-schedule-batch";
@@ -199,6 +200,19 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
           : `Sent ${res.data.requestNo} for approval.`
       );
       router.push("/liaison/approvals");
+    });
+  };
+
+  const saveDraft = () => {
+    start(async () => {
+      const res = await saveProjectScheduleDraft({
+        projectId: initial.project.id,
+        baseStartDate: initial.baseStartDate,
+        items,
+      });
+      if (!res.success) return void toast.error(res.error);
+      toast.success(`Saved ${res.data.savedCount} milestone${res.data.savedCount === 1 ? "" : "s"} as draft.`);
+      router.refresh();
     });
   };
 
@@ -459,7 +473,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                           </div>
                           {!r.added && (r.start !== r.base_start || r.end !== r.base_end) && (
                             <div className="text-[11px] text-muted">
-                              v{initial.currentVersionNo}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
+                              {hasVer ? `v${initial.currentVersionNo}` : "Saved"}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
                             </div>
                           )}
                         </div>
@@ -591,6 +605,15 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                 placeholder="Reason for revision (required)..."
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13px] sm:h-9 sm:w-72"
               />
+              <AppButton
+                variant="outline"
+                isLoading={pending}
+                disabled={computed.openImpactedCount === 0}
+                onClick={saveDraft}
+                leftIcon={<Save className="h-3.5 w-3.5" />}
+              >
+                Save as draft
+              </AppButton>
               <AppButton
                 variant="primary"
                 isLoading={pending}

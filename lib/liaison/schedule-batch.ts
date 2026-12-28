@@ -273,15 +273,19 @@ export function computeCascadeChain(
     }
 
     const prev = raw.dep_id ? byId.get(raw.dep_id) : null;
-    // Preserve existing milestone start date/gap when predecessor did not shift (prevents spurious "Cascaded -1d").
+    // Preserve existing milestone start date/gap when:
+    //  - predecessor did not shift, OR
+    //  - it shares the same parent_case_id (parallel sibling milestones, e.g. LC-003 & LC-004 under LC-002).
+    const sameParentSibling = Boolean(
+      prev && raw.parent_case_id && prev.parent_case_id && raw.parent_case_id === prev.parent_case_id
+    );
     const keepExistingStart =
       prev &&
-      prev.end &&
       raw.base_start &&
-      raw.base_start >= prev.end &&
       !raw.added &&
       !raw.reordered &&
-      (prev.shift_days ?? 0) === 0;
+      (sameParentSibling ||
+        (prev.end && raw.base_start >= prev.end && (prev.shift_days ?? 0) === 0));
     const start = keepExistingStart
       ? (raw.base_start as string)
       : prev && prev.end
