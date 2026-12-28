@@ -78,7 +78,7 @@ export function AMCLineRenewalsTab({ record, users, onRefresh, canEdit }: { reco
   const [renewOpen, setRenewOpen] = useState(false);
 
   const active = rows.filter((r) => !r.cancelled && r.end && r.period !== "One time");
-  const next = active.find((r) => r.end >= today) || active[0];
+  const next = active.find((r) => r.end >= today);
   const in90 = active.filter((r) => { const d = daysBetween(today, r.end); return d >= 0 && d <= 90; });
   const next12 = active.filter((r) => { const d = daysBetween(today, r.end); return d >= 0 && d <= 365; }).reduce((s, r) => s + r.nextCost, 0);
   const overdue = active.filter((r) => r.end < today);
@@ -110,7 +110,7 @@ export function AMCLineRenewalsTab({ record, users, onRefresh, canEdit }: { reco
       <MetricStrip
         columns={4}
         items={[
-          { id: "next", label: "Next renewal", value: next ? dmy(next.end) : "—", sublabel: next ? next.name : "Nothing to renew", tone: next && daysBetween(today, next.end) <= 30 ? "warning" : "neutral" },
+          { id: "next", label: "Next renewal", value: next ? dmy(next.end) : "—", sublabel: next ? next.name : "Nothing coming up", tone: next && daysBetween(today, next.end) <= 30 ? "warning" : "neutral" },
           { id: "due", label: "Due in 90 days", value: String(in90.length), sublabel: in90.length ? inr(in90.reduce((s, r) => s + r.nextCost, 0), currency) : "None", tone: in90.length ? "info" : "neutral" },
           { id: "year", label: "Renewal cost, next 12 months", value: inr(next12, currency), sublabel: uplift ? `With ${uplift}% price change` : "At current prices" },
           { id: "over", label: "Ended, not renewed", value: String(overdue.length), sublabel: overdue.length ? "Renew or mark not renewing" : "All in date", tone: overdue.length ? "danger" : "success" },
