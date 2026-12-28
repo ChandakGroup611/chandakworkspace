@@ -141,7 +141,7 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
     supabaseAdmin.from("liaison_projects").select("id, name").eq("id", projectId).eq("is_deleted", false).maybeSingle(),
     supabaseAdmin
       .from("liaison_cases")
-      .select("id, case_no, title, status, approval_status, owner_id, parent_case_id, start_date, end_date, target_date, current_version_no, created_at")
+      .select("id, case_no, title, status, approval_status, owner_id, parent_case_id, parent_case_ids, start_date, end_date, target_date, current_version_no, created_at")
       .eq("project_id", projectId)
       .eq("is_deleted", false)
       .order("start_date", { ascending: true })
@@ -218,6 +218,11 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
       owner_name: ownerName,
       dep_id: prevId,
       parent_case_id: c.parent_case_id ? String(c.parent_case_id) : null,
+      parent_case_ids: Array.isArray((c as Record<string, unknown>).parent_case_ids) && ((c as Record<string, unknown>).parent_case_ids as unknown[]).length
+        ? ((c as Record<string, unknown>).parent_case_ids as unknown[]).map(String)
+        : c.parent_case_id
+          ? [String(c.parent_case_id)]
+          : [],
       base_start: start,
       base_end: end,
       base_days: days,
@@ -771,10 +776,19 @@ export async function saveProjectScheduleDraft(input: {
     if (item.end < item.start) {
       return fail(`${item.case_no}: due date cannot be before start date.`);
     }
-    if (item.parent_case_id) {
-      const p = byId.get(item.parent_case_id);
-      if (p?.end && item.start < p.end) {
-        return fail(`${item.case_no} cannot start before parent ${p.case_no} ends (${formatTenantDate(p.end)}).`);
+    const pIds = Array.isArray(item.parent_case_ids) && item.parent_case_ids.length
+      ? item.parent_case_ids
+      : item.parent_case_id
+        ? [item.parent_case_id]
+        : [];
+    if (pIds.length) {
+      let latest: { case_no: string; end: string } | null = null;
+      for (const pid of pIds) {
+        const p = byId.get(pid);
+        if (p?.end && (!latest || p.end > latest.end)) latest = { case_no: p.case_no, end: p.end };
+      }
+      if (latest && item.start < latest.end) {
+        return fail(`${item.case_no} cannot start before latest parent ${latest.case_no} ends (${formatTenantDate(latest.end)}).`);
       }
     }
   }

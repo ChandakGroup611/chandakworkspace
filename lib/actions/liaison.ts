@@ -1704,56 +1704,82 @@ export interface CaseInput {
   priority?: string;
 }
 
-/** Rule 2 helper: validates parent Milestone link (same project, acyclic) and SubMilestone.startDate >= ParentMilestone.endDate. */
+/** Rule 2 helper: validates one or more parent Milestone links (same project, acyclic DAG) and enforces SubMilestone.startDate >= MAX(Parent.endDate). */
 async function validateParentMilestoneLink(
   projectId: string,
-  parentCaseId: string | null | undefined,
+  parentCaseInput: string | string[] | null | undefined,
   childStartDate: string | null | undefined,
   selfCaseId?: string
-): Promise<{ error?: string; parent?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } }> {
-  const cleanParentId = nullIfBlank(parentCaseId) as string | null;
-  if (!cleanParentId) return {};
-  if (!UUID_RE.test(cleanParentId)) return { error: "Choose a valid parent milestone." };
-  if (selfCaseId && cleanParentId === selfCaseId) return { error: "A milestone cannot be its own parent." };
+): Promise<{ error?: string; parent?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null }; normalizedIds?: string[] }> {
+  const rawList = Array.isArray(parentCaseInput)
+    ? parentCaseInput
+    : parentCaseInput
+      ? [parentCaseInput]
+      : [];
+  const parentIds = Array.from(
+    new Set(rawList.map((v) => nullIfBlank(v) as string | null).filter((v): v is string => Boolean(v)))
+  );
+  if (!parentIds.length) return { normalizedIds: [] };
+  for (const pid of parentIds) {
+    if (!UUID_RE.test(pid)) return { error: "Choose valid parent milestones." };
+    if (selfCaseId && pid === selfCaseId) return { error: "A milestone cannot be its own parent." };
+  }
 
   const { data: projectCases, error } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, parent_case_id, start_date, end_date, target_date")
+    .select("id, case_no, title, project_id, parent_case_id, parent_case_ids, start_date, end_date, target_date")
     .eq("project_id", projectId)
     .eq("is_deleted", false);
 
   if (error && /parent_case_id/.test(error.message)) {
-    return {};
+    return { normalizedIds: parentIds };
   }
   const byId = new Map((projectCases || []).map((c: any) => [String(c.id), c]));
-  const parent = byId.get(cleanParentId) as Record<string, any> | undefined;
-  if (!parent) return { error: "Parent milestone was not found in this project." };
+  const getParentsOf = (node: any): string[] => {
+    if (Array.isArray(node?.parent_case_ids) && node.parent_case_ids.length) {
+      return node.parent_case_ids.map(String);
+    }
+    return node?.parent_case_id ? [String(node.parent_case_id)] : [];
+  };
 
-  if (selfCaseId) {
-    let cur: string | null = cleanParentId;
-    const seen = new Set<string>();
-    while (cur) {
-      if (cur === selfCaseId) return { error: "That parent milestone would create a circular sub-milestone loop." };
-      if (seen.has(cur)) break;
-      seen.add(cur);
-      cur = byId.get(cur)?.parent_case_id ? String(byId.get(cur)!.parent_case_id) : null;
+  let latestParent: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | undefined;
+
+  for (const pid of parentIds) {
+    const parent = byId.get(pid) as Record<string, any> | undefined;
+    if (!parent) return { error: "One of the selected parent milestones was not found in this project." };
+
+    if (selfCaseId) {
+      const stack: string[] = [pid];
+      const seen = new Set<string>();
+      while (stack.length) {
+        const cur = stack.pop()!;
+        if (cur === selfCaseId) return { error: "Selected parent milestones would create a circular sub-milestone loop." };
+        if (seen.has(cur)) continue;
+        seen.add(cur);
+        for (const nextP of getParentsOf(byId.get(cur))) stack.push(nextP);
+      }
+    }
+
+    const parentEnd = (parent.end_date || parent.target_date || parent.start_date) as string | null;
+    if (parentEnd && (!latestParent || !latestParent.end_date || parentEnd > latestParent.end_date)) {
+      latestParent = {
+        id: String(parent.id),
+        case_no: String(parent.case_no),
+        title: String(parent.title),
+        start_date: parent.start_date ? String(parent.start_date) : null,
+        end_date: parentEnd,
+      };
     }
   }
 
-  const parentEnd = (parent.end_date || parent.target_date || parent.start_date) as string | null;
-  if (parentEnd && childStartDate && childStartDate < parentEnd) {
+  if (latestParent?.end_date && childStartDate && childStartDate < latestParent.end_date) {
     return {
-      error: `Sub-milestone start date (${formatTenantDate(childStartDate)}) must be on or after Parent Milestone ${parent.case_no}'s end date (${formatTenantDate(parentEnd)}).`,
+      error: `Sub-milestone start date (${formatTenantDate(childStartDate)}) must be on or after the latest parent milestone end date (${latestParent.case_no}: ${formatTenantDate(latestParent.end_date)}).`,
     };
   }
   return {
-    parent: {
-      id: String(parent.id),
-      case_no: String(parent.case_no),
-      title: String(parent.title),
-      start_date: parent.start_date ? String(parent.start_date) : null,
-      end_date: parentEnd,
-    },
+    parent: latestParent,
+    normalizedIds: parentIds,
   };
 }
 
@@ -1830,7 +1856,9 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
       title,
       project_id: input.project_id,
       sub_project_id: nullIfBlank(input.sub_project_id),
-      ...(input.parent_case_id ? { parent_case_id: nullIfBlank(input.parent_case_id) } : {}),
+      ...(normalizedParentIds.length
+        ? { parent_case_id: normalizedParentIds[0], parent_case_ids: normalizedParentIds }
+        : {}),
       liaison_type_id: nullIfBlank(input.liaison_type_id),
       template_id: nullIfBlank(input.template_id),
       company_name: nullIfBlank(input.company_name),
@@ -6026,6 +6054,7 @@ export interface MilestoneInput {
   project_id: string;
   sub_project_id?: string | null;
   parent_case_id?: string | null;
+  parent_case_ids?: string[];
   liaison_type_id?: string | null;
   owner_id?: string | null;
   priority?: string;
@@ -6077,6 +6106,7 @@ export interface MilestoneDetail {
   project_id: string;
   sub_project_id: string | null;
   parent_case_id: string | null;
+  parent_case_ids?: string[];
   parent_case?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | null;
   liaison_type_id: string | null;
   owner_id: string | null;
@@ -6152,6 +6182,11 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     project_id: c.project_id,
     sub_project_id: c.sub_project_id,
     parent_case_id: (c as any).parent_case_id ? String((c as any).parent_case_id) : null,
+    parent_case_ids: Array.isArray((c as any).parent_case_ids) && (c as any).parent_case_ids.length
+      ? (c as any).parent_case_ids.map(String)
+      : (c as any).parent_case_id
+        ? [String((c as any).parent_case_id)]
+        : [],
     parent_case: parentCase,
     liaison_type_id: c.liaison_type_id,
     owner_id: c.owner_id,
@@ -6311,8 +6346,14 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   const endDate = String(input.end_date || "");
   if (!DAY_RE.test(endDate)) return fail("Choose the milestone's end date.");
   if (endDate < start) return fail("The end date cannot be before the start date.");
-  const parentCheck = await validateParentMilestoneLink(projectId, input.parent_case_id, start, id);
+  const requestedParents = Array.isArray(input.parent_case_ids)
+    ? input.parent_case_ids
+    : input.parent_case_id !== undefined
+      ? (input.parent_case_id ? [input.parent_case_id] : [])
+      : undefined;
+  const parentCheck = await validateParentMilestoneLink(projectId, requestedParents, start, id);
   if (parentCheck.error) return fail(parentCheck.error);
+  const normalizedParentIds = parentCheck.normalizedIds ?? [];
   const savedEnd = existing ? existing.end_date || existing.target_date || null : null;
   const savedStart = existing ? existing.start_date || null : null;
   // Milestone start/end dates must only change via the Linked Schedule editor so dependent milestones cascade cleanly.
@@ -6576,7 +6617,9 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       description: nullIfBlank(String(input.description || "").trim()),
       project_id: projectId,
       sub_project_id: nullIfBlank(input.sub_project_id),
-      ...(input.parent_case_id ? { parent_case_id: nullIfBlank(input.parent_case_id) } : {}),
+      ...(normalizedParentIds.length
+        ? { parent_case_id: normalizedParentIds[0], parent_case_ids: normalizedParentIds }
+        : {}),
       liaison_type_id: nullIfBlank(input.liaison_type_id),
       template_id: templateId,
       owner_id: ownerId || ctx.userId,
@@ -6622,7 +6665,9 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       description: nullIfBlank(String(input.description || "").trim()),
       project_id: projectId,
       sub_project_id: nullIfBlank(input.sub_project_id),
-      ...(input.parent_case_id !== undefined ? { parent_case_id: nullIfBlank(input.parent_case_id) } : {}),
+      ...(requestedParents !== undefined
+        ? { parent_case_id: normalizedParentIds[0] || null, parent_case_ids: normalizedParentIds }
+        : {}),
       liaison_type_id: nullIfBlank(input.liaison_type_id),
       owner_id: ownerId || existing.owner_id,
       priority,

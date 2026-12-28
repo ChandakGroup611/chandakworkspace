@@ -29,6 +29,8 @@ export interface BatchMilestoneItem {
   dep_id: string | null;
   /** Original parent_case_id from DB (preserved for sub-milestone visibility). */
   parent_case_id: string | null;
+  /** Multiple parent milestone IDs; effective start floor = MAX(parent.end_date). */
+  parent_case_ids?: string[];
   base_start: string | null;
   base_end: string | null;
   base_days: number;
@@ -277,11 +279,26 @@ export function computeCascadeChain(
     // Preserve existing milestone start date/gap when:
     //  - predecessor did not shift, OR
     //  - it shares the same parent_case_id (parallel sibling milestones, e.g. LC-003 & LC-004 under LC-002).
+    const allParentIds = Array.isArray(raw.parent_case_ids) && raw.parent_case_ids.length
+      ? raw.parent_case_ids
+      : raw.parent_case_id
+        ? [raw.parent_case_id]
+        : [];
     const sameParentSibling = Boolean(
-      prev && raw.parent_case_id && prev.parent_case_id && raw.parent_case_id === prev.parent_case_id
+      prev &&
+        allParentIds.length > 0 &&
+        ((Array.isArray(prev.parent_case_ids) && prev.parent_case_ids.length
+          ? prev.parent_case_ids
+          : prev.parent_case_id
+            ? [prev.parent_case_id]
+            : []
+        ).some((pid) => allParentIds.includes(pid)))
     );
-    const actualParent = raw.parent_case_id ? byId.get(raw.parent_case_id) : null;
-    const respectsParentFloor = !actualParent?.end || !raw.base_start || raw.base_start >= actualParent.end;
+    const maxParentEnd = allParentIds.reduce<string | null>((acc, pid) => {
+      const pEnd = byId.get(pid)?.end || null;
+      return pEnd && (!acc || pEnd > acc) ? pEnd : acc;
+    }, null);
+    const respectsParentFloor = !maxParentEnd || !raw.base_start || raw.base_start >= maxParentEnd;
     const keepExistingStart =
       prev &&
       raw.base_start &&
@@ -295,8 +312,8 @@ export function computeCascadeChain(
         ? raw.start
         : keepExistingStart
           ? (raw.base_start as string)
-          : !respectsParentFloor && actualParent?.end
-            ? addIsoDays(actualParent.end, 1)
+          : !respectsParentFloor && maxParentEnd
+            ? addIsoDays(maxParentEnd, 1)
             : prev && prev.end
               ? addIsoDays(prev.end, 1)
               : raw.base_start || baseStartDate;

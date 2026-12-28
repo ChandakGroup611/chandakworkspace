@@ -469,9 +469,16 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                         <AppBadge variant="danger">Deleted on approval</AppBadge>
                       ) : (
                         (() => {
-                          const parentEnd = r.parent_case_id
-                            ? computed.chain.find((p) => p.id === r.parent_case_id)?.end || undefined
-                            : undefined;
+                          const pIds =
+                            r.parent_case_ids && r.parent_case_ids.length
+                              ? r.parent_case_ids
+                              : r.parent_case_id
+                                ? [r.parent_case_id]
+                                : [];
+                          const parentEnd = pIds.reduce<string | undefined>((maxEnd, pid) => {
+                            const pe = computed.chain.find((p) => p.id === pid)?.end || undefined;
+                            return pe && (!maxEnd || pe > maxEnd) ? pe : maxEnd;
+                          }, undefined);
                           const beforeParent = Boolean(parentEnd && r.start && r.start < parentEnd);
                           return (
                             <div className="space-y-1">

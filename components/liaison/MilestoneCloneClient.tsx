@@ -711,7 +711,16 @@ export function MilestoneCloneClient({
           const late = overdueDays > 0 && !closed;
           const ext = getMilestoneExtensionInfo(c);
           const win = getMilestoneWindow(c);
-          const parentNo = c.parent_case_id ? caseNoById[c.parent_case_id] : null;
+          const parentNo = (
+            c.parent_case_ids && c.parent_case_ids.length
+              ? c.parent_case_ids
+              : c.parent_case_id
+                ? [c.parent_case_id]
+                : []
+          )
+            .map((pid) => caseNoById[pid])
+            .filter(Boolean)
+            .join(", ");
           const isChecked = selectedIds.includes(c.id);
           return (
             <li
@@ -952,7 +961,16 @@ export function MilestoneCloneClient({
                 const late = overdueDays > 0 && !closed;
                 const ext = getMilestoneExtensionInfo(c);
                 const win = getMilestoneWindow(c);
-                const parentNo = c.parent_case_id ? caseNoById[c.parent_case_id] : null;
+                const parentNo = (
+            c.parent_case_ids && c.parent_case_ids.length
+              ? c.parent_case_ids
+              : c.parent_case_id
+                ? [c.parent_case_id]
+                : []
+          )
+            .map((pid) => caseNoById[pid])
+            .filter(Boolean)
+            .join(", ");
                 const isChecked = selectedIds.includes(c.id);
 
                 return (

@@ -7,7 +7,6 @@ import { toast } from "react-toastify";
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronDown, ChevronUp, Copy, Diamond, Download, Eye, FileText, GripVertical, Lock, Paperclip, Plus, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
-import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, submitLiaisonMilestoneForApproval, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
@@ -57,7 +56,7 @@ type StageDraft = {
   locked: boolean;
   dates_locked: boolean;
 };
-type Draft = { title: string; description: string; project_id: string; sub_project_id: string; parent_case_id: string; liaison_type_id: string; owner_id: string; priority: string; start_date: string; end_date: string; stages: StageDraft[] };
+type Draft = { title: string; description: string; project_id: string; sub_project_id: string; parent_case_id: string; parent_case_ids: string[]; liaison_type_id: string; owner_id: string; priority: string; start_date: string; end_date: string; stages: StageDraft[] };
 
 let keySeed = 0;
 const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
@@ -89,13 +88,19 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
       : projects.length === 1
         ? projects[0].id
         : "";
-  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", parent_case_id: "", liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
+  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", parent_case_id: "", parent_case_ids: [], liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
+  const initialParentIds = Array.isArray(m.parent_case_ids) && m.parent_case_ids.length
+    ? m.parent_case_ids.map(String)
+    : m.parent_case_id
+      ? [String(m.parent_case_id)]
+      : [];
   return {
     title: m.title,
     description: s(m.description),
     project_id: m.project_id,
     sub_project_id: s(m.sub_project_id),
-    parent_case_id: s(m.parent_case_id),
+    parent_case_id: initialParentIds[0] || "",
+    parent_case_ids: initialParentIds,
     liaison_type_id: s(m.liaison_type_id),
     owner_id: s(m.owner_id),
     priority: m.priority,
@@ -273,10 +278,27 @@ export function MilestoneEditorPage({
   const personName = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const cancelHref = returnTo || (milestone ? `/liaison/cases/${milestone.id}` : "/liaison/milestones");
 
-  const selectedParent = useMemo(
-    () => parentMilestones.find((pm) => pm.id === d.parent_case_id) || (milestone?.parent_case ? { ...milestone.parent_case, project_id: d.project_id } : null),
-    [parentMilestones, d.parent_case_id, d.project_id, milestone?.parent_case]
-  );
+  const selectedParents = useMemo(() => {
+    const ids = d.parent_case_ids.length ? d.parent_case_ids : d.parent_case_id ? [d.parent_case_id] : [];
+    const list: ParentMilestoneOpt[] = [];
+    for (const pid of ids) {
+      const found = parentMilestones.find((pm) => pm.id === pid);
+      if (found) list.push(found);
+      else if (milestone?.parent_case && milestone.parent_case.id === pid) {
+        list.push({ ...milestone.parent_case, project_id: d.project_id });
+      }
+    }
+    return list;
+  }, [parentMilestones, d.parent_case_ids, d.parent_case_id, d.project_id, milestone?.parent_case]);
+  const selectedParent = useMemo(() => {
+    let latest: ParentMilestoneOpt | null = null;
+    for (const pm of selectedParents) {
+      if (pm.end_date && (!latest?.end_date || pm.end_date > latest.end_date)) {
+        latest = pm;
+      }
+    }
+    return latest || selectedParents[0] || null;
+  }, [selectedParents]);
   const parentMinStart = selectedParent?.end_date || undefined;
   const projectParents = useMemo(
     () => parentMilestones.filter((pm) => pm.project_id === d.project_id && pm.id !== milestone?.id),
@@ -527,7 +549,8 @@ export function MilestoneEditorPage({
         description: d.description,
         project_id: d.project_id,
         sub_project_id: d.sub_project_id || null,
-        parent_case_id: d.parent_case_id || null,
+        parent_case_id: d.parent_case_ids[0] || null,
+        parent_case_ids: d.parent_case_ids,
         liaison_type_id: d.liaison_type_id || null,
         owner_id: d.owner_id || null,
         priority: d.priority,
@@ -865,7 +888,7 @@ export function MilestoneEditorPage({
                       <select
                         className={bad(!d.project_id)}
                         value={d.project_id}
-                        onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "" }))}
+                        onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "", parent_case_ids: [] }))}
                       >
                         <option value="">Choose a project</option>
                         {projects.map((p) => (
@@ -908,7 +931,7 @@ export function MilestoneEditorPage({
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
               <Field label="Project" required>
-                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "" }))}>
+                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "", parent_case_ids: [] }))}>
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -928,38 +951,102 @@ export function MilestoneEditorPage({
                 </select>
               </Field>
               <Field
-                label="Parent milestone (optional)"
-                hint="Link to a parent milestone to create a Sub-milestone. Its start date must be on or after the parent's end date."
+                label="Parent milestones (optional)"
+                hint={
+                  selectedParent?.end_date
+                    ? `Latest parent end: ${fmtDate(selectedParent.end_date)} (${selectedParent.case_no}) — start date must be on or after this date.`
+                    : "Select one or more parent milestones. Start date must be on or after the latest selected parent end date."
+                }
                 className="sm:col-span-2"
               >
-                <SearchableSelect
-                  value={d.parent_case_id}
-                  ariaLabel="Parent milestone"
-                  placeholder="None (top-level milestone)"
-                  searchPlaceholder="Search milestone name or LC number…"
-                  emptyOptionLabel="None (top-level milestone)"
-                  options={projectParents.map((pm) => ({
-                    value: pm.id,
-                    label: `${pm.case_no} · ${pm.title}${pm.end_date ? ` (ends ${fmtDate(pm.end_date)})` : ""}`,
-                  }))}
-                  onChange={(pid) => {
-                    if (isDatesFrozen) {
-                      setD((p) => ({ ...p, parent_case_id: pid }));
-                      return;
-                    }
-                    const pm = projectParents.find((item) => item.id === pid);
-                    let nextStart = d.start_date;
-                    if (pm?.end_date && (!nextStart || nextStart < pm.end_date)) {
-                      nextStart = pm.end_date;
-                    }
-                    let nextEnd = d.end_date;
-                    if (nextEnd && nextStart && nextEnd < nextStart) {
-                      nextEnd = addDaysYYYYMMDD(nextStart, 14) || nextEnd;
-                    }
-                    setBaselineBounds({ start: nextStart || todayIST(), end: nextEnd || "" });
-                    setD((p) => ({ ...p, parent_case_id: pid, start_date: nextStart, end_date: nextEnd }));
-                  }}
-                />
+                <div className="space-y-2 rounded-lg border border-border bg-surface p-2.5">
+                  {selectedParents.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedParents.map((pm) => (
+                        <span
+                          key={pm.id}
+                          className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[12px] font-medium text-primary"
+                        >
+                          {pm.case_no}
+                          {pm.end_date ? ` (${fmtDate(pm.end_date)})` : ""}
+                          <button
+                            type="button"
+                            aria-label={`Remove parent ${pm.case_no}`}
+                            onClick={() => {
+                              const nextIds = d.parent_case_ids.filter((id) => id !== pm.id);
+                              setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+                            }}
+                            className="ml-0.5 rounded hover:bg-primary/20 p-0.5"
+                          >
+                            <X className="h-3 w-3" aria-hidden />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {projectParents.length === 0 ? (
+                    <p className="text-[12px] text-muted">No other milestones in this project yet.</p>
+                  ) : (
+                    <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
+                      {projectParents.map((pm) => {
+                        const checked = d.parent_case_ids.includes(pm.id);
+                        return (
+                          <label
+                            key={pm.id}
+                            className={`flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-[12.5px] transition-colors ${
+                              checked ? "bg-primary/5 font-medium text-heading" : "hover:bg-surface-hover text-foreground"
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const nextIds = e.target.checked
+                                    ? Array.from(new Set([...d.parent_case_ids, pm.id]))
+                                    : d.parent_case_ids.filter((id) => id !== pm.id);
+                                  if (isDatesFrozen) {
+                                    setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+                                    return;
+                                  }
+                                  const latestEnd = nextIds.reduce<string | null>((acc, id) => {
+                                    const end = projectParents.find((x) => x.id === id)?.end_date || null;
+                                    return end && (!acc || end > acc) ? end : acc;
+                                  }, null);
+                                  let nextStart = d.start_date;
+                                  if (latestEnd && (!nextStart || nextStart < latestEnd)) {
+                                    nextStart = latestEnd;
+                                  }
+                                  let nextEnd = d.end_date;
+                                  if (nextEnd && nextStart && nextEnd < nextStart) {
+                                    nextEnd = addDaysYYYYMMDD(nextStart, 14) || nextEnd;
+                                  }
+                                  setBaselineBounds({ start: nextStart || todayIST(), end: nextEnd || "" });
+                                  setD((p) => ({
+                                    ...p,
+                                    parent_case_ids: nextIds,
+                                    parent_case_id: nextIds[0] || "",
+                                    start_date: nextStart,
+                                    end_date: nextEnd,
+                                  }));
+                                }}
+                                className="h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
+                              />
+                              <span className="truncate">
+                                <span className="font-semibold text-primary tabular-nums">{pm.case_no}</span> · {pm.title}
+                              </span>
+                            </span>
+                            {pm.end_date && (
+                              <span className="shrink-0 text-[11.5px] text-muted tabular-nums">
+                                Ends {fmtDate(pm.end_date)}
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </Field>
               <Field label="Milestone owner" hint="Answers for the whole milestone.">
                 <select className={fieldClass} value={d.owner_id} onChange={(e) => setD((p) => ({ ...p, owner_id: e.target.value }))}>
