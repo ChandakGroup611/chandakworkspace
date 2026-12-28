@@ -7,6 +7,7 @@ import { GripVertical, Pencil, Plus, PlusCircle, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { applyProjectPackTemplate } from "@/lib/actions/liaison";
 import {
+  diffDaysIso,
   schedulePackMilestones,
   type PackMilestoneDraft,
   type ScheduledPackStage,
@@ -57,11 +58,23 @@ export function ProjectPackApplyPanel({
     () => milestones.reduce((acc, m) => acc + (m.stages?.length || 0), 0),
     [milestones]
   );
+  const lastEnd = useMemo(() => {
+    if (!scheduled.length) return startDate;
+    return scheduled.reduce((max, m) => (m.planned_end > max ? m.planned_end : max), scheduled[0].planned_end);
+  }, [scheduled, startDate]);
   const totalDays = useMemo(
-    () => scheduled.reduce((acc, m) => acc + m.effective_days, 0),
-    [scheduled]
+    () => Math.max(0, diffDaysIso(startDate, lastEnd)),
+    [startDate, lastEnd]
   );
-  const lastEnd = scheduled.length ? scheduled[scheduled.length - 1].planned_end : startDate;
+  const hasExplicitDeps = useMemo(
+    () => milestones.some((m) => Array.isArray(m.parent_keys)),
+    [milestones]
+  );
+  const keyToOrder = useMemo(() => {
+    const map = new Map<string, number>();
+    milestones.forEach((m, idx) => map.set(m.key, idx + 1));
+    return map;
+  }, [milestones]);
 
   const moveMilestone = (from: number, to: number) => {
     if (from === to || to < 0 || to >= milestones.length) return;
@@ -79,6 +92,7 @@ export function ProjectPackApplyPanel({
 
   const addMilestoneAfter = (idx: number) => {
     const owner = ownerMode === "custom" ? bulkOwnerId || null : people[0]?.id || null;
+    const prevKey = idx >= 0 ? milestones[idx]?.key : undefined;
     const nextItem: PackMilestoneDraft = {
       key: `m-new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: "New milestone",
@@ -87,6 +101,13 @@ export function ProjectPackApplyPanel({
       owner_id: owner,
       default_owner_id: owner,
       duration_days: 5,
+      ...(hasExplicitDeps
+        ? {
+            parent_keys: prevKey ? [prevKey] : [],
+            gap_days: 0,
+            start_offset_days: 0,
+          }
+        : {}),
       stages: [],
     };
     setMilestones((prev) => {
@@ -102,7 +123,16 @@ export function ProjectPackApplyPanel({
       toast.error("Keep at least 1 milestone in the plan.");
       return;
     }
-    setMilestones((prev) => prev.filter((_, i) => i !== idx));
+    const removedKey = milestones[idx]?.key;
+    setMilestones((prev) =>
+      prev
+        .filter((_, i) => i !== idx)
+        .map((m) =>
+          Array.isArray(m.parent_keys) && removedKey
+            ? { ...m, parent_keys: m.parent_keys.filter((pk) => pk !== removedKey) }
+            : m
+        )
+    );
     if (drawerIdx === idx) setDrawerIdx(null);
     if (editingIdx === idx) setEditingIdx(null);
   };
@@ -345,34 +375,57 @@ export function ProjectPackApplyPanel({
                         </select>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-start gap-2">
-                        {i > 0 && (
-                          <span
-                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-soft text-xs font-bold text-primary"
-                            title={`Starts automatically 1 day after Milestone #${i} ends`}
-                          >
-                            ↳
-                          </span>
-                        )}
-                        <div className="min-w-0">
-                          <p className="font-semibold text-heading">{m.title}</p>
-                          <p className="text-[11.5px] text-muted">
-                            {m.priority || "Medium"} priority
-                            {i > 0 ? ` · Auto-starts after #${i} ends` : " · Starts on project start date"}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {i > 0 ? (
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-primary/25 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
-                          ↗ After #{i}
-                        </span>
-                      ) : (
-                        <span className="text-[11.5px] text-muted">Project start</span>
-                      )}
-                    </td>
+                    {(() => {
+                      const parentOrders = hasExplicitDeps
+                        ? (m.parent_keys || [])
+                            .map((pk) => keyToOrder.get(pk))
+                            .filter((n): n is number => typeof n === "number")
+                        : i > 0
+                          ? [i]
+                          : [];
+                      const depLabel =
+                        parentOrders.length > 0
+                          ? `After ${parentOrders.map((n) => `#${n}`).join(", ")}`
+                          : null;
+                      const gapNote =
+                        hasExplicitDeps && parentOrders.length > 0 && (m.gap_days || 0) > 0
+                          ? ` · +${m.gap_days}d gap`
+                          : "";
+                      return (
+                        <>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-start gap-2">
+                              {depLabel && (
+                                <span
+                                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-soft text-xs font-bold text-primary"
+                                  title={`Starts automatically ${depLabel.toLowerCase()} ends${gapNote}`}
+                                >
+                                  ↳
+                                </span>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-semibold text-heading">{m.title}</p>
+                                <p className="text-[11.5px] text-muted">
+                                  {m.priority || "Medium"} priority
+                                  {depLabel
+                                    ? ` · Auto-starts ${depLabel.toLowerCase()} ends${gapNote}`
+                                    : " · Starts on project start date"}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {depLabel ? (
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-primary/25 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+                                ↗ {depLabel}
+                              </span>
+                            ) : (
+                              <span className="text-[11.5px] text-muted">Project start</span>
+                            )}
+                          </td>
+                        </>
+                      );
+                    })()}
                     <td className="px-3 py-2.5">
                       <StageCountPill
                         count={m.stages?.length || 0}
@@ -397,7 +450,10 @@ export function ProjectPackApplyPanel({
                     </td>
                     <td className="px-3 py-2.5 text-center">
                       {hasStages ? (
-                        <span className="inline-flex h-7 items-center rounded-full border border-border bg-sunken px-2 text-[12px] font-semibold tabular-nums text-muted" title="Sum of stages">
+                        <span
+                          className="inline-flex h-7 items-center rounded-full border border-border bg-sunken px-2 text-[12px] font-semibold tabular-nums text-muted"
+                          title="Stage span (parallel-aware)"
+                        >
                           {m.effective_days}d
                         </span>
                       ) : (

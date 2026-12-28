@@ -21,6 +21,8 @@ import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import { buildTracker, type StepKind } from "@/lib/liaison/tracker";
 import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
 import {
+  diffDaysIso,
+  effectiveMilestoneDays,
   serializeProjectPack,
   schedulePackMilestones,
   type PackMilestoneDraft,
@@ -7745,7 +7747,7 @@ export async function saveProjectAsPreDefinedTemplate(
 
   let casesQuery = supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, liaison_type_id, priority, owner_id, start_date, target_date, end_date, created_at")
+    .select("id, case_no, title, liaison_type_id, priority, owner_id, start_date, target_date, end_date, parent_case_id, parent_case_ids, created_at")
     .eq("project_id", projectId)
     .eq("is_deleted", false)
     .order("start_date", { ascending: true, nullsFirst: false })
@@ -7769,19 +7771,35 @@ export async function saveProjectAsPreDefinedTemplate(
 
   if (sErr) return fail(sErr.message);
 
+  // Exclusive day difference (end - start), minimum 1 day for durations.
   const dayDiff = (a?: string | null, b?: string | null) => {
-    if (!a || !b) return 1;
-    const msA = new Date(`${a.slice(0, 10)}T00:00:00Z`).getTime();
-    const msB = new Date(`${b.slice(0, 10)}T00:00:00Z`).getTime();
-    if (Number.isNaN(msA) || Number.isNaN(msB)) return 1;
-    return Math.min(365, Math.max(1, Math.round((msB - msA) / 86400000) + 1));
+    const d = diffDaysIso(a, b);
+    return Math.min(365, Math.max(1, d));
   };
+
+  const caseIdToKey = new Map<string, string>();
+  const caseById = new Map<string, (typeof cases)[number]>();
+  cases.forEach((c, idx) => {
+    const cid = String(c.id);
+    caseIdToKey.set(cid, `m-${idx + 1}`);
+    caseById.set(cid, c);
+  });
+
+  const earliestStart = cases
+    .map((c) => (c.start_date ? String(c.start_date).slice(0, 10) : ""))
+    .filter(Boolean)
+    .sort()[0] || todayIST();
 
   const stagesByCase = new Map<string, PackStageDraft[]>();
   let totalStages = 0;
   for (const st of allStages || []) {
     const cid = String(st.case_id);
+    const parentCase = caseById.get(cid);
     const list = stagesByCase.get(cid) || [];
+    const offset =
+      parentCase?.start_date && st.planned_start
+        ? Math.max(0, diffDaysIso(String(parentCase.start_date), String(st.planned_start)))
+        : 0;
     list.push({
       key: `s-${cid}-${st.seq}`,
       name: String(st.name || `Stage ${list.length + 1}`),
@@ -7789,6 +7807,7 @@ export async function saveProjectAsPreDefinedTemplate(
       authority_id: st.authority_id ? String(st.authority_id) : null,
       owner_id: st.owner_id ? String(st.owner_id) : null,
       duration_days: dayDiff(st.planned_start, st.planned_end),
+      start_offset_days: offset,
       needs_approval: Boolean(st.needs_approval),
       approver_id: st.needs_approval && st.approver_id ? String(st.approver_id) : null,
     });
@@ -7797,16 +7816,45 @@ export async function saveProjectAsPreDefinedTemplate(
   }
 
   const milestones: PackMilestoneDraft[] = cases.map((c, idx) => {
-    const stList = stagesByCase.get(String(c.id)) || [];
+    const cid = String(c.id);
+    const key = `m-${idx + 1}`;
+    const stList = stagesByCase.get(cid) || [];
     const fallbackDays = dayDiff(c.start_date, c.end_date || c.target_date);
+
+    const rawParents: string[] = Array.isArray(c.parent_case_ids) && c.parent_case_ids.length > 0
+      ? c.parent_case_ids.map((id: unknown) => String(id))
+      : c.parent_case_id
+        ? [String(c.parent_case_id)]
+        : [];
+    const seenParentKeys = new Set<string>();
+    const parentKeys: string[] = [];
+    const validParentEnds: string[] = [];
+    for (const pid of rawParents) {
+      const pKey = caseIdToKey.get(pid);
+      if (!pKey || pKey === key || seenParentKeys.has(pKey)) continue;
+      seenParentKeys.add(pKey);
+      parentKeys.push(pKey);
+      const pCase = caseById.get(pid);
+      const pEnd = pCase ? String(pCase.end_date || pCase.target_date || "").slice(0, 10) : "";
+      if (pEnd) validParentEnds.push(pEnd);
+    }
+
+    const cStart = c.start_date ? String(c.start_date).slice(0, 10) : earliestStart;
+    const maxParentEnd = validParentEnds.length > 0 ? validParentEnds.sort().pop()! : null;
+    const gapDays = maxParentEnd ? Math.max(0, diffDaysIso(maxParentEnd, cStart)) : 0;
+    const startOffsetDays = parentKeys.length === 0 ? Math.max(0, diffDaysIso(earliestStart, cStart)) : 0;
+
     return {
-      key: `m-${idx + 1}`,
+      key,
       title: String(c.title || `Milestone ${idx + 1}`),
       liaison_type_id: c.liaison_type_id ? String(c.liaison_type_id) : null,
       priority: String(c.priority || "Medium"),
       owner_id: c.owner_id ? String(c.owner_id) : null,
       default_owner_id: c.owner_id ? String(c.owner_id) : null,
-      duration_days: stList.length > 0 ? stList.reduce((acc, s) => acc + s.duration_days, 0) : fallbackDays,
+      duration_days: effectiveMilestoneDays({ duration_days: fallbackDays, stages: stList }),
+      parent_keys: parentKeys,
+      gap_days: gapDays,
+      start_offset_days: startOffsetDays,
       stages: stList,
     };
   });
@@ -7873,12 +7921,40 @@ export async function applyProjectPackTemplate(input: {
   const cleanStart = (input.startDate || "").slice(0, 10) || todayIST();
   const scheduled = schedulePackMilestones(cleanStart, input.milestones);
 
+  // Order milestones topologically so parents are always inserted before children.
+  const byKey = new Map(scheduled.map((m) => [m.key, m]));
+  const ordered: typeof scheduled = [];
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+  const visit = (key: string) => {
+    if (visited.has(key) || visiting.has(key)) return;
+    const item = byKey.get(key);
+    if (!item) return;
+    visiting.add(key);
+    for (const pk of item.parent_keys || []) {
+      if (byKey.has(pk)) visit(pk);
+    }
+    visiting.delete(key);
+    visited.add(key);
+    ordered.push(item);
+  };
+  for (const m of scheduled) visit(m.key);
+
+  const keyToCreatedId = new Map<string, string>();
   const createdIds: string[] = [];
   let stageCount = 0;
 
-  for (const m of scheduled) {
+  for (const m of ordered) {
     const title = (m.title || "").trim();
     if (!title) continue;
+
+    const mappedParentIds = Array.from(
+      new Set(
+        (m.parent_keys || [])
+          .map((pk) => keyToCreatedId.get(pk))
+          .filter((id): id is string => Boolean(id))
+      )
+    );
 
     const { data: inserted, error: insErr } = await supabaseAdmin
       .from("liaison_cases")
@@ -7890,10 +7966,13 @@ export async function applyProjectPackTemplate(input: {
         liaison_type_id: m.liaison_type_id || null,
         template_id: input.templateId || null,
         owner_id: m.owner_id || ctx.userId,
+        parent_case_id: mappedParentIds[0] || null,
+        parent_case_ids: mappedParentIds,
         start_date: m.planned_start,
         target_date: m.planned_end,
         end_date: m.planned_end,
         status: "Open",
+        approval_status: "DRAFT",
         priority: m.priority || "Medium",
         created_by: ctx.userId,
       })
@@ -7903,7 +7982,9 @@ export async function applyProjectPackTemplate(input: {
     if (insErr || !inserted?.id) {
       return fail(insErr?.message || `Failed to create milestone "${title}".`);
     }
-    createdIds.push(String(inserted.id));
+    const createdId = String(inserted.id);
+    keyToCreatedId.set(m.key, createdId);
+    createdIds.push(createdId);
 
     if (m.scheduled_stages.length > 0) {
       const { error: stErr } = await supabaseAdmin.from("liaison_case_stages").insert(
