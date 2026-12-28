@@ -1092,7 +1092,7 @@ export function MilestoneTracker({
                 </div>
 
                 {/* 4-Column Ownership & Schedule Grid */}
-                <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
                     <dt className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
                       <UserCheck className="h-3.5 w-3.5" aria-hidden /> Stage owner
@@ -1112,20 +1112,6 @@ export function MilestoneTracker({
                     {p.responsibleParty && (
                       <p className="mt-0.5 truncate text-[11.5px] text-subtle">Party: {p.responsibleParty}</p>
                     )}
-                  </div>
-
-                  <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
-                    <dt className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
-                      <Users className="h-3.5 w-3.5" aria-hidden /> Task owner{selected.taskOwners.length > 1 ? "s" : ""}
-                    </dt>
-                    <dd className="mt-1 text-[13.5px] font-bold text-heading">
-                      {selected.taskOwners.length ? selected.taskOwners.join(", ") : "No task owner"}
-                    </dd>
-                    <p className="mt-0.5 text-[11.5px] text-subtle">
-                      {selected.taskCount
-                        ? `${selected.taskCount} linked task${selected.taskCount === 1 ? "" : "s"}`
-                        : "No linked task yet"}
-                    </p>
                   </div>
 
                   <div className="rounded-lg border border-border bg-sunken/50 px-3 py-2.5">
@@ -1156,70 +1142,7 @@ export function MilestoneTracker({
                 </dl>
 
                 {/* Two-Column Body: Linked Tasks & Required Inputs */}
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                  {/* Linked Stage Tasks */}
-                  <div className="rounded-xl border border-border bg-surface p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-                      <span className="inline-flex flex-wrap items-center gap-2 text-[13px] font-bold text-heading">
-                        <span>Linked stage tasks ({selected.taskCount})</span>
-                        {p.tasks && p.tasks.length > 0 && (() => {
-                          const doneTasks = p.tasks.filter((t) => /done|closed|complete/i.test(t.status)).length;
-                          const allDone = doneTasks === p.tasks.length;
-                          return (
-                            <span
-                              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                allDone
-                                  ? "border-success-border bg-success-soft text-success-text"
-                                  : "border-warning-border bg-warning-soft text-warning-text"
-                              }`}
-                            >
-                              {allDone ? `${doneTasks}/${p.tasks.length} done` : `${p.tasks.length - doneTasks} open`}
-                            </span>
-                          );
-                        })()}
-                      </span>
-                      {p.taskHref && (
-                        <Link
-                          href={p.taskHref}
-                          className="inline-flex items-center gap-1 text-[12px] font-semibold text-primary hover:underline"
-                        >
-                          Open primary task <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                        </Link>
-                      )}
-                    </div>
-
-                    {p.tasks && p.tasks.length > 0 ? (
-                      <ul className="divide-y divide-border">
-                        {p.tasks.map((t) => (
-                          <li key={t.id} className="flex items-center justify-between gap-2.5 py-2.5">
-                            <div className="min-w-0">
-                              <Link
-                                href={`/liaison/tasks/${t.id}`}
-                                className="block truncate text-[13px] font-semibold text-heading hover:text-primary hover:underline"
-                              >
-                                T-{t.taskNo} · {t.title}
-                              </Link>
-                              <p className="mt-0.5 truncate text-[12px] text-subtle">
-                                Task owner: <strong className="text-foreground">{t.ownerName || "Unassigned"}</strong>
-                                {t.dueDate ? ` · Due ${t.dueDate}` : ""}
-                              </p>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-md px-2.5 py-0.5 text-[11.5px] font-semibold border`}
-                              style={statusBadgeStyle(t.status)}
-                            >
-                              {t.status}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="py-3 text-[12.5px] text-muted">
-                        No tasks linked to this stage yet. Jump to stage actions above to assign or add a task.
-                      </p>
-                    )}
-                  </div>
-
+                <div className="grid grid-cols-1 gap-4">
                   {/* Required Inputs / Exit Checklist */}
                   <div className="rounded-xl border border-border bg-surface p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">

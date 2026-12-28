@@ -81,6 +81,7 @@ import {
   STAGE_STATUSES,
   TASK_FIELD_LABELS,
   TASK_STATUSES,
+  LIAISON_TASKS_ENABLED,
   TASK_TYPES,
   nextRepeatDate,
   stageHealth,
@@ -1127,6 +1128,7 @@ async function notifyLiaison(userIds: (string | null | undefined)[], actorId: st
 }
 
 export async function createLiaisonTask(input: TaskInput): Promise<Result<{ id: string; task_no: number }>> {
+  if (!LIAISON_TASKS_ENABLED) return fail("Liaison tasks were removed. Track the work on the milestone's stages.");
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_TASK_CREATE")) return fail("Your role cannot add tasks.");
@@ -2768,7 +2770,7 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
     if (row.needs_approval && row.approver_id) {
       await sendStageForApproval(ctx, kase, row.id, row.approver_id, row.name, false);
       audit.push({ entity_type: "stage", entity_id: row.id, case_id: caseId, action: "Sent for approval", field_label: `Stage ${seq}: ${row.name}`, new_display: "Waiting for approval" });
-    } else {
+    } else if (LIAISON_TASKS_ENABLED) {
       const made = await createStageTask(ctx, kase, { ...row, plan_status: null }, await readSettings());
       if (typeof made !== "string") audit.push({ entity_type: "stage", entity_id: row.id, case_id: caseId, action: "Task made", field_label: `Stage ${seq}: ${row.name}`, new_display: `T-${made.task_no}` });
     }
@@ -6961,6 +6963,10 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       sent += 1;
       continue;
     }
+    if (!LIAISON_TASKS_ENABLED) {
+      if (st.plan_status) await supabaseAdmin.from("liaison_case_stages").update({ plan_status: null }).eq("id", st.id);
+      continue;
+    }
     const made = await createStageTask(ctx, kase, { ...st, plan_status: null }, settings);
     if (typeof made === "string") problems.push(`Stage ${st.seq}: ${made}`);
     else {
@@ -7021,7 +7027,7 @@ export async function decideLiaisonStagePlan(stageId: string, approve: boolean, 
   const label = `Stage ${st.seq}: ${st.name}`;
   await writeAudit(ctx, [{ entity_type: "stage", entity_id: stageId, case_id: c.id, action: approve ? "Stage approved to start" : "Stage sent back", field_label: label, old_display: "Waiting for approval", new_display: approve ? "Approved" : "Sent back", reason: why || null }]);
   let taskNo: number | null = null;
-  if (approve) {
+  if (approve && LIAISON_TASKS_ENABLED) {
     const made = await createStageTask(ctx, c, { ...st, plan_status: "Approved" } as StageRow, await readSettings());
     if (typeof made === "string") return fail(`Approved, but the task was not made: ${made}`);
     taskNo = made.task_no;
@@ -7032,7 +7038,7 @@ export async function decideLiaisonStagePlan(stageId: string, approve: boolean, 
     [c.owner_id, c.created_by, st.owner_id],
     ctx.userId,
     approve ? `Stage approved: ${c.case_no}` : `Stage sent back: ${c.case_no}`,
-    approve ? `${ctx.name} approved "${st.name}". Its task T-${taskNo} is made.` : `${ctx.name} sent back "${st.name}". Reason: ${why}`,
+    approve ? `${ctx.name} approved "${st.name}".${taskNo ? ` Its task T-${taskNo} is made.` : " It can start now."}` : `${ctx.name} sent back "${st.name}". Reason: ${why}`,
     approve ? `/liaison/cases/${c.id}` : `/liaison/milestones/${c.id}/edit`,
     approve ? "LIAISON_TASK_UPDATED" : "LIAISON_APPROVAL_NEEDED"
   );

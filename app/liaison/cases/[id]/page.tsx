@@ -12,7 +12,7 @@ import { addDays, buildTracker } from "@/lib/liaison/tracker";
 import { MoreMenu } from "@/components/liaison/MoreMenu";
 import { todayIST } from "@/lib/utils/date-utils";
 import { CaseTimeline } from "@/components/liaison/CaseTimeline";
-import { projectHolidays } from "@/lib/liaison/constants";
+import { LIAISON_TASKS_ENABLED, projectHolidays } from "@/lib/liaison/constants";
 import { getCaseRegisters, getLiaisonCase, getLiaisonContext, getLiaisonLookups, getLiaisonSettings } from "@/lib/actions/liaison";
 import { CaseRegisters, ExportCaseButton, type RegisterLookups } from "@/components/liaison/CaseRegisters";
 
@@ -30,7 +30,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const c = d.case;
   // Days off for this milestone: its project's region's holidays count too.
   const calendar = settings.success ? { weekly_off: settings.data.weekly_off, holidays: projectHolidays(settings.data, c.project_id) } : undefined;
-  const canAddTask = ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
+  const canAddTask = LIAISON_TASKS_ENABLED && ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
   const done = d.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
   const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
   const openTasks = d.tasks.filter((t) => t.status !== "Done");

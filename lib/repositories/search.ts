@@ -106,7 +106,6 @@ const MODULE_PAGES: Record<string, ModulePageDef[]> = {
   LIAISON: [
     { id: "pg-lia-home", title: "Liaison tracker home", code: "PAGE", url: "/liaison", keywords: "liaison dashboard tracker overview" },
     { id: "pg-lia-mil", title: "Liaison milestones & cases", code: "PAGE", url: "/liaison/milestones", keywords: "milestones cases stages routes" },
-    { id: "pg-lia-tsk", title: "Liaison tasks", code: "PAGE", url: "/liaison/tasks", keywords: "tasks assignments authorities" },
     { id: "pg-lia-dt", title: "Daily tracker", code: "PAGE", url: "/liaison/daily-tracker", keywords: "daily tracker half day work logs" },
     { id: "pg-lia-perf", title: "User performance & timeline", code: "PAGE", url: "/liaison/performance", keywords: "performance timeline scorecard officer" },
     { id: "pg-lia-app", title: "Liaison approvals", code: "PAGE", url: "/liaison/approvals", keywords: "approvals extensions" },

@@ -179,18 +179,6 @@ const liaisonManifest: ModuleManifest = {
           },
         },
         {
-          code: "LIAISON_TASKS",
-          name: "Tasks, checklist, comments and task audit log",
-          routePath: "/liaison/tasks",
-          actions: {
-            view: ["LIAISON_VIEW"],
-            create: ["LIAISON_TASK_CREATE"],
-            edit: ["LIAISON_TASK_EDIT"],
-            delete: ["LIAISON_TASK_DELETE"],
-            approve: ["LIAISON_TASK_APPROVE"],
-          },
-        },
-        {
           code: "LIAISON_DAILY_TRACKER",
           name: "Daily work tracker and due date extensions",
           routePath: "/liaison/daily-tracker",

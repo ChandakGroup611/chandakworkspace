@@ -141,31 +141,11 @@ const STEPS: Step[] = [
     ],
   },
   {
-    id: "tasks",
-    title: "Plan and finish tasks",
-    purpose: "Tasks are the visits, letters, follow-ups and payments people actually do.",
-    who: "Executive and manager",
-    links: [
-      { label: "Open Tasks", href: "/liaison/tasks" },
-      { label: "Add a task", href: "/liaison/tasks/new" },
-    ],
-    how: [
-      "Select Add task to this stage on the milestone, or New task on the Tasks page.",
-      "Basic information: title, type and priority. Where it belongs: project, milestone, stage and authority. People: owner, reviewer, co-owners and watchers.",
-      "Schedule: start, due date, reminder, repeat (daily, weekly, every 2 weeks or monthly) and Depends on another task.",
-      "Checklist and documents: add the items to tick off.",
-      "On the task, use Start work, Waiting on authority, On hold and Done. Post an update after each visit or call.",
-      "A task that depends on another cannot be done until that one is done. When the last task on a stage is done, you are asked whether to mark the stage done too.",
-      "A repeating task creates the next one when it is done. Monthly tasks keep the month end, for example 31 Dec then 31 Jan.",
-      "Switch between List, Board and Calendar. Export to Excel gives the filtered list.",
-    ],
-  },
-  {
     id: "approvals",
     title: "Approve or reject",
     purpose: "Work marked for approval cannot be done until someone signs it off.",
     who: "Reviewer or manager",
-    links: [{ label: "Open Tasks", href: "/liaison/tasks" }],
+    links: [{ label: "Open approvals", href: "/liaison/approvals" }],
     how: [
       "Tick Needs internal approval on the task and choose a reviewer.",
       "The reviewer opens the task and selects Approve, or Reject with a reason.",

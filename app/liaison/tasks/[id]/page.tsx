@@ -1,19 +1,15 @@
-import React from "react";
-import { ErrorState } from "@/components/ui/feedback/States";
-import { TaskRecord } from "@/components/liaison/TaskRecord";
-import { getLiaisonTask } from "@/lib/actions/liaison";
+import { redirect } from "next/navigation";
+
+// Liaison tasks were removed (28 Dec 2026): work is tracked on milestones and their stages.
+import { supabaseAdmin } from "@/lib/supabase/service_role";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+/** An old task link opens the milestone the task belonged to. */
+export default async function LiaisonTaskRemoved({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const res = await getLiaisonTask(id);
-  return { title: res.success ? `T-${res.data.task.task_no} ${res.data.task.title} · Chandak Workspace` : "Task · Chandak Workspace" };
-}
-
-export default async function LiaisonTaskPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const res = await getLiaisonTask(id);
-  if (!res.success) return <ErrorState title="Couldn't open this task" message={res.error} />;
-  return <TaskRecord detail={res.data} />;
+  const { data } = /^[0-9a-f-]{36}$/i.test(id)
+    ? await supabaseAdmin.from("liaison_tasks").select("case_id").eq("id", id).maybeSingle()
+    : { data: null };
+  redirect(data?.case_id ? `/liaison/cases/${data.case_id}` : "/liaison/milestones");
 }

@@ -13,6 +13,9 @@ export const TASK_TYPES = [
   "Other",
 ] as const;
 
+/** Liaison tasks were removed (28 Dec 2026). Stages no longer make tasks and no new task can be added. */
+export const LIAISON_TASKS_ENABLED = false;
+
 export const TASK_STATUSES = ["Open", "In progress", "Waiting on authority", "On hold", "Done"] as const;
 export const PRIORITIES = ["High", "Medium", "Low"] as const;
 export const CASE_STATUSES = ["Open", "Waiting on authority", "On hold", "Closed", "Dropped"] as const;

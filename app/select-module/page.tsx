@@ -115,7 +115,6 @@ const SHORTCUTS: Record<string, { label: string; href: string; icon: React.Eleme
     { label: "Home", href: "/hod-meet", icon: BarChart3 },
   ],
   LIAISON: [
-    { label: "Tasks", href: "/liaison/tasks", icon: FileText },
     { label: "Cases", href: "/liaison/cases", icon: BookOpen },
     { label: "Masters", href: "/liaison/masters", icon: Repeat },
     { label: "Home", href: "/liaison", icon: BarChart3 },

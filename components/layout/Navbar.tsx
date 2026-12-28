@@ -64,7 +64,6 @@ const MODULE_SEARCH_META: Record<string, { label: string; placeholder: string; q
     quickActions: [
       { id: "lia-home", label: "Liaison overview", href: "/liaison", icon: Compass },
       { id: "lia-mil", label: "Milestones & cases", href: "/liaison/milestones", icon: FolderPlus },
-      { id: "lia-tsk", label: "Liaison tasks", href: "/liaison/tasks", icon: CheckSquare },
       { id: "lia-dt", label: "Daily tracker", href: "/liaison/daily-tracker", icon: ClipboardList },
     ],
   },
