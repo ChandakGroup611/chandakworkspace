@@ -115,15 +115,15 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
   const caseIds = Array.from(new Set((tasks || []).map((t) => t.case_id).filter(Boolean).map(String)));
   const [mgrUsersRes, taskCasesRes] = await Promise.all([
     ownerIds.length
-      ? supabaseAdmin.from("user_master").select("id, reporting_manager_id").in("id", ownerIds)
-      : Promise.resolve({ data: [] as { id: string; reporting_manager_id: string | null }[] }),
+      ? supabaseAdmin.from("user_master").select("id, manager_id").in("id", ownerIds)
+      : Promise.resolve({ data: [] as { id: string; manager_id: string | null }[] }),
     caseIds.length
       ? supabaseAdmin.from("liaison_cases").select("id, owner_id, manager_id").in("id", caseIds)
       : Promise.resolve({ data: [] as { id: string; owner_id: string | null; manager_id: string | null }[] }),
   ]);
   const reportingMgrByOwner = new Map<string, string>();
   for (const u of mgrUsersRes.data || []) {
-    if (u.id && u.reporting_manager_id) reportingMgrByOwner.set(String(u.id), String(u.reporting_manager_id));
+    if (u.id && u.manager_id) reportingMgrByOwner.set(String(u.id), String(u.manager_id));
   }
   const caseOwnerById = new Map<string, { owner_id: string | null; manager_id: string | null }>();
   for (const c of taskCasesRes.data || []) {

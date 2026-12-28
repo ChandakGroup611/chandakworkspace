@@ -143,9 +143,9 @@ export async function getPointDetail(pointId: string): Promise<PointDetail | nul
         .eq("point_id", pointId),
       supabaseAdmin
         .from("meet_pre_updates")
-        .select("id, created_at, progress_proposed, text, user:user_master(full_name)")
+        .select("id, created_at:submitted_at, progress_proposed, text, user:user_master(full_name)")
         .eq("point_id", pointId)
-        .order("created_at", { ascending: false })
+        .order("submitted_at", { ascending: false })
         .limit(50),
       supabaseAdmin
         .from("meet_activity_log")

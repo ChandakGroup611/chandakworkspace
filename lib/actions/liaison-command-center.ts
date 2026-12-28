@@ -257,7 +257,7 @@ export async function getLiaisonCommandCenterData(
       .maybeSingle(),
     supabaseAdmin
       .from("user_module_access")
-      .select("user_id, role_id, scope")
+      .select("user_id, role_code, scope")
       .eq("module_code", "LIAISON"),
   ]);
 
@@ -270,7 +270,7 @@ export async function getLiaisonCommandCenterData(
   const [stagesRes, lettersRes] = await Promise.all([
     supabaseAdmin
       .from("liaison_case_stages")
-      .select("id, case_id, seq, name, status, authority_id, planned_start, planned_end, actual_end, created_at")
+      .select("id, case_id, seq, name, status, authority_id, planned_start, planned_end, actual_end, updated_at")
       .in("case_id", inCases)
       .order("seq", { ascending: true }),
     supabaseAdmin
@@ -448,7 +448,7 @@ export async function getLiaisonCommandCenterData(
     const overdue = rows.filter((s) => s.planned_end && String(s.planned_end) < today).length;
     const avgWait = rows.length
       ? Math.round(
-          rows.reduce((sum, s) => sum + Math.max(0, diffDaysIso(String(s.planned_start || s.created_at || today), today)), 0) /
+          rows.reduce((sum, s) => sum + Math.max(0, diffDaysIso(String(s.planned_start || s.updated_at || today), today)), 0) /
             rows.length
         )
       : 0;
