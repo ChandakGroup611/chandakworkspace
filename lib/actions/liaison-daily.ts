@@ -360,6 +360,12 @@ export async function archiveLiaisonStatusMaster(id: string): Promise<Result<{ i
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
+  const { data: row } = await supabaseAdmin
+    .from("liaison_task_statuses")
+    .select("is_default")
+    .eq("id", id)
+    .maybeSingle();
+  if (row?.is_default) return fail("Mark another status as default before archiving this one.");
   const { count } = await supabaseAdmin
     .from("liaison_tasks")
     .select("id", { count: "exact", head: true })
@@ -466,6 +472,12 @@ export async function archiveLiaisonPriorityMaster(id: string): Promise<Result<{
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
+  const { data: row } = await supabaseAdmin
+    .from("liaison_task_priorities")
+    .select("is_default")
+    .eq("id", id)
+    .maybeSingle();
+  if (row?.is_default) return fail("Mark another priority as default before archiving this one.");
   const { count } = await supabaseAdmin
     .from("liaison_tasks")
     .select("id", { count: "exact", head: true })

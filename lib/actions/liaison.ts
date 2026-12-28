@@ -29,6 +29,11 @@ import {
   type PackStageDraft,
 } from "@/lib/liaison/project-pack";
 import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
+import {
+  getDefaultLiaisonPriorityName,
+  getDefaultLiaisonStatusName,
+  isValidLiaisonMasterStatus,
+} from "@/lib/liaison/masters";
 import { parseSessionNotes, formatSessionCell } from "@/lib/liaison/session-notes";
 import { processStageBoundaryGovernance } from "@/lib/liaison/extension-workflow";
 import {
@@ -2103,9 +2108,9 @@ export async function replanLiaisonCase(id: string, reason: string): Promise<Res
 export async function updateLiaisonCaseStatus(id: string, status: string, reason?: string): Promise<Result<{ id: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!(CASE_STATUSES as readonly string[]).includes(status)) return fail("Choose a status.");
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("project_id, status").eq("id", id).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, c.project_id)) return fail("This milestone was not found.");
+  if (status !== c.status && !(await isValidLiaisonMasterStatus(status))) return fail("Choose an active status from Masters.");
   if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: c.project_id }))) return fail("Your role cannot change milestones.");
   const closing = status === "Closed" || status === "Dropped";
   if (closing && !(await canLiaison(ctx.userId, "LIAISON_APPROVE", { project_id: c.project_id }))) return fail("Only someone who can approve may close or drop a milestone.");
@@ -2347,7 +2352,7 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
     audit.push({ ...base, action: "Stage approved", field_label: label, old_display: "Waiting for approval", new_display: "Approved" });
   }
   if (patch.status !== undefined && patch.status !== s.status) {
-    if (!(STAGE_STATUSES as readonly string[]).includes(patch.status)) return fail("Choose a stage status.");
+    if (!(await isValidLiaisonMasterStatus(patch.status))) return fail("Choose an active stage status from Masters.");
     if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_UPDATE", { project_id: kase.project_id }))) return fail("Your role cannot update stages.");
     if (patch.status === "Done" && needsApproval && !s.approved_at && !patch.approve) return fail("This stage needs approval before it can be marked done.");
     if (patch.status === "In progress" || patch.status === "Done" || patch.status === "Waiting on authority") {
@@ -7943,6 +7948,10 @@ export async function applyProjectPackTemplate(input: {
   const keyToCreatedId = new Map<string, string>();
   const createdIds: string[] = [];
   let stageCount = 0;
+  const [defaultStatus, defaultPriority] = await Promise.all([
+    getDefaultLiaisonStatusName(),
+    getDefaultLiaisonPriorityName(),
+  ]);
 
   for (const m of ordered) {
     const title = (m.title || "").trim();
@@ -7971,9 +7980,9 @@ export async function applyProjectPackTemplate(input: {
         start_date: m.planned_start,
         target_date: m.planned_end,
         end_date: m.planned_end,
-        status: "Open",
+        status: defaultStatus,
         approval_status: "DRAFT",
-        priority: m.priority || "Medium",
+        priority: m.priority || defaultPriority,
         created_by: ctx.userId,
       })
       .select("id")
@@ -8000,7 +8009,7 @@ export async function applyProjectPackTemplate(input: {
           needs_approval: Boolean(st.needs_approval),
           owner_id: st.owner_id || m.owner_id || ctx.userId,
           approver_id: st.needs_approval ? st.approver_id || null : null,
-          status: "Not started",
+          status: defaultStatus,
         }))
       );
       if (stErr) return fail(stErr.message);

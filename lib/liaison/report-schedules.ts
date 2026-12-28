@@ -7,6 +7,7 @@ import { escapeHtml } from "@/lib/email/email-renderer";
 import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/components/liaison/statusColors";
 import { computeDateSla, computeWorkloadBand, type SlaHealthLabel, type WorkloadBand } from "@/lib/liaison/constants";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
+import { getLiaisonMasterStatuses, type LiaisonActiveStatus } from "@/lib/liaison/masters";
 import { isCorporateEmailDomain } from "@/lib/email/recipient-policy";
 
 /*
@@ -1174,6 +1175,8 @@ export interface ReportSnapshot {
   daily_activities?: SnapshotDailyActivity[];
   /** Milestones list rows, as the app's Milestones page shows them. */
   rows?: CaseRow[];
+  /** Active statuses from liaison_task_statuses master. */
+  master_statuses?: LiaisonActiveStatus[];
   view?: LinkView;
 }
 
@@ -1348,6 +1351,8 @@ export async function readSnapshot(token: string): Promise<ReportSnapshot | null
   const { data } = await supabaseAdmin.from("core_module_settings").select("value_json").eq("module_key", SNAPSHOT_MODULE).eq("key", token).maybeSingle();
   const snap = (data?.value_json || null) as ReportSnapshot | null;
   if (!snap || !snap.expires_at || Date.parse(snap.expires_at) < Date.now()) return null;
+  // Always hydrate active statuses from Masters so archived statuses never linger on shared links.
+  snap.master_statuses = await getLiaisonMasterStatuses();
   return snap;
 }
 

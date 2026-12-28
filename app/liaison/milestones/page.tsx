@@ -8,7 +8,7 @@ import { QuickFilters } from "@/components/liaison/TaskViews";
 import { MilestoneCloneClient } from "@/components/liaison/MilestoneCloneClient";
 import ListFilters from "@/components/meet/lists/ListFilters";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
-import { CASE_STATUSES } from "@/lib/liaison/constants";
+import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
 import { getMilestoneExtensionInfo, isMilestoneApprovedActive, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
 import { todayIST } from "@/lib/utils/date-utils";
 
@@ -17,7 +17,12 @@ export const metadata = { title: "Milestones · Liaison · Chandak Workspace" };
 
 export default async function LiaisonMilestonesPage({ searchParams }: { searchParams: Promise<{ new?: string; project?: string; status?: string; approval?: string; behind?: string; extended?: string; with?: string; q?: string }> }) {
   const sp = await searchParams;
-  const [ctx, res, lookups] = await Promise.all([getLiaisonContext(), listLiaisonCases(), getLiaisonLookups()]);
+  const [ctx, res, lookups, masterStatuses] = await Promise.all([
+    getLiaisonContext(),
+    listLiaisonCases(),
+    getLiaisonLookups(),
+    getLiaisonMasterStatuses(),
+  ]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   if (!res.success) return <ErrorState message={res.error} />;
   const canCreate = ctx.data.permissions.includes("LIAISON_CASE_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
@@ -65,7 +70,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         search={sp.q}
         searchPlaceholder="Search milestone number or title"
         fields={[
-          { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...CASE_STATUSES.map((s) => ({ id: s, label: s }))] },
+          { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...masterStatuses.map((s) => ({ id: s.name, label: s.name }))] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
           { name: "behind", label: "Plan", type: "select", value: sp.behind, anyLabel: "On plan or behind", options: [{ id: "1", label: "Behind plan" }] },
           { name: "extended", label: "Extended", type: "select", value: sp.extended, anyLabel: "All milestones", options: [{ id: "1", label: "Extended only" }] },

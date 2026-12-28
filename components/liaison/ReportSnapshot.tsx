@@ -288,21 +288,67 @@ export function LiaisonReportSnapshot({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [snapshot]);
 
+  // Derive active status pills dynamically from liaison_task_statuses master (+ calculated Delayed).
+  const activeStatuses = useMemo<{ key: string; label: string; iconKey: StatusKey; category: string }[]>(() => {
+    const ms = snapshot?.master_statuses || [];
+    const list: { key: string; label: string; iconKey: StatusKey; category: string }[] =
+      ms.length > 0
+        ? ms.map((s) => ({
+            key: s.name.trim().toLowerCase(),
+            label: s.name,
+            iconKey: normalizeStatusKey(s.name),
+            category: s.category || "Open",
+          }))
+        : STATUS_META.filter((s) => s.key !== "late").map((s) => ({
+            key: s.label.toLowerCase(),
+            label: s.label,
+            iconKey: s.key,
+            category: s.key === "done" ? "Done" : "Open",
+          }));
+    if (!list.some((s) => s.key === "delayed")) {
+      list.push({ key: "delayed", label: "Delayed", iconKey: "late", category: "Delayed" });
+    }
+    return list;
+  }, [snapshot]);
+
+  const defaultMasterStatus = useMemo(() => {
+    const ms = snapshot?.master_statuses || [];
+    return ms.find((s) => s.is_default) || ms[0] || null;
+  }, [snapshot]);
+
+  const mapRowStatus = (raw: string | null | undefined, plannedEnd: string | null | undefined, asOf: string) => {
+    const clean = String(raw || "").trim();
+    const match = activeStatuses.find((s) => s.key === clean.toLowerCase());
+    const resolved = match || (defaultMasterStatus ? activeStatuses.find((s) => s.label === defaultMasterStatus.name) : null);
+    const baseIcon = resolved ? resolved.iconKey : normalizeStatusKey(clean);
+    const baseLabel = resolved ? resolved.label : clean || "Not Started";
+    const baseKey = resolved ? resolved.key : baseLabel.toLowerCase();
+    const isDone = resolved?.category === "Done" || baseIcon === "done";
+    if (!isDone && plannedEnd && /^\d{4}-\d{2}-\d{2}/.test(plannedEnd)) {
+      const lateDays = diffDays(plannedEnd, asOf);
+      if (lateDays > 0) {
+        return { key: "delayed", iconKey: "late" as StatusKey, label: "Delayed", lateDays };
+      }
+    }
+    return { key: baseKey, iconKey: baseIcon, label: baseLabel, lateDays: 0 };
+  };
+
   const enrichedTimelines = useMemo(() => {
     if (!snapshot) return [];
     return snapshot.timelines.map((t) => {
       const start = t.start_date || t.stages.map((s) => s.planned_start).find(Boolean) || snapshot.as_of;
       const end = t.target_date || t.stages.map((s) => s.planned_end).filter(Boolean).slice(-1)[0] || start;
-      const disp = resolveDisplayStatus(t.status, end, snapshot.as_of);
+      const disp = mapRowStatus(t.status, end, snapshot.as_of);
       const stages = t.stages.map((st) => {
         const sStart = st.planned_start || start;
         const sEnd = st.planned_end || st.actual_end || sStart;
-        const sDisp = resolveDisplayStatus(st.status, sEnd, snapshot.as_of);
+        const sDisp = mapRowStatus(st.status, sEnd, snapshot.as_of);
         return { ...st, sStart, sEnd, disp: sDisp };
       });
       return { ...t, start, end, disp, stages };
     });
-  }, [snapshot]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, activeStatuses, defaultMasterStatus]);
 
   const timelineLookup = useMemo(() => {
     const byCase = new Map<string, { start: string; end: string; stages: Map<string, { start: string; end: string }> }>();
@@ -320,28 +366,31 @@ export function LiaisonReportSnapshot({
   const summary = useMemo(() => {
     const ref = snapshot?.as_of || "";
     const pastEnd = enrichedTimelines
-      .filter((t) => t.disp.key === "late")
+      .filter((t) => t.disp.iconKey === "late")
       .sort((a, b) => b.disp.lateDays - a.disp.lateDays);
     const underWay = enrichedTimelines
-      .filter((t) => t.disp.key !== "done" && t.disp.key !== "late" && t.start <= ref && t.end >= ref)
+      .filter((t) => t.disp.iconKey !== "done" && t.disp.iconKey !== "late" && t.start <= ref && t.end >= ref)
       .sort((a, b) => a.end.localeCompare(b.end));
     const toBegin = enrichedTimelines
-      .filter((t) => t.disp.key !== "done" && t.start > ref)
+      .filter((t) => t.disp.iconKey !== "done" && t.start > ref)
       .sort((a, b) => a.start.localeCompare(b.start));
     return { pastEnd, underWay, toBegin };
   }, [enrichedTimelines, snapshot]);
 
   // Status counts dynamically follow active Project / Milestone / Owner filters (excluding status filter itself).
   const statusCounts = useMemo(() => {
-    const counts: Record<StatusKey, number> = { ns: 0, open: 0, prog: 0, rev: 0, hold: 0, late: 0, done: 0 };
+    const counts: Record<string, number> = {};
+    for (const s of activeStatuses) counts[s.key] = 0;
     if (tab === "timeline") {
       for (const t of enrichedTimelines) {
         if (selProjects.length > 0 && !selProjects.includes(t.project_name)) continue;
         if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) continue;
         if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) continue;
-        counts[t.disp.key] += 1;
+        counts[t.disp.key] = (counts[t.disp.key] || 0) + 1;
         for (const st of t.stages) {
-          if (st.disp.key === "ns") counts.ns += 1;
+          if (st.disp.iconKey === "ns") {
+            counts[st.disp.key] = (counts[st.disp.key] || 0) + 1;
+          }
         }
       }
     } else {
@@ -349,12 +398,13 @@ export function LiaisonReportSnapshot({
         if (selProjects.length > 0 && !selProjects.includes(a.project_name)) continue;
         if (selMilestones.length > 0 && !selMilestones.includes(a.case_no)) continue;
         if (selOwners.length > 0 && !selOwners.includes(a.user_name)) continue;
-        const k = normalizeStatusKey(a.stage_status || a.case_status);
-        counts[k] += 1;
+        const d = mapRowStatus(a.stage_status || a.case_status, null, snapshot?.as_of || "");
+        counts[d.key] = (counts[d.key] || 0) + 1;
       }
     }
     return counts;
-  }, [enrichedTimelines, snapshot, tab, selProjects, selMilestones, selOwners]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enrichedTimelines, snapshot, tab, selProjects, selMilestones, selOwners, activeStatuses, defaultMasterStatus]);
 
   const filteredTimelines = useMemo(() => {
     if (!snapshot) return [];
@@ -385,8 +435,8 @@ export function LiaisonReportSnapshot({
       if (selMilestones.length > 0 && !selMilestones.includes(a.case_no)) return false;
       if (selOwners.length > 0 && !selOwners.includes(a.user_name)) return false;
       if (selStatuses.length > 0) {
-        const k = normalizeStatusKey(a.stage_status || a.case_status);
-        if (!selStatuses.includes(k)) return false;
+        const d = mapRowStatus(a.stage_status || a.case_status, null, ref);
+        if (!selStatuses.includes(d.key)) return false;
       }
       if (selSessions.length > 0) {
         const hasMatch =
@@ -456,7 +506,7 @@ export function LiaisonReportSnapshot({
     };
   }, [tab, todayPct, filteredTimelines.length, collapsedIds]);
 
-  const toggleStatusPill = (k: StatusKey) => {
+  const toggleStatusPill = (k: string) => {
     setSelStatuses((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   };
 
@@ -497,9 +547,10 @@ export function LiaisonReportSnapshot({
     for (const m of selMilestones) list.push({ key: `m-${m}`, label: m, remove: () => setSelMilestones((x) => x.filter((v) => v !== m)) });
     for (const o of selOwners) list.push({ key: `o-${o}`, label: o, remove: () => setSelOwners((x) => x.filter((v) => v !== o)) });
     for (const s of selStatuses) {
+      const meta = activeStatuses.find((x) => x.key === s);
       list.push({
         key: `s-${s}`,
-        label: STATUS_LABEL_BY_KEY[s as StatusKey] || s,
+        label: meta?.label || STATUS_LABEL_BY_KEY[s as StatusKey] || s,
         remove: () => setSelStatuses((x) => x.filter((v) => v !== s)),
       });
     }
@@ -508,7 +559,7 @@ export function LiaisonReportSnapshot({
       list.push({ key: `ss-${ss}`, label: sessMap[ss] || ss, remove: () => setSelSessions((x) => x.filter((v) => v !== ss)) });
     }
     return list;
-  }, [selProjects, selMilestones, selOwners, selStatuses, selSessions]);
+  }, [selProjects, selMilestones, selOwners, selStatuses, selSessions, activeStatuses]);
 
   if (!snapshot) {
     return (
@@ -716,7 +767,7 @@ export function LiaisonReportSnapshot({
             id="status"
             nounPlural="statuses"
             allLabel="All statuses"
-            options={STATUS_META.map((s) => ({ value: s.key, label: s.label, iconKey: s.key }))}
+            options={activeStatuses.map((s) => ({ value: s.key, label: s.label, iconKey: s.iconKey }))}
             selected={selStatuses}
             openId={openFilter}
             onToggleOpen={setOpenFilter}
@@ -755,21 +806,21 @@ export function LiaisonReportSnapshot({
           </div>
         )}
 
-        {/* 7. Status row */}
+        {/* 7. Status row (driven dynamically from liaison_task_statuses master + Delayed) */}
         <div className="mt-status-row" aria-label="Filter by status">
-          {STATUS_META.map((s) => {
+          {activeStatuses.map((s) => {
             const active = selStatuses.includes(s.key);
             return (
               <button
                 key={s.key}
                 type="button"
                 aria-pressed={active}
-                className={`mt-pill mt-pill-btn mt-p-${s.key} ${active ? "is-selected" : ""}`}
+                className={`mt-pill mt-pill-btn mt-p-${s.iconKey} ${active ? "is-selected" : ""}`}
                 onClick={() => toggleStatusPill(s.key)}
               >
-                <StatusIcon k={s.key} />
+                <StatusIcon k={s.iconKey} />
                 <span>{s.label}</span>
-                <span className="mt-pill-count">{statusCounts[s.key]}</span>
+                <span className="mt-pill-count">{statusCounts[s.key] || 0}</span>
               </button>
             );
           })}
@@ -901,8 +952,8 @@ export function LiaisonReportSnapshot({
                             </td>
                             <td>
                               <div className="mt-status-cell">
-                                <span className={`mt-pill mt-p-${t.disp.key}`}>
-                                  <StatusIcon k={t.disp.key} />
+                                <span className={`mt-pill mt-p-${t.disp.iconKey}`}>
+                                  <StatusIcon k={t.disp.iconKey} />
                                   {t.disp.label}
                                 </span>
                                 {t.disp.lateDays > 0 && (
@@ -914,7 +965,7 @@ export function LiaisonReportSnapshot({
                               <div className="mt-track-box">
                                 <div className="mt-track">
                                   <div
-                                    className={`mt-bar ${t.disp.key === "late" ? "is-late" : ""}`}
+                                    className={`mt-bar ${t.disp.iconKey === "late" ? "is-late" : ""}`}
                                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                                     title={`${t.case_no}: ${fmtDate(t.start)} – ${fmtDate(t.end)}`}
                                   />
@@ -944,8 +995,8 @@ export function LiaisonReportSnapshot({
                                   {fmtDate(st.sStart)} – {fmtDate(st.sEnd)}
                                 </td>
                                 <td>
-                                  <span className={`mt-pill mt-p-${st.disp.key}`}>
-                                    <StatusIcon k={st.disp.key} />
+                                  <span className={`mt-pill mt-p-${st.disp.iconKey}`}>
+                                    <StatusIcon k={st.disp.iconKey} />
                                     {st.disp.label}
                                   </span>
                                   {st.disp.lateDays > 0 && (
@@ -1014,7 +1065,7 @@ export function LiaisonReportSnapshot({
                       const tl = a.case_no ? timelineLookup.get(a.case_no) : undefined;
                       const stRange = a.stage_name && tl ? tl.stages.get(a.stage_name.toLowerCase()) : undefined;
                       const barRange = stRange || tl;
-                      const disp = resolveDisplayStatus(a.stage_status || a.case_status, barRange?.end, snapshot.as_of);
+                      const disp = mapRowStatus(a.stage_status || a.case_status, barRange?.end, snapshot.as_of);
                       const slaDisp = resolveDisplayStatus(a.sla_label, null, snapshot.as_of);
                       const bLeft = barRange
                         ? Math.max(0, Math.min(99, (diffDays(bounds.min, barRange.start) / bounds.span) * 100))
@@ -1045,8 +1096,8 @@ export function LiaisonReportSnapshot({
                             )}
                           </td>
                           <td>
-                            <span className={`mt-pill mt-p-${disp.key}`}>
-                              <StatusIcon k={disp.key} />
+                            <span className={`mt-pill mt-p-${disp.iconKey}`}>
+                              <StatusIcon k={disp.iconKey} />
                               {disp.label}
                             </span>
                             {disp.lateDays > 0 && <div className="mt-late-note">{disp.lateDays} days late</div>}
@@ -1056,7 +1107,7 @@ export function LiaisonReportSnapshot({
                               <div className="mt-track-box" style={{ height: 34, minWidth: 110 }}>
                                 <div className={`mt-track ${a.stage_name ? "is-stage" : ""}`}>
                                   <div
-                                    className={`mt-bar ${a.stage_name ? "is-stage" : disp.key === "late" ? "is-late" : ""}`}
+                                    className={`mt-bar ${a.stage_name ? "is-stage" : disp.iconKey === "late" ? "is-late" : ""}`}
                                     style={{ left: `${bLeft}%`, width: `${bWidth}%` }}
                                     title={`${fmtDate(barRange.start)} – ${fmtDate(barRange.end)}`}
                                   />
