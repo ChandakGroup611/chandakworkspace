@@ -1,25 +1,29 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { ArrowLeft, BarChart3, ClipboardList, RotateCcw, Search } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight, Moon, Search, Sun } from "lucide-react";
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
-import { AppBadge } from "@/components/ui/AppBadge";
-import { AppButton } from "@/components/ui/AppButton";
+import "./report-snapshot.css";
 
 type Tab = "timeline" | "report";
 type RangeKey = "7d" | "30d" | "all";
+type ThemeMode = "light" | "dark";
+type StatusKey = "ns" | "open" | "prog" | "rev" | "hold" | "late" | "done";
 
-interface FilterSnapshot {
-  range: RangeKey;
-  search: string;
-  project: string;
-  milestone: string;
-  owner: string;
-  status: string;
-  session: string;
-}
+const STATUS_META: { key: StatusKey; label: string }[] = [
+  { key: "ns", label: "Not started" },
+  { key: "open", label: "Open" },
+  { key: "prog", label: "In progress" },
+  { key: "rev", label: "Under review" },
+  { key: "hold", label: "On hold" },
+  { key: "late", label: "Delayed" },
+  { key: "done", label: "Completed" },
+];
+
+const STATUS_LABEL_BY_KEY = Object.fromEntries(STATUS_META.map((s) => [s.key, s.label])) as Record<StatusKey, string>;
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 function fmtDate(iso: string | null | undefined): string {
   if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return "—";
   const m = Number(iso.slice(5, 7)) - 1;
@@ -40,28 +44,187 @@ function diffDays(a: string, b: string): number {
   );
 }
 
-function statusVariant(status: string): "success" | "warning" | "danger" | "info" | "accent" | "neutral" {
-  const s = status.toLowerCase();
-  if (s.includes("closed") || s.includes("done") || s.includes("completed") || s.includes("on time")) return "success";
-  if (s.includes("behind") || s.includes("late") || s.includes("breach") || s.includes("dropped")) return "danger";
-  if (s.includes("pending") || s.includes("waiting") || s.includes("hold") || s.includes("extended")) return "warning";
-  if (s.includes("progress")) return "accent";
-  return "info";
+function normalizeStatusKey(raw?: string | null): StatusKey {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "completed" || s === "complete" || s === "done" || s === "closed") return "done";
+  if (s.includes("hold")) return "hold";
+  if (s.includes("review") || s.includes("waiting")) return "rev";
+  if (s.includes("progress")) return "prog";
+  if (s.includes("not started")) return "ns";
+  if (s.includes("delay") || s.includes("late") || s.includes("behind") || s.includes("breach")) return "late";
+  return "open";
 }
 
-function SessionCell({ kind, note }: { kind: string | null; note: string | null }) {
-  if (!kind && !note) return <span className="text-muted">—</span>;
+function resolveDisplayStatus(raw: string | null | undefined, plannedEnd: string | null | undefined, asOf: string): {
+  key: StatusKey;
+  label: string;
+  lateDays: number;
+} {
+  const baseKey = normalizeStatusKey(raw);
+  if (baseKey !== "done" && plannedEnd && /^\d{4}-\d{2}-\d{2}/.test(plannedEnd)) {
+    const lateDays = diffDays(plannedEnd, asOf);
+    if (lateDays > 0) {
+      return { key: "late", label: "Delayed", lateDays };
+    }
+  }
+  return { key: baseKey, label: STATUS_LABEL_BY_KEY[baseKey], lateDays: 0 };
+}
+
+function StatusIcon({ k }: { k: StatusKey }) {
   return (
-    <div className="space-y-1">
-      {kind && (
-        <span className="inline-block rounded bg-accent-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">
-          {kind}
-        </span>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {k === "ns" ? (
+        <circle cx="12" cy="12" r="9.5" strokeDasharray="3.2 2.8" />
+      ) : (
+        <circle cx="12" cy="12" r="9.5" />
       )}
-      {note && <div className="whitespace-pre-wrap break-words text-[12px] text-foreground">{note}</div>}
+      {k === "open" && <path d="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z" fill="currentColor" stroke="none" />}
+      {k === "prog" && <path d="M12 6a6 6 0 0 1 0 12z" fill="currentColor" stroke="none" />}
+      {k === "rev" && <path d="M12 7v5l3.5 2" />}
+      {k === "hold" && <path d="M9.6 8.7v6.6M14.4 8.7v6.6" />}
+      {k === "late" && <path d="M12 7v5.6M12 16.4v.2" />}
+      {k === "done" && <path d="M7.8 12.4l2.9 2.9 5.6-6" />}
+    </svg>
+  );
+}
+
+function monthTicks(minIso: string, maxIso: string): { label: string; pct: number }[] {
+  const start = new Date(`${minIso.slice(0, 10)}T00:00:00Z`);
+  const end = new Date(`${maxIso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return [];
+  const totalMs = end.getTime() - start.getTime();
+  const cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+  const all: { label: string; pct: number }[] = [];
+  while (cur <= end) {
+    const pct = Math.max(0, Math.min(100, ((cur.getTime() - start.getTime()) / totalMs) * 100));
+    all.push({ label: `${SHORT_MONTHS[cur.getUTCMonth()]} ${String(cur.getUTCFullYear()).slice(2)}`, pct });
+    cur.setUTCMonth(cur.getUTCMonth() + 1);
+  }
+  const step = Math.max(1, Math.ceil(all.length / 5));
+  return all.filter((_, i) => i % step === 0);
+}
+
+function stageSummaryText(stages: { status: string }[]): string {
+  const n = stages.length;
+  if (n === 0) return "";
+  const doneCount = stages.filter((s) => normalizeStatusKey(s.status) === "done").length;
+  const startedCount = stages.filter((s) => normalizeStatusKey(s.status) !== "ns").length;
+  if (startedCount === 0) return `${n} ${n === 1 ? "stage" : "stages"}, none started`;
+  if (doneCount === n) return `${n} ${n === 1 ? "stage" : "stages"}, all completed`;
+  return `${n} ${n === 1 ? "stage" : "stages"}, ${doneCount} completed`;
+}
+
+function MultiFilter({
+  id,
+  nounPlural,
+  allLabel,
+  options,
+  selected,
+  openId,
+  onToggleOpen,
+  onChange,
+  renderIcon,
+}: {
+  id: string;
+  nounPlural: string;
+  allLabel: string;
+  options: { value: string; label: string; iconKey?: StatusKey }[];
+  selected: string[];
+  openId: string | null;
+  onToggleOpen: (id: string | null) => void;
+  onChange: (next: string[]) => void;
+  renderIcon?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const isOpen = openId === id;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onToggleOpen(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onToggleOpen(null);
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [isOpen, onToggleOpen]);
+
+  const btnText =
+    selected.length === 0
+      ? allLabel
+      : selected.length === 1
+        ? options.find((o) => o.value === selected[0])?.label || selected[0]
+        : `${selected.length} ${nounPlural}`;
+
+  const toggleVal = (val: string) => {
+    if (selected.includes(val)) onChange(selected.filter((x) => x !== val));
+    else onChange([...selected, val]);
+  };
+
+  return (
+    <div ref={ref} className="mt-ms">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        className={`mt-ms-btn ${selected.length > 0 ? "is-active" : ""}`}
+        onClick={() => onToggleOpen(isOpen ? null : id)}
+      >
+        <span className="mt-ms-val">{btnText}</span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {isOpen && (
+        <div className="mt-ms-panel" role="listbox" aria-multiselectable="true">
+          <div className="mt-ms-list">
+            {options.map((opt) => {
+              const checked = selected.includes(opt.value);
+              return (
+                <label key={opt.value} className="mt-ms-opt">
+                  <input type="checkbox" checked={checked} onChange={() => toggleVal(opt.value)} />
+                  {renderIcon && opt.iconKey && (
+                    <span style={{ color: `var(--s-${opt.iconKey})`, display: "inline-flex" }}>
+                      <StatusIcon k={opt.iconKey} />
+                    </span>
+                  )}
+                  <span>{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-ms-foot">
+            <button
+              type="button"
+              className="mt-ms-action"
+              onClick={() => onChange(options.map((o) => o.value))}
+            >
+              Select all
+            </button>
+            <button type="button" className="mt-ms-action" onClick={() => onChange([])}>
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+function SessionCell({ kind, note }: { kind: string | null; note: string | null }) {
+  if (!kind && !note) return <span style={{ color: "var(--soft)" }}>—</span>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      {kind && <span className="mt-pill mt-p-open" style={{ alignSelf: "flex-start" }}>{kind}</span>}
+      {note && <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 12 }}>{note}</div>}
+    </div>
+  );
+}
+
+const THEME_STORAGE_KEY = "cw-mt-share-theme";
 
 export function LiaisonReportSnapshot({
   snapshot,
@@ -70,6 +233,20 @@ export function LiaisonReportSnapshot({
   snapshot: ReportSnapshot | null;
   initialView?: string;
 }) {
+  const [theme, setTheme] = useState<ThemeMode>("light");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") {
+        setTheme(saved);
+      } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        setTheme("dark");
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsers.
+    }
+  }, []);
+
   const [tab, setTab] = useState<Tab>(
     initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
@@ -80,14 +257,16 @@ export function LiaisonReportSnapshot({
     if (tab === "timeline") setTimelineRange(next);
     else setReportRange(next);
   };
+
   const [search, setSearch] = useState("");
-  const [project, setProject] = useState("");
-  const [milestone, setMilestone] = useState("");
-  const [owner, setOwner] = useState("");
-  const [status, setStatus] = useState("");
-  const [session, setSession] = useState("");
+  const [selProjects, setSelProjects] = useState<string[]>([]);
+  const [selMilestones, setSelMilestones] = useState<string[]>([]);
+  const [selOwners, setSelOwners] = useState<string[]>([]);
+  const [selStatuses, setSelStatuses] = useState<string[]>([]);
+  const [selSessions, setSelSessions] = useState<string[]>([]);
+  const [openFilter, setOpenFilter] = useState<string | null>(null);
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [cameFromTimeline, setCameFromTimeline] = useState(false);
-  const [savedTimelineState, setSavedTimelineState] = useState<FilterSnapshot | null>(null);
 
   const projects = useMemo(() => {
     if (!snapshot) return [];
@@ -97,16 +276,14 @@ export function LiaisonReportSnapshot({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [snapshot]);
 
-  const milestones = useMemo(() => {
+  const milestoneOptions = useMemo(() => {
     if (!snapshot) return [];
     const map = new Map<string, string>();
     for (const t of snapshot.timelines) {
       if (t.case_no) map.set(t.case_no, t.title ? `${t.case_no} · ${t.title}` : t.case_no);
     }
     for (const a of snapshot.daily_activities || []) {
-      if (a.case_no && !map.has(a.case_no)) {
-        map.set(a.case_no, a.case_title ? `${a.case_no} · ${a.case_title}` : a.case_no);
-      }
+      if (a.case_no && !map.has(a.case_no)) map.set(a.case_no, a.case_title ? `${a.case_no} · ${a.case_title}` : a.case_no);
     }
     return Array.from(map.entries())
       .map(([value, label]) => ({ value, label }))
@@ -121,37 +298,67 @@ export function LiaisonReportSnapshot({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [snapshot]);
 
-  const statuses = useMemo(() => {
+  const enrichedTimelines = useMemo(() => {
     if (!snapshot) return [];
-    const set = new Set<string>();
-    for (const t of snapshot.timelines) {
-      if (t.status) set.add(t.status);
-      for (const st of t.stages) if (st.status) set.add(st.status);
-    }
-    for (const a of snapshot.daily_activities || []) {
-      if (a.case_status) set.add(a.case_status);
-      if (a.stage_status) set.add(a.stage_status);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    return snapshot.timelines.map((t) => {
+      const start = t.start_date || t.stages.map((s) => s.planned_start).find(Boolean) || snapshot.as_of;
+      const end = t.target_date || t.stages.map((s) => s.planned_end).filter(Boolean).slice(-1)[0] || start;
+      const disp = resolveDisplayStatus(t.status, end, snapshot.as_of);
+      const stages = t.stages.map((st) => {
+        const sStart = st.planned_start || start;
+        const sEnd = st.planned_end || st.actual_end || sStart;
+        const sDisp = resolveDisplayStatus(st.status, sEnd, snapshot.as_of);
+        return { ...st, sStart, sEnd, disp: sDisp };
+      });
+      return { ...t, start, end, disp, stages };
+    });
   }, [snapshot]);
 
-  // Lookup milestone/stage date windows so Activity Report rows show a live Timeline bar.
   const timelineLookup = useMemo(() => {
     const byCase = new Map<string, { start: string; end: string; stages: Map<string, { start: string; end: string }> }>();
-    if (!snapshot) return byCase;
-    for (const t of snapshot.timelines) {
-      const tStart = t.start_date || t.stages.map((s) => s.planned_start).find(Boolean) || snapshot.as_of;
-      const tEnd = t.target_date || t.stages.map((s) => s.planned_end).filter(Boolean).slice(-1)[0] || tStart;
+    for (const t of enrichedTimelines) {
       const stageMap = new Map<string, { start: string; end: string }>();
       for (const st of t.stages) {
-        const sStart = st.planned_start || tStart;
-        const sEnd = st.planned_end || st.actual_end || sStart;
-        if (st.name) stageMap.set(st.name.toLowerCase(), { start: sStart, end: sEnd });
+        if (st.name) stageMap.set(st.name.toLowerCase(), { start: st.sStart, end: st.sEnd });
       }
-      if (t.case_no) byCase.set(t.case_no, { start: tStart, end: tEnd, stages: stageMap });
+      if (t.case_no) byCase.set(t.case_no, { start: t.start, end: t.end, stages: stageMap });
     }
     return byCase;
-  }, [snapshot]);
+  }, [enrichedTimelines]);
+
+  // Summary cards calculated strictly from snapshot data
+  const summary = useMemo(() => {
+    const ref = snapshot?.as_of || "";
+    const pastEnd = enrichedTimelines
+      .filter((t) => t.disp.key === "late")
+      .sort((a, b) => b.disp.lateDays - a.disp.lateDays);
+    const underWay = enrichedTimelines
+      .filter((t) => t.disp.key !== "done" && t.disp.key !== "late" && t.start <= ref && t.end >= ref)
+      .sort((a, b) => a.end.localeCompare(b.end));
+    const toBegin = enrichedTimelines
+      .filter((t) => t.disp.key !== "done" && t.start > ref)
+      .sort((a, b) => a.start.localeCompare(b.start));
+    return { pastEnd, underWay, toBegin };
+  }, [enrichedTimelines, snapshot]);
+
+  // Status counts across all milestones (and stages for status row toggle)
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusKey, number> = { ns: 0, open: 0, prog: 0, rev: 0, hold: 0, late: 0, done: 0 };
+    if (tab === "timeline") {
+      for (const t of enrichedTimelines) {
+        counts[t.disp.key] += 1;
+        for (const st of t.stages) {
+          if (st.disp.key === "ns") counts.ns += 1;
+        }
+      }
+    } else {
+      for (const a of snapshot?.daily_activities || []) {
+        const k = normalizeStatusKey(a.stage_status || a.case_status);
+        counts[k] += 1;
+      }
+    }
+    return counts;
+  }, [enrichedTimelines, snapshot, tab]);
 
   const winStart = useMemo(() => {
     if (!snapshot || timelineRange === "all") return null;
@@ -162,23 +369,21 @@ export function LiaisonReportSnapshot({
     if (!snapshot) return [];
     const q = search.trim().toLowerCase();
     const ref = snapshot.as_of;
-    return snapshot.timelines.filter((t) => {
-      if (winStart) {
-        const tStart = t.start_date || t.stages.map((s) => s.planned_start).find(Boolean) || ref;
-        const tEnd = t.target_date || t.stages.map((s) => s.planned_end).filter(Boolean).slice(-1)[0] || tStart;
-        if (tEnd < winStart || tStart > ref) return false;
+    return enrichedTimelines.filter((t) => {
+      if (winStart && (t.end < winStart || t.start > ref)) return false;
+      if (selProjects.length > 0 && !selProjects.includes(t.project_name)) return false;
+      if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
+      if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) return false;
+      if (selStatuses.length > 0 && !selStatuses.includes(t.disp.key) && !t.stages.some((st) => selStatuses.includes(st.disp.key))) {
+        return false;
       }
-      if (project && t.project_name !== project) return false;
-      if (milestone && t.case_no !== milestone) return false;
-      if (owner && t.owner_name !== owner) return false;
-      if (status && t.status !== status && !t.stages.some((st) => st.status === status)) return false;
       if (q) {
         const hay = `${t.project_name} ${t.case_no} ${t.title} ${t.owner_name || ""} ${t.stages.map((x) => x.name).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [snapshot, winStart, project, milestone, owner, status, search]);
+  }, [snapshot, enrichedTimelines, winStart, selProjects, selMilestones, selOwners, selStatuses, search]);
 
   const filteredActivities = useMemo<SnapshotDailyActivity[]>(() => {
     if (!snapshot) return [];
@@ -187,554 +392,647 @@ export function LiaisonReportSnapshot({
     return (snapshot.daily_activities || []).filter((a) => {
       if (reportRange === "7d" && diffDays(a.log_date, ref) > 6) return false;
       if (reportRange === "30d" && diffDays(a.log_date, ref) > 29) return false;
-      if (project && a.project_name !== project) return false;
-      if (milestone && a.case_no !== milestone) return false;
-      if (owner && a.user_name !== owner) return false;
-      if (status && a.case_status !== status && a.stage_status !== status) return false;
-      if (session === "1st" && !a.h1_note && !a.h1_kind) return false;
-      if (session === "2nd" && !a.h2_note && !a.h2_kind) return false;
-      if (session === "full" && !a.fd_note && !a.fd_kind) return false;
+      if (selProjects.length > 0 && !selProjects.includes(a.project_name)) return false;
+      if (selMilestones.length > 0 && !selMilestones.includes(a.case_no)) return false;
+      if (selOwners.length > 0 && !selOwners.includes(a.user_name)) return false;
+      if (selStatuses.length > 0) {
+        const k = normalizeStatusKey(a.stage_status || a.case_status);
+        if (!selStatuses.includes(k)) return false;
+      }
+      if (selSessions.length > 0) {
+        const hasMatch =
+          (selSessions.includes("1st") && (a.h1_note || a.h1_kind)) ||
+          (selSessions.includes("2nd") && (a.h2_note || a.h2_kind)) ||
+          (selSessions.includes("full") && (a.fd_note || a.fd_kind));
+        if (!hasMatch) return false;
+      }
       if (q) {
         const hay = `${a.project_name} ${a.case_no} ${a.case_title} ${a.stage_name || ""} ${a.user_name} ${a.h1_note || ""} ${a.h2_note || ""} ${a.fd_note || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [snapshot, reportRange, project, milestone, owner, status, session, search]);
+  }, [snapshot, reportRange, selProjects, selMilestones, selOwners, selStatuses, selSessions, search]);
 
   const bounds = useMemo(() => {
-    const fallbackStart = snapshot?.as_of || "2026-12-01";
-    const fallbackEnd = snapshot?.as_of || "2027-01-31";
-    let min = fallbackStart;
-    let max = fallbackEnd;
-    for (const t of snapshot?.timelines || []) {
-      const ds = [
-        t.start_date,
-        t.target_date,
-        ...t.stages.flatMap((s) => [s.planned_start, s.planned_end, s.actual_end]),
-      ].filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}/.test(d)));
-      for (const d of ds) {
-        if (d < min) min = d;
-        if (d > max) max = d;
+    const fallback = snapshot?.as_of || "2026-12-01";
+    let min = fallback;
+    let max = fallback;
+    for (const t of enrichedTimelines) {
+      for (const d of [t.start, t.end, ...t.stages.flatMap((s) => [s.sStart, s.sEnd])]) {
+        if (d && /^\d{4}-\d{2}-\d{2}/.test(d)) {
+          if (d < min) min = d;
+          if (d > max) max = d;
+        }
       }
     }
     const span = Math.max(14, diffDays(min, max) + 1);
     return { min, max, span };
-  }, [snapshot]);
+  }, [enrichedTimelines, snapshot]);
 
-  const drillToActivity = (next: { project?: string; milestone?: string; owner?: string; stageQuery?: string }) => {
-    setSavedTimelineState({ range: timelineRange, search, project, milestone, owner, status, session });
-    setProject(next.project ?? "");
-    setMilestone(next.milestone ?? "");
-    setOwner(next.owner ?? "");
-    setSearch(next.stageQuery ?? "");
+  const months = useMemo(() => monthTicks(bounds.min, bounds.max), [bounds]);
+  const todayPct = snapshot ? Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100)) : 0;
+
+  const toggleStatusPill = (k: StatusKey) => {
+    setSelStatuses((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
+  };
+
+  const resetFilters = () => {
+    setSearch("");
+    setTimelineRange("all");
     setReportRange("7d");
+    setSelProjects([]);
+    setSelMilestones([]);
+    setSelOwners([]);
+    setSelStatuses([]);
+    setSelSessions([]);
+    setOpenFilter(null);
+  };
+
+  const drillToActivity = (opts: { project?: string; milestone?: string; owner?: string; stageQuery?: string }) => {
+    setSelProjects(opts.project ? [opts.project] : []);
+    setSelMilestones(opts.milestone ? [opts.milestone] : []);
+    setSelOwners(opts.owner ? [opts.owner] : []);
+    setSearch(opts.stageQuery || "");
+    setReportRange("7d");
+    setOpenFilter(null);
     setCameFromTimeline(true);
     setTab("report");
   };
 
-  const backToTimeline = () => {
-    if (savedTimelineState) {
-      setTimelineRange(savedTimelineState.range);
-      setSearch(savedTimelineState.search);
-      setProject(savedTimelineState.project);
-      setMilestone(savedTimelineState.milestone);
-      setOwner(savedTimelineState.owner);
-      setStatus(savedTimelineState.status);
-      setSession(savedTimelineState.session);
-      setSavedTimelineState(null);
-    }
-    setCameFromTimeline(false);
-    setTab("timeline");
+  const toggleExpand = (id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   };
 
-  const resetFilters = () => {
-    setTimelineRange("all");
-    setReportRange("7d");
-    setSearch("");
-    setProject("");
-    setMilestone("");
-    setOwner("");
-    setStatus("");
-    setSession("");
-  };
+  const activeTags = useMemo(() => {
+    const list: { key: string; label: string; remove: () => void }[] = [];
+    for (const p of selProjects) list.push({ key: `p-${p}`, label: p, remove: () => setSelProjects((x) => x.filter((v) => v !== p)) });
+    for (const m of selMilestones) list.push({ key: `m-${m}`, label: m, remove: () => setSelMilestones((x) => x.filter((v) => v !== m)) });
+    for (const o of selOwners) list.push({ key: `o-${o}`, label: o, remove: () => setSelOwners((x) => x.filter((v) => v !== o)) });
+    for (const s of selStatuses) {
+      list.push({
+        key: `s-${s}`,
+        label: STATUS_LABEL_BY_KEY[s as StatusKey] || s,
+        remove: () => setSelStatuses((x) => x.filter((v) => v !== s)),
+      });
+    }
+    const sessMap: Record<string, string> = { "1st": "1st Half", "2nd": "2nd Half", full: "Full Day" };
+    for (const ss of selSessions) {
+      list.push({ key: `ss-${ss}`, label: sessMap[ss] || ss, remove: () => setSelSessions((x) => x.filter((v) => v !== ss)) });
+    }
+    return list;
+  }, [selProjects, selMilestones, selOwners, selStatuses, selSessions]);
 
   if (!snapshot) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-20 text-center">
-        <div className="rounded-2xl border border-border bg-surface p-8 shadow-sm">
-          <h1 className="text-lg font-bold text-heading">Report link expired or unavailable</h1>
-          <p className="mt-2 text-[13.5px] text-muted">
-            This read-only Liaison Tracker report link is invalid or older than 30 days. Open the latest email from Chandak Workspace for an updated link.
-          </p>
+      <div className={`mt-root ${theme === "dark" ? "th-dark" : "th-light"}`}>
+        <div className="mt-head-band">
+          <div className="mt-container mt-head-inner">
+            <span className="mt-logo" role="img" aria-label="Chandak Group" />
+          </div>
+        </div>
+        <div className="mt-container mt-main">
+          <div className="mt-table-card mt-empty">
+            <h1 className="mt-title" style={{ fontSize: 24, marginBottom: 8 }}>Report link expired or unavailable</h1>
+            <p style={{ margin: 0 }}>
+              This read-only Liaison Tracker report link is invalid or older than 30 days. Open the latest email from Chandak Workspace for an updated link.
+            </p>
+          </div>
         </div>
       </div>
     );
   }
 
-  const freqLabel =
-    snapshot.frequency === "weekly" ? "Weekly" : snapshot.frequency === "monthly" ? "Monthly" : "Daily";
-  const todayPct = Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100));
-  const linkBtnCls =
-    "cursor-pointer text-left font-semibold text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:bg-accent-soft/60 hover:decoration-primary";
-
   return (
-    <div className="min-h-screen bg-bg px-3 py-4 sm:px-6 sm:py-6">
-      <div className="mx-auto max-w-[1320px] overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-        {/* Header */}
-        <header className="bg-primary px-5 py-5 text-white sm:px-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/85">
-                Chandak Workspace · Liaison Tracker
-              </div>
-              <h1 className="mt-1 text-xl font-bold leading-tight text-white sm:text-2xl">
-                {snapshot.name || `${freqLabel} Liaison Tracker Report`}
-              </h1>
-            </div>
-            <div className="flex flex-wrap gap-2 text-[11.5px] font-semibold text-white">
-              <span className="rounded-full bg-white/15 px-3 py-1">As of {fmtDate(snapshot.as_of)}</span>
-              <span className="rounded-full bg-white/20 px-3 py-1">No sign-in required</span>
-              <span className="rounded-full bg-white/15 px-3 py-1">
-                Expires {fmtDate(snapshot.expires_at.slice(0, 10))}
-              </span>
-            </div>
-          </div>
-        </header>
-
-        {/* Tabs & Back navigation */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-sunken/60 px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            {tab === "report" && cameFromTimeline && (
-              <AppButton
+    <div className={`mt-root ${theme === "dark" ? "th-dark" : "th-light"}`}>
+      {/* 1. Header band */}
+      <header className="mt-head-band">
+        <div className="mt-container mt-head-inner">
+          <span className="mt-logo" role="img" aria-label="Chandak Group" />
+          <div className="mt-head-meta">
+            <span className="mt-meta-pill">As of {fmtDate(snapshot.as_of)}</span>
+            <span className="mt-meta-pill">No sign-in required</span>
+            <span className="mt-meta-pill">Link expires {fmtDate(snapshot.expires_at.slice(0, 10))}</span>
+            <div className="mt-theme-seg" role="group" aria-label="Theme">
+              <button
                 type="button"
-                variant="outline"
-                size="md"
-                className="min-h-[44px]"
-                leftIcon={<ArrowLeft className="h-4 w-4" />}
-                onClick={backToTimeline}
-              >
-                Back to Timeline
-              </AppButton>
-            )}
-            <div role="tablist" aria-label="Report view" className="grid grid-cols-2 gap-2">
-              <AppButton
-                type="button"
-                role="tab"
-                aria-selected={tab === "timeline"}
-                variant={tab === "timeline" ? "primary" : "outline"}
-                size="md"
-                className="min-h-[44px] justify-center font-bold"
-                leftIcon={<BarChart3 className="h-4 w-4" />}
+                aria-pressed={theme === "light"}
+                className={`mt-theme-opt ${theme === "light" ? "is-active" : ""}`}
                 onClick={() => {
-                  setCameFromTimeline(false);
-                  setTab("timeline");
+                  setTheme("light");
+                  try { window.localStorage.setItem(THEME_STORAGE_KEY, "light"); } catch { /* ignore */ }
                 }}
               >
-                Daily Timeline
-              </AppButton>
-              <AppButton
+                <Sun size={14} aria-hidden="true" />
+                <span>Light</span>
+              </button>
+              <button
                 type="button"
-                role="tab"
-                aria-selected={tab === "report"}
-                variant={tab === "report" ? "primary" : "outline"}
-                size="md"
-                className="min-h-[44px] justify-center font-bold"
-                leftIcon={<ClipboardList className="h-4 w-4" />}
-                onClick={() => setTab("report")}
+                aria-pressed={theme === "dark"}
+                className={`mt-theme-opt ${theme === "dark" ? "is-active" : ""}`}
+                onClick={() => {
+                  setTheme("dark");
+                  try { window.localStorage.setItem(THEME_STORAGE_KEY, "dark"); } catch { /* ignore */ }
+                }}
               >
-                Activity Report
-              </AppButton>
+                <Moon size={14} aria-hidden="true" />
+                <span>Dark</span>
+              </button>
             </div>
           </div>
-          <span className="text-[12px] text-muted">
-            {tab === "timeline"
-              ? "Click any Project, Milestone, Stage, or Owner to open its Activity Report"
-              : "Read-only snapshot · Matches the Reports module format"}
-          </span>
+        </div>
+      </header>
+
+      <main className="mt-container mt-main">
+        {/* 2. Title + 3 Summary Cards */}
+        <section className="mt-hero" aria-label="Overview">
+          <div>
+            <p className="mt-eyebrow">Chandak Workspace, Liaison Tracker</p>
+            <h1 className="mt-title">Milestone Tracker</h1>
+            <div className="mt-underline" aria-hidden="true" />
+          </div>
+          <div className="mt-kpi-grid">
+            <div className="mt-kpi-card">
+              <div className={`mt-kpi-num ${summary.pastEnd.length > 0 ? "is-late" : ""}`}>
+                {summary.pastEnd.length}
+              </div>
+              <div className="mt-kpi-text">
+                <div className="mt-kpi-label">past its planned end</div>
+                <div className="mt-kpi-detail">
+                  {summary.pastEnd.length > 0
+                    ? `${summary.pastEnd[0].case_no}, by ${summary.pastEnd[0].disp.lateDays} days${summary.pastEnd.length > 1 ? ` +${summary.pastEnd.length - 1} more` : ""}`
+                    : "None past due"}
+                </div>
+              </div>
+            </div>
+            <div className="mt-kpi-card">
+              <div className="mt-kpi-num">{summary.underWay.length}</div>
+              <div className="mt-kpi-text">
+                <div className="mt-kpi-label">under way now</div>
+                <div className="mt-kpi-detail">
+                  {summary.underWay.length > 0
+                    ? `${summary.underWay[0].case_no}, due ${fmtDate(summary.underWay[0].end)}${summary.underWay.length > 1 ? ` +${summary.underWay.length - 1} more` : ""}`
+                    : "None active today"}
+                </div>
+              </div>
+            </div>
+            <div className="mt-kpi-card">
+              <div className="mt-kpi-num">{summary.toBegin.length}</div>
+              <div className="mt-kpi-text">
+                <div className="mt-kpi-label">still to begin</div>
+                <div className="mt-kpi-detail">
+                  {summary.toBegin.length > 0
+                    ? `next starts ${fmtDate(summary.toBegin[0].start)}${summary.toBegin.length > 1 ? ` +${summary.toBegin.length - 1} more` : ""}`
+                    : "All started"}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Tabs */}
+        <div className="mt-tabs-bar">
+          <div className="mt-tabs" role="tablist" aria-label="Report views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "timeline"}
+              className={`mt-tab ${tab === "timeline" ? "is-active" : ""}`}
+              onClick={() => {
+                setCameFromTimeline(false);
+                setTab("timeline");
+              }}
+            >
+              Daily Timeline
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "report"}
+              className={`mt-tab ${tab === "report" ? "is-active" : ""}`}
+              onClick={() => setTab("report")}
+            >
+              Activity Report
+            </button>
+          </div>
+          <div className="mt-hint">
+            Select any project, milestone, stage or owner to open its Activity Report
+          </div>
         </div>
 
-        <main className="space-y-3 p-4 sm:p-6">
-          {/* Shared filter bar (dropdowns only — no extra filter chip row) */}
-          <div className="rounded-xl border border-border bg-surface p-3.5">
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ["7d", "7 days"],
-                    ["30d", "30 days"],
-                    ["all", "All dates"],
-                  ] as const
-                ).map(([k, lbl]) => (
-                  <AppButton
-                    key={k}
-                    type="button"
-                    size="sm"
-                    variant={range === k ? "primary" : "outline"}
-                    onClick={() => setRange(k)}
-                  >
-                    {lbl}
-                  </AppButton>
-                ))}
-              </div>
-              <AppButton
+        {/* 4. Filter row 1 */}
+        <div className="mt-filter-row1">
+          <div className="mt-seg" role="group" aria-label="Date range">
+            {([["7d", "7 days"], ["30d", "30 days"], ["all", "All dates"]] as const).map(([k, lbl]) => (
+              <button
+                key={k}
                 type="button"
-                size="sm"
-                variant="outline"
-                leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                onClick={resetFilters}
+                className={`mt-seg-btn ${range === k ? "is-active" : ""}`}
+                onClick={() => setRange(k)}
               >
-                Reset filters
-              </AppButton>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted" aria-hidden />
-                <input
-                  id="snap-search"
-                  name="snap-search"
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search milestone, stage, note…"
-                  className="h-9 w-full rounded-md border border-border bg-surface pl-8 pr-2.5 text-[13px] text-foreground outline-none focus:border-primary"
-                />
-              </div>
-              <select
-                id="snap-project"
-                name="snap-project"
-                value={project}
-                onChange={(e) => setProject(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
-              >
-                <option value="">All projects</option>
-                {projects.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-              <select
-                id="snap-milestone"
-                name="snap-milestone"
-                value={milestone}
-                onChange={(e) => setMilestone(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
-              >
-                <option value="">All milestones</option>
-                {milestones.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                id="snap-owner"
-                name="snap-owner"
-                value={owner}
-                onChange={(e) => setOwner(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
-              >
-                <option value="">All owners</option>
-                {owners.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
-              <select
-                id="snap-status"
-                name="snap-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
-              >
-                <option value="">All statuses</option>
-                {statuses.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-              <select
-                id="snap-session"
-                name="snap-session"
-                value={session}
-                onChange={(e) => setSession(e.target.value)}
-                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground outline-none focus:border-primary"
-              >
-                <option value="">All sessions</option>
-                <option value="1st">1st Half</option>
-                <option value="2nd">2nd Half</option>
-                <option value="full">Full Day</option>
-              </select>
-            </div>
-            <div className="mt-2 text-[12px] text-muted">
-              Showing{" "}
-              <strong className="text-foreground">
-                {tab === "timeline" ? filteredTimelines.length : filteredActivities.length}
-              </strong>{" "}
-              {tab === "timeline" ? "milestones" : "activity records"}
-            </div>
+                {lbl}
+              </button>
+            ))}
           </div>
+          <div className="mt-search-wrap">
+            <Search size={15} className="mt-search-ico" aria-hidden="true" />
+            <input
+              id="mt-search"
+              type="search"
+              className="mt-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search milestone, stage, note…"
+              aria-label="Search milestone, stage, note"
+            />
+          </div>
+          <button type="button" className="mt-btn-outline" onClick={resetFilters}>
+            Reset filters
+          </button>
+        </div>
 
-          {/* TAB 1: DAILY TIMELINE */}
+        {/* 5. Filter row 2: multi-select dropdowns */}
+        <div className="mt-filter-row2">
+          <MultiFilter
+            id="project"
+            nounPlural="projects"
+            allLabel="All projects"
+            options={projects.map((p) => ({ value: p, label: p }))}
+            selected={selProjects}
+            openId={openFilter}
+            onToggleOpen={setOpenFilter}
+            onChange={setSelProjects}
+          />
+          <MultiFilter
+            id="milestone"
+            nounPlural="milestones"
+            allLabel="All milestones"
+            options={milestoneOptions}
+            selected={selMilestones}
+            openId={openFilter}
+            onToggleOpen={setOpenFilter}
+            onChange={setSelMilestones}
+          />
+          <MultiFilter
+            id="owner"
+            nounPlural="owners"
+            allLabel="All owners"
+            options={owners.map((o) => ({ value: o, label: o }))}
+            selected={selOwners}
+            openId={openFilter}
+            onToggleOpen={setOpenFilter}
+            onChange={setSelOwners}
+          />
+          <MultiFilter
+            id="status"
+            nounPlural="statuses"
+            allLabel="All statuses"
+            options={STATUS_META.map((s) => ({ value: s.key, label: s.label, iconKey: s.key }))}
+            selected={selStatuses}
+            openId={openFilter}
+            onToggleOpen={setOpenFilter}
+            onChange={setSelStatuses}
+            renderIcon
+          />
+          {tab === "report" && (
+            <MultiFilter
+              id="session"
+              nounPlural="sessions"
+              allLabel="All sessions"
+              options={[
+                { value: "1st", label: "1st Half" },
+                { value: "2nd", label: "2nd Half" },
+                { value: "full", label: "Full Day" },
+              ]}
+              selected={selSessions}
+              openId={openFilter}
+              onToggleOpen={setOpenFilter}
+              onChange={setSelSessions}
+            />
+          )}
+        </div>
+
+        {/* 6. Selected-filter tags */}
+        {activeTags.length > 0 && (
+          <div className="mt-tags" aria-label="Selected filters">
+            {activeTags.map((tag) => (
+              <span key={tag.key} className="mt-tag">
+                {tag.label}
+                <button type="button" onClick={tag.remove} aria-label={`Remove filter ${tag.label}`}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* 7. Status row */}
+        <div className="mt-status-row" aria-label="Filter by status">
+          {STATUS_META.map((s) => {
+            const active = selStatuses.includes(s.key);
+            return (
+              <button
+                key={s.key}
+                type="button"
+                aria-pressed={active}
+                className={`mt-pill mt-pill-btn mt-p-${s.key} ${active ? "is-selected" : ""}`}
+                onClick={() => toggleStatusPill(s.key)}
+              >
+                <StatusIcon k={s.key} />
+                <span>{s.label}</span>
+                <span className="mt-pill-count">{statusCounts[s.key]}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 8. Count + legend */}
+        <div className="mt-count-legend">
+          <span>
+            {tab === "timeline"
+              ? `Showing ${filteredTimelines.length} of ${enrichedTimelines.length} milestones, ${fmtDate(bounds.min)} – ${fmtDate(bounds.max)}`
+              : `Showing ${filteredActivities.length} of ${(snapshot.daily_activities || []).length} activity records`}
+          </span>
           {tab === "timeline" && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap gap-3 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-[11.5px] text-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-primary" /> Milestone bar
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm bg-muted/60" /> Stage bar
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-0.5 bg-danger" /> As of ({fmtDate(snapshot.as_of)})
-                </span>
-                <span className="ml-auto tabular-nums">
-                  {winStart ? `${fmtDate(winStart)} – ${fmtDate(snapshot.as_of)}` : `${fmtDate(bounds.min)} – ${fmtDate(bounds.max)}`}
-                </span>
-              </div>
-              <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full min-w-[820px] border-collapse text-left text-[12.5px]">
-                  <thead>
-                    <tr className="border-b border-border bg-sunken/70 text-[11.5px] uppercase tracking-wide text-muted">
-                      <th className="px-3 py-2.5">Project</th>
-                      <th className="px-3 py-2.5">Milestone / Stage</th>
-                      <th className="px-3 py-2.5">Owner</th>
-                      <th className="px-3 py-2.5">Planned dates</th>
-                      <th className="px-3 py-2.5">Status</th>
-                      <th className="min-w-[280px] px-3 py-2.5">Timeline</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {filteredTimelines.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="px-4 py-10 text-center text-muted">
-                          No milestones match the selected filters.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredTimelines.map((t) => {
-                        const tStart = t.start_date || t.stages.map((s) => s.planned_start).find(Boolean) || snapshot.as_of;
-                        const tEnd = t.target_date || t.stages.map((s) => s.planned_end).filter(Boolean).slice(-1)[0] || tStart;
-                        const leftPct = Math.max(0, Math.min(98, (diffDays(bounds.min, tStart) / bounds.span) * 100));
-                        const widthPct = Math.max(2, Math.min(100 - leftPct, ((diffDays(tStart, tEnd) + 1) / bounds.span) * 100));
-                        return (
-                          <React.Fragment key={t.id}>
-                            <tr className="bg-surface">
-                              <td className="px-3 py-2.5">
-                                <button
-                                  type="button"
-                                  className={linkBtnCls}
-                                  onClick={() => drillToActivity({ project: t.project_name })}
-                                  title={`Open Activity Report for ${t.project_name}`}
-                                >
-                                  {t.project_name}
-                                </button>
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <div className="text-[11px] font-bold text-primary">{t.case_no}</div>
-                                <button
-                                  type="button"
-                                  className={linkBtnCls}
-                                  onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no })}
-                                  title={`Open Activity Report for ${t.case_no}`}
-                                >
-                                  {t.title}
-                                </button>
-                              </td>
-                              <td className="px-3 py-2.5">
-                                {t.owner_name ? (
-                                  <button
-                                    type="button"
-                                    className={linkBtnCls}
-                                    onClick={() => drillToActivity({ owner: t.owner_name || "" })}
-                                    title={`Open Activity Report for ${t.owner_name}`}
-                                  >
-                                    {t.owner_name}
-                                  </button>
-                                ) : (
-                                  <span className="text-muted">—</span>
-                                )}
-                              </td>
-                              <td className="px-3 py-2.5 tabular-nums text-subtle">
-                                {fmtDate(tStart)} – {fmtDate(tEnd)}
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <AppBadge variant={statusVariant(t.status)}>{t.status}</AppBadge>
-                              </td>
-                              <td className="px-3 py-2.5">
-                                <div className="relative h-5 w-full rounded bg-sunken">
-                                  <div
-                                    className="absolute top-1 h-3 rounded bg-primary"
-                                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                                    title={`${t.case_no}: ${fmtDate(tStart)} – ${fmtDate(tEnd)}`}
-                                  />
-                                  <div
-                                    className="absolute bottom-0 top-0 w-0.5 bg-danger"
-                                    style={{ left: `${todayPct}%` }}
-                                    title={`As of ${fmtDate(snapshot.as_of)}`}
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                            {t.stages.map((st) => {
-                              const sStart = st.planned_start || tStart;
-                              const sEnd = st.planned_end || st.actual_end || sStart;
-                              const sLeft = Math.max(0, Math.min(98, (diffDays(bounds.min, sStart) / bounds.span) * 100));
-                              const sWidth = Math.max(2, Math.min(100 - sLeft, ((diffDays(sStart, sEnd) + 1) / bounds.span) * 100));
-                              return (
-                                <tr key={st.id} className="bg-sunken/30 text-[12px]">
-                                  <td className="px-3 py-2 text-muted">—</td>
-                                  <td className="py-2 pl-7 pr-3">
-                                    <button
-                                      type="button"
-                                      className="cursor-pointer text-left font-medium text-primary underline decoration-primary/35 underline-offset-2 hover:bg-accent-soft/60 hover:decoration-primary"
-                                      onClick={() =>
-                                        drillToActivity({
-                                          project: t.project_name,
-                                          milestone: t.case_no,
-                                          stageQuery: st.name,
-                                        })
-                                      }
-                                      title={`Open Activity Report for ${st.name}`}
-                                    >
-                                      ↳ {st.seq}. {st.name}
-                                    </button>
-                                  </td>
-                                  <td className="px-3 py-2 text-muted">{st.responsible_party || "—"}</td>
-                                  <td className="px-3 py-2 tabular-nums text-muted">
-                                    {fmtDate(sStart)} – {fmtDate(sEnd)}
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <AppBadge variant={statusVariant(st.status)}>{st.status}</AppBadge>
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    <div className="relative h-4 w-full rounded bg-sunken">
-                                      <div
-                                        className="absolute top-0.5 h-3 rounded bg-muted/60"
-                                        style={{ left: `${sLeft}%`, width: `${sWidth}%` }}
-                                        title={`${st.name}: ${fmtDate(sStart)} – ${fmtDate(sEnd)}`}
-                                      />
-                                      <div
-                                        className="absolute bottom-0 top-0 w-0.5 bg-danger/70"
-                                        style={{ left: `${todayPct}%` }}
-                                      />
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </React.Fragment>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+            <div className="mt-legend">
+              <span className="mt-lg-item"><span className="mt-sw-bar" /> Milestone</span>
+              <span className="mt-lg-item"><span className="mt-sw-stage" /> Stage</span>
+              <span className="mt-lg-item"><span className="mt-sw-late" /> Past planned end</span>
+              <span className="mt-lg-item"><span className="mt-sw-now" /> {fmtDate(snapshot.as_of)}</span>
             </div>
           )}
+        </div>
 
-          {/* TAB 2: ACTIVITY REPORT (exact 10-column ReportsClient format) */}
-          {tab === "report" && (
-            <div className="overflow-x-auto rounded-xl border border-border">
-              <table className="w-full min-w-[1120px] border-collapse text-left text-[12.5px]">
+        {/* 9. Table Card */}
+        <section className="mt-table-card">
+          {tab === "timeline" ? (
+            <div className="mt-table-scroll">
+              <table className="mt-table is-timeline">
                 <thead>
-                  <tr className="border-b border-border bg-sunken/70 text-[11.5px] uppercase tracking-wide text-muted">
-                    <th className="px-3 py-2.5">Date / SLA</th>
-                    <th className="px-3 py-2.5">Project</th>
-                    <th className="min-w-[210px] px-3 py-2.5">Milestone &amp; Stage</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="min-w-[130px] px-3 py-2.5">Timeline</th>
-                    <th className="px-3 py-2.5">Owner</th>
-                    <th className="min-w-[150px] px-3 py-2.5">1st Half</th>
-                    <th className="min-w-[140px] px-3 py-2.5">2nd Half</th>
-                    <th className="min-w-[130px] px-3 py-2.5">Full Day</th>
-                    <th className="px-3 py-2.5">Original / Extended due</th>
+                  <tr>
+                    <th style={{ width: "29%" }}>Milestone / Stage</th>
+                    <th style={{ width: "8%" }}>Project</th>
+                    <th style={{ width: "11%" }}>Owner</th>
+                    <th style={{ width: "18%" }}>Planned dates</th>
+                    <th style={{ width: "12%" }}>Status</th>
+                    <th style={{ width: "22%" }}>
+                      <div className="mt-cal-head">
+                        {months.map((m) => (
+                          <span key={m.label}>{m.label}</span>
+                        ))}
+                      </div>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody>
+                  {filteredTimelines.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="mt-empty">
+                        <p style={{ margin: "0 0 12px" }}>No milestones match these filters.</p>
+                        <button type="button" className="mt-btn-outline" onClick={resetFilters}>
+                          Reset filters
+                        </button>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTimelines.map((t) => {
+                      const hasStages = t.stages.length > 0;
+                      const isExpanded = !collapsedIds.has(t.id);
+                      const leftPct = Math.max(0, Math.min(99, (diffDays(bounds.min, t.start) / bounds.span) * 100));
+                      const widthPct = Math.max(0.8, Math.min(100 - leftPct, ((diffDays(t.start, t.end) + 1) / bounds.span) * 100));
+                      return (
+                        <React.Fragment key={t.id}>
+                          <tr>
+                            <td>
+                              <div className="mt-ms-cell">
+                                {hasStages ? (
+                                  <button
+                                    type="button"
+                                    className="mt-caret"
+                                    aria-expanded={isExpanded}
+                                    aria-label={`${isExpanded ? "Collapse" : "Expand"} stages for ${t.case_no}`}
+                                    onClick={() => toggleExpand(t.id)}
+                                  >
+                                    {isExpanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                                  </button>
+                                ) : (
+                                  <span style={{ width: 28, flexShrink: 0 }} aria-hidden="true" />
+                                )}
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="mt-code">{t.case_no}</div>
+                                  <button
+                                    type="button"
+                                    className="mt-row-link mt-name"
+                                    onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no })}
+                                  >
+                                    {t.title}
+                                  </button>
+                                  {hasStages && <div className="mt-stage-meta">{stageSummaryText(t.stages)}</div>}
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="mt-row-link"
+                                style={{ fontWeight: 500 }}
+                                onClick={() => drillToActivity({ project: t.project_name })}
+                              >
+                                {t.project_name}
+                              </button>
+                            </td>
+                            <td>
+                              {t.owner_name ? (
+                                <button
+                                  type="button"
+                                  className="mt-row-link"
+                                  onClick={() => drillToActivity({ owner: t.owner_name || "" })}
+                                >
+                                  {t.owner_name}
+                                </button>
+                              ) : (
+                                <span style={{ color: "var(--soft)" }}>—</span>
+                              )}
+                            </td>
+                            <td className="mt-date-nowrap">
+                              {fmtDate(t.start)} – {fmtDate(t.end)}
+                            </td>
+                            <td>
+                              <span className={`mt-pill mt-p-${t.disp.key}`}>
+                                <StatusIcon k={t.disp.key} />
+                                {t.disp.label}
+                              </span>
+                              {t.disp.lateDays > 0 && (
+                                <div className="mt-late-note">{t.disp.lateDays} days late</div>
+                              )}
+                            </td>
+                            <td className="mt-tl-cell">
+                              <div className="mt-track-box">
+                                <div className="mt-track">
+                                  <div
+                                    className={`mt-bar ${t.disp.key === "late" ? "is-late" : ""}`}
+                                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                                    title={`${t.case_no}: ${fmtDate(t.start)} – ${fmtDate(t.end)}`}
+                                  />
+                                </div>
+                                <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                              </div>
+                            </td>
+                          </tr>
+                          {hasStages && isExpanded && t.stages.map((st) => {
+                            const sLeft = Math.max(0, Math.min(99, (diffDays(bounds.min, st.sStart) / bounds.span) * 100));
+                            const sWidth = Math.max(0.8, Math.min(100 - sLeft, ((diffDays(st.sStart, st.sEnd) + 1) / bounds.span) * 100));
+                            return (
+                              <tr key={st.id} className="mt-row-stage">
+                                <td style={{ paddingLeft: 48 }}>
+                                  <button
+                                    type="button"
+                                    className="mt-row-link"
+                                    style={{ fontWeight: 500, fontSize: 13 }}
+                                    onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
+                                  >
+                                    {st.seq}. {st.name}
+                                  </button>
+                                </td>
+                                <td style={{ color: "var(--soft)" }}>—</td>
+                                <td style={{ color: "var(--soft)" }}>{st.responsible_party || "—"}</td>
+                                <td className="mt-date-nowrap" style={{ color: "var(--soft)" }}>
+                                  {fmtDate(st.sStart)} – {fmtDate(st.sEnd)}
+                                </td>
+                                <td>
+                                  <span className={`mt-pill mt-p-${st.disp.key}`}>
+                                    <StatusIcon k={st.disp.key} />
+                                    {st.disp.label}
+                                  </span>
+                                  {st.disp.lateDays > 0 && (
+                                    <div className="mt-late-note">{st.disp.lateDays} days late</div>
+                                  )}
+                                </td>
+                                <td className="mt-tl-cell">
+                                  <div className="mt-track-box" style={{ height: 34 }}>
+                                    <div className="mt-track is-stage">
+                                      <div
+                                        className="mt-bar is-stage"
+                                        style={{ left: `${sLeft}%`, width: `${sWidth}%` }}
+                                        title={`${st.name}: ${fmtDate(st.sStart)} – ${fmtDate(st.sEnd)}`}
+                                      />
+                                    </div>
+                                    <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="mt-table-scroll">
+              <table className="mt-table is-activity">
+                <thead>
+                  <tr>
+                    <th>Date / SLA</th>
+                    <th>Project</th>
+                    <th style={{ minWidth: 210 }}>Milestone &amp; Stage</th>
+                    <th>Status</th>
+                    <th style={{ minWidth: 130 }}>Timeline</th>
+                    <th>Owner</th>
+                    <th style={{ minWidth: 150 }}>1st Half</th>
+                    <th style={{ minWidth: 140 }}>2nd Half</th>
+                    <th style={{ minWidth: 130 }}>Full Day</th>
+                    <th>Original / Extended due</th>
+                  </tr>
+                </thead>
+                <tbody>
                   {filteredActivities.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="px-4 py-10 text-center text-muted">
-                        No activity records match the selected filters.
+                      <td colSpan={10} className="mt-empty">
+                        <p style={{ margin: "0 0 12px" }}>No activity records match the selected filters</p>
+                        <button
+                          type="button"
+                          className="mt-btn-outline"
+                          onClick={() => {
+                            setCameFromTimeline(false);
+                            setTab("timeline");
+                          }}
+                        >
+                          <ArrowLeft size={14} aria-hidden="true" />
+                          Back to timeline
+                        </button>
                       </td>
                     </tr>
                   ) : (
                     filteredActivities.map((a) => {
-                      const displayStatus = a.stage_status || a.case_status || "";
                       const tl = a.case_no ? timelineLookup.get(a.case_no) : undefined;
-                      const stageRange = a.stage_name && tl ? tl.stages.get(a.stage_name.toLowerCase()) : undefined;
-                      const barRange = stageRange || tl;
+                      const stRange = a.stage_name && tl ? tl.stages.get(a.stage_name.toLowerCase()) : undefined;
+                      const barRange = stRange || tl;
+                      const disp = resolveDisplayStatus(a.stage_status || a.case_status, barRange?.end, snapshot.as_of);
+                      const slaDisp = resolveDisplayStatus(a.sla_label, null, snapshot.as_of);
                       const bLeft = barRange
-                        ? Math.max(0, Math.min(98, (diffDays(bounds.min, barRange.start) / bounds.span) * 100))
+                        ? Math.max(0, Math.min(99, (diffDays(bounds.min, barRange.start) / bounds.span) * 100))
                         : 0;
                       const bWidth = barRange
-                        ? Math.max(2, Math.min(100 - bLeft, ((diffDays(barRange.start, barRange.end) + 1) / bounds.span) * 100))
+                        ? Math.max(0.8, Math.min(100 - bLeft, ((diffDays(barRange.start, barRange.end) + 1) / bounds.span) * 100))
                         : 0;
                       return (
-                        <tr key={a.id} className="bg-surface align-top">
-                          <td className="whitespace-nowrap px-3 py-2.5">
-                            <div className="font-semibold tabular-nums text-heading">{fmtDate(a.log_date)}</div>
-                            <div className="mt-1">
-                              <AppBadge variant={statusVariant(a.sla_label)}>{a.sla_label}</AppBadge>
+                        <tr key={a.id}>
+                          <td className="mt-date-nowrap">
+                            <div style={{ fontWeight: 600 }}>{fmtDate(a.log_date)}</div>
+                            <div style={{ marginTop: 4 }}>
+                              <span className={`mt-pill mt-p-${slaDisp.key}`}>{a.sla_label}</span>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 font-semibold text-heading">{a.project_name}</td>
-                          <td className="px-3 py-2.5">
+                          <td style={{ fontWeight: 600 }}>{a.project_name}</td>
+                          <td>
                             {a.case_no || a.case_title ? (
-                              <div className="font-semibold text-heading">
-                                {a.case_no ? `${a.case_no} · ` : ""}
-                                {a.case_title}
+                              <div>
+                                {a.case_no && <span className="mt-code" style={{ marginRight: 6 }}>{a.case_no}</span>}
+                                <span style={{ fontWeight: 600 }}>{a.case_title}</span>
                               </div>
                             ) : (
-                              <span className="text-muted">—</span>
+                              <span style={{ color: "var(--soft)" }}>—</span>
                             )}
                             {a.stage_name && (
-                              <div className="mt-1 text-[12px] text-subtle">↳ {a.stage_name}</div>
+                              <div className="mt-stage-meta">{a.stage_name}</div>
                             )}
                           </td>
-                          <td className="px-3 py-2.5">
-                            {displayStatus ? (
-                              <AppBadge variant={statusVariant(displayStatus)}>{displayStatus}</AppBadge>
-                            ) : (
-                              <span className="text-muted">—</span>
-                            )}
+                          <td>
+                            <span className={`mt-pill mt-p-${disp.key}`}>
+                              <StatusIcon k={disp.key} />
+                              {disp.label}
+                            </span>
+                            {disp.lateDays > 0 && <div className="mt-late-note">{disp.lateDays} days late</div>}
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="mt-tl-cell">
                             {barRange ? (
-                              <div
-                                className="relative mt-1 h-4 w-full min-w-[110px] rounded bg-sunken"
-                                title={`${fmtDate(barRange.start)} – ${fmtDate(barRange.end)}`}
-                              >
-                                <div
-                                  className={`absolute top-0.5 h-3 rounded ${a.stage_name ? "bg-muted/60" : "bg-primary"}`}
-                                  style={{ left: `${bLeft}%`, width: `${bWidth}%` }}
-                                />
-                                <div
-                                  className="absolute bottom-0 top-0 w-0.5 bg-danger"
-                                  style={{ left: `${todayPct}%` }}
-                                />
+                              <div className="mt-track-box" style={{ height: 34, minWidth: 110 }}>
+                                <div className={`mt-track ${a.stage_name ? "is-stage" : ""}`}>
+                                  <div
+                                    className={`mt-bar ${a.stage_name ? "is-stage" : disp.key === "late" ? "is-late" : ""}`}
+                                    style={{ left: `${bLeft}%`, width: `${bWidth}%` }}
+                                    title={`${fmtDate(barRange.start)} – ${fmtDate(barRange.end)}`}
+                                  />
+                                </div>
+                                <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />
                               </div>
                             ) : (
-                              <span className="text-muted">—</span>
+                              <span style={{ color: "var(--soft)" }}>—</span>
                             )}
                           </td>
-                          <td className="px-3 py-2.5 text-subtle">{a.user_name}</td>
-                          <td className="px-3 py-2.5">
-                            <SessionCell kind={a.h1_kind} note={a.h1_note} />
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <SessionCell kind={a.h2_kind} note={a.h2_note} />
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <SessionCell kind={a.fd_kind} note={a.fd_note} />
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-subtle">
-                            {a.extended_due || "—"}
-                          </td>
+                          <td style={{ color: "var(--soft)" }}>{a.user_name}</td>
+                          <td><SessionCell kind={a.h1_kind} note={a.h1_note} /></td>
+                          <td><SessionCell kind={a.h2_kind} note={a.h2_note} /></td>
+                          <td><SessionCell kind={a.fd_kind} note={a.fd_note} /></td>
+                          <td className="mt-date-nowrap" style={{ color: "var(--soft)" }}>{a.extended_due || "—"}</td>
                         </tr>
                       );
                     })
@@ -743,8 +1041,24 @@ export function LiaisonReportSnapshot({
               </table>
             </div>
           )}
-        </main>
-      </div>
+        </section>
+
+        {tab === "report" && cameFromTimeline && filteredActivities.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <button
+              type="button"
+              className="mt-btn-outline"
+              onClick={() => {
+                setCameFromTimeline(false);
+                setTab("timeline");
+              }}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              Back to timeline
+            </button>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
