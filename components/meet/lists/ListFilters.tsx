@@ -41,7 +41,7 @@ export default function ListFilters({
   searchPlaceholder?: string;
   hidden?: Record<string, string>;
   resultLabel?: string;
-  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with chips for filters in use. */
+  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with a count of filters in use. */
   compact?: boolean;
   /** Leave out the search box (a dashboard filters by dropdowns only). */
   noSearch?: boolean;
@@ -153,24 +153,6 @@ export default function ListFilters({
       )}
       {inUse.length > 0 && (
         <div className={`-mx-1 flex basis-full flex-wrap items-center gap-1.5 px-1 pb-0.5 ${compact ? "" : "sm:hidden"}`}>
-          {inUse.map((f) => (
-            <button
-              key={f.name}
-              type="button"
-              onClick={() => updateField(f.name, "")}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-[12.5px] font-medium text-background cursor-pointer"
-              aria-label={`Remove filter ${f.label}`}
-            >
-              {f.type === "multi"
-                ? splitIds(f.value).length === 1
-                  ? (f.options || []).find((o) => o.id === f.value)?.label || f.value
-                  : `${f.label}: ${splitIds(f.value).length}`
-                : f.type === "select"
-                  ? (f.options || []).find((o) => o.id === f.value)?.label || f.value
-                  : `${f.label}: ${f.value}`}
-              <X className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          ))}
           <button
             type="button"
             onClick={resetAll}

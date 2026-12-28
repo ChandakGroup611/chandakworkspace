@@ -1377,58 +1377,6 @@ export default function UserMasterPage() {
                 </div>
               </div>
 
-              {/* Active Filter Chips */}
-              {(activeFilterCount > 0 || searchQuery.trim()) && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {domainFilter !== "ALL" && (
-                    <button
-                      type="button"
-                      onClick={() => setDomainFilter("ALL")}
-                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
-                    >
-                      <span>{domainFilter === "CHANDAK" ? "@chandakgroup.com" : "Non-@chandakgroup.com"}</span>
-                      <X className="h-3 w-3 text-muted" />
-                    </button>
-                  )}
-                  {syncFilter !== "ALL" && (
-                    <button
-                      type="button"
-                      onClick={() => setSyncFilter("ALL")}
-                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
-                    >
-                      <span>{syncFilter === "SYNCED" ? "Entra synced" : syncFilter === "NEEDS_MODULES" ? "Needs modules" : "Pending sync"}</span>
-                      <X className="h-3 w-3 text-muted" />
-                    </button>
-                  )}
-                  {departmentFilter !== "ALL" && (
-                    <button
-                      type="button"
-                      onClick={() => setDepartmentFilter("ALL")}
-                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
-                    >
-                      <span>{departments.find(d => d.id === departmentFilter)?.name || "Department"}</span>
-                      <X className="h-3 w-3 text-muted" />
-                    </button>
-                  )}
-                  {statusFilter !== "ALL" && (
-                    <button
-                      type="button"
-                      onClick={() => setStatusFilter("ALL")}
-                      className="inline-flex items-center gap-1 rounded-full bg-sunken border border-border px-2.5 py-1 text-xs text-foreground hover:bg-surface"
-                    >
-                      <span>{statusFilter === "ACTIVE" ? "Active" : "Disabled"}</span>
-                      <X className="h-3 w-3 text-muted" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => { setSearchQuery(""); setDomainFilter("ALL"); setSyncFilter("ALL"); setDepartmentFilter("ALL"); setStatusFilter("ALL"); }}
-                    className="text-xs font-medium text-accent-soft-text hover:underline px-1.5"
-                  >
-                    Reset
-                  </button>
-                </div>
-              )}
 
               {/* Bulk Selection Bar */}
               {(canDeleteUsers || canUpdateUsers) && selectedUserIds.size > 0 && (

@@ -109,16 +109,6 @@ interface TaskFilterPayload {
 
 type DuePresetValue = "" | "OVERDUE" | "TODAY" | "THIS_WEEK" | "NEXT7" | "NEXT14" | "EXTENDED" | "NONE";
 
-const DUE_PRESET_LABELS: Record<Exclude<DuePresetValue, "">, string> = {
-  OVERDUE: "Overdue",
-  TODAY: "Due today",
-  THIS_WEEK: "Due this week",
-  NEXT7: "Due in next 7 days",
-  NEXT14: "Upcoming (14 days)",
-  EXTENDED: "Extended dates",
-  NONE: "No due date",
-};
-
 function matchesDuePreset(t: any, preset: string): boolean {
   const completed = isTaskCompleted(t);
   const state = dueState(t.end_date, { done: completed });
@@ -2410,119 +2400,6 @@ export default function TaskListViewClient({ initialTasks, userScope, currentUse
           </div>
         </div>
 
-        {/* Active Filter Chips Bar */}
-        {totalActiveFilterCount > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 bg-surface/60 rounded-lg border border-border text-xs">
-            <span className="text-[11px] font-semibold text-muted mr-1">Active filters:</span>
-            
-            {/* Workspaces */}
-            {(selectedWorkspaceIds.length > 0 ? selectedWorkspaceIds : (selectedWorkspaceId ? [selectedWorkspaceId] : [])).map(id => {
-              const ws = allWorkspaces.find((w: any) => w.id === id);
-              return (
-                <span key={id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
-                  Workspace: {ws?.workspace_name || ws?.name || id}
-                  <button type="button" aria-label={`Remove workspace ${ws?.workspace_name || ws?.name || id}`} onClick={() => { setSelectedWorkspaceIds(prev => prev.filter(x => x !== id)); setSelectedWorkspaceId(null); }} className="hover:text-danger">
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              );
-            })}
-
-            {/* Sub-workspaces */}
-            {selectedSubWorkspaceIds.map(id => {
-              const sw = allSubWorkspaces.find(s => s.id === id);
-              return (
-                <span key={id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-accent-soft text-accent-soft-text border border-border">
-                  Sub-workspace: {sw?.name || id}
-                  <button type="button" aria-label={`Remove sub-workspace ${sw?.name || id}`} onClick={() => setSelectedSubWorkspaceIds(prev => prev.filter(x => x !== id))} className="hover:text-danger">
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              );
-            })}
-
-            {/* Statuses */}
-            {(selectedStatuses.length > 0 ? selectedStatuses : (selectedStatus ? [selectedStatus] : [])).map(s => (
-              <span key={s} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
-                Status: {s}
-                <button type="button" aria-label={`Remove status ${s}`} onClick={() => { setSelectedStatuses(prev => prev.filter(x => x !== s)); setSelectedStatus(""); }} className="hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-
-            {/* Priorities */}
-            {(selectedPriorities.length > 0 ? selectedPriorities : (selectedPriority ? [selectedPriority] : [])).map(p => (
-              <span key={p} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
-                Priority: {p}
-                <button type="button" aria-label={`Remove priority ${p}`} onClick={() => { setSelectedPriorities(prev => prev.filter(x => x !== p)); setSelectedPriority(""); }} className="hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-
-            {/* Departments */}
-            {selectedDepartmentNames.map(d => (
-              <span key={d} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
-                Dept: {d}
-                <button type="button" aria-label={`Remove department ${d}`} onClick={() => setSelectedDepartmentNames(prev => prev.filter(x => x !== d))} className="hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-
-            {/* Assignees */}
-            {selectedAssigneeIds.map(id => {
-              const u = masterAssignees.find((a: any) => a.id === id);
-              return (
-                <span key={id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
-                  Assignee: {u?.full_name || id}
-                  <button type="button" aria-label={`Remove assignee ${u?.full_name || id}`} onClick={() => setSelectedAssigneeIds(prev => prev.filter(x => x !== id))} className="hover:text-danger">
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              );
-            })}
-
-            {/* Escalated */}
-            {showEscalatedOnly && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-danger-soft text-danger-text border border-danger-border">
-                Escalated only
-                <button type="button" aria-label="Remove escalated filter" onClick={() => setShowEscalatedOnly(false)} className="hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            )}
-
-            {/* Due quick preset */}
-            {dueQuickFilter && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
-                Due: {DUE_PRESET_LABELS[dueQuickFilter]}
-                <button type="button" aria-label="Remove due status filter" onClick={() => setDueQuickFilter("")} className="hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            )}
-
-            {/* Date Range */}
-            {(dateFrom || dateTo) && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-surface text-foreground border border-border">
-                Due: {dateFrom || "…"} to {dateTo || "…"}
-                <button type="button" aria-label="Remove due date filter" onClick={() => { setDateFrom(""); setDateTo(""); }} className="hover:text-danger">
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={handleResetAllFilters}
-              className="text-xs text-accent-soft-text hover:underline font-medium ml-auto"
-            >
-              Reset all
-            </button>
-          </div>
-        )}
 
         <DynamicReportBuilder 
           isOpen={isConfigOpen} 

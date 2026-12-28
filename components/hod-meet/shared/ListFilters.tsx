@@ -8,7 +8,7 @@ import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
  * Filter bar for the Meet list pages. It's a plain GET form, so filters live in the URL
  * (shareable, back button works). Dropdowns apply as soon as they change.
  * Phones (1 Dec 2026, board 17): the search box and a Filters button; the same dropdowns open in a
- * sheet from the bottom and apply with "Show results". Filters in use show as chips that remove them.
+ * sheet from the bottom and apply with "Show results". The Filters button shows how many are in use; Reset clears them.
  */
 
 export interface FilterField {
@@ -38,7 +38,7 @@ export default function ListFilters({
   searchPlaceholder?: string;
   hidden?: Record<string, string>;
   resultLabel?: string;
-  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with chips for filters in use (Liaison round 2, 14 Dec 2026). */
+  /** Laptop too: search + a Filters button that opens the dropdowns in a panel, with a count of filters in use (Liaison round 2, 14 Dec 2026). */
   compact?: boolean;
 }) {
   // a filter is "in use" when it differs from the page's default (the empty "Any" option, or the first option when there is none)
@@ -52,14 +52,6 @@ export default function ListFilters({
   };
   const input = "h-9 rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none";
   const inUse = fields.filter(isInUse);
-  const hrefWithout = (name: string) => {
-    const p = new URLSearchParams();
-    Object.entries(hidden).forEach(([k, v]) => v && p.set(k, v));
-    if (search) p.set("q", search);
-    fields.forEach((f) => { if (f.value && f.name !== name) p.set(f.name, f.value); });
-    const q = p.toString();
-    return q ? `${action}?${q}` : action;
-  };
   return (
     <form action={action} method="get" className={`theme-card-structural flex flex-wrap items-end ${compact ? "gap-2 p-2.5" : "gap-2.5 p-3"}`}>
       {Object.entries(hidden).map(([k, v]) => (
@@ -83,17 +75,6 @@ export default function ListFilters({
       )}
       {inUse.length > 0 && (
         <div className={`-mx-1 flex basis-full flex-wrap items-center gap-1.5 px-1 pb-0.5 ${compact ? "" : "sm:hidden"}`}>
-          {inUse.map((f) => (
-            <Link
-              key={f.name}
-              href={hrefWithout(f.name)}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-[12.5px] font-medium text-background"
-              aria-label={`Remove filter ${f.label}`}
-            >
-              {f.type === "select" ? (f.options || []).find((o) => o.id === f.value)?.label || f.value : `${f.label}: ${f.value}`}
-              <X className="h-3.5 w-3.5" aria-hidden />
-            </Link>
-          ))}
           <Link href={action + (hidden.tab ? `?tab=${hidden.tab}` : "")} className="inline-flex h-8 shrink-0 items-center rounded-full border border-border px-3 text-[12.5px] font-medium text-muted hover:text-foreground">
             Reset
           </Link>
