@@ -20,12 +20,14 @@ export function MilestoneApprovalsPanel({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(milestones.map((m) => m.id)));
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(milestones.filter((m) => m.can_decide).map((m) => m.id)));
   const [note, setNote] = useState("");
 
+  // Only the ones waiting for you: the others are with another approver
+  const decidable = useMemo(() => milestones.filter((m) => m.can_decide), [milestones]);
   const allSelected = useMemo(
-    () => milestones.length > 0 && milestones.every((m) => selected.has(m.id)),
-    [milestones, selected]
+    () => decidable.length > 0 && decidable.every((m) => selected.has(m.id)),
+    [decidable, selected]
   );
 
   if (!milestones.length) return null;
@@ -40,11 +42,11 @@ export function MilestoneApprovalsPanel({
   }
 
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(milestones.map((m) => m.id)));
+    setSelected(allSelected ? new Set() : new Set(decidable.map((m) => m.id)));
   }
 
   async function decide(decision: "APPROVED" | "SEND_BACK") {
-    const ids = Array.from(selected).filter((id) => milestones.some((m) => m.id === id));
+    const ids = Array.from(selected).filter((id) => decidable.some((m) => m.id === id));
     if (!ids.length) {
       toast.error("Select at least one milestone.");
       return;
@@ -61,9 +63,9 @@ export function MilestoneApprovalsPanel({
           : `Send ${ids.length} milestone${ids.length === 1 ? "" : "s"} back to Draft?`,
       description:
         decision === "APPROVED"
-          ? "Each approved milestone is locked as v1 Baseline. Standard users can only request due date extensions afterward."
+          ? "An L1 approval sends the milestone to L2 when the requester has a separate L2 approver. After the last approval it is locked as v1 Baseline, and only due date extensions can be requested."
           : "Selected milestones will return to Draft with your remark so the owner can edit and resend them.",
-      confirmLabel: decision === "APPROVED" ? "Approve & lock v1" : "Send back to Draft",
+      confirmLabel: decision === "APPROVED" ? "Approve" : "Send back to Draft",
     });
     if (!ok) return;
 
@@ -72,7 +74,7 @@ export function MilestoneApprovalsPanel({
       if (!res.success) return void toast.error(res.error);
       toast.success(
         decision === "APPROVED"
-          ? `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} approved. L1 approvals move on to L2; v1 is made after L2.${res.data.skipped ? ` ${res.data.skipped} skipped (not yours to approve at this level).` : ""}`
+          ? `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} approved. Those with a separate L2 approver now wait for L2.${res.data.skipped ? ` ${res.data.skipped} skipped (not yours to approve at this level).` : ""}`
           : `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} sent back to Draft`
       );
       setNote("");
@@ -80,7 +82,7 @@ export function MilestoneApprovalsPanel({
     });
   }
 
-  const count = milestones.filter((m) => selected.has(m.id)).length;
+  const count = decidable.filter((m) => selected.has(m.id)).length;
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
@@ -90,7 +92,7 @@ export function MilestoneApprovalsPanel({
             New milestones pending approval ({milestones.length})
           </h2>
           <p className="text-[12.5px] text-muted">
-            Approving locks each milestone as <strong className="text-foreground">v1 Baseline</strong>.
+            The last approval locks each milestone as <strong className="text-foreground">v1 Baseline</strong>.
           </p>
         </div>
         {canApprove && (
@@ -147,7 +149,8 @@ export function MilestoneApprovalsPanel({
                   {canApprove && (
                     <input
                       type="checkbox"
-                      checked={selected.has(m.id)}
+                      checked={m.can_decide && selected.has(m.id)}
+                      disabled={!m.can_decide}
                       onChange={() => toggleOne(m.id)}
                       aria-label={`Select ${m.case_no}`}
                       className="h-4 w-4 accent-primary"
@@ -166,6 +169,7 @@ export function MilestoneApprovalsPanel({
                 <td className="px-3 py-3 text-subtle">{m.created_by_name}</td>
                 <td className="px-4 py-3">
                   <AppBadge variant="warning">{m.approval_level === 2 ? "Waiting for L2" : "Waiting for L1"}</AppBadge>
+                  <div className="mt-1 text-[12px] text-muted">{m.waiting_for || "Management"}</div>
                 </td>
               </tr>
             ))}

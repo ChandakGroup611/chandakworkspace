@@ -276,14 +276,16 @@ export function DailyTrackerClient({
   async function handleSubmitDay() {
     const ok = await confirmAction({
       title: `Submit work sheet for ${fmtDate(data.selectedDate)}?`,
-      description: `${myDrafts} of your logs for this day go to your manager for sign-off. After that they cannot be changed unless the manager sends them back.`,
+      description: data.signOffRequired
+        ? `${myDrafts} of your logs for this day go to your manager for sign-off. After that they cannot be changed unless the manager sends them back.`
+        : `${myDrafts} of your logs for this day become final. After that they cannot be changed.`,
       confirmLabel: "Submit day",
     });
     if (!ok) return;
     start(async () => {
       const res = await submitDailyWorkForApproval(data.selectedDate);
       if (!res.success) return void toast.error(res.error);
-      toast.success(`Submitted ${res.data.count} item${res.data.count === 1 ? "" : "s"} for sign-off`);
+      toast.success(`Submitted ${res.data.count} item${res.data.count === 1 ? "" : "s"}${res.data.request_id === "direct" ? "" : " for sign-off"}`);
       router.refresh();
     });
   }

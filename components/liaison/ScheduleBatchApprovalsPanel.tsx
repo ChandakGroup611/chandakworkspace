@@ -144,8 +144,9 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
   );
 
   const mgrMaxDays = req.manager_extend_max_days ?? 10;
-  const escalates = live.maxShiftDays > mgrMaxDays && req.total_steps === 1;
   const isAdjusted = apDays !== p.trigger_requested_days;
+  // Same rule as the server: more days than L1 may approve alone also need L2.
+  const escalates = isAdjusted && live.maxShiftDays > mgrMaxDays && !req.steps.some((st) => st.approver_type === "LIAISON_MANAGEMENT");
 
   const toggleExp = (id: string) => {
     setExpanded((prev) => {
@@ -229,7 +230,7 @@ function BatchCard({ req }: { req: PendingScheduleBatchRow }) {
           <>
             <span className="text-muted">→</span>
             <span className="inline-flex items-center gap-1 rounded-full border border-danger-border bg-danger-soft px-2.5 py-0.5 font-semibold text-danger-text">
-              ↑ Auto-Escalates to L2 (+{live.maxShiftDays}d &gt; {mgrMaxDays}d)
+              ↑ Goes to L2 next (+{live.maxShiftDays}d &gt; {mgrMaxDays}d)
             </span>
           </>
         )}

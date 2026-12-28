@@ -5,7 +5,8 @@
  */
 
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { readExtendedSettingsRaw, resolveApproverUserId, resolveWorkflowAndSteps } from "@/lib/actions/liaison-daily";
+import { readExtendedSettingsRaw, resolveWorkflowAndSteps } from "@/lib/actions/liaison-daily";
+import { assignStepApprovers } from "@/lib/liaison/approval-chain";
 import { formatTenantDate } from "@/lib/utils/date-utils";
 
 export interface StageBoundaryRequestParams {
@@ -39,7 +40,7 @@ export async function processStageBoundaryGovernance(
   | { error: string }
 > {
   const settings = await readExtendedSettingsRaw();
-  const { workflowId, steps, autoApproved, governance } = await resolveWorkflowAndSteps(
+  const { workflowId, steps: levelSteps, autoApproved, governance } = await resolveWorkflowAndSteps(
     "DUE_DATE_EXTENSION",
     params.projectId,
     { deltaDays: params.deltaDays, settings }
@@ -57,12 +58,8 @@ export async function processStageBoundaryGovernance(
     .eq("request_type", "DUE_DATE_EXTENSION")
     .eq("status", "Pending");
 
-  const firstApprover = await resolveApproverUserId(
-    steps[0].approver_type,
-    steps[0].specific_user_id,
-    params.projectId,
-    params.actorUserId
-  );
+  const steps = await assignStepApprovers(levelSteps, params.projectId, params.actorUserId, "DUE_DATE_EXTENSION");
+  const firstApprover = steps[0].approver_id;
 
   const summaryDates = `${formatTenantDate(params.requestedStart)} → ${formatTenantDate(params.requestedEnd)}`;
   const { data: reqRow, error: reqErr } = await supabaseAdmin
@@ -108,19 +105,14 @@ export async function processStageBoundaryGovernance(
     return { error: reqErr?.message || "Could not create boundary extension approval request." };
   }
 
-  const stepLogs = await Promise.all(
-    steps.map(async (st, i) => ({
-      request_id: reqRow.id,
-      step_seq: st.seq,
-      step_label: st.step_label,
-      approver_type: st.approver_type,
-      approver_id:
-        i === 0
-          ? firstApprover
-          : await resolveApproverUserId(st.approver_type, st.specific_user_id, params.projectId, params.actorUserId),
-      decision: i === 0 ? "Pending" : "Waiting",
-    }))
-  );
+  const stepLogs = steps.map((st, i) => ({
+    request_id: reqRow.id,
+    step_seq: st.seq,
+    step_label: st.step_label,
+    approver_type: st.approver_type,
+    approver_id: st.approver_id,
+    decision: i === 0 ? "Pending" : "Waiting",
+  }));
   await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
 
   // Mark pending snapshot on stage so UI shows pending approval state without overwriting Milestone bounds

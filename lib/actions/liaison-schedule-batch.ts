@@ -7,9 +7,9 @@ import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { canLiaison } from "@/lib/permissions/modules/liaison";
 import { todayIST, formatTenantDate } from "@/lib/utils/date-utils";
 import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
+import { addL2Step, assignStepApprovers } from "@/lib/liaison/approval-chain";
 import {
   readExtendedSettingsRaw,
-  resolveApproverUserId,
   resolveWorkflowAndSteps,
 } from "@/lib/actions/liaison-daily";
 import { snapshotMilestoneVersion, isLiaisonAdminOrManagement } from "@/lib/liaison/milestone-versions";
@@ -256,7 +256,7 @@ export async function submitProjectScheduleBatch(input: {
   reason: string;
   items: BatchMilestoneItem[];
   baseItems: BatchMilestoneItem[];
-}): Promise<Result<{ requestId: string; requestNo: string }>> {
+}): Promise<Result<{ requestId: string; requestNo: string; applied: boolean }>> {
   const ctx = await loadBatchCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!inProjectScope(ctx, input.projectId)) return fail("Project out of scope.");
@@ -273,14 +273,38 @@ export async function submitProjectScheduleBatch(input: {
   const trig = computed.chain.find((x) => x.id === input.triggerCaseId) || computed.chain.find((x) => !x.closed);
   if (!trig) return fail("Trigger milestone not found.");
 
+  // The day limits decide who approves, so days are counted from the saved dates, not from what the page sent.
+  const savedIds = computed.chain.map((x) => x.id).filter((id) => UUID_RE.test(id));
+  const { data: savedRows } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, status, approval_status, end_date, target_date, original_end_date")
+    .in("id", savedIds)
+    .eq("project_id", input.projectId)
+    .eq("is_deleted", false);
+  const saved = new Map((savedRows || []).map((c) => [String(c.id), c]));
+  if (savedIds.some((id) => !saved.has(id))) return fail("A milestone in this schedule is no longer in the project. Reload the page and try again.");
+  let addedDays = computed.maxShiftDays;
+  let newWork = false;
+  for (const item of computed.chain) {
+    const row = saved.get(item.id);
+    if (row && isClosedMilestoneStatus(row.status)) {
+      if (!item.closed) return fail(`${item.case_no} is closed and cannot be changed. Reload the page and try again.`);
+      continue;
+    }
+    if (item.closed) continue;
+    if (!row || item.removed || String(row.approval_status || "").toUpperCase() !== "APPROVED") newWork = true;
+    const from = row ? row.original_end_date || row.target_date || row.end_date : null;
+    if (from && item.end) addedDays = Math.max(addedDays, diffIsoDays(String(from), item.end));
+  }
+
   const settings = await readExtendedSettingsRaw();
-  const { workflowId, steps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", input.projectId, {
-    deltaDays: Math.max(1, computed.maxShiftDays),
-    settings,
+  // Adding, removing or first approving milestones is not a date extension: it needs both levels, like a new milestone.
+  const { workflowId, steps: levelSteps, autoApproved } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", input.projectId, {
+    deltaDays: newWork ? Math.max(addedDays, settings.manager_extend_max_days + 1) : Math.max(1, addedDays),
+    settings: newWork ? { ...settings, require_extension_approval: true } : settings,
   });
-  const firstApprover = steps[0]
-    ? await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, input.projectId, ctx.userId)
-    : null;
+  const steps = await assignStepApprovers(levelSteps, input.projectId, ctx.userId, "DUE_DATE_EXTENSION");
+  const firstApprover = steps[0]?.approver_id || null;
 
   const targetVersionNo = Number(input.baseVersionNo || 1) + 1;
   const payload: ScheduleBatchPayload = {
@@ -322,25 +346,26 @@ export async function submitProjectScheduleBatch(input: {
       created_at: nowIso,
       updated_at: nowIso,
     })
-    .select("id, request_no")
+    .select("*")
     .single();
 
   if (reqErr || !reqRow) return fail(reqErr?.message || "Could not submit batch schedule approval.");
 
+  if (autoApproved) {
+    // Within the limit a person may extend alone: applied now, and the request stays as the record of it.
+    await applyScheduleBatch(ctx, reqRow, payload, "", undefined, true);
+    return ok({ requestId: String(reqRow.id), requestNo: String(reqRow.request_no), applied: true });
+  }
+
   if (steps.length) {
-    const stepLogs = await Promise.all(
-      steps.map(async (st, i) => ({
-        request_id: reqRow.id,
-        step_seq: st.seq,
-        step_label: st.step_label,
-        approver_type: st.approver_type,
-        approver_id:
-          i === 0
-            ? firstApprover
-            : await resolveApproverUserId(st.approver_type, st.specific_user_id, input.projectId, ctx.userId),
-        decision: i === 0 ? "Pending" : "Waiting",
-      }))
-    );
+    const stepLogs = steps.map((st, i) => ({
+      request_id: reqRow.id,
+      step_seq: st.seq,
+      step_label: st.step_label,
+      approver_type: st.approver_type,
+      approver_id: st.approver_id,
+      decision: i === 0 ? "Pending" : "Waiting",
+    }));
     await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
   }
 
@@ -363,7 +388,7 @@ export async function submitProjectScheduleBatch(input: {
 
   revalidatePath("/liaison/approvals");
   revalidatePath(`/liaison/projects/${input.projectId}/schedule`);
-  return ok({ requestId: String(reqRow.id), requestNo: String(reqRow.request_no) });
+  return ok({ requestId: String(reqRow.id), requestNo: String(reqRow.request_no), applied: false });
 }
 
 export async function listPendingScheduleBatchRequests(): Promise<Result<PendingScheduleBatchRow[]>> {
@@ -404,7 +429,7 @@ export async function listPendingScheduleBatchRequests(): Promise<Result<Pending
   const [{ data: stepRows }, { data: verRows }] = await Promise.all([
     supabaseAdmin
       .from("liaison_approval_step_logs")
-      .select("id, request_id, step_seq, step_label, approver_id, decision, approver:user_master!liaison_approval_step_logs_approver_id_fkey(full_name)")
+      .select("id, request_id, step_seq, step_label, approver_type, approver_id, decision, approver:user_master!liaison_approval_step_logs_approver_id_fkey(full_name)")
       .in("request_id", reqIds)
       .order("step_seq", { ascending: true }),
     allCaseIds.length
@@ -425,6 +450,7 @@ export async function listPendingScheduleBatchRequests(): Promise<Result<Pending
       id: String(s.id),
       step_seq: Number(s.step_seq),
       step_label: String(s.step_label),
+      approver_type: String(s.approver_type || ""),
       approver_name: (appr as { full_name?: string } | null)?.full_name || null,
       decision: String(s.decision),
     });
@@ -461,7 +487,7 @@ export async function listPendingScheduleBatchRequests(): Promise<Result<Pending
       const canAct =
         r.status === "Pending" &&
         ctx.canApprove &&
-        (ctx.canManage || (String(r.requester_id) !== ctx.userId && (!r.current_approver_id || String(r.current_approver_id) === ctx.userId)));
+        (ctx.canManage || (String(r.requester_id) !== ctx.userId && String(r.current_approver_id || "") === ctx.userId));
 
       const version_map: PendingScheduleBatchRow["version_map"] = {};
       const verNums = new Set<number>([p.base_version_no || 1]);
@@ -519,8 +545,8 @@ export async function decideScheduleBatchRequest(
   if (reqRow.status !== "Pending") return fail("This request is already decided.");
   if (!ctx.canApprove) return fail("Your role cannot approve schedule batch revisions.");
   if (!ctx.canManage && String(reqRow.requester_id) === ctx.userId) return fail("You cannot approve your own request.");
-  if (!ctx.canManage && reqRow.current_approver_id && String(reqRow.current_approver_id) !== ctx.userId) {
-    return fail("This approval step is assigned to another approver.");
+  if (!ctx.canManage && String(reqRow.current_approver_id || "") !== ctx.userId) {
+    return fail(reqRow.current_approver_id ? "This approval step is assigned to another approver." : "Only Management can decide this request.");
   }
 
   const p = (reqRow.payload_json || {}) as unknown as ScheduleBatchPayload;
@@ -587,14 +613,28 @@ export async function decideScheduleBatchRequest(
   {
     const { data: stepRows } = await supabaseAdmin
       .from("liaison_approval_step_logs")
-      .select("id, step_seq, approver_id, decision")
+      .select("id, step_seq, approver_type, approver_id, decision")
       .eq("request_id", requestId)
       .order("step_seq", { ascending: true });
     const ordered = stepRows || [];
     const curSeq = Number(reqRow.current_step_seq || 1);
     const curIdx = ordered.findIndex((st) => Number(st.step_seq) === curSeq);
     const cur = curIdx >= 0 ? ordered[curIdx] : null;
-    const next = curIdx >= 0 ? ordered[curIdx + 1] : null;
+    let next = curIdx >= 0 ? ordered[curIdx + 1] : null;
+    if (!next && !ctx.canManage && isAdjusted) {
+      // L1 gave more days than it may approve alone, so L2 decides too.
+      const shifted = computeCascadeChain(p.items || [], p.base_start_date || todayIST(), { caseId: p.trigger_case_id, days: Math.max(1, approvedTriggerDays) });
+      next = (await addL2Step({ id: requestId, requester_id: String(reqRow.requester_id), project_id: reqRow.project_id }, ordered, ctx.userId, shifted.maxShiftDays, await readExtendedSettingsRaw())) || null;
+    }
+    // Someone who also holds the next level has already decided: do not ask them again.
+    while (next && String(next.approver_id || "") === ctx.userId) {
+      const done: typeof next = next;
+      await supabaseAdmin
+        .from("liaison_approval_step_logs")
+        .update({ decision: "Approved", note: cleanNote || null, decided_by: ctx.userId, decided_at: nowIso })
+        .eq("id", done.id);
+      next = ordered.find((st) => Number(st.step_seq) > Number(done.step_seq)) || null;
+    }
     if (cur) {
       await supabaseAdmin
         .from("liaison_approval_step_logs")
@@ -634,6 +674,20 @@ export async function decideScheduleBatchRequest(
     }
   }
 
+  await applyScheduleBatch(ctx, reqRow, p, cleanNote, approvedTriggerDays, false);
+  return ok({ status: "Approved", targetVersionNo: p.target_version_no });
+}
+
+/** Writes an approved schedule revision: dates, stages, the new version, and the closed request. */
+async function applyScheduleBatch(
+  ctx: NonNullable<Awaited<ReturnType<typeof loadBatchCtx>>>,
+  reqRow: { id: string; requester_id: string | null },
+  p: ScheduleBatchPayload,
+  cleanNote: string,
+  approvedTriggerDays: number | undefined,
+  selfApproved: boolean
+): Promise<void> {
+  const nowIso = new Date().toISOString();
   // Recompute exact cascade server-side with approver's final trigger days
   const computed = computeCascadeChain(
     p.items || [],
@@ -703,7 +757,8 @@ export async function decideScheduleBatchRequest(
         owner_id: item.owner_id || undefined,
         ...(extDays > 0
           ? {
-              original_end_date: origEnd,
+              // Without an approver the original date stays, so small extensions add up towards the day limits.
+              ...(selfApproved ? {} : { original_end_date: origEnd }),
               extended_end_date: item.end,
               extended_days: extDays,
               last_extended_at: nowIso,
@@ -725,7 +780,8 @@ export async function decideScheduleBatchRequest(
             planned_end: st.planned_end,
             updated_at: nowIso,
           })
-          .eq("id", st.id);
+          .eq("id", st.id)
+          .eq("case_id", item.id);
       }
     }
 
@@ -751,7 +807,7 @@ export async function decideScheduleBatchRequest(
     .from("liaison_approval_requests")
     .update({
       status: "Approved",
-      decision_note: cleanNote || "Approved batch schedule revision",
+      decision_note: cleanNote || (selfApproved ? "Within the day limit that needs no approval" : "Approved batch schedule revision"),
       decided_by: ctx.userId,
       decided_at: nowIso,
       payload_json: {
@@ -761,9 +817,9 @@ export async function decideScheduleBatchRequest(
       },
       updated_at: nowIso,
     })
-    .eq("id", requestId);
+    .eq("id", reqRow.id);
 
-  if (reqRow.requester_id) {
+  if (reqRow.requester_id && !selfApproved) {
     try {
       const { dispatchNotification } = await import("@/lib/actions/notifications");
       await dispatchNotification(
@@ -792,7 +848,6 @@ export async function decideScheduleBatchRequest(
   revalidatePath("/liaison/timeline");
   revalidatePath("/liaison/reports");
   revalidatePath(`/liaison/projects/${p.project_id}/schedule`);
-  return ok({ status: "Approved", targetVersionNo: p.target_version_no });
 }
 
 /**

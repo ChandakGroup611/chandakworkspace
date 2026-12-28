@@ -101,6 +101,7 @@ export interface PendingScheduleBatchRow {
     id: string;
     step_seq: number;
     step_label: string;
+    approver_type: string;
     approver_name: string | null;
     decision: string;
   }[];

@@ -216,11 +216,13 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
       });
       if (!res.success) return void toast.error(res.error);
       toast.success(
-        hasVer
+        res.data.applied
+          ? `Schedule saved as v${nextVer}. No approval was needed for these days.`
+          : hasVer
           ? `Submitted revision ${res.data.requestNo} (v${nextVer}) for approval.`
           : `Sent ${res.data.requestNo} for approval.`
       );
-      router.push("/liaison/approvals");
+      router.push(res.data.applied ? "/liaison/milestones" : "/liaison/approvals");
     });
   };
 

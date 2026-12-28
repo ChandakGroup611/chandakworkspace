@@ -2,6 +2,7 @@
 
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { liaisonProjectIds } from "@/lib/liaison/project-scope";
+import { assignStepApprovers, getApprovalLevels, milestoneApprovers } from "@/lib/liaison/approval-chain";
 /**
  * Liaison Tracker server actions.
  *
@@ -60,7 +61,6 @@ import {
 } from "@/lib/liaison/schedule-rules";
 import {
   fetchMilestoneVersionsForCase,
-  getRequesterManagerChain,
   isLiaisonAdminOrManagement,
   snapshotMilestoneVersion,
   type MilestoneVersionRow,
@@ -5709,15 +5709,14 @@ export async function extendLiaisonCaseTargetDate(
   const extPolicy = await getLiaisonExtensionPolicyInfo(c.project_id);
   const gov = resolveLiaisonExtensionGovernance(ext.extended_days, extPolicy.settings, extPolicy.hasCustomWorkflow);
   if (gov.requiresWorkflow) {
-    const tierLabel = gov.tier === "MANAGEMENT" ? "L2 · Management" : "L1 · Liaison manager";
-    const { resolveWorkflowAndSteps, resolveApproverUserId } = await import("@/lib/actions/liaison-daily");
-    const { workflowId, steps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", c.project_id, {
+    const tierLabel = gov.tier === "MANAGEMENT" ? "L1 and then L2" : "L1";
+    const { resolveWorkflowAndSteps } = await import("@/lib/actions/liaison-daily");
+    const { workflowId, steps: levelSteps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", c.project_id, {
       deltaDays: ext.extended_days,
       settings: extPolicy.settings,
     });
-    const firstApprover = steps[0]
-      ? await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, c.project_id, ctx.userId)
-      : null;
+    const steps = await assignStepApprovers(levelSteps, c.project_id, ctx.userId, "DUE_DATE_EXTENSION");
+    const firstApprover = steps[0]?.approver_id || null;
 
     const { data: reqRow, error: reqErr } = await supabaseAdmin
       .from("liaison_approval_requests")
@@ -5756,19 +5755,14 @@ export async function extendLiaisonCaseTargetDate(
     if (reqErr || !reqRow) return fail(reqErr?.message || "Could not submit extension approval request.");
 
     if (steps.length) {
-      const stepLogs = await Promise.all(
-        steps.map(async (st, i) => ({
-          request_id: reqRow.id,
-          step_seq: st.seq,
-          step_label: st.step_label,
-          approver_type: st.approver_type,
-          approver_id:
-            i === 0
-              ? firstApprover
-              : await resolveApproverUserId(st.approver_type, st.specific_user_id, c.project_id, ctx.userId),
-          decision: i === 0 ? "Pending" : "Waiting",
-        }))
-      );
+      const stepLogs = steps.map((st, i) => ({
+        request_id: reqRow.id,
+        step_seq: st.seq,
+        step_label: st.step_label,
+        approver_type: st.approver_type,
+        approver_id: st.approver_id,
+        decision: i === 0 ? "Pending" : "Waiting",
+      }));
       await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
     }
 
@@ -5879,15 +5873,14 @@ export async function extendLiaisonStagePlanEnd(
   const extPolicy = await getLiaisonExtensionPolicyInfo(c.project_id);
   const gov = resolveLiaisonExtensionGovernance(ext.extended_days, extPolicy.settings, extPolicy.hasCustomWorkflow);
   if (gov.requiresWorkflow) {
-    const tierLabel = gov.tier === "MANAGEMENT" ? "L2 · Management" : "L1 · Liaison manager";
-    const { resolveWorkflowAndSteps, resolveApproverUserId } = await import("@/lib/actions/liaison-daily");
-    const { workflowId, steps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", c.project_id, {
+    const tierLabel = gov.tier === "MANAGEMENT" ? "L1 and then L2" : "L1";
+    const { resolveWorkflowAndSteps } = await import("@/lib/actions/liaison-daily");
+    const { workflowId, steps: levelSteps } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", c.project_id, {
       deltaDays: ext.extended_days,
       settings: extPolicy.settings,
     });
-    const firstApprover = steps[0]
-      ? await resolveApproverUserId(steps[0].approver_type, steps[0].specific_user_id, c.project_id, ctx.userId)
-      : null;
+    const steps = await assignStepApprovers(levelSteps, c.project_id, ctx.userId, "DUE_DATE_EXTENSION");
+    const firstApprover = steps[0]?.approver_id || null;
 
     const { data: reqRow, error: reqErr } = await supabaseAdmin
       .from("liaison_approval_requests")
@@ -5929,19 +5922,14 @@ export async function extendLiaisonStagePlanEnd(
     if (reqErr || !reqRow) return fail(reqErr?.message || "Could not submit stage extension approval request.");
 
     if (steps.length) {
-      const stepLogs = await Promise.all(
-        steps.map(async (st, i) => ({
-          request_id: reqRow.id,
-          step_seq: st.seq,
-          step_label: st.step_label,
-          approver_type: st.approver_type,
-          approver_id:
-            i === 0
-              ? firstApprover
-              : await resolveApproverUserId(st.approver_type, st.specific_user_id, c.project_id, ctx.userId),
-          decision: i === 0 ? "Pending" : "Waiting",
-        }))
-      );
+      const stepLogs = steps.map((st, i) => ({
+        request_id: reqRow.id,
+        step_seq: st.seq,
+        step_label: st.step_label,
+        approver_type: st.approver_type,
+        approver_id: st.approver_id,
+        decision: i === 0 ? "Pending" : "Waiting",
+      }));
       await supabaseAdmin.from("liaison_approval_step_logs").insert(stepLogs);
     }
 
@@ -7976,6 +7964,9 @@ export interface PendingApprovalMilestoneRow {
   approval_status: string;
   /** 1 = waiting for the requester's L1 manager, 2 = L1 approved, waiting for the L2 manager. */
   approval_level: number;
+  /** Who decides at this level now. null: nobody is set, so Management decides. */
+  waiting_for: string | null;
+  can_decide: boolean;
 }
 
 /** Lists milestones currently awaiting approval (scoped to the signed-in user's accessible projects). */
@@ -7985,7 +7976,7 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
   if (!hasPerm(ctx, "LIAISON_APPROVALS_VIEW")) return fail("Your role cannot view approvals.");
   const { data, error } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, project_id, start_date, target_date, end_date, created_by, created_at, approval_status, approval_level")
+    .select("id, case_no, title, project_id, start_date, target_date, end_date, created_by, created_at, approval_status, approval_level, approval_requested_by")
     .eq("is_deleted", false)
     .eq("approval_status", "PENDING")
     .order("created_at", { ascending: false });
@@ -8005,8 +7996,11 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
   );
   if (!scoped.length) return ok([]);
 
+  const approverOf = await milestoneApprovers(scoped);
+  const isAdmin = isLiaisonAdminOrManagement(ctx);
+
   const projIds = Array.from(new Set(scoped.map((r) => String(r.project_id))));
-  const userIds = Array.from(new Set(scoped.map((r) => r.created_by).filter(Boolean).map(String)));
+  const userIds = Array.from(new Set([...scoped.map((r) => r.created_by), ...approverOf.values()].filter(Boolean).map(String)));
   const [{ data: projs }, { data: users }] = await Promise.all([
     supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds),
     userIds.length ? supabaseAdmin.from("user_master").select("id, full_name").in("id", userIds) : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
@@ -8027,6 +8021,8 @@ export async function listPendingApprovalMilestones(): Promise<Result<PendingApp
       created_at: String(r.created_at),
       approval_status: String(r.approval_status || "PENDING"),
       approval_level: Number((r as Record<string, unknown>).approval_level || 1),
+      waiting_for: userName.get(approverOf.get(String(r.id)) || "") || null,
+      can_decide: canApproveQueue && (isAdmin || approverOf.get(String(r.id)) === ctx.userId),
     }))
   );
 }
@@ -8068,10 +8064,6 @@ export async function bulkDecideLiaisonMilestones(
       skipped += 1;
       continue;
     }
-    if (!isAdmin && String(r.created_by || "") === ctx.userId) {
-      skipped += 1;
-      continue;
-    }
     if (String(r.approval_status || "").toUpperCase() !== "PENDING") {
       skipped += 1;
       continue;
@@ -8080,13 +8072,13 @@ export async function bulkDecideLiaisonMilestones(
     // L1 approval only hands the milestone to L2; it becomes Approved, and version 1 is made, after L2.
     const level = Number((r as Record<string, unknown>).approval_level || 1) === 2 ? 2 : 1;
     const requesterId = String((r as Record<string, unknown>).approval_requested_by || r.created_by || "");
-    const chain = await getRequesterManagerChain(requesterId);
-    const levelApprover = level === 1 ? chain.l1Id : chain.l2Id;
-    if (!isAdmin && levelApprover && levelApprover !== ctx.userId) {
+    const { l1, l2 } = await getApprovalLevels(requesterId, String(r.project_id), "MILESTONE");
+    if (!isAdmin && (level === 1 ? l1.id : l2.id) !== ctx.userId) {
       skipped += 1;
       continue;
     }
-    const toL2 = decision === "APPROVED" && level === 1 && !!chain.l2Id && chain.l2Id !== ctx.userId;
+    // One approval is enough when L1 and L2 are the same person, or when the L2 approver decides at L1.
+    const toL2 = decision === "APPROVED" && level === 1 && !!l2.id && l2.id !== ctx.userId && l2.id !== l1.id;
     const { error: upErr } = await supabaseAdmin
       .from("liaison_cases")
       .update(
@@ -8127,20 +8119,14 @@ export async function bulkDecideLiaisonMilestones(
           reason: cleanNote || null,
         },
       ]);
-      try {
-        const { dispatchNotification } = await import("@/lib/actions/notifications");
-        await dispatchNotification(
-          String(chain.l2Id),
-          `Milestone waiting for your approval: ${r.case_no}`,
-          `${ctx.name} approved "${r.title}" at L1. It now needs your L2 approval.`,
-          "/liaison/approvals",
-          "LIAISON",
-          "LIAISON_EXTENSION_REQUESTED",
-          { _disableEmail: false }
-        );
-      } catch {
-        // Non-blocking notification
-      }
+      await notifyLiaison(
+        [l2.id],
+        ctx.userId,
+        `Milestone waiting for your approval: ${r.case_no}`,
+        `${ctx.name} approved "${r.title}" at L1. It now needs your L2 approval.`,
+        "/liaison/approvals",
+        "LIAISON_APPROVAL_NEEDED"
+      );
       updated += 1;
       continue;
     }
@@ -8221,7 +8207,7 @@ export async function getMilestoneVersions(caseId: string): Promise<Result<Miles
 }
 
 /** Manually submits a DRAFT or REJECTED milestone for approval so it enters the Approvals queue. */
-export async function submitLiaisonMilestoneForApproval(caseId: string): Promise<Result<{ approval_status: string }>> {
+export async function submitLiaisonMilestoneForApproval(caseId: string): Promise<Result<{ approval_status: string; message: string }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!UUID_RE.test(String(caseId))) return fail("Invalid milestone id.");
@@ -8248,8 +8234,24 @@ export async function submitLiaisonMilestoneForApproval(caseId: string): Promise
     .eq("id", caseId);
   if (error) return fail(error.message);
 
+  const { l1 } = await getApprovalLevels(ctx.userId, String(c.project_id), "MILESTONE");
+  const { data: approver } = l1.id ? await supabaseAdmin.from("user_master").select("full_name").eq("id", l1.id).maybeSingle() : { data: null };
+  const approverName = approver?.full_name ? String(approver.full_name) : "Management";
+  await writeAudit(ctx, [{ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Sent for approval", field_label: "Approval status", old_display: "Draft", new_display: `Pending L1 (${approverName})` }]);
+  await notifyLiaison(
+    [l1.id],
+    ctx.userId,
+    `Milestone waiting for your approval: ${c.case_no}`,
+    `${ctx.name} sent "${c.title}" for your L1 approval.`,
+    "/liaison/approvals",
+    "LIAISON_APPROVAL_NEEDED"
+  );
+
   revalidatePath("/liaison/milestones");
   revalidatePath(`/liaison/cases/${caseId}`);
   revalidatePath("/liaison/approvals");
-  return ok({ approval_status: "PENDING" });
+  return ok({
+    approval_status: "PENDING",
+    message: `${c.case_no} sent to ${approverName} for L1 approval.${l1.standIn ? " You have no L1 manager who can approve in Liaison, so it went to a stand-in." : ""}`,
+  });
 }
