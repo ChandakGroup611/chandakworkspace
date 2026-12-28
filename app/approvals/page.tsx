@@ -4,7 +4,7 @@ import ApprovalInboxClient from "@/components/approvals/ApprovalInboxClient";
 import { fetchPendingApprovals } from "@/lib/actions/approvals";
 
 export const metadata: Metadata = {
-  title: "Approval Inbox | Chandak Workspace",
+  title: "Approval inbox | Chandak Workspace",
   description: "Cross-module aggregation of pending sign-offs, reviews, and authorizations",
 };
 

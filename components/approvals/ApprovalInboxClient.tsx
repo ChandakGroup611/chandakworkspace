@@ -11,13 +11,14 @@ import { AppInput } from "@/components/ui/AppInput";
 import { AppTable, AppTableHeader, AppTableRow, AppTableHead, AppTableBody, AppTableCell } from "@/components/ui/AppTable";
 import { ApprovalItem } from "@/lib/actions/approvals";
 import { decideModuleExtensionAction } from "@/lib/actions/extension-approvals";
+import { formatDate } from "@/components/ui/data";
+import { cn } from "@/lib/utils";
 import { 
   Inbox, 
   Search, 
   FolderKanban, 
   FileText, 
   Car, 
-  Clock, 
   Check,
   X
 } from "lucide-react";
@@ -93,59 +94,52 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
   }, [items]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+      <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.01em] text-heading flex items-center gap-2">
-            <Inbox className="h-6 w-6 text-theme-btn-primary" />
-            Approval Inbox
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Centralized queue of sign-offs, reviews, and authorizations awaiting your review across modules.
-          </p>
+          <h1 className="text-[22px] font-semibold tracking-[-0.01em] text-heading">Approval inbox</h1>
+          <p className="mt-1 text-[13px] text-muted">Everything waiting for your decision, from every module.</p>
         </div>
-
-        <div className="w-full sm:w-64">
+        <div className="w-full sm:w-72">
           <AppInput
-            placeholder="Search approvals..."
+            placeholder="Search by code, title or person"
+            aria-label="Search approvals"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            leftIcon={<Search className="h-4 w-4 text-muted-foreground" />}
+            leftIcon={<Search className="h-4 w-4 text-muted" />}
           />
         </div>
       </div>
 
-      {/* Module Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+      {/* Tabs by kind; the open one is highlighted */}
+      <div role="tablist" aria-label="Approval type" className="flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1.5 shadow-xs">
         {["ALL", "DUE_EXTENSION", "TASK_WORKFLOW", "REQUIREMENTS", "VEHICLE_DESK"].map((mod) => {
           const count = moduleCounts[mod] || 0;
           const label =
-            mod === "ALL"
-              ? "All Approvals"
-              : mod === "DUE_EXTENSION"
-              ? "Due-Date Extensions"
-              : mod === "TASK_WORKFLOW"
-              ? "Tasks & Extensions"
-              : mod === "REQUIREMENTS"
-              ? "UAT Sign-offs"
-              : "Vehicle Dispatches";
-
+            mod === "ALL" ? "All"
+            : mod === "DUE_EXTENSION" ? "Due-date extensions"
+            : mod === "TASK_WORKFLOW" ? "Tasks"
+            : mod === "REQUIREMENTS" ? "UAT sign-offs"
+            : "Vehicle trips";
+          const on = selectedModule === mod;
           return (
             <button
               key={mod}
               type="button"
+              role="tab"
+              aria-selected={on}
               onClick={() => setSelectedModule(mod)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors flex items-center gap-1.5 ${
-                selectedModule === mod
-                  ? "bg-foreground text-background font-semibold shadow-sm"
-                  : "bg-surface border border-border text-muted-foreground hover:text-foreground"
-              }`}
+              className={cn(
+                "inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-[13px] transition-colors",
+                on ? "bg-accent-soft font-semibold text-accent-soft-text" : "text-subtle hover:bg-surface-hover hover:text-foreground"
+              )}
             >
               <span>{label}</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[11px] ${
-                selectedModule === mod ? "bg-background text-foreground" : "bg-sunken text-muted-foreground"
-              }`}>
+              <span className={cn(
+                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular",
+                on ? "bg-primary text-primary-foreground" : "bg-sunken text-subtle"
+              )}>
                 {count}
               </span>
             </button>
@@ -153,117 +147,119 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
         })}
       </div>
 
-      {/* Approvals Table */}
       <AppCard className="overflow-hidden p-0">
         {filteredItems.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground space-y-2">
-            <Inbox className="h-8 w-8 text-muted-foreground/50 mx-auto" />
-            <p className="font-medium text-foreground">No pending approvals</p>
-            <p className="text-xs">Your inbox is clear. All reviews and sign-offs have been processed.</p>
+          <div className="space-y-2 py-12 text-center text-sm text-muted">
+            <Inbox className="mx-auto h-8 w-8 text-muted/50" aria-hidden />
+            <p className="font-medium text-foreground">Nothing waiting for you</p>
+            <p className="text-xs">New requests for your decision will show here.</p>
           </div>
         ) : (
           <AppTable cardsOnPhone>
             <AppTableHeader>
               <AppTableRow>
-                <AppTableHead className="w-36">Module</AppTableHead>
-                <AppTableHead className="w-32">Identifier</AppTableHead>
-                <AppTableHead>Request Title</AppTableHead>
-                <AppTableHead className="w-36">Submitted By</AppTableHead>
-                <AppTableHead className="w-32">Status</AppTableHead>
-                <AppTableHead className="w-32">Submitted</AppTableHead>
-                <AppTableHead className="w-48 text-right">Actions</AppTableHead>
+                <AppTableHead>Request</AppTableHead>
+                <AppTableHead>Module</AppTableHead>
+                <AppTableHead>Raised by</AppTableHead>
+                <AppTableHead className="whitespace-nowrap">Waiting since</AppTableHead>
+                <AppTableHead>Status</AppTableHead>
+                <AppTableHead>Your decision</AppTableHead>
               </AppTableRow>
             </AppTableHeader>
             <AppTableBody>
               {filteredItems.map((item) => {
                 const Icon = MODULE_ICONS[item.module] || FolderKanban;
-
+                const isExt = item.kind === "DUE_EXTENSION";
+                const title = isExt ? item.title.replace(/\s*\(\+\d+d -> [^)]*\)\s*$/, "") : item.title;
+                const waitDays = Math.max(0, Math.floor((Date.now() - new Date(item.createdAt).getTime()) / 86400000));
                 return (
-                  <AppTableRow key={`${item.module}:${item.id}`}>
-                    <AppTableCell>
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                        <Icon className="h-4 w-4 text-theme-btn-primary shrink-0" />
-                        <span>{item.moduleName}</span>
-                      </div>
-                    </AppTableCell>
-                    <AppTableCell>
-                      <code className="text-xs bg-sunken px-1.5 py-0.5 rounded font-mono text-muted-foreground">
-                        {item.code || item.id.substring(0, 8)}
-                      </code>
-                    </AppTableCell>
-                    <AppTableCell>
-                      <Link
-                        href={item.href}
-                        className="font-medium text-sm text-foreground hover:text-theme-btn-primary hover:underline line-clamp-1"
-                      >
-                        {item.title}
+                  <AppTableRow key={`${item.module}:${item.id}`} className="align-top">
+                    <AppTableCell className="min-w-[240px] align-top">
+                      <div className="text-[12px] text-muted tabular">{item.code || item.id.substring(0, 8)}</div>
+                      <Link href={item.href} className="mt-0.5 block text-[14px] font-semibold text-foreground hover:text-primary hover:underline">
+                        {title}
                       </Link>
-                      {(item.approverName || item.reason) && (
-                        <div className="mt-0.5 text-[11.5px] text-muted-foreground line-clamp-1">
-                          {item.approverName ? `Approver: ${item.approverName}` : ""}
-                          {item.approverName && item.reason ? " · " : ""}
-                          {item.reason ? `Reason: "${item.reason}"` : ""}
-                        </div>
-                      )}
-                    </AppTableCell>
-                    <AppTableCell className="text-xs text-muted-foreground">
-                      {item.submittedBy}
-                    </AppTableCell>
-                    <AppTableCell>
-                      <AppBadge variant="warning" className="text-[11px]">
-                        {item.status}
-                      </AppBadge>
-                    </AppTableCell>
-                    <AppTableCell className="text-xs text-muted-foreground">
-                      <div className="flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
-                        <span>{item.createdAt.split("T")[0]}</span>
+                      <div className="mt-1.5 space-y-0.5 text-[12.5px] text-subtle">
+                        {isExt && (item.currentEndDate || item.requestedEndDate) && (
+                          <div>
+                            Due date{" "}
+                            <span className="font-semibold text-foreground tabular">
+                              {formatDate(item.currentEndDate)} → {formatDate(item.requestedEndDate)}
+                            </span>
+                            {item.extensionDays ? ` (+${item.extensionDays} ${item.extensionDays === 1 ? "day" : "days"})` : ""}
+                          </div>
+                        )}
+                        {item.reason && <div>Reason: {item.reason}</div>}
+                        {item.approverName && <div>Approver: {item.approverName}</div>}
                       </div>
                     </AppTableCell>
-                    <AppTableCell className="text-right">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        {item.kind === "DUE_EXTENSION" && item.canDecide && (
+                    <AppTableCell className="align-top">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-foreground">
+                        <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                        {sentence(item.moduleName)}
+                      </span>
+                    </AppTableCell>
+                    <AppTableCell className="align-top text-[13px] text-foreground">{item.submittedBy}</AppTableCell>
+                    <AppTableCell className="align-top">
+                      <div className="whitespace-nowrap text-[13px] text-foreground tabular">{formatDate(item.createdAt)}</div>
+                      <div className="text-[12px] text-muted">{waitDays === 0 ? "Today" : `${waitDays} ${waitDays === 1 ? "day" : "days"}`}</div>
+                    </AppTableCell>
+                    <AppTableCell className="align-top">
+                      <AppBadge variant="warning">{sentence(item.status)}</AppBadge>
+                    </AppTableCell>
+                    <AppTableCell className="align-top">
+                      <div className="flex w-full flex-col gap-2 sm:w-52">
+                        {isExt && item.canDecide && (
                           <>
-                            <input
-                              type="date"
-                              aria-label={`Approve until date for ${item.code || item.title}`}
-                              value={approveDates[item.id] || item.requestedEndDate || ""}
-                              min={item.currentEndDate || undefined}
-                              onChange={(e) =>
-                                setApproveDates((prev) => ({ ...prev, [item.id]: e.target.value }))
-                              }
-                              className="h-7 rounded border border-border bg-surface px-1.5 text-[11px] tabular-nums text-foreground"
-                            />
-                            <AppButton
-                              type="button"
-                              size="sm"
-                              variant="primary"
-                              disabled={decidingId === item.id}
-                              onClick={() => handleExtensionDecision(item, "Approved")}
-                              className="h-7 px-2 text-xs"
-                              leftIcon={<Check className="h-3.5 w-3.5" />}
-                            >
-                              Approve
-                            </AppButton>
-                            <AppButton
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={decidingId === item.id}
-                              onClick={() => handleExtensionDecision(item, "Rejected")}
-                              className="h-7 px-2 text-xs text-danger-text border-danger-border hover:bg-danger-soft"
-                              leftIcon={<X className="h-3.5 w-3.5" />}
-                            >
-                              Reject
-                            </AppButton>
+                            <label className="flex flex-col gap-1 text-[12px] text-muted">
+                              Approve until
+                              <input
+                                type="date"
+                                aria-label={`Approve until date for ${item.code || item.title}`}
+                                value={approveDates[item.id] || item.requestedEndDate || ""}
+                                min={item.currentEndDate || undefined}
+                                onChange={(e) =>
+                                  setApproveDates((prev) => ({ ...prev, [item.id]: e.target.value }))
+                                }
+                                className="h-9 w-full rounded-lg border border-border-strong bg-surface px-2.5 text-[13px] tabular text-foreground"
+                              />
+                            </label>
                           </>
                         )}
-                        <Link
-                          href={item.href}
-                          className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-surface text-foreground hover:bg-surface-hover"
-                        >
-                          Review
-                        </Link>
+                        <div className="flex flex-wrap gap-2">
+                          {isExt && item.canDecide && (
+                            <>
+                              <AppButton
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                disabled={decidingId === item.id}
+                                onClick={() => handleExtensionDecision(item, "Approved")}
+                                className="flex-1"
+                                leftIcon={<Check className="h-3.5 w-3.5" />}
+                              >
+                                Approve
+                              </AppButton>
+                              <AppButton
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={decidingId === item.id}
+                                onClick={() => handleExtensionDecision(item, "Rejected")}
+                                className="flex-1 border-danger-border text-danger-text hover:bg-danger-soft"
+                                leftIcon={<X className="h-3.5 w-3.5" />}
+                              >
+                                Reject
+                              </AppButton>
+                            </>
+                          )}
+                          <Link
+                            href={item.href}
+                            className="inline-flex h-8 basis-full items-center justify-center rounded-lg border border-border bg-surface px-3 text-[13px] font-medium text-foreground hover:bg-surface-hover"
+                          >
+                            Review
+                          </Link>
+                        </div>
                       </div>
                     </AppTableCell>
                   </AppTableRow>
@@ -275,4 +271,10 @@ export default function ApprovalInboxClient({ initialItems }: ApprovalInboxClien
       </AppCard>
     </div>
   );
+}
+
+/** Sentence case for labels that arrive in capitals, e.g. "MANAGER Approval" -> "Manager approval". */
+function sentence(v: string | undefined | null) {
+  const t = String(v || "").trim().toLowerCase();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 }
