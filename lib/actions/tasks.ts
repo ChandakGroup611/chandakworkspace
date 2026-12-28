@@ -258,7 +258,7 @@ export async function createTask(payload: {
         .select('id')
         .eq('is_active', true)
         .eq('is_deleted', false)
-        .order('priority_order', { ascending: true })
+        .order('created_at', { ascending: true })
         .limit(1)
         .maybeSingle();
       finalPriorityId = defaultPri?.id || null;

@@ -1689,7 +1689,7 @@ export async function fetchRequirementSyncState(reqId: string) {
       .single(),
     supabaseAdmin
       .from('requirement_approval_flow')
-      .select('id, status, level, updated_at')
+      .select('id, status, level, updated_at:actioned_at')
       .eq('requirement_id', reqId)
       .order('level', { ascending: true }),
   ]);

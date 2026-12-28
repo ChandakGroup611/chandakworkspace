@@ -3648,7 +3648,7 @@ export async function fetchVehicleDocumentContentAction(documentId: string): Pro
           .maybeSingle(),
         supabaseAdmin
           .from("puc_certificates")
-          .select("id, vehicle_id, certificate_number, valid_upto, certificate_document_url, created_at")
+          .select("id, vehicle_id, certificate_number, valid_upto, document_url, created_at")
           .eq("id", documentId)
           .eq("is_deleted", false)
           .maybeSingle(),
@@ -3668,7 +3668,7 @@ export async function fetchVehicleDocumentContentAction(documentId: string): Pro
           document_number: pol.policy_number,
           file_url: pol.policy_document_url,
         };
-      } else if (puc && puc.certificate_document_url) {
+      } else if (puc && puc.document_url) {
         resolvedDoc = {
           id: puc.id,
           vehicle_id: puc.vehicle_id,
@@ -3680,7 +3680,7 @@ export async function fetchVehicleDocumentContentAction(documentId: string): Pro
           expiry_date: puc.valid_upto,
           status: "VALID",
           document_number: puc.certificate_number,
-          file_url: puc.certificate_document_url,
+          file_url: puc.document_url,
         };
       }
     }
@@ -7792,7 +7792,7 @@ export async function deleteVehicleSaleAction(saleId: string): Promise<{
       .select("previous_status")
       .eq("vehicle_id", targetVehicleId)
       .not("previous_status", "in", '("SOLD","DISPOSED")')
-      .order("created_at", { ascending: false })
+      .order("changed_at", { ascending: false })
       .limit(1);
 
     const restoredStatus = (statusHistory && statusHistory[0]?.previous_status) ? statusHistory[0].previous_status : "IN_STOCK";

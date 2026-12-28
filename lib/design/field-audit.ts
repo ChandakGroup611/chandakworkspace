@@ -61,13 +61,13 @@ export async function recordDesignFieldAudit(entries: DesignFieldAuditEntry[]): 
     if (actorIds.length > 0) {
       const { data: users } = await supabaseAdmin
         .from("user_master")
-        .select("id, full_name, email, design_department_id, department_id")
+        .select("id, full_name, email, department_id")
         .in("id", actorIds);
       for (const u of users || []) {
         actorMap.set(u.id, {
           fullName: u.full_name || u.email || "User",
           email: u.email || null,
-          designDeptId: u.design_department_id || null,
+          designDeptId: null,
           coreDeptId: u.department_id || null,
         });
       }
@@ -277,11 +277,11 @@ export async function fetchUnifiedDesignFieldAuditLogs(params: {
   if (userIdsToResolve.size > 0) {
     const { data: users } = await supabaseAdmin
       .from("user_master")
-      .select("id, full_name, email, design_department_id, department_id")
+      .select("id, full_name, email, department_id")
       .in("id", Array.from(userIdsToResolve));
     for (const u of users || []) {
       userNames.set(u.id, u.full_name || u.email || "User");
-      const dId = u.design_department_id || u.department_id || null;
+      const dId = u.department_id || null;
       if (dId) userDeptIdMap.set(u.id, dId);
     }
   }

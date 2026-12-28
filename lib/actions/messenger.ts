@@ -1232,7 +1232,7 @@ export async function fetchTaskOptionsForMessenger(): Promise<{
         .select("id, priority_name, priority_color")
         .eq("is_active", true)
         .eq("is_deleted", false)
-        .order("priority_order", { ascending: true }),
+        .order("created_at", { ascending: true }),
     ]);
 
     return {
@@ -1300,7 +1300,7 @@ export async function createTaskFromChatMessage(payload: {
         .select("id")
         .eq("is_active", true)
         .eq("is_deleted", false)
-        .order("priority_order", { ascending: true })
+        .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle();
       priorityId = prio?.id;

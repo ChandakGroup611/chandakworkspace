@@ -654,8 +654,7 @@ export async function createSessionForMeeting(input: {
         const { data: members } = await supabaseAdmin
           .from("meet_meeting_members")
           .select("user_id, guest_email, user:user_master(email)")
-          .eq("meeting_id", input.meetingId)
-          .eq("is_deleted", false);
+          .eq("meeting_id", input.meetingId);
 
         const attendeeEmails: string[] = [];
         for (const m of members || []) {
