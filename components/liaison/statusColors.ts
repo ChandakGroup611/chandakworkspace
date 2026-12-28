@@ -8,7 +8,7 @@ export type StatusTone = "not-started" | "in-progress" | "waiting" | "on-hold" |
 
 /** Legend name and bar colour of each tone, in legend order. */
 export const TONE_INFO: Record<StatusTone, { label: string; color: string }> = {
-  "not-started": { label: "Not started", color: "var(--status-not-started)" },
+  "not-started": { label: "Not Started", color: "var(--status-not-started)" },
   "in-progress": { label: "In progress", color: "var(--status-in-progress)" },
   waiting: { label: "Waiting on authority", color: "var(--status-waiting)" },
   "on-hold": { label: "On hold", color: "var(--status-on-hold)" },

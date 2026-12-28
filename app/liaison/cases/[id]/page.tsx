@@ -23,6 +23,9 @@ export const metadata = { title: "Milestone · Liaison · Chandak Workspace" };
 /** "09 Dec" for the stage tracker; the year is in the facts and the chart. */
 const fmtShort = (d: string) => fmtDate(d).replace(/ \d{4}$/, "");
 
+// Letters, documents, payments and visits: hidden on the milestone page (owner, 29 Dec 2026). No milestone has ever used them; set true to bring them back.
+const SHOW_REGISTERS = false;
+
 export default async function LiaisonCasePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [ctx, res, regs, lookups, settings] = await Promise.all([getLiaisonContext(), getLiaisonCase(id), getCaseRegisters(id), getLiaisonLookups(), getLiaisonSettings()]);
@@ -300,7 +303,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
       </div>
       )}
 
-      {regs.success && (
+      {SHOW_REGISTERS && regs.success && (
         <CaseRegisters
           caseId={c.id}
           data={regs.data}

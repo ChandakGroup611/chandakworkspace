@@ -729,7 +729,7 @@ function stageHex(x: ReportData["milestones"][number]["stages"][number], today: 
 }
 
 const TONE_LABEL: Record<string, string> = {
-  "not-started": "Not started",
+  "not-started": "Not Started",
   "in-progress": "In progress",
   waiting: "Waiting on authority",
   "on-hold": "On hold",
@@ -744,7 +744,7 @@ function milestoneTone(m: ReportData["milestones"][number], today: string): { he
 
 function legend(): string {
   const items: [string, string][] = [
-    ["Not started", STATUS_HEX["not-started"]],
+    ["Not Started", STATUS_HEX["not-started"]],
     ["In progress", STATUS_HEX["in-progress"]],
     ["Waiting on authority", STATUS_HEX.waiting],
     ["On hold", STATUS_HEX["on-hold"]],

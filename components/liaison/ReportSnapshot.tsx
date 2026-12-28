@@ -11,7 +11,7 @@ type ThemeMode = "light" | "dark";
 type StatusKey = "ns" | "open" | "prog" | "rev" | "hold" | "late" | "done";
 
 const STATUS_META: { key: StatusKey; label: string }[] = [
-  { key: "ns", label: "Not started" },
+  { key: "ns", label: "Not Started" },
   { key: "open", label: "Open" },
   { key: "prog", label: "In progress" },
   { key: "rev", label: "Under review" },

@@ -206,8 +206,8 @@ export function SettingsClient({
     if (v === settings.approval_mandatory) return;
     const ok = await confirmAction(
       v
-        ? { title: "Make approval mandatory?", description: "Every task and every milestone stage will need approval before it can be marked done. Open tasks without a reviewer will need one before they can be approved.", confirmLabel: "Make mandatory" }
-        : { title: "Make approval optional?", description: "Only tasks and stages marked “needs approval” will need it. Approvals already given stay.", confirmLabel: "Make optional" },
+        ? { title: "Make approval mandatory?", description: "Every milestone stage will need approval before it can be marked done. Open tasks without a reviewer will need one before they can be approved.", confirmLabel: "Make mandatory" }
+        : { title: "Make approval optional?", description: "Only stages marked “needs approval” will need it. Approvals already given stay.", confirmLabel: "Make optional" },
     );
     if (ok) save({ approval_mandatory: v }, v ? "Approval is now mandatory" : "Approval is now optional");
   }
@@ -255,8 +255,8 @@ export function SettingsClient({
                   <p className="text-[14px] font-medium text-foreground">Approval mandatory</p>
                   <p className="mt-0.5 text-[13px] text-muted">
                     {settings.approval_mandatory
-                      ? "Every task and milestone stage needs approval before it is marked done."
-                      : "Only tasks and stages marked “needs approval” go through approval."}
+                      ? "Every milestone stage needs approval before it is marked done."
+                      : "Only stages marked “needs approval” go through approval."}
                   </p>
                 </div>
                 <YesNo label="Approval mandatory" value={settings.approval_mandatory} onChange={setApproval} disabled={!canEdit || pending} />
@@ -434,7 +434,7 @@ export function SettingsClient({
           <div className="divide-y divide-border">
             <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0">
-                <p className="text-[14px] font-medium text-foreground">Active task capacity per user</p>
+                <p className="text-[14px] font-medium text-foreground">Active stage capacity per user</p>
                 <p className="mt-0.5 text-[13px] text-muted">
                   Defines Available, Loaded, and Overloaded bands on User Performance (Overloaded when active tasks exceed capacity or overdue tasks ≥ 2).
                 </p>
@@ -449,7 +449,7 @@ export function SettingsClient({
                   value={capacityInput}
                   onChange={(e) => setCapacityInput(e.target.value)}
                   className={`${fieldClass} w-24 text-center tabular-nums`}
-                  aria-label="User active task capacity"
+                  aria-label="User active stage capacity"
                 />
                 {canEdit && (
                   <AppButton
@@ -621,7 +621,7 @@ export function SettingsClient({
             </div>
           </Card>
           <Card title="Global Status & Priority masters">
-            <p className="text-[13px] text-muted">Manage task statuses, badge colors, and priority default SLA windows used across Liaison Tracker.</p>
+            <p className="text-[13px] text-muted">Manage statuses, badge colors, and priority default SLA windows used across Liaison Tracker.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href="/liaison/masters?tab=statuses">
                 <AppButton variant="secondary" size="sm" leftIcon={<ShieldCheck className="h-4 w-4" />}>
