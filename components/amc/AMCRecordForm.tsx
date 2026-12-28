@@ -575,7 +575,7 @@ export function AMCRecordForm({
           </div>
 
           {lines.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-6 text-center text-[13px] text-muted">
+            <div className="rounded-lg border border-border bg-sunken p-6 text-center text-[13px] text-muted">
               No lines yet. The contract is billed as one amount.
               <div className="mt-3"><AppButton type="button" variant="outline" size="sm" onClick={addLine} leftIcon={<Plus className="h-3.5 w-3.5" />}>Add line</AppButton></div>
             </div>
