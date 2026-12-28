@@ -775,7 +775,7 @@ function timelineChart(d: ReportData, r: Range, withStages: boolean, link: (p: s
     const hex = milestoneTone(m, d.today).hex;
     rows.push(`<tr>
 <td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:9px 10px;border-top:1px solid #eef2f6;vertical-align:top;">
-<div style="font-size:12.5px;font-weight:700;color:#0f172a;line-height:16px;">${link(`/liaison/milestones/${m.id}`, escapeHtml(m.case_no))} <span style="font-weight:600;">${escapeHtml(m.title)}</span></div>
+<div style="font-size:12.5px;font-weight:700;color:#0f172a;line-height:16px;">${link(`/liaison/cases/${m.id}`, escapeHtml(m.case_no))} <span style="font-weight:600;">${escapeHtml(m.title)}</span></div>
 <div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}</div>
 </td>
 <td bgcolor="${bg}" style="background:${bg};padding:12px 8px 0 0;border-top:1px solid #eef2f6;vertical-align:top;">${bar(r, m.start, m.end, hex, 14, `${m.case_no} · ${milestoneTone(m, d.today).label}`)}

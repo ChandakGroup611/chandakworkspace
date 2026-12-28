@@ -8246,7 +8246,7 @@ export async function bulkDecideLiaisonMilestones(
               uid,
               `Milestone ${decision === "APPROVED" ? "approved" : "sent back to Draft"}: ${r.case_no}`,
               `${ctx.name} ${decision === "APPROVED" ? "approved" : "sent back to Draft"} "${r.title}".${cleanNote ? ` Remark: ${cleanNote}` : ""}`,
-              `/liaison/milestones/${r.id}`,
+              `/liaison/cases/${r.id}`,
               "LIAISON",
               eventCode,
               {
