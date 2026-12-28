@@ -33,8 +33,9 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
   const calendar = settings.success ? { weekly_off: settings.data.weekly_off, holidays: projectHolidays(settings.data, c.project_id) } : undefined;
   const canAddTask = LIAISON_TASKS_ENABLED && ctx.success && (ctx.data.permissions.includes("LIAISON_TASK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE"));
   const done = d.stages.filter((s) => s.status === "Done" || s.status === "Skipped").length;
-  const unstaged = d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id));
-  const openTasks = d.tasks.filter((t) => t.status !== "Done");
+  const unstaged = LIAISON_TASKS_ENABLED ? d.tasks.filter((t) => !t.stage_id || !d.stages.some((s) => s.id === t.stage_id)) : [];
+  // Liaison tasks were removed (28 Dec 2026): old task rows no longer show on the milestone.
+  const openTasks = LIAISON_TASKS_ENABLED ? d.tasks.filter((t) => t.status !== "Done") : [];
   const openStages = d.stages.filter((s) => s.status !== "Done" && s.status !== "Skipped").length;
   const me = ctx.success ? ctx.data.userId : "";
   const lk: RegisterLookups = {
@@ -250,13 +251,14 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
         </details>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className={`grid gap-4 ${LIAISON_TASKS_ENABLED ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}>
         <div className="min-w-0">
           <Card title="Stages" className="scroll-mt-20" id="stages">
             {lookups.success ? <StageList detail={d} canAddTask={canAddTask} lookups={lookups.data} /> : <ErrorState title="Couldn't load the stage lists" message={lookups.error} />}
           </Card>
         </div>
         <aside className="min-w-0 space-y-4">
+          {LIAISON_TASKS_ENABLED && (
           <Card title={`Open tasks (${openTasks.length})`}>
             {openTasks.length ? (
               <ul className="-mx-1 divide-y divide-border">
@@ -276,6 +278,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
               <EmptyState compact title="Nothing open" description={d.tasks.length ? "Every task on this milestone is done." : "Add a task from any stage."} />
             )}
           </Card>
+          )}
           {unstaged.length > 0 && (
             <Card title={`Not linked to a stage (${unstaged.length})`}>
               <ul className="-mx-1 divide-y divide-border">
