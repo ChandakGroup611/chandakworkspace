@@ -264,7 +264,8 @@ export function LiaisonReportSnapshot({
   const [selCard, setSelCard] = useState<CardKey | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [openFilter, setOpenFilter] = useState<string | null>(null);
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  // Stages start closed; this holds the milestones the reader has clicked open (or shut).
+  const [toggledIds, setToggledIds] = useState<Set<string>>(() => new Set());
   const [cameFromTimeline, setCameFromTimeline] = useState(false);
 
   const projects = useMemo(() => {
@@ -515,7 +516,7 @@ export function LiaisonReportSnapshot({
       window.removeEventListener("resize", update);
       ro?.disconnect();
     };
-  }, [tab, todayPct, filteredTimelines.length, collapsedIds]);
+  }, [tab, todayPct, filteredTimelines.length, toggledIds]);
 
   const toggleStatusPill = (k: string) => {
     setSelStatuses((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
@@ -563,7 +564,7 @@ export function LiaisonReportSnapshot({
   };
 
   const toggleExpand = (id: string) => {
-    setCollapsedIds((prev) => {
+    setToggledIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -925,7 +926,10 @@ export function LiaisonReportSnapshot({
                   ) : (
                     filteredTimelines.map((t) => {
                       const hasStages = t.stages.length > 0;
-                      const isExpanded = !collapsedIds.has(t.id);
+                      // A search that matches a stage opens its milestone, so the match can be seen.
+                      const q = search.trim().toLowerCase();
+                      const stageFound = q !== "" && t.stages.some((st) => st.name.toLowerCase().includes(q));
+                      const isExpanded = stageFound !== toggledIds.has(t.id);
                       const leftPct = Math.max(0, Math.min(99, (diffDays(bounds.min, t.start) / bounds.span) * 100));
                       const widthPct = Math.max(0.8, Math.min(100 - leftPct, ((diffDays(t.start, t.end) + 1) / bounds.span) * 100));
                       return (
@@ -955,7 +959,16 @@ export function LiaisonReportSnapshot({
                                   >
                                     {t.title}
                                   </button>
-                                  {hasStages && <div className="mt-stage-meta">{stageSummaryText(t.stages)}</div>}
+                                  {hasStages && (
+                                    <button
+                                      type="button"
+                                      className="mt-stage-meta mt-stage-toggle"
+                                      aria-expanded={isExpanded}
+                                      onClick={() => toggleExpand(t.id)}
+                                    >
+                                      {stageSummaryText(t.stages)}
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             </td>

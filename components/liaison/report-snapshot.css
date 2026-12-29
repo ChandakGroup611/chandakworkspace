@@ -815,6 +815,23 @@
   margin-top: 3px;
 }
 
+.mt-stage-toggle {
+  display: block;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  margin-top: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mt-stage-toggle:hover {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .mt-status-cell {
   display: inline-flex;
   flex-direction: column;
@@ -957,6 +974,14 @@
   }
   .mt-ms-panel {
     max-width: none;
+  }
+  .mt-caret {
+    width: 40px;
+    height: 40px;
+    margin-left: -12px;
+  }
+  .mt-stage-toggle {
+    min-height: 40px;
   }
   /* The table is wider than the phone, so centred text would sit off screen. */
   td.mt-empty {
