@@ -1091,6 +1091,132 @@
   }
 }
 
+/* Resolution-aware Desktop table vs Tablet/Mobile native cards */
+.mt-desktop-only {
+  display: block;
+}
+
+.mt-mobile-cards {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mt-m-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: var(--shadow);
+}
+
+.mt-m-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mt-m-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--soft);
+  margin: 8px 0 10px;
+}
+
+.mt-m-now {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--now);
+  pointer-events: none;
+}
+
+.mt-m-stage-btn {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--sub);
+  color: var(--gold);
+  font-family: "Montserrat", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mt-m-stages {
+  margin-top: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mt-m-stage-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.mt-m-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+@media (max-width: 1023px) {
+  .mt-desktop-only {
+    display: none;
+  }
+  .mt-mobile-cards {
+    display: flex;
+  }
+  .mt-table-card.is-cards {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 680px) {
+  .mt-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mt-kpi-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 10px 10px;
+    border-radius: 14px;
+  }
+  .mt-kpi-num {
+    font-size: 24px;
+  }
+  .mt-kpi-detail {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mt-root,
   .mt-root * {

@@ -998,10 +998,108 @@ export function LiaisonReportSnapshot({
           )}
         </div>
 
-        {/* 9. Table Card */}
-        <section className="mt-table-card">
+        {/* 9. Table Card (Desktop table + Tablet/Mobile native cards) */}
+        <section className="mt-table-card is-cards">
           {tab === "timeline" ? (
-            <div className="mt-table-scroll">
+            <>
+              <div className="mt-mobile-cards" aria-label="Milestones list">
+                {filteredTimelines.length === 0 ? (
+                  <div className="mt-m-card mt-empty">
+                    <p style={{ margin: "0 0 12px" }}>No milestones match these filters.</p>
+                    <button type="button" className="mt-btn-outline" onClick={resetFilters}>
+                      Reset filters
+                    </button>
+                  </div>
+                ) : (
+                  filteredTimelines.map((t) => {
+                    const hasStages = t.stages.length > 0;
+                    const isExpanded = toggledIds.has(t.id);
+                    const leftPct = Math.max(0, Math.min(99, (diffDays(bounds.min, t.start) / bounds.span) * 100));
+                    const widthPct = Math.max(1.2, Math.min(100 - leftPct, ((diffDays(t.start, t.end) + 1) / bounds.span) * 100));
+                    return (
+                      <div key={`m-${t.id}`} className="mt-m-card">
+                        <div className="mt-m-top">
+                          <div style={{ minWidth: 0 }}>
+                            <MilestoneNo id={t.id} no={t.case_no} />
+                            <div>
+                              <button
+                                type="button"
+                                className="mt-row-link mt-name"
+                                onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no })}
+                              >
+                                {t.title}
+                              </button>
+                            </div>
+                          </div>
+                          <div style={{ flexShrink: 0, textAlign: "right" }}>
+                            <span className={`mt-pill mt-p-${t.disp.iconKey}`}>
+                              <StatusIcon k={t.disp.iconKey} />
+                              {t.disp.label}
+                            </span>
+                            {t.disp.lateDays > 0 && <div className="mt-late-note">{t.disp.lateDays}d late</div>}
+                          </div>
+                        </div>
+                        <div className="mt-m-meta">
+                          <button type="button" className="mt-row-link" onClick={() => drillToActivity({ project: t.project_name })}>
+                            {t.project_name}
+                          </button>
+                          <span aria-hidden="true">·</span>
+                          {t.owner_name ? (
+                            <button type="button" className="mt-row-link" onClick={() => drillToActivity({ owner: t.owner_name || "" })}>
+                              {t.owner_name}
+                            </button>
+                          ) : (
+                            <span>—</span>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span className="mt-date-nowrap">{fmtDate(t.start)} – {fmtDate(t.end)}</span>
+                        </div>
+                        <div className="mt-track">
+                          <div
+                            className={`mt-bar ${t.disp.iconKey === "late" ? "is-late" : ""}`}
+                            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                          />
+                          <div className="mt-m-now" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                        </div>
+                        {hasStages && (
+                          <>
+                            <button
+                              type="button"
+                              className="mt-m-stage-btn"
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleExpand(t.id)}
+                            >
+                              <span>{isExpanded ? "Hide" : "Show"} {t.stages.length} {t.stages.length === 1 ? "stage" : "stages"}</span>
+                              {isExpanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                            </button>
+                            {isExpanded && (
+                              <div className="mt-m-stages">
+                                {t.stages.map((st) => (
+                                  <div key={`ms-${st.id}`} className="mt-m-stage-row">
+                                    <button
+                                      type="button"
+                                      className="mt-row-link"
+                                      style={{ fontWeight: 500, minWidth: 0 }}
+                                      onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
+                                    >
+                                      {st.seq}. {st.name}
+                                    </button>
+                                    <span className={`mt-pill mt-p-${st.disp.iconKey}`} style={{ flexShrink: 0 }}>
+                                      <StatusIcon k={st.disp.iconKey} />
+                                      {st.disp.label}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div className="mt-table-scroll mt-desktop-only">
               {nowLinePos && (
                 <div
                   className="mt-now-overlay"
@@ -1204,8 +1302,63 @@ export function LiaisonReportSnapshot({
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
-            <div className="mt-table-scroll">
+            <>
+              <div className="mt-mobile-cards" aria-label="Activity records list">
+                {filteredActivities.length === 0 ? (
+                  <div className="mt-m-card mt-empty">
+                    <p style={{ margin: "0 0 12px" }}>No activity records match the selected filters</p>
+                    <button type="button" className="mt-btn-outline" onClick={backToTimeline}>
+                      <ArrowLeft size={14} aria-hidden="true" />
+                      Back to project timeline
+                    </button>
+                  </div>
+                ) : (
+                  filteredActivities.map((a) => {
+                    const tl = a.case_no ? timelineLookup.get(a.case_no) : undefined;
+                    const stRange = a.stage_name && tl ? tl.stages.get(a.stage_name.toLowerCase()) : undefined;
+                    const barRange = stRange || tl;
+                    const disp = mapRowStatus(a.stage_status || a.case_status, barRange?.end, snapshot.as_of);
+                    return (
+                      <div key={`ma-${a.id}`} className="mt-m-card">
+                        <div className="mt-m-top">
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 12, color: "var(--gold)" }}>
+                              {fmtDate(a.log_date)} · {a.project_name}
+                            </div>
+                            <div className="mt-name" style={{ marginTop: 2 }}>
+                              {a.case_no ? `${a.case_no} · ` : ""}{a.case_title || "—"}
+                            </div>
+                            {a.stage_name && <div className="mt-stage-meta">{a.stage_name}</div>}
+                          </div>
+                          <span className={`mt-pill mt-p-${disp.iconKey}`} style={{ flexShrink: 0 }}>
+                            <StatusIcon k={disp.iconKey} />
+                            {disp.label}
+                          </span>
+                        </div>
+                        <div className="mt-m-meta" style={{ marginBottom: 0 }}>
+                          <span>{a.user_name}</span>
+                          {a.extended_due && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Due {a.extended_due}</span>
+                            </>
+                          )}
+                        </div>
+                        {(a.h1_note || a.h2_note || a.fd_note || a.h1_kind || a.h2_kind || a.fd_kind) && (
+                          <div className="mt-m-sessions">
+                            {(a.h1_kind || a.h1_note) && <div><strong>1st Half:</strong> {a.h1_note || a.h1_kind}</div>}
+                            {(a.h2_kind || a.h2_note) && <div><strong>2nd Half:</strong> {a.h2_note || a.h2_kind}</div>}
+                            {(a.fd_kind || a.fd_note) && <div><strong>Full Day:</strong> {a.fd_note || a.fd_kind}</div>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div className="mt-table-scroll mt-desktop-only">
               <table className="mt-table is-activity">
                 <thead>
                   <tr>
@@ -1310,6 +1463,7 @@ export function LiaisonReportSnapshot({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
 
