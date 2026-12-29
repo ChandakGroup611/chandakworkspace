@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { ImportTasks } from "@/components/hod-meet/ImportTasks";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Import tasks · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodImportPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_IMPORT_VIEW"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
   const [ctx, lookups] = await Promise.all([getHodContext(), getHodLookups()]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;

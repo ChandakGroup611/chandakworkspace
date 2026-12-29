@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { ReassignTable } from "@/components/hod-meet/ReassignTable";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Reassign tasks · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodReassignPage() {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_REASSIGN_VIEW"], noAccessModuleCode: "HOD_MEET" });
   const [res, lookups] = await Promise.all([listHodOrphanTasks(), getHodLookups()]);
   if (!res.success) return <ErrorState message={res.error} />;
   return (

@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Leadership Action Meeting settings · Chandak Workspace" };
 
 export default async function HodSettingsPage() {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_SETTINGS_VIEW"], noAccessModuleCode: "HOD_MEET" });
   const [res, cal, reasons, masters, setup, mine, rules] = await Promise.all([getHodSettings(), getHodCalendarSettings(), getHodReasonTypes(), getHodMasters(), getHodSetup(), getHodMyPrefs(), listHodEmailRules()]);
   if (!res.success) return <ErrorState message={res.error} />;
   const { can_edit, ...s } = res.data;

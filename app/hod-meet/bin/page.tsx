@@ -1,4 +1,5 @@
 import React from "react";
+import { requireTransactionAccess } from "@/lib/permissions/page-guard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { BinTable } from "@/components/hod-meet/BinTable";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Recycle bin · Leadership Action Meeting · Chandak Workspace" };
 
 export default async function HodBinPage() {
+  await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_BIN_VIEW"], noAccessModuleCode: "HOD_MEET" });
   const res = await listHodDeletedTasks();
   if (!res.success) return <ErrorState message={res.error} />;
   return (

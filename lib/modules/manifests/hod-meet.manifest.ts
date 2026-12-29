@@ -10,9 +10,10 @@ import type { ModuleManifest } from "../types";
 /** One view permission per sidebar page (owner, 27 Dec 2026), so access and roles can be set page by page. Home, Tasks and Projects use HOD_MEET_VIEW. */
 const PAGE_VIEWS = ["HOD_MEET_MILESTONES_VIEW", "HOD_MEET_CALENDAR_VIEW", "HOD_MEET_APPROVALS_VIEW", "HOD_MEET_MEETING_VIEW", "HOD_MEET_FEED_VIEW", "HOD_MEET_DASHBOARDS_VIEW", "HOD_MEET_PORTFOLIO_VIEW", "HOD_MEET_SLIPPAGE_VIEW", "HOD_MEET_WORKLOAD_VIEW", "HOD_MEET_REPORTS_VIEW", "HOD_MEET_TEAMS_VIEW", "HOD_MEET_TEMPLATES_VIEW"];
 const VIEW = ["HOD_MEET_VIEW", ...PAGE_VIEWS];
-const MEMBER = [...VIEW, "HOD_MEET_TASK_CREATE", "HOD_MEET_TASK_EDIT"];
-const MANAGER = [...MEMBER, "HOD_MEET_TASK_DELETE", "HOD_MEET_PROJECT_EDIT", "HOD_MEET_EXPORT", "HOD_MEET_AUDIT_VIEW"];
-const ADMIN = [...MANAGER, "HOD_MEET_PROJECT_CREATE", "HOD_MEET_PROJECT_DELETE", "HOD_MEET_MANAGE"];
+// Setup pages get their own view permission too (owner, 29 Dec 2026): a page without View is hidden and closed to that role.
+const MEMBER = [...VIEW, "HOD_MEET_TASK_CREATE", "HOD_MEET_TASK_EDIT", "HOD_MEET_IMPORT_VIEW", "HOD_MEET_REASSIGN_VIEW"];
+const MANAGER = [...MEMBER, "HOD_MEET_BIN_VIEW", "HOD_MEET_TASK_DELETE", "HOD_MEET_PROJECT_EDIT", "HOD_MEET_EXPORT", "HOD_MEET_AUDIT_VIEW"];
+const ADMIN = [...MANAGER, "HOD_MEET_PROJECT_CREATE", "HOD_MEET_PROJECT_DELETE", "HOD_MEET_MANAGE", "HOD_MEET_SETTINGS_VIEW", "HOD_MEET_ACCESS_VIEW"];
 
 const hodMeetManifest: ModuleManifest = {
   code: "HOD_MEET",
@@ -57,6 +58,11 @@ const hodMeetManifest: ModuleManifest = {
     { code: "HOD_MEET_TEAMS_VIEW", name: "Open Teams", category: "VIEW" },
     { code: "HOD_MEET_TEMPLATES_VIEW", name: "Open Templates", category: "VIEW" },
     { code: "HOD_MEET_AUDIT_VIEW", name: "Open Audit log", category: "VIEW" },
+    { code: "HOD_MEET_IMPORT_VIEW", name: "Open Import tasks", category: "VIEW" },
+    { code: "HOD_MEET_REASSIGN_VIEW", name: "Open Reassign tasks", category: "VIEW" },
+    { code: "HOD_MEET_BIN_VIEW", name: "Open Recycle bin", category: "VIEW" },
+    { code: "HOD_MEET_SETTINGS_VIEW", name: "Open Settings", category: "VIEW" },
+    { code: "HOD_MEET_ACCESS_VIEW", name: "Open Access and roles", category: "VIEW" },
   ],
   // Mirrors the sidebar: one group per sidebar section, one row per page. Adding, editing and deleting stay on
   // Tasks and Projects (each action belongs to one page); the other pages are opened with their own view permission.
@@ -93,13 +99,13 @@ const hodMeetManifest: ModuleManifest = {
       name: "Setup",
       routePrefix: "/hod-meet",
       transactions: [
-        { code: "HOD_MEET_IMPORT", name: "Import tasks", routePath: "/hod-meet/import", actions: { create: ["HOD_MEET_TASK_CREATE"] } },
-        { code: "HOD_MEET_REASSIGN", name: "Reassign tasks", routePath: "/hod-meet/reassign", actions: { edit: ["HOD_MEET_TASK_EDIT"] } },
-        { code: "HOD_MEET_BIN", name: "Recycle bin", routePath: "/hod-meet/bin", actions: { delete: ["HOD_MEET_TASK_DELETE"] } },
+        { code: "HOD_MEET_IMPORT", name: "Import tasks", routePath: "/hod-meet/import", actions: { view: ["HOD_MEET_IMPORT_VIEW"], create: ["HOD_MEET_TASK_CREATE"] } },
+        { code: "HOD_MEET_REASSIGN", name: "Reassign tasks", routePath: "/hod-meet/reassign", actions: { view: ["HOD_MEET_REASSIGN_VIEW"], edit: ["HOD_MEET_TASK_EDIT"] } },
+        { code: "HOD_MEET_BIN", name: "Recycle bin", routePath: "/hod-meet/bin", actions: { view: ["HOD_MEET_BIN_VIEW"], delete: ["HOD_MEET_TASK_DELETE"] } },
         { code: "HOD_MEET_TEAMS", name: "Teams", routePath: "/hod-meet/teams", actions: { view: ["HOD_MEET_TEAMS_VIEW"] } },
         { code: "HOD_MEET_TEMPLATES", name: "Templates", routePath: "/hod-meet/templates", actions: { view: ["HOD_MEET_TEMPLATES_VIEW"] } },
-        { code: "HOD_MEET_SETTINGS", name: "Settings", routePath: "/hod-meet/settings", actions: { edit: ["HOD_MEET_MANAGE"] } },
-        { code: "HOD_MEET_ACCESS", name: "Access and roles", routePath: "/hod-meet/settings/rbac", actions: { edit: ["HOD_MEET_MANAGE"] } },
+        { code: "HOD_MEET_SETTINGS", name: "Settings", routePath: "/hod-meet/settings", actions: { view: ["HOD_MEET_SETTINGS_VIEW"], edit: ["HOD_MEET_MANAGE"] } },
+        { code: "HOD_MEET_ACCESS", name: "Access and roles", routePath: "/hod-meet/settings/rbac", actions: { view: ["HOD_MEET_ACCESS_VIEW"], edit: ["HOD_MEET_MANAGE"] } },
         { code: "HOD_MEET_AUDIT", name: "Audit log", routePath: "/hod-meet/audit", actions: { view: ["HOD_MEET_AUDIT_VIEW"] } },
       ],
     },

@@ -368,13 +368,13 @@ const hodMeetNavGroups: NavGroup[] = [
   {
     label: "Setup",
     items: [
-      { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_TASK_CREATE" },
-      { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_TASK_EDIT" },
-      { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_TASK_DELETE" },
+      { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_IMPORT_VIEW" },
+      { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_REASSIGN_VIEW" },
+      { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_BIN_VIEW" },
       { label: "Teams", href: "/hod-meet/teams", icon: UsersRound, permission: "HOD_MEET_TEAMS_VIEW" },
       { label: "Templates", href: "/hod-meet/templates", icon: LayoutTemplate, permission: "HOD_MEET_TEMPLATES_VIEW" },
-      { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_MANAGE" },
-      { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_MANAGE" },
+      { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_SETTINGS_VIEW" },
+      { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_ACCESS_VIEW" },
       { label: "Audit log", href: "/hod-meet/audit", icon: History, permission: "HOD_MEET_AUDIT_VIEW" },
     ],
   },
