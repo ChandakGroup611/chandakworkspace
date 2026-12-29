@@ -1091,7 +1091,7 @@ export function LiaisonReportSnapshot({
                           }}
                         >
                           <ArrowLeft size={14} aria-hidden="true" />
-                          Back to timeline
+                          Back to project timeline
                         </button>
                       </td>
                     </tr>
@@ -1179,7 +1179,7 @@ export function LiaisonReportSnapshot({
               }}
             >
               <ArrowLeft size={14} aria-hidden="true" />
-              Back to timeline
+              Back to project timeline
             </button>
           </div>
         )}
