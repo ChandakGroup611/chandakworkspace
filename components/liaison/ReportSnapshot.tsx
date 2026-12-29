@@ -69,6 +69,23 @@ function resolveDisplayStatus(raw: string | null | undefined, plannedEnd: string
   return { key: baseKey, label: STATUS_LABEL_BY_KEY[baseKey], lateDays: 0 };
 }
 
+type Plan = { start: string | null; end: string | null };
+
+/** What changed between two plans, in plain words. Days are calendar days. */
+function planChange(from: Plan, to: Plan): { text: string; tone: "later" | "earlier" | "same" } {
+  const say = (word: string, a: string | null, b: string | null) => {
+    if (a === b) return null;
+    if (!a || !b) return { n: 0, text: `${word} date ${b ? "added" : "removed"}` };
+    const n = diffDays(a, b);
+    return n === 0 ? null : { n, text: `${word}s ${Math.abs(n)} ${Math.abs(n) === 1 ? "day" : "days"} ${n > 0 ? "later" : "earlier"}` };
+  };
+  const start = say("Start", from.start, to.start);
+  const end = say("End", from.end, to.end);
+  const parts = [end, start].filter((x): x is { n: number; text: string } => x !== null);
+  if (parts.length === 0) return { text: "Same dates", tone: "same" };
+  return { text: parts.map((x) => x.text).join(", "), tone: (parts.find((x) => x.n !== 0)?.n ?? 1) > 0 ? "later" : "earlier" };
+}
+
 function StatusIcon({ k }: { k: StatusKey }) {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -223,6 +240,43 @@ function SessionCell({ kind, note }: { kind: string | null; note: string | null 
   );
 }
 
+/** Only the number opens the app: its edit page, in a new tab, where sign-in and the person's own rights apply. */
+function MilestoneNo({ id, no }: { id?: string; no: string }) {
+  if (!id) return <span className="mt-code">{no}</span>;
+  return (
+    <a
+      className="mt-code mt-code-link"
+      href={`/liaison/milestones/${encodeURIComponent(id)}/edit`}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`Open ${no} to edit (sign-in needed)`}
+    >
+      {no}
+    </a>
+  );
+}
+
+function PlanCompare({ fromName, toName, from, to, showTo, stagesChanged }: { fromName: string; toName: string; from: Plan | null; to: Plan | null; showTo: boolean; stagesChanged?: boolean }) {
+  const line = (name: string, p: Plan | null) => (
+    <div className="mt-cmp-line">{p ? `${name}: ${fmtDate(p.start)} – ${fmtDate(p.end)}` : `Not in ${name.toLowerCase()}`}</div>
+  );
+  const change = from && to ? planChange(from, to) : null;
+  return (
+    <div className="mt-cmp-cell">
+      {line(fromName, from)}
+      {showTo && line(toName, to)}
+      {change && <div className={`mt-cmp-diff is-${change.tone}`}>{change.tone === "same" && stagesChanged ? "Same dates, stages changed" : change.text}</div>}
+    </div>
+  );
+}
+
+function WasBar({ plan, bounds, name }: { plan: Plan; bounds: { min: string; span: number }; name: string }) {
+  if (!plan.start || !plan.end) return null;
+  const left = Math.max(0, Math.min(99, (diffDays(bounds.min, plan.start) / bounds.span) * 100));
+  const width = Math.max(0.8, Math.min(100 - left, ((diffDays(plan.start, plan.end) + 1) / bounds.span) * 100));
+  return <div className="mt-was" style={{ left: `${left}%`, width: `${width}%` }} title={`${name}: ${fmtDate(plan.start)} – ${fmtDate(plan.end)}`} />;
+}
+
 const THEME_STORAGE_KEY = "cw-mt-share-theme";
 
 export function LiaisonReportSnapshot({
@@ -261,6 +315,10 @@ export function LiaisonReportSnapshot({
   const [selOwners, setSelOwners] = useState<string[]>([]);
   const [selStatuses, setSelStatuses] = useState<string[]>([]);
   const [selSessions, setSelSessions] = useState<string[]>([]);
+  /** Version comparison: "" is off; the other side is a version number or "now" (the dates in this report). */
+  const [cmpFrom, setCmpFrom] = useState("");
+  const [cmpTo, setCmpTo] = useState("now");
+  const [cmpChangedOnly, setCmpChangedOnly] = useState(false);
   const [selCard, setSelCard] = useState<CardKey | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [openFilter, setOpenFilter] = useState<string | null>(null);
@@ -360,6 +418,41 @@ export function LiaisonReportSnapshot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot, activeStatuses, defaultMasterStatus]);
 
+  const versionNos = useMemo(() => {
+    const set = new Set<number>();
+    for (const t of enrichedTimelines) for (const v of t.versions || []) set.add(v.no);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [enrichedTimelines]);
+  const versionName = (v: string) => (v === "now" ? "Current plan" : `Version ${v}`);
+
+  // Both plans of every milestone and its stages. A milestone that never had one of the versions gets null.
+  const comparison = useMemo(() => {
+    if (!cmpFrom) return null;
+    const map = new Map<string, { from: Plan | null; to: Plan | null; changed: boolean; stages: Map<string, { from: Plan | null; to: Plan | null }> }>();
+    for (const t of enrichedTimelines) {
+      const find = (v: string) => (t.versions || []).find((x) => String(x.no) === v) || null;
+      const side = (v: string): Plan | null => {
+        if (v === "now") return { start: t.start_date, end: t.target_date };
+        const hit = find(v);
+        return hit ? { start: hit.start, end: hit.end } : null;
+      };
+      const stageSide = (v: string, st: (typeof t.stages)[number]): Plan | null => {
+        if (v === "now") return { start: st.planned_start, end: st.planned_end };
+        const all = find(v)?.stages || [];
+        const hit = all.find((x) => x.id === st.id) || all.find((x) => !x.id && x.name === st.name);
+        return hit ? { start: hit.start, end: hit.end } : null;
+      };
+      const from = side(cmpFrom);
+      const to = side(cmpTo);
+      const stages = new Map(t.stages.map((st) => [st.id, { from: stageSide(cmpFrom, st), to: stageSide(cmpTo, st) }]));
+      const differs = (a: Plan | null, b: Plan | null) => (a && b ? planChange(a, b).tone !== "same" : Boolean(a) !== Boolean(b));
+      const comparable = Boolean(from && to);
+      const changed = comparable && (differs(from, to) || Array.from(stages.values()).some((x) => differs(x.from, x.to)));
+      map.set(t.id, { from, to, changed, stages });
+    }
+    return map;
+  }, [enrichedTimelines, cmpFrom, cmpTo]);
+
   const timelineLookup = useMemo(() => {
     const byCase = new Map<string, { start: string; end: string; stages: Map<string, { start: string; end: string }> }>();
     for (const t of enrichedTimelines) {
@@ -422,6 +515,7 @@ export function LiaisonReportSnapshot({
     const cardIds = selCard ? new Set(summary[selCard].map((t) => t.id)) : null;
     return enrichedTimelines.filter((t) => {
       if (cardIds && !cardIds.has(t.id)) return false;
+      if (comparison && cmpChangedOnly && !comparison.get(t.id)?.changed) return false;
       if (selProjects.length > 0 && !selProjects.includes(t.project_name)) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
       if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) return false;
@@ -434,7 +528,7 @@ export function LiaisonReportSnapshot({
       }
       return true;
     });
-  }, [snapshot, enrichedTimelines, selProjects, selMilestones, selOwners, selStatuses, search, selCard, summary]);
+  }, [snapshot, enrichedTimelines, selProjects, selMilestones, selOwners, selStatuses, search, selCard, summary, comparison, cmpChangedOnly]);
 
   const filteredActivities = useMemo<SnapshotDailyActivity[]>(() => {
     if (!snapshot) return [];
@@ -465,12 +559,14 @@ export function LiaisonReportSnapshot({
     });
   }, [snapshot, reportRange, selProjects, selMilestones, selOwners, selStatuses, selSessions, search]);
 
+  const caseIdByNo = useMemo(() => new Map(enrichedTimelines.map((t) => [t.case_no, t.id])), [enrichedTimelines]);
+
   const bounds = useMemo(() => {
     const fallback = snapshot?.as_of || "2026-12-01";
     let min = fallback;
     let max = fallback;
     for (const t of enrichedTimelines) {
-      for (const d of [t.start, t.end, ...t.stages.flatMap((s) => [s.sStart, s.sEnd])]) {
+      for (const d of [t.start, t.end, ...t.stages.flatMap((s) => [s.sStart, s.sEnd]), ...(t.versions || []).filter((v) => String(v.no) === cmpFrom).flatMap((v) => [v.start, v.end])]) {
         if (d && /^\d{4}-\d{2}-\d{2}/.test(d)) {
           if (d < min) min = d;
           if (d > max) max = d;
@@ -479,7 +575,7 @@ export function LiaisonReportSnapshot({
     }
     const span = Math.max(14, diffDays(min, max) + 1);
     return { min, max, span };
-  }, [enrichedTimelines, snapshot]);
+  }, [enrichedTimelines, snapshot, cmpFrom]);
 
   const months = useMemo(() => monthTicks(bounds.min, bounds.max), [bounds]);
   const todayPct = snapshot ? Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100)) : 0;
@@ -541,6 +637,9 @@ export function LiaisonReportSnapshot({
 
   const resetFilters = () => {
     setSelCard(null);
+    setCmpFrom("");
+    setCmpTo("now");
+    setCmpChangedOnly(false);
     setSearch("");
     setReportRange("7d");
     setSelProjects([]);
@@ -828,6 +927,51 @@ export function LiaisonReportSnapshot({
           )}
         </div>
 
+        {tab === "timeline" && versionNos.length > 0 && (
+          <div className="mt-cmp" role="group" aria-label="Compare versions">
+            <label className="mt-cmp-field">
+              <span>Compare</span>
+              <select
+                className="mt-cmp-select"
+                value={cmpFrom}
+                onChange={(e) => {
+                  setCmpFrom(e.target.value);
+                  if (e.target.value === cmpTo) setCmpTo("now");
+                  if (!e.target.value) setCmpChangedOnly(false);
+                }}
+              >
+                <option value="">Choose a version</option>
+                {versionNos.map((n) => (
+                  <option key={n} value={String(n)}>{`Version ${n}${n === 1 ? " (first plan)" : ""}`}</option>
+                ))}
+              </select>
+            </label>
+            {cmpFrom && (
+              <>
+                <label className="mt-cmp-field">
+                  <span>with</span>
+                  <select className="mt-cmp-select" value={cmpTo} onChange={(e) => setCmpTo(e.target.value)}>
+                    <option value="now">Current plan</option>
+                    {versionNos.filter((n) => String(n) !== cmpFrom).map((n) => (
+                      <option key={n} value={String(n)}>{`Version ${n}${n === 1 ? " (first plan)" : ""}`}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="mt-cmp-check">
+                  <input type="checkbox" checked={cmpChangedOnly} onChange={(e) => setCmpChangedOnly(e.target.checked)} />
+                  <span>Show only changed milestones</span>
+                </label>
+                <span className="mt-cmp-sum" aria-live="polite">
+                  {`${Array.from(comparison?.values() || []).filter((x) => x.changed).length} of ${enrichedTimelines.length} milestones changed`}
+                </span>
+                <button type="button" className="mt-ms-action" onClick={() => { setCmpFrom(""); setCmpTo("now"); setCmpChangedOnly(false); }}>
+                  Stop comparing
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         {/* 6. Selected-filter tags */}
         {activeTags.length > 0 && (
           <div className="mt-tags" aria-label="Selected filters">
@@ -873,6 +1017,7 @@ export function LiaisonReportSnapshot({
             <div className="mt-legend">
               <span className="mt-lg-item"><span className="mt-sw-bar" /> Milestone</span>
               <span className="mt-lg-item"><span className="mt-sw-stage" /> Stage</span>
+              {comparison && <span className="mt-lg-item"><span className="mt-sw-was" /> {versionName(cmpFrom)}</span>}
               <span className="mt-lg-item"><span className="mt-sw-late" /> Past planned end</span>
               <span className="mt-lg-item"><span className="mt-sw-now" /> {fmtDate(snapshot.as_of)}</span>
             </div>
@@ -930,6 +1075,7 @@ export function LiaisonReportSnapshot({
                       const q = search.trim().toLowerCase();
                       const stageFound = q !== "" && t.stages.some((st) => st.name.toLowerCase().includes(q));
                       const isExpanded = stageFound !== toggledIds.has(t.id);
+                      const cmp = comparison?.get(t.id);
                       const leftPct = Math.max(0, Math.min(99, (diffDays(bounds.min, t.start) / bounds.span) * 100));
                       const widthPct = Math.max(0.8, Math.min(100 - leftPct, ((diffDays(t.start, t.end) + 1) / bounds.span) * 100));
                       return (
@@ -951,7 +1097,7 @@ export function LiaisonReportSnapshot({
                                   <span style={{ width: 28, flexShrink: 0 }} aria-hidden="true" />
                                 )}
                                 <div style={{ minWidth: 0 }}>
-                                  <div className="mt-code">{t.case_no}</div>
+                                  <div><MilestoneNo id={t.id} no={t.case_no} /></div>
                                   <button
                                     type="button"
                                     className="mt-row-link mt-name"
@@ -997,6 +1143,7 @@ export function LiaisonReportSnapshot({
                             </td>
                             <td className="mt-date-nowrap">
                               {fmtDate(t.start)} – {fmtDate(t.end)}
+                              {cmp && <PlanCompare fromName={versionName(cmpFrom)} toName={versionName(cmpTo)} from={cmp.from} to={cmp.to} showTo={cmpTo !== "now"} stagesChanged={cmp.changed} />}
                             </td>
                             <td>
                               <div className="mt-status-cell">
@@ -1011,6 +1158,7 @@ export function LiaisonReportSnapshot({
                             </td>
                             <td className="mt-tl-cell">
                               <div className="mt-track-box">
+                                {cmp?.from?.start && cmp.from.end && <WasBar plan={cmp.from} bounds={bounds} name={versionName(cmpFrom)} />}
                                 <div className="mt-track">
                                   <div
                                     className={`mt-bar ${t.disp.iconKey === "late" ? "is-late" : ""}`}
@@ -1041,6 +1189,15 @@ export function LiaisonReportSnapshot({
                                 <td style={{ color: "var(--soft)" }}>{st.responsible_party || "—"}</td>
                                 <td className="mt-date-nowrap" style={{ color: "var(--soft)" }}>
                                   {fmtDate(st.sStart)} – {fmtDate(st.sEnd)}
+                                  {cmp && cmp.from && cmp.to && (
+                                    <PlanCompare
+                                      fromName={versionName(cmpFrom)}
+                                      toName={versionName(cmpTo)}
+                                      from={cmp.stages.get(st.id)?.from || null}
+                                      to={cmp.stages.get(st.id)?.to || null}
+                                      showTo={cmpTo !== "now"}
+                                    />
+                                  )}
                                 </td>
                                 <td>
                                   <span className={`mt-pill mt-p-${st.disp.iconKey}`}>
@@ -1133,7 +1290,11 @@ export function LiaisonReportSnapshot({
                           <td>
                             {a.case_no || a.case_title ? (
                               <div>
-                                {a.case_no && <span className="mt-code" style={{ marginRight: 6 }}>{a.case_no}</span>}
+                                {a.case_no && (
+                                  <span style={{ marginRight: 6 }}>
+                                    <MilestoneNo id={caseIdByNo.get(a.case_no)} no={a.case_no} />
+                                  </span>
+                                )}
                                 <span style={{ fontWeight: 600 }}>{a.case_title}</span>
                               </div>
                             ) : (

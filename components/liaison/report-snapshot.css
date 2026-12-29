@@ -581,6 +581,83 @@
   background: var(--sub);
 }
 
+/* Compare versions */
+.mt-cmp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.mt-cmp-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.mt-cmp-select {
+  height: 44px;
+  min-width: 190px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  color: var(--ink);
+  font-family: "Montserrat", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mt-cmp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.mt-cmp-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #C19648;
+}
+
+.mt-cmp-sum {
+  font-weight: 600;
+}
+
+.mt-cmp-cell {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.mt-cmp-diff {
+  margin-top: 2px;
+  max-width: 230px;
+  white-space: normal;
+  font-weight: 600;
+}
+
+.mt-cmp-diff.is-later { color: var(--late); }
+.mt-cmp-diff.is-earlier { color: var(--s-done); }
+
+.mt-was {
+  position: absolute;
+  top: 6px;
+  height: 5px;
+  min-width: 6px;
+  border-radius: 6px;
+  background: var(--s-prog);
+}
+
+.mt-sw-was { display: inline-block; width: 16px; height: 5px; border-radius: 6px; background: var(--s-prog); }
+
 /* Selected tags */
 .mt-tags {
   display: flex;
@@ -801,6 +878,17 @@
   line-height: 1.2;
 }
 
+.mt-code-link {
+  display: inline-block;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mt-code-link:hover {
+  color: var(--ink);
+}
+
 .mt-name {
   font-size: 14px;
   font-weight: 600;
@@ -979,6 +1067,20 @@
     width: 40px;
     height: 40px;
     margin-left: -12px;
+  }
+  .mt-code-link {
+    padding: 10px 0;
+  }
+  .mt-cmp-field {
+    flex: 1 1 100%;
+  }
+  .mt-cmp-field > span {
+    width: 64px;
+  }
+  .mt-cmp-select {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
   }
   .mt-stage-toggle {
     min-height: 40px;
