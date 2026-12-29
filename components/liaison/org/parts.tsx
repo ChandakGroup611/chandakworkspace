@@ -14,8 +14,15 @@ export const NO_DESCRIPTION = "No description yet";
 export function teamText(p: OrgPerson, tree: Tree): string {
   if (p.side === "above") return "In your reporting line";
   const n = tree.teamSize(p.id);
-  return n ? `Team of ${n}` : "No team";
+  return n ? `Team of ${n}` : p.title || "No team";
 }
+
+/** Open tasks of a person and everyone below them. A stage has one owner, so none is counted twice. */
+export function teamWork(p: OrgPerson, tree: Tree): { open: number; late: number } {
+  return [p, ...tree.teamIds(p.id).map((id) => tree.byId.get(id)!)].reduce((sum, x) => ({ open: sum.open + (x.open || 0), late: sum.late + (x.late || 0) }), { open: 0, late: 0 });
+}
+
+export const tasksText = (n: number | null) => (n ? plural(n, "task") : "No tasks");
 
 /** The same colour for a person everywhere, from their id, so a new name does not change it. */
 function colourOf(id: string): string {

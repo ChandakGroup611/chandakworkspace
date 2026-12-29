@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Minus, Plus } from "lucide-react";
+import { Eye, Minus, Plus } from "lucide-react";
 import { saveLiaisonDescription, setLiaisonManager, undoLiaisonManagerChange, type OrgStructure } from "@/lib/actions/liaison-org";
 import { buildTree, canSeeEveryone, makesLoop } from "@/lib/liaison/org-rules";
 import { teamLayout, wholeLayout, type CardMode } from "@/lib/liaison/org-layout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AppTabs } from "@/components/ui/AppTabs";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { SidePeekDrawer } from "@/components/ui/SidePeekDrawer";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -21,6 +23,8 @@ import { OrgPersonPanel } from "./OrgPersonPanel";
 import { OrgSearch } from "./OrgSearch";
 import { PersonChip, plural } from "./parts";
 import s from "./org.module.css";
+
+const PATH = "/liaison/org-structure";
 
 type View = "team" | "whole" | "list";
 const VIEWS: { id: View; label: string }[] = [
@@ -42,7 +46,7 @@ function Header({ children }: { children?: React.ReactNode }) {
   return (
     <PageHeader
       title="Org structure"
-      description="See who reports to whom, and what each person does."
+      description="See who reports to whom, and what each person and team is working on."
       breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Org structure" }]}
       actions={children}
     />
@@ -51,14 +55,26 @@ function Header({ children }: { children?: React.ReactNode }) {
 
 export function OrgStructureClient({ result }: { result: { success: true; data: OrgStructure } | { success: false; error: string } }) {
   const router = useRouter();
-  if (!result.success) return <><Header /><ErrorState message={result.error} onRetry={() => router.refresh()} /></>;
+  if (!result.success)
+    return (
+      <>
+        <Header />
+        <ErrorState message={result.error} onRetry={() => router.refresh()} />
+        <p className="text-center"><Link href={PATH} prefetch={false} className={LINK}>Open my own view</Link></p>
+      </>
+    );
   if (!result.data.people.length) return <><Header /><EmptyState title="No people yet" description="People appear here once they have access to Liaison Tracker." /></>;
-  return <OrgStructureView data={result.data} />;
+  // Another person's view starts fresh, at their own team
+  return <OrgStructureView key={result.data.viewer.id} data={result.data} />;
 }
 
 function OrgStructureView({ data }: { data: OrgStructure }) {
   const router = useRouter();
-  const { viewer } = data;
+  const { viewer, meId } = data;
+  /** Looking through someone else's eyes: everything is read-only. */
+  const viewingAs = viewer.id !== meId;
+  const [switching, startSwitch] = useTransition();
+  const viewAs = (id: string) => startSwitch(() => router.push(id && id !== meId ? `${PATH}?as=${id}` : PATH, { scroll: false }));
   // Changes show at once; the server's answer then replaces them
   const [source, setSource] = useState(data);
   const [people, setPeople] = useState(data.people);
@@ -179,9 +195,9 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   };
 
   const panel = (
-    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={tree} viewer={viewer} saving={saving} onSelect={goTo} onChangeManager={changeManager} onSaveDescription={saveDescription} />
+    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={tree} viewer={viewer} meId={meId} readOnly={viewingAs} canOpenTimeline={data.canOpenTimeline} saving={saving} onSelect={goTo} onChangeManager={changeManager} onSaveDescription={saveDescription} />
   );
-  const list = { tree, meId: viewer.id, selectedId: selected.id, onSelect: select };
+  const list = { tree, meId, selectedId: selected.id, onSelect: select };
   const without = tree.tops.slice(1);
   const step = (by: number) => setZoom(Math.min(1.6, Math.max(0.2, Math.round((scale + by) * 10) / 10)));
   const zoomButton = "inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2 text-[13px] font-medium text-subtle hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
@@ -189,8 +205,32 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   return (
     <div className={s.root}>
       <Header>
-        <OrgSearch people={people} tree={tree} meId={viewer.id} onPick={goTo} />
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          <OrgSearch people={people} tree={tree} meId={meId} onPick={goTo} />
+          {data.viewAs && (
+            <div className="w-full sm:w-72">
+              <span aria-hidden className="mb-1 block text-[12.5px] text-muted">View as</span>
+              <SearchableSelect
+                ariaLabel="View as"
+                className="!h-10"
+                value={viewer.id}
+                disabled={switching}
+                onChange={viewAs}
+                searchPlaceholder="Search people"
+                options={data.viewAs.map((p) => ({ value: p.id, label: `${p.name} (${p.role})`, sublabel: p.id === meId ? "You" : undefined }))}
+              />
+            </div>
+          )}
+        </div>
       </Header>
+
+      {viewingAs && (
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-accent-soft px-3.5 py-1.5 text-[13px] text-accent-soft-text">
+          <Eye className="h-4 w-4 shrink-0" aria-hidden />
+          <span>This is what {tree.byId.get(viewer.id)?.name || "this person"} sees. Nothing can be changed in this view.</span>
+          <button type="button" className={cn(LINK, "ml-auto")} disabled={switching} onClick={() => viewAs(meId)}>Back to my view</button>
+        </div>
+      )}
 
       {!phone && (
         <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
@@ -249,18 +289,18 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
           )}
 
           {canSeeEveryone(viewer) && (
-            <section aria-labelledby="org-no-manager" className="mt-4 rounded-[14px] border border-border bg-surface p-4">
+            <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-border bg-surface px-4 py-3">
               <h2 id="org-no-manager" className="text-[14px] font-semibold text-heading">No manager set</h2>
               {without.length ? (
                 <>
-                  <p className="mb-2.5 mt-0.5 text-[12.5px] text-muted">Select a person to choose their manager. {main.name} is shown at the top because their team is the largest.</p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex min-w-0 flex-wrap gap-1.5">
                     {without.slice(0, NO_MANAGER_SHOWN).map((p) => <PersonChip key={p.id} person={p} onSelect={goTo} note={tree.teamSize(p.id) ? `team of ${tree.teamSize(p.id)}` : undefined} />)}
                   </div>
-                  {without.length > NO_MANAGER_SHOWN && <p className="mt-2 text-[12.5px] text-muted">And {without.length - NO_MANAGER_SHOWN} more. Use the search to find them.</p>}
+                  {!viewingAs && <p className="text-[12.5px] text-muted">Select a person to choose their manager.</p>}
+                  {without.length > NO_MANAGER_SHOWN && <p className="text-[12.5px] text-muted">And {without.length - NO_MANAGER_SHOWN} more. Use the search to find them.</p>}
                 </>
               ) : (
-                <p className="mt-0.5 text-[12.5px] text-muted">Everyone else has a manager.</p>
+                <p className="text-[12.5px] text-muted">Everyone else has a manager.</p>
               )}
             </section>
           )}

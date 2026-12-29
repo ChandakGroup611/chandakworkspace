@@ -7,14 +7,17 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
-import { getLiaisonContext, type LiaisonContext } from "@/lib/actions/liaison";
+import { getLiaisonContext } from "@/lib/actions/liaison";
+import type { LiaisonPermission } from "@/lib/permissions/modules/liaison";
 import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
-import { isSuperAdmin } from "@/lib/permissions/module-access";
+import { getModuleRole, getModuleRoleRegistry, isSuperAdmin } from "@/lib/permissions/module-access";
+import { canLiaison } from "@/lib/permissions/modules/liaison";
+import { liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { MANAGER_LOCKED_MESSAGE, setUserManager } from "@/lib/users/manager";
 import { diffCalendarDays } from "@/lib/liaison/constants";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
-import { canChangeManagers, canEditDescription, canSeeEveryone, cleanDescription, visiblePeople, type OrgPerson, type OrgRow, type OrgViewer } from "@/lib/liaison/org-rules";
+import { canChangeManagers, canEditDescription, canSeeEveryone, canViewAs, cleanDescription, visiblePeople, type OrgPerson, type OrgRow, type OrgViewer } from "@/lib/liaison/org-rules";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -26,8 +29,15 @@ const LOAD_ERROR = "The org structure could not be loaded. Try again, or contact
 const NOT_VISIBLE = "This person is not in your reporting line.";
 
 export interface OrgStructure {
+  /** Whose view this is: the signed-in person, or the one the Super Admin chose under "View as". */
   viewer: OrgViewer;
+  /** The signed-in person. */
+  meId: string;
   people: OrgPerson[];
+  /** Super Admin only: everyone whose view can be opened. */
+  viewAs: { id: string; name: string; role: string }[] | null;
+  /** The viewer may open the Timeline, where the open stages are listed. */
+  canOpenTimeline: boolean;
 }
 
 export interface OrgStageRow {
@@ -57,12 +67,34 @@ export interface OrgPersonDetails {
 
 const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 
-async function viewerContext(): Promise<{ ctx: LiaisonContext; viewer: OrgViewer } | null> {
+type Who = { projectIds: string[] | null; viewer: OrgViewer; meId: string; canOpenTimeline: boolean };
+
+/** The signed-in person. Every save uses this one, never the "View as" choice. */
+async function viewerContext(): Promise<Who | null> {
   const res = await getLiaisonContext();
   if (!res.success) return null;
-  const { permissions, userId } = res.data;
-  if (!permissions.includes("LIAISON_ORG_VIEW") && !permissions.includes("LIAISON_MANAGE")) return null;
-  return { ctx: res.data, viewer: { id: userId, isSuperAdmin: await isSuperAdmin(userId) } };
+  const { permissions, userId, projectIds } = res.data;
+  const may = (p: LiaisonPermission) => permissions.includes(p) || permissions.includes("LIAISON_MANAGE");
+  if (!may("LIAISON_ORG_VIEW")) return null;
+  return { projectIds, viewer: { id: userId, isSuperAdmin: await isSuperAdmin(userId) }, meId: userId, canOpenTimeline: may("LIAISON_TIMELINE_VIEW") };
+}
+
+/** For reading only: the page as the chosen person sees it, with their projects and their reporting line. */
+async function readerContext(viewAs?: string | null): Promise<Result<Who>> {
+  const who = await viewerContext();
+  if (!who) return fail("You do not have access to the org structure.");
+  if (!viewAs || viewAs === who.meId) return ok(who);
+  if (!canViewAs(who.viewer)) return fail("Only the Super Admin can view this page as someone else.");
+  if (!UUID_RE.test(viewAs)) return fail("Choose a person from the list.");
+  const [target, role, superAdmin, mayOpen, canOpenTimeline] = await Promise.all([
+    assertUsersHaveModuleAccess("LIAISON", [viewAs], { includeSuperAdmins: true, label: "This person" }),
+    getModuleRole(viewAs, "LIAISON"),
+    isSuperAdmin(viewAs),
+    canLiaison(viewAs, "LIAISON_ORG_VIEW"),
+    canLiaison(viewAs, "LIAISON_TIMELINE_VIEW"),
+  ]);
+  if (!target.ok || !mayOpen) return fail("This person can't open Org structure, so there is nothing to show.");
+  return ok({ projectIds: superAdmin ? null : liaisonProjectIds(role?.scope), viewer: { id: viewAs, isSuperAdmin: superAdmin }, meId: who.meId, canOpenTimeline });
 }
 
 type UserRow = {
@@ -76,6 +108,7 @@ type UserRow = {
   is_active: boolean | null;
   is_deleted: boolean | null;
   designation: { name: string } | { name: string }[] | null;
+  role: { code: string; name: string } | { code: string; name: string }[] | null;
 };
 
 async function readUsers(ids: string[]): Promise<UserRow[]> {
@@ -85,7 +118,7 @@ async function readUsers(ids: string[]): Promise<UserRow[]> {
     parts.map((part) =>
       supabaseAdmin
         .from("user_master")
-        .select("id, full_name, email, profile_photo, job_title, short_description, manager_id, is_active, is_deleted, designation:designations!fk_user_master_designation(name)")
+        .select("id, full_name, email, profile_photo, job_title, short_description, manager_id, is_active, is_deleted, designation:designations!fk_user_master_designation(name), role:role_id(code, name)")
         .in("id", part)
     )
   );
@@ -96,11 +129,17 @@ async function readUsers(ids: string[]): Promise<UserRow[]> {
 
 /** Everyone with Liaison access, plus any manager above them, so that a line is never broken. */
 async function readPeople(viewerId: string): Promise<OrgRow[]> {
-  const members = new Set((await getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, limit: 2000 })).map((u) => u.id));
-  members.add(viewerId);
+  const [scoped, registry] = await Promise.all([getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, limit: 2000 }), getModuleRoleRegistry()]);
+  const members = new Map(scoped.map((u) => [u.id, u.role_code]));
+  if (!members.has(viewerId)) members.set(viewerId, null);
+  const roleName = (u: UserRow) => {
+    const main = one(u.role);
+    if (/^(ROLE_)?SUPER_ADMIN$/i.test(main?.code || "") || members.get(u.id) === "SUPER_ADMIN") return "Super Admin";
+    return registry.get(`LIAISON:${members.get(u.id)}`)?.name || null;
+  };
   const rows = new Map<string, UserRow>();
   // Each round goes one level up, and only for managers not read yet
-  for (let need = Array.from(members); need.length; ) {
+  for (let need = Array.from(members.keys()); need.length; ) {
     for (const u of await readUsers(need)) rows.set(u.id, u);
     const asked = new Set(need);
     need = Array.from(new Set(Array.from(rows.values()).map((u) => u.manager_id).filter((id): id is string => Boolean(id) && !rows.has(id!) && !asked.has(id!))));
@@ -109,7 +148,8 @@ async function readPeople(viewerId: string): Promise<OrgRow[]> {
     .map((u) => ({
       id: u.id,
       name: u.full_name || u.email || "—",
-      title: one(u.designation)?.name || u.job_title || null,
+      title: one(u.designation)?.name || u.job_title || roleName(u),
+      role: roleName(u),
       description: u.short_description || null,
       // A picture saved inside the row itself would be sent for everyone at once, so initials are shown instead
       photo: u.profile_photo && u.profile_photo.length < 1000 ? u.profile_photo : null,
@@ -130,7 +170,7 @@ type StageRow = {
 };
 
 /** Open milestone stages in the viewer's projects, counted the same way as the Liaison dashboard. */
-async function openStages(ctx: LiaisonContext, ownerId?: string): Promise<(StageRow & { owner: string })[]> {
+async function openStages(ctx: Pick<Who, "projectIds">, ownerId?: string): Promise<(StageRow & { owner: string })[]> {
   if (ctx.projectIds && !ctx.projectIds.length) return [];
   const read = async (who: "all" | "stage" | "milestone") => {
     const out: StageRow[] = [];
@@ -157,11 +197,12 @@ async function openStages(ctx: LiaisonContext, ownerId?: string): Promise<(Stage
     .map((s) => ({ ...s, owner: String(s.owner_id || s.kase!.owner_id || "") }));
 }
 
-export async function getLiaisonOrg(): Promise<Result<OrgStructure>> {
+export async function getLiaisonOrg(viewAs?: string | null): Promise<Result<OrgStructure>> {
   try {
-    const who = await viewerContext();
-    if (!who) return fail("You do not have access to the org structure.");
-    const [rows, stages] = await Promise.all([readPeople(who.viewer.id), openStages(who.ctx)]);
+    const reader = await readerContext(viewAs);
+    if (!reader.success) return reader;
+    const who = reader.data;
+    const [rows, stages] = await Promise.all([readPeople(who.viewer.id), openStages(who)]);
     const people = visiblePeople(who.viewer, rows);
     const today = todayIST();
     const work = new Map<string, { open: number; late: number; first: (typeof stages)[number] }>();
@@ -180,25 +221,34 @@ export async function getLiaisonOrg(): Promise<Result<OrgStructure>> {
       p.late = w?.late ?? 0;
       p.current = w ? { name: w.first.name, milestone: w.first.kase!.case_no } : null;
     }
-    return ok({ viewer: who.viewer, people });
+    // Only the Super Admin gets here with a choice, or as themselves
+    const choosing = who.viewer.id !== who.meId || canViewAs(who.viewer);
+    return ok({
+      viewer: who.viewer,
+      meId: who.meId,
+      people,
+      viewAs: choosing ? rows.filter((r) => r.active && r.hasAccess).map((r) => ({ id: r.id, name: r.name, role: r.role || "Liaison Tracker" })) : null,
+      canOpenTimeline: who.canOpenTimeline,
+    });
   } catch (e) {
     console.error("[getLiaisonOrg]", e);
     return fail(LOAD_ERROR);
   }
 }
 
-export async function getLiaisonOrgPerson(personId: string): Promise<Result<OrgPersonDetails>> {
+export async function getLiaisonOrgPerson(personId: string, viewAs?: string | null): Promise<Result<OrgPersonDetails>> {
   try {
     if (!UUID_RE.test(personId)) return fail(NOT_VISIBLE);
-    const who = await viewerContext();
-    if (!who) return fail("You do not have access to the org structure.");
+    const reader = await readerContext(viewAs);
+    if (!reader.success) return reader;
+    const who = reader.data;
     if (!canSeeEveryone(who.viewer) && personId !== who.viewer.id) {
       const person = visiblePeople(who.viewer, await readPeople(who.viewer.id)).find((p) => p.id === personId);
       if (person?.side !== "team") return fail(NOT_VISIBLE);
     }
     const showsChanges = canChangeManagers(who.viewer);
     const [stages, history, user] = await Promise.all([
-      openStages(who.ctx, personId),
+      openStages(who, personId),
       showsChanges
         ? supabaseAdmin.from("user_manager_history").select("id, old_manager_id, new_manager_id, changed_by, source, changed_at").eq("user_id", personId).order("id", { ascending: false }).limit(20)
         : null,
