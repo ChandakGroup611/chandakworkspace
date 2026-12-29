@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Flag, Moon, Search, 
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
 import { escalatedLabel, escalationLink, type EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
-import { daysAdded, extensionOf, finishedNote, inPeriod, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
+import { daysAdded, extensionOf, finishedNote, inPeriod, monthTicks, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
 import { buildPeriodReport, finishedStatuses, type ReportKind } from "@/lib/liaison/period-report";
 import { MAIL_THEME, type ExportCard, type ExportDoc } from "@/lib/liaison/export/doc";
 import { periodReportDoc } from "@/lib/liaison/export/period-doc";
@@ -204,31 +204,6 @@ function StatusIcon({ k }: { k: StatusKey }) {
       {k === "done" && <path d="M7.8 12.4l2.9 2.9 5.6-6" />}
     </svg>
   );
-}
-
-function monthTicks(minIso: string, maxIso: string): { label: string; pct: number }[] {
-  const start = new Date(`${minIso.slice(0, 10)}T00:00:00Z`);
-  const end = new Date(`${maxIso.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return [];
-  const totalMs = end.getTime() - start.getTime();
-  const span = Math.round(totalMs / 86400000) + 1;
-  if (span <= 45) {
-    // One month or week: name days, not months.
-    const every = span <= 8 ? 2 : 10;
-    return Array.from({ length: Math.ceil(span / every) }, (_, i) => {
-      const d = new Date(start.getTime() + i * every * 86400000).toISOString();
-      return { label: `${d.slice(8, 10)} ${SHORT_MONTHS[Number(d.slice(5, 7)) - 1]}`, pct: ((i * every) / span) * 100 };
-    });
-  }
-  const cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
-  const all: { label: string; pct: number }[] = [];
-  while (cur <= end) {
-    const pct = Math.max(0, Math.min(100, ((cur.getTime() - start.getTime()) / totalMs) * 100));
-    all.push({ label: `${SHORT_MONTHS[cur.getUTCMonth()]} ${String(cur.getUTCFullYear()).slice(2)}`, pct });
-    cur.setUTCMonth(cur.getUTCMonth() + 1);
-  }
-  const step = Math.max(1, Math.ceil(all.length / 5));
-  return all.filter((_, i) => i % step === 0);
 }
 
 function stageSummaryText(stages: { status: string }[]): string {

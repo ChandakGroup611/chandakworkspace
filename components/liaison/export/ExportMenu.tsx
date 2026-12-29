@@ -23,11 +23,11 @@ const SKIN = {
 };
 
 /** Downloads what is on the screen as PDF, PowerPoint or Excel. The file is made in the browser. */
-export function ExportMenu({ build, skin = "app", stagesOption = false, disabled = false }: { build: (opt: { allStages: boolean }) => ExportDoc; skin?: "app" | "mail"; stagesOption?: boolean; disabled?: boolean }) {
+export function ExportMenu({ build, skin = "app", stagesOption = false, disabled = false, extra }: { build: (opt: { allStages: boolean }) => ExportDoc; skin?: "app" | "mail"; stagesOption?: boolean; disabled?: boolean; /** One more download, after the three. */ extra?: { label: string; run: () => Promise<void> } }) {
   const [open, setOpen] = useState(false);
   /** The panel opens towards the side with room, so it is never cut off on a phone. */
   const [side, setSide] = useState<"left" | "right">("right");
-  const [busy, setBusy] = useState<ExportKind | null>(null);
+  const [busy, setBusy] = useState<ExportKind | "extra" | null>(null);
   const [error, setError] = useState("");
   const [allStages, setAllStages] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -47,12 +47,15 @@ export function ExportMenu({ build, skin = "app", stagesOption = false, disabled
     };
   }, [open]);
 
-  const run = async (kind: ExportKind) => {
+  const run = async (kind: ExportKind | "extra") => {
     setBusy(kind);
     setError("");
     try {
-      const { downloadDoc } = await import("@/lib/liaison/export/files");
-      await downloadDoc(build({ allStages }), kind);
+      if (kind === "extra") await extra?.run();
+      else {
+        const { downloadDoc } = await import("@/lib/liaison/export/files");
+        await downloadDoc(build({ allStages }), kind);
+      }
       setOpen(false);
     } catch (e) {
       console.error("Export failed", e);
@@ -85,6 +88,11 @@ export function ExportMenu({ build, skin = "app", stagesOption = false, disabled
               {busy === k.kind ? `Making the ${k.label} file…` : k.label}
             </button>
           ))}
+          {extra && (
+            <button type="button" className={c.item} disabled={busy !== null} onClick={() => run("extra")}>
+              {busy === "extra" ? "Making the file…" : extra.label}
+            </button>
+          )}
           {error && <p role="alert" className={c.error}>{error}</p>}
         </div>
       )}
