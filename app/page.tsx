@@ -20,7 +20,7 @@ export default async function Page() {
 
   const { data: profile } = await supabase
     .from("user_master")
-    .select("department_id, designation_id, manager_id, role_id, is_deleted")
+    .select("department_id, designation_id, role_id, is_deleted")
     .eq("id", user.id)
     .maybeSingle();
     
@@ -36,7 +36,8 @@ export default async function Page() {
 
   if (profile) {
     // Check if standard onboarding fields are missing
-    const isMissingOrgDetails = !profile.department_id || !profile.designation_id || !profile.manager_id;
+    // (a missing manager is for the Super Admin to set, so it never stops anyone here)
+    const isMissingOrgDetails = !profile.department_id || !profile.designation_id;
     
     // If missing and they aren't a SUPER_ADMIN (admins can sometimes skip), redirect
     if (isMissingOrgDetails) {

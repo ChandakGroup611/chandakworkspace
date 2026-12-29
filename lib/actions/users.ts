@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
 import { finishRoleChange, rolesGivenBy, whyRoleRefused } from "@/lib/users/role";
 import { ROLE_MESSAGES } from "@/lib/users/role-rules";
+import { setUserManager } from "@/lib/users/manager";
 
 // Admin client that uses service role key to bypass RLS and perform Auth updates
 const getAdminClient = () => {
@@ -17,6 +18,8 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
   // A save that doesn't mention the role or L2 (such as deactivating someone) keeps what is set
   const roleGiven = payload?.role_id !== undefined;
   const level2Given = payload?.level2_manager_id !== undefined;
+  // Reporting line: saved on its own, for a Super Admin only (see setUserManager). Others keep what is set.
+  const managerGiven = payload && payload.manager_id !== undefined;
   // Sanitize empty string UUIDs to null to avoid database type syntax errors
   if (payload) {
     payload.role_id = (payload.role_id && payload.role_id.trim()) ? payload.role_id : null;
@@ -88,6 +91,12 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
       return { success: false, error: ROLE_MESSAGES.ownTeam };
     }
 
+    // First, so a refused manager (a loop) stops the save before anything else is written
+    if (isCallerSuper && managerGiven && existingUser && existingUser.manager_id !== payload.manager_id) {
+      const res = await setUserManager({ userId: editUserId, managerId: payload.manager_id, actorId: authUser.id, source: "users" });
+      if (!res.ok) return { success: false, error: res.error };
+    }
+
     if (isCallerAdmin) {
       if (payload.email && payload.email.trim().toLowerCase() !== String(existingUser?.email || "").trim().toLowerCase()) {
         if (!isAllowedCorporateEmail(payload.email)) {
@@ -139,7 +148,6 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
         is_active: payload.is_active,
         department_id: payload.department_id,
         designation_id: payload.designation_id,
-        manager_id: payload.manager_id,
         reporting_level: payload.reporting_level,
         level2_manager_id: payload.level2_manager_id,
         level3_manager_id: payload.level3_manager_id,
@@ -260,7 +268,6 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
           role_id: payload.role_id || null,
           department_id: payload.department_id || null,
           designation_id: payload.designation_id || null,
-          manager_id: payload.manager_id || null,
           reporting_level: payload.reporting_level || "L1",
           level2_manager_id: payload.level2_manager_id || null,
           level3_manager_id: payload.level3_manager_id || null,
@@ -271,6 +278,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
       if (resurrectDbError) {
         return { success: false, error: `Resurrection Failed: ${resurrectDbError.message}` };
       }
+      const restoredManager = isCallerSuper && managerGiven
+        ? await setUserManager({ userId: existingSoftDeleted.id, managerId: payload.manager_id, actorId: authUser.id, source: "users" })
+        : null;
 
       const roleError = await finishRoleChange({ userId: existingSoftDeleted.id, actorId: authUser.id, oldRoleId: existingSoftDeleted.role_id || null, newRoleId: payload.role_id || null });
       if (roleError) return { success: false, error: roleError };
@@ -278,6 +288,7 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
       await updateAssetAssignments(targetClient, existingSoftDeleted.id, payload.assigned_assets || []);
       
       revalidatePath("/users");
+      if (restoredManager && !restoredManager.ok) return { success: false, error: `The person was added, but not their manager. ${restoredManager.error}` };
       return { success: true };
     }
     
@@ -318,7 +329,6 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
           role_id: payload.role_id,
           department_id: payload.department_id,
           designation_id: payload.designation_id,
-          manager_id: payload.manager_id,
           reporting_level: payload.reporting_level,
           level2_manager_id: payload.level2_manager_id,
           level3_manager_id: payload.level3_manager_id,
@@ -369,7 +379,6 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
           role_id: payload.role_id,
           department_id: payload.department_id,
           designation_id: payload.designation_id,
-          manager_id: payload.manager_id,
           reporting_level: payload.reporting_level,
           level2_manager_id: payload.level2_manager_id,
           level3_manager_id: payload.level3_manager_id,
@@ -403,11 +412,16 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     }
   }
 
+  const newUserManager = !editUserId && savedUserId && isCallerSuper && payload.manager_id
+    ? await setUserManager({ userId: savedUserId, managerId: payload.manager_id, actorId: authUser.id, source: "users" })
+    : null;
+
   // 5. Revalidate cache
   revalidatePath("/users");
   if (savedUserId) {
     revalidatePath(`/users/${savedUserId}`);
   }
+  if (newUserManager && !newUserManager.ok) return { success: false, error: `The person was added, but not their manager. ${newUserManager.error}` };
   return { success: true, userId: savedUserId };
 }
 
@@ -1061,7 +1075,8 @@ export async function inviteUserAction(
   const fullName = payload.fullName?.trim() || "";
   const departmentId = payload.departmentId || null;
   const designationId = payload.designationId || null;
-  const managerId = payload.managerId || null;
+  // Only a Super Admin sets who someone reports to; anyone else's invite leaves it as it is
+  const managerId = isCallerSuper ? payload.managerId || null : null;
   const moduleCodes = payload.moduleCodes && payload.moduleCodes.length > 0
     ? payload.moduleCodes
     : [];
@@ -1124,7 +1139,6 @@ export async function inviteUserAction(
   const resolvedFullName = fullName || localDirUser?.full_name || msProfile?.displayName || email.split("@")[0];
   const resolvedDeptId = departmentId || localDirUser?.department_id || null;
   const resolvedDesigId = designationId || localDirUser?.designation_id || null;
-  const resolvedManagerId = managerId || localDirUser?.manager_id || null;
 
   // 3. Send the invite via Supabase Auth Admin (or reuse existing SAML/SCIM user_master ID cleanly)
   const inviteOptions: any = {
@@ -1204,7 +1218,6 @@ export async function inviteUserAction(
   if (roleId) updatePayload.role_id = roleId;
   if (resolvedDeptId) updatePayload.department_id = resolvedDeptId;
   if (resolvedDesigId) updatePayload.designation_id = resolvedDesigId;
-  if (resolvedManagerId) updatePayload.manager_id = resolvedManagerId;
   if (localDirUser?.microsoft_id || msProfile?.microsoftId) {
     updatePayload.microsoft_id = localDirUser?.microsoft_id || msProfile.microsoftId;
   }
@@ -1224,6 +1237,12 @@ export async function inviteUserAction(
   if (dbError) {
     console.error("[Server Action] DB upsert error for invite:", dbError);
     return { success: false, error: `Database error creating user profile: ${dbError.message}` };
+  }
+
+  let managerWarning: string | null = null;
+  if (managerId && managerId !== localDirUser?.manager_id) {
+    const res = await setUserManager({ userId: targetUserId, managerId, actorId: authUser.id, source: "invite" });
+    if (!res.ok) managerWarning = `The invitation went ahead, but not their manager. ${res.error}`;
   }
 
   // 4b. Auto-sync all available Microsoft 365 attributes & photo as-is into user_master
@@ -1422,6 +1441,7 @@ export async function inviteUserAction(
   const inviteEmailSent = queueEmailSent || supabaseInviteSent;
   const syncedFromDirectory = Boolean(localDirUser) || syncedFromMicrosoft;
   const msSyncWarning =
+    managerWarning ? managerWarning :
     !syncedFromDirectory && msPermissionDenied
       ? "User invited for SAML SSO. Profile details will auto-sync on first SAML sign-in."
       : inviteEmailError && !inviteEmailSent

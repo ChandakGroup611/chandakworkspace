@@ -1,3 +1,4 @@
+import { linkManagerFromMicrosoft, takeManager } from "@/lib/users/manager";
 import { NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { scimError, scimJson, verifyScimBearerRequest } from "@/lib/auth/scim-auth";
@@ -109,6 +110,7 @@ export async function POST(req: NextRequest) {
 
   if (existing) {
     const updatePayload = await buildScimUserMasterUpdate({ ...attrs, active, fullName: formattedName }, existing);
+    const newManagerId = takeManager(updatePayload);
     const { data: updated, error: updErr } = await supabaseAdmin
       .from("user_master")
       .update(updatePayload)
@@ -120,6 +122,7 @@ export async function POST(req: NextRequest) {
     if (updErr || !updated) {
       return scimError(500, "Failed to update existing SCIM user.");
     }
+    await linkManagerFromMicrosoft(existing.id, newManagerId);
     if (!active) {
       await supabaseAdmin.auth.admin.signOut(existing.id, "global").catch(() => {});
     }
@@ -139,6 +142,7 @@ export async function POST(req: NextRequest) {
   const userId = createdAuth.user.id;
   const userCode = `USR-${userId.slice(0, 8).toUpperCase()}`;
   const extraPayload = await buildScimUserMasterUpdate({ ...attrs, active, fullName: formattedName }, { id: userId });
+  const newManagerId = takeManager(extraPayload);
 
   // Trigger on auth.users creates the initial user_master row with password_hash = 'OAUTH_USER'.
   // Update first to preserve trigger defaults; fall back to insert only if trigger did not fire.
@@ -177,6 +181,7 @@ export async function POST(req: NextRequest) {
     await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
     return scimError(500, "Failed to persist SCIM user in user_master.");
   }
+  await linkManagerFromMicrosoft(userId, newManagerId);
 
   return scimJson(toScimUser(masterRow), 201);
 }
