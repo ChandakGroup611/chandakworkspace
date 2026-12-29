@@ -4,6 +4,7 @@ import { BackButton } from "@/components/liaison/BackButton";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { MilestoneEditorPage } from "@/components/liaison/MilestoneEditorPage";
 import { getLiaisonContext, getLiaisonLookups, getLiaisonMilestone } from "@/lib/actions/liaison";
+import { getMilestoneScheduleData } from "@/lib/actions/liaison-schedule-batch";
 import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export default async function EditLiaisonMilestonePage({
   const perms = ctx.data.permissions;
   if (!perms.includes("LIAISON_CASE_EDIT") && !perms.includes("LIAISON_MANAGE")) return <EmptyState kind="empty" title="Your role cannot edit milestones" description="Ask your liaison admin for “Edit milestones, cases and their stages”." />;
   const m = res.data;
+  const schedule = await getMilestoneScheduleData(m.project_id);
   const safeReturnTo = returnTo && returnTo.startsWith("/liaison/") && !returnTo.startsWith("//") ? returnTo : undefined;
   return (
     <div className="w-full space-y-3 pb-6">
@@ -59,6 +61,7 @@ export default async function EditLiaisonMilestonePage({
             end_date: c.end_date || c.target_date || null,
           }))}
         extensionPolicy={m.extension_policy}
+        schedule={schedule.success ? schedule.data : null}
         templates={[]}
       />
     </div>
