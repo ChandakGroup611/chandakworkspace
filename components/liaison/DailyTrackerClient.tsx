@@ -47,10 +47,6 @@ function addDaysIso(iso: string, delta: number): string {
 }
 
 type SlaFilter = "" | "On time" | "Extended" | "Breached";
-type EntryFilter = "" | "logged" | "not-logged";
-
-/** Real daily logs have their own id; open tasks not logged yet on this day come as "task:<id>". */
-const isNotLogged = (r: LiaisonDailyWorkRow) => r.id.startsWith("task:");
 
 const SIGN_OFF: Record<string, { label: string; variant: "info" | "success" | "danger" }> = {
   Pending: { label: "Sent for sign-off", variant: "info" },
@@ -65,7 +61,7 @@ export function DailyTrackerClient({
 }: {
   data: DailyTrackerData;
   /** Filters read from the address, so a filtered view can be shared and survives Back and Refresh. */
-  initial?: { q?: string; projectId?: string; ownerId?: string; statusId?: string; priorityId?: string; sla?: string; entry?: string; kind?: string; link?: string };
+  initial?: { q?: string; projectId?: string; ownerId?: string; statusId?: string; priorityId?: string; sla?: string; kind?: string; link?: string };
   canExport?: boolean;
 }) {
   const [exporting, setExporting] = useState(false);
@@ -78,7 +74,6 @@ export function DailyTrackerClient({
   const [statusId, setStatusId] = useState<string[]>(splitIds(initial.statusId));
   const [priorityId, setPriorityId] = useState<string[]>(splitIds(initial.priorityId));
   const [slaFilter, setSlaFilter] = useState<string[]>(() => splitIds(initial.sla).filter((x) => ["On time", "Extended", "Breached"].includes(x)));
-  const [entryFilter, setEntryFilter] = useState<string[]>(() => splitIds(initial.entry).filter((x) => ["logged", "not-logged"].includes(x)));
   const [kind, setKind] = useState<string[]>(splitIds(initial.kind).filter((k) => WORK_ORIGIN_OPTIONS.some((o) => o.id === k)));
   const [link, setLink] = useState<string[]>(() => splitIds(initial.link).filter((x) => ["milestone", "project"].includes(x)));
   const isToday = data.selectedDate === data.today;
@@ -99,7 +94,6 @@ export function DailyTrackerClient({
       if (statusId.length) sp.set("status", joinIds(statusId));
       if (priorityId.length) sp.set("priority", joinIds(priorityId));
       if (slaFilter.length) sp.set("sla", joinIds(slaFilter));
-      if (entryFilter.length) sp.set("entry", joinIds(entryFilter));
       if (kind.length) sp.set("kind", joinIds(kind));
       if (link.length) sp.set("link", joinIds(link));
       const qs = sp.toString();
@@ -107,7 +101,7 @@ export function DailyTrackerClient({
       window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
     }, 300);
     return () => clearTimeout(t);
-  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link, data.selectedDate, data.today]);
+  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, kind, link, data.selectedDate, data.today]);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
@@ -159,7 +153,7 @@ export function DailyTrackerClient({
       window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
     }
   }, []);
-  const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter.length, entryFilter.length, kind.length, link.length, q.trim()].filter(Boolean).length;
+  const activeFilters = [projectId.length, ownerId.length, statusId.length, priorityId.length, slaFilter.length, kind.length, link.length, q.trim()].filter(Boolean).length;
   function resetFilters() {
     setQ("");
     setProjectId([]);
@@ -167,7 +161,6 @@ export function DailyTrackerClient({
     setStatusId([]);
     setPriorityId([]);
     setSlaFilter([]);
-    setEntryFilter([]);
     setKind([]);
     setLink([]);
   }
@@ -204,10 +197,6 @@ export function DailyTrackerClient({
       if (!pass(statusId, r.status_id)) return false;
       if (!pass(priorityId, r.priority_id)) return false;
       if (!pass(slaFilter, r.sla_label)) return false;
-      if (entryFilter.length > 0) {
-        const notLog = isNotLogged(r);
-        if (!((entryFilter.includes("logged") && !notLog) || (entryFilter.includes("not-logged") && notLog))) return false;
-      }
       if (!pass(kind, r.origin)) return false;
       if (!pass(link, workLinkOf(r))) return false;
       if (query) {
@@ -216,7 +205,7 @@ export function DailyTrackerClient({
       }
       return true;
     });
-  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter, entryFilter, kind, link]);
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, slaFilter, kind, link]);
 
   // Tile figures follow every filter except SLA itself, so a tile still shows its number while it is the one selected.
   const metrics = useMemo(() => {
@@ -225,10 +214,6 @@ export function DailyTrackerClient({
       if (!pass(ownerId, r.user_id)) return false;
       if (!pass(statusId, r.status_id)) return false;
       if (!pass(priorityId, r.priority_id)) return false;
-      if (entryFilter.length > 0) {
-        const notLog = isNotLogged(r);
-        if (!((entryFilter.includes("logged") && !notLog) || (entryFilter.includes("not-logged") && notLog))) return false;
-      }
       if (!pass(kind, r.origin)) return false;
       if (!pass(link, workLinkOf(r))) return false;
       const query = q.trim().toLowerCase();
@@ -241,15 +226,13 @@ export function DailyTrackerClient({
     let onTime = 0;
     let extended = 0;
     let breached = 0;
-    let notLogged = 0;
     for (const r of rows) {
       if (r.sla_label === "On time") onTime += 1;
       else if (r.sla_label === "Extended") extended += 1;
       else if (r.sla_label === "Breached") breached += 1;
-      if (isNotLogged(r)) notLogged += 1;
     }
-    return { total: rows.length, onTime, extended, breached, notLogged };
-  }, [data.logs, q, projectId, ownerId, statusId, priorityId, entryFilter, kind, link]);
+    return { total: rows.length, onTime, extended, breached };
+  }, [data.logs, q, projectId, ownerId, statusId, priorityId, kind, link]);
 
   function changeDate(nextDate: string) {
     if (!nextDate) return;
@@ -271,7 +254,7 @@ export function DailyTrackerClient({
   }
 
   // your own logs for this day that are not sent for sign-off yet
-  const myDrafts = data.logs.filter((r) => !r.id.startsWith("task:") && r.user_id === data.me && r.approval_status === "Draft").length;
+  const myDrafts = data.logs.filter((r) => r.user_id === data.me && r.approval_status === "Draft").length;
 
   async function handleSubmitDay() {
     const ok = await confirmAction({
@@ -440,7 +423,7 @@ export function DailyTrackerClient({
         <SlaTile
           label={isToday ? "Today's work" : `Work on ${fmtDate(data.selectedDate)}`}
           value={metrics.total}
-          hint={metrics.notLogged ? `${metrics.total - metrics.notLogged} logged · ${metrics.notLogged} not logged yet` : "All logged"}
+          hint="Activities logged for this day"
           tone="text-heading"
           active={slaFilter.length === 0}
           onClick={() => setSlaFilter([])}
@@ -579,7 +562,7 @@ export function DailyTrackerClient({
         <AppButton size="sm" variant="outline" className="w-full sm:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
           {filtersOpen ? "Hide filters" : `Filters${activeFilters ? ` · ${activeFilters}` : ""}`}
         </AppButton>
-        <div className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-1.5 sm:grid sm:grid-cols-4 xl:grid-cols-8`}>
+        <div className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-1.5 sm:grid sm:grid-cols-4 xl:grid-cols-7`}>
           <MultiPick ariaLabel="Filter by project" allLabel="All projects" noun="projects" value={projectId} onChange={setProjectId} options={data.projects.map((p) => ({ id: p.id, label: p.name }))} />
 
           <MultiPick ariaLabel="Filter by user" allLabel="All users" noun="users" value={ownerId} onChange={setOwnerId} options={data.people.map((p) => ({ id: p.id, label: p.name }))} />
@@ -614,18 +597,6 @@ export function DailyTrackerClient({
               { id: "project", label: "Project only" },
             ]}
           />
-
-          <MultiPick
-            ariaLabel="Filter by log entry"
-            allLabel="Logged or not"
-            noun="log states"
-            value={entryFilter}
-            onChange={setEntryFilter}
-            options={[
-              { id: "logged", label: "Logged" },
-              { id: "not-logged", label: "Not logged yet" },
-            ]}
-          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
@@ -645,7 +616,7 @@ export function DailyTrackerClient({
         {filtered.length === 0 ? (
           <EmptyState
             compact
-            title={activeFilters ? "No activities match these filters" : `No activities for ${fmtDate(data.selectedDate)}`}
+            title={activeFilters ? "No activities match these filters" : `No activities logged for ${fmtDate(data.selectedDate)}`}
             action={
               activeFilters ? (
                 <AppButton size="sm" variant="secondary" onClick={resetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>Reset filters</AppButton>
@@ -797,17 +768,17 @@ export function DailyTrackerClient({
                               </span>
                             ) : (
                               <>
-                                {r.can_edit && (isToday || !isNotLogged(r)) && (
+                                {r.can_edit && (
                                   <AppButton
                                     size="sm"
                                     variant="outline"
                                     onClick={() => openEditModal(r)}
                                     leftIcon={<Pencil className="h-3.5 w-3.5" />}
                                   >
-                                    {isNotLogged(r) ? "Log" : "Edit"}
+                                    Edit
                                   </AppButton>
                                 )}
-                                {r.can_delete && !r.id.startsWith("task:") && (
+                                {r.can_delete && (
                                   <AppButton
                                     size="icon"
                                     variant="outline"
@@ -884,12 +855,12 @@ export function DailyTrackerClient({
                         Sub-tasks ({r.subtask_done_count}/{r.subtask_count})
                       </AppButton>
                     )}
-                    {r.can_edit && (isToday || !isNotLogged(r)) && (
+                    {r.can_edit && (
                       <AppButton size="sm" variant="ghost" className="min-h-10" onClick={() => openEditModal(r)} leftIcon={<Pencil className="h-3.5 w-3.5" />}>
-                        {isNotLogged(r) ? "Log today" : "Edit"}
+                        Edit
                       </AppButton>
                     )}
-                    {r.can_delete && !r.id.startsWith("task:") && (
+                    {r.can_delete && (
                       <AppButton
                         size="icon"
                         variant="outline"
@@ -1240,15 +1211,8 @@ function SlaBadge({ label }: { label: string }) {
   return <AppBadge variant={variant}>{label === "Breached" ? "Late" : label}</AppBadge>;
 }
 
-/** Says whether this row is a real log for the day, an open task not logged yet, or a log sent for sign-off. */
+/** Says when a log was sent for sign-off, signed off or sent back. */
 function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
-  if (isNotLogged(row)) {
-    return (
-      <span title="An open task that runs on this day. Nothing is logged for it yet.">
-        <AppBadge variant="neutral">Not logged yet</AppBadge>
-      </span>
-    );
-  }
   const so = SIGN_OFF[row.approval_status];
   return so ? <AppBadge variant={so.variant}>{so.label}</AppBadge> : null;
 }
