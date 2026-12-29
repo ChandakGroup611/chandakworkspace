@@ -24,8 +24,8 @@ export function OrgTable({ people, tree, meId, selectedId, onSelect }: ListProps
             <th scope="col" className={cn(th, "text-left")}>Person</th>
             <th scope="col" className={cn(th, "text-left")}>Reports to</th>
             <th scope="col" className={cn(th, "text-right")}>Team size</th>
-            <th scope="col" className={cn(th, "text-right")}>Open stages</th>
-            <th scope="col" className={cn(th, "text-right")}>Late stages</th>
+            <th scope="col" className={cn(th, "text-right")}>Tasks</th>
+            <th scope="col" className={cn(th, "text-right")}>Late tasks</th>
           </tr>
         </thead>
         <tbody>

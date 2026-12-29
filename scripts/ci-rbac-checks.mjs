@@ -580,6 +580,11 @@ assertPresent(
   "Only a Super Admin may change managers (owner, 29 Dec 2026)"
 );
 assertPresent(
+  "lib/actions/liaison-org.ts",
+  /if \(!canViewAs\(who\.viewer\)\) return fail\(/,
+  "Only a Super Admin may open Org structure as someone else"
+);
+assertPresent(
   "lib/actions/settings.ts",
   /MY_PROFILE_FIELDS = \["profile_photo", "department_id", "designation_id"\]/,
   "updateMyProfile must accept only the listed profile fields"

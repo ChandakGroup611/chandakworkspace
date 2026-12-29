@@ -48,6 +48,15 @@ export interface BatchMilestoneItem {
   stages: BatchStageItem[];
   base_stages?: BatchStageItem[];
   shift_days?: number;
+  /** DRAFT, PENDING or APPROVED, as saved. */
+  approval_status?: string;
+  /**
+   * Set only by a date change made on the milestone page: the milestones this one moves with.
+   * It keeps its saved start unless their latest end moves, and then moves by the same days.
+   */
+  follow_ids?: string[];
+  /** The parents were changed together with the dates, so both are written at the same time. */
+  parents_changed?: boolean;
 }
 
 export interface WorkingCalendarInfo {
@@ -234,6 +243,20 @@ function cascadeStages(
   return out;
 }
 
+/** The saved start, moved by as many days as the latest end of the followed milestones moved. */
+function followedStart(baseStart: string, followIds: string[], done: Map<string, BatchMilestoneItem>): string {
+  let before = "";
+  let after = "";
+  for (const id of followIds) {
+    const it = done.get(id);
+    if (!it?.end || !it.base_end) continue;
+    if (it.base_end > before) before = it.base_end;
+    if (it.end > after) after = it.end;
+  }
+  if (!before || before === after) return baseStart;
+  return addIsoDays(after, Math.max(0, diffIsoDays(before, baseStart)));
+}
+
 /**
  * Computes the exact ripple-cascaded schedule across all milestones & open linked stages.
  * Closed milestones and closed stages are strictly excluded and kept frozen.
@@ -315,13 +338,15 @@ export function computeCascadeChain(
     const start =
       raw.manual_start && raw.start
         ? raw.start
-        : keepExistingStart
-          ? (raw.base_start as string)
-          : !respectsParentFloor && maxParentEnd
-            ? addIsoDays(maxParentEnd, 1)
-            : prev && prev.end
-              ? addIsoDays(prev.end, 1)
-              : raw.base_start || baseStartDate;
+        : raw.follow_ids && raw.base_start
+          ? followedStart(raw.base_start, raw.follow_ids, byId)
+          : keepExistingStart
+            ? (raw.base_start as string)
+            : !respectsParentFloor && maxParentEnd
+              ? addIsoDays(maxParentEnd, 1)
+              : prev && prev.end
+                ? addIsoDays(prev.end, 1)
+                : raw.base_start || baseStartDate;
     const effectiveDays =
       triggerOverride && raw.id === triggerOverride.caseId
         ? Math.max(0, Number(triggerOverride.days) || 0)
@@ -358,4 +383,117 @@ export function computeCascadeChain(
   }
 
   return { chain, maxShiftDays, openImpactedCount, closedCount, openStagesShifted };
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function batchParentIds(item: Pick<BatchMilestoneItem, "parent_case_id" | "parent_case_ids">): string[] {
+  if (item.parent_case_ids?.length) return item.parent_case_ids;
+  return item.parent_case_id ? [item.parent_case_id] : [];
+}
+
+/** The latest end among the given milestones: a sub-milestone cannot start before it. */
+export function latestEndOf(items: BatchMilestoneItem[], ids: string[]): { id: string; case_no: string; end: string } | null {
+  let latest: { id: string; case_no: string; end: string } | null = null;
+  for (const it of items) {
+    if (ids.includes(it.id) && it.end && (!latest || it.end > latest.end)) latest = { id: it.id, case_no: it.case_no, end: it.end };
+  }
+  return latest;
+}
+
+export interface MilestoneDateChange {
+  caseId: string;
+  start: string;
+  end: string;
+  parentIds: string[];
+}
+
+export type MilestoneDatePlan =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      /** The schedule to submit: the changed milestone, and what each other milestone follows. */
+      items: BatchMilestoneItem[];
+      /** Every milestone whose dates change, the edited one first. */
+      moved: BatchMilestoneItem[];
+    };
+
+/**
+ * New dates (and parents) for one milestone, and what moves with it: its sub-milestones, and a
+ * milestone without a parent that starts after the one above it ends. All others keep their dates.
+ */
+export function planMilestoneDateChange(items: BatchMilestoneItem[], change: MilestoneDateChange, baseStartDate: string): MilestoneDatePlan {
+  const no = (error: string): MilestoneDatePlan => ({ ok: false, error });
+  const target = items.find((x) => x.id === change.caseId);
+  if (!target) return no("This milestone is no longer in the project. Reload the page and try again.");
+  if (target.closed) return no(`${target.case_no} is closed, so its dates cannot be changed.`);
+  if (!ISO_DAY.test(change.start)) return no("Choose a start date.");
+  if (!ISO_DAY.test(change.end)) return no("Choose the end date.");
+  if (change.end < change.start) return no("The end date cannot be before the start date.");
+  const days = diffIsoDays(change.start, change.end);
+  if (days > 2000) return no("Keep a milestone within 2000 days.");
+
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const parentIds = Array.from(new Set(change.parentIds));
+  if (parentIds.some((id) => !byId.has(id))) return no("One of the selected parent milestones was not found in this project.");
+  const parentsOf = (id: string) => (id === target.id ? parentIds : batchParentIds(byId.get(id)!).filter((x) => byId.has(x)));
+
+  const above = new Set<string>();
+  const stack = [...parentIds];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (above.has(id)) continue;
+    above.add(id);
+    stack.push(...parentsOf(id));
+  }
+  if (above.has(target.id)) return no("Selected parent milestones would create a circular sub-milestone loop.");
+  const floor = latestEndOf(items, parentIds);
+  if (floor && change.start < floor.end) {
+    return no(`The start date must be on or after ${fmtShortDate(floor.end)}, when parent milestone ${floor.case_no} ends.`);
+  }
+
+  const beforeIds = batchParentIds(target);
+  const linked = items.map((x, i): BatchMilestoneItem => {
+    if (x.id === target.id) {
+      return {
+        ...x,
+        start: change.start,
+        days,
+        manual_start: true,
+        parent_case_id: parentIds[0] || null,
+        parent_case_ids: parentIds,
+        parents_changed: beforeIds.length !== parentIds.length || beforeIds.some((id) => !parentIds.includes(id)),
+      };
+    }
+    const parents = parentsOf(x.id);
+    if (parents.length) return { ...x, follow_ids: parents };
+    const prev = items[i - 1];
+    const inSequence = prev && !above.has(x.id) && x.base_start && prev.base_end && x.base_start >= prev.base_end;
+    return { ...x, follow_ids: inSequence ? [prev.id] : [] };
+  });
+
+  // A milestone is worked out after the ones it follows; otherwise the order stays as it is.
+  const ordered: BatchMilestoneItem[] = [];
+  const placed = new Set<string>();
+  let rest = linked;
+  while (rest.length) {
+    const at = rest.findIndex((x) => (x.id === target.id ? parentIds : x.follow_ids || []).every((id) => placed.has(id)));
+    const next = rest[Math.max(0, at)];
+    ordered.push(next);
+    placed.add(next.id);
+    rest = rest.filter((x) => x !== next);
+  }
+
+  const { chain } = computeCascadeChain(ordered, baseStartDate);
+  const moved = chain.filter((x) => !x.closed && (x.start !== x.base_start || x.end !== x.base_end));
+  // Something above the edited milestone can only move here through a loop in old data.
+  const stuck = moved.find((x) => above.has(x.id));
+  if (stuck) return no(`${stuck.case_no} is linked both before and after ${target.case_no}. Fix its parent milestones first.`);
+  return { ok: true, items: ordered, moved: moved.sort((a, b) => Number(b.id === target.id) - Number(a.id === target.id)) };
+}
+
+/** Dates to suggest when the parents change: the day after the latest parent ends, for the same number of days. */
+export function datesAfterParents(latestParentEnd: string, days: number): { start: string; end: string } {
+  const start = addIsoDays(latestParentEnd, 1);
+  return { start, end: addIsoDays(start, Math.max(0, days)) };
 }

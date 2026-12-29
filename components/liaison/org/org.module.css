@@ -1,5 +1,5 @@
 /* Org structure. Everything uses the app's theme colours except the eight people colours, which stay
-   the same in every theme so a person is always recognised, with a lighter set for dark mode. */
+   the same in every theme so a person is always recognised. White text is readable on all of them. */
 .root {
   --p0: #1f7a6e;
   --p1: #2a5bb8;
@@ -9,29 +9,19 @@
   --p5: #6a48b8;
   --p6: #4a5f88;
   --p7: #0f7490;
-  --tint: 14%;
   /* The top person's card: the theme's brand colour, always dark enough for white text */
   --top-bg: color-mix(in srgb, var(--accent-primary) 48%, #0a0f1c);
   --top-muted: #d3daea;
   --wire: color-mix(in srgb, var(--text-muted) 55%, var(--bg-surface));
 }
 :global([data-mode="dark"]) .root {
-  --p0: #6fd3c3;
-  --p1: #9bbcff;
-  --p2: #f59ac4;
-  --p3: #f3ad86;
-  --p4: #d6d67a;
-  --p5: #c3adff;
-  --p6: #b3c2e0;
-  --p7: #7fd4ea;
-  --tint: 22%;
   --top-bg: color-mix(in srgb, var(--accent-primary) 26%, #0a0f1c);
 }
 
 .avatar {
-  color: var(--person);
-  background: color-mix(in srgb, var(--person) var(--tint), var(--bg-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--person) 30%, transparent);
+  color: #fff;
+  background: var(--person);
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3px color-mix(in srgb, var(--person) 28%, transparent);
 }
 
 .canvas {
@@ -84,8 +74,45 @@
   color: #fff;
 }
 .top .avatar {
-  color: #14203a;
-  background: #fff;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 28%);
+}
+.you {
+  position: absolute;
+  top: -12px;
+  right: 18px;
+  padding: 0 11px;
+  border: 2px solid var(--bg-surface);
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: var(--btn-primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 21px;
+}
+/* Sits on the lower edge of the card */
+.openTeam {
+  position: absolute;
+  z-index: 1;
+  bottom: -17px;
+  left: 50%;
+  min-height: 34px;
+  padding: 0 15px;
+  transform: translateX(-50%);
+  border: 1.5px solid var(--accent-primary);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--accent-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.openTeam:hover {
+  background: var(--accent-primary);
+  color: var(--btn-primary-text);
+}
+.openTeam:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 /* The whole card is one button; other buttons sit above it */
 .hit {

@@ -47,7 +47,7 @@ function wire(p: Point[], radius = 12): string {
   return `${d}L${p[p.length - 1]}`;
 }
 
-const TEAM = { card: 252, gap: 22, top: 310, pad: 22, rowGap: 58 };
+const TEAM = { card: 244, gap: 20, top: 310, pad: 18, rowGap: 62 };
 /** Always three cards wide, however many people there are. */
 export const TEAM_WIDTH = 3 * TEAM.card + 2 * TEAM.gap + 2 * TEAM.pad;
 
@@ -55,11 +55,13 @@ export const TEAM_WIDTH = 3 * TEAM.card + 2 * TEAM.gap + 2 * TEAM.pad;
 export function teamLayout(topId: string, reportIds: string[], mode: CardMode): ChartLayout {
   const { card, gap, top, pad, rowGap } = TEAM;
   const inner = TEAM_WIDTH - 2 * pad;
-  const h = mode === "names" ? 104 : 168;
+  const h = mode === "names" ? 92 : 168;
   const cx = TEAM_WIDTH / 2;
-  const below = pad + h;
+  // Room above for the "You" tag
+  const topY = pad + 8;
+  const below = topY + h;
   const firstRow = below + rowGap + 8;
-  const cards: PlacedCard[] = [{ id: topId, x: cx - top / 2, y: pad, w: top, h, kind: "top" }];
+  const cards: PlacedCard[] = [{ id: topId, x: cx - top / 2, y: topY, w: top, h, kind: "top" }];
   const wires: Wire[] = [];
   const perRow = Math.min(3, reportIds.length);
   const left = pad + (inner - (perRow * card + (perRow - 1) * gap)) / 2;
@@ -81,7 +83,7 @@ export function teamLayout(topId: string, reportIds: string[], mode: CardMode): 
     wires.push({ to: id, d: wire(points) });
   });
   const rows = Math.ceil(reportIds.length / 3);
-  return { cards, wires, width: TEAM_WIDTH, height: rows ? firstRow + rows * (h + rowGap) - rowGap + pad : below + 90 };
+  return { cards, wires, width: TEAM_WIDTH, height: rows ? firstRow + rows * (h + rowGap) - rowGap + pad + 18 : below + 90 };
 }
 
 /** Whole structure: direct reports in a row, and each one's team stacked below, stepping in slightly. */
