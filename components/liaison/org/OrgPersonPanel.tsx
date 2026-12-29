@@ -211,7 +211,7 @@ function Details({ person, viewAs, canOpenTimeline, showChanges }: { person: Org
         )}
         <p className="mt-2 text-[12.5px] text-muted">Tasks are the open milestone stages {person.name.split(" ")[0]} owns.</p>
         {canOpenTimeline && !viewAs && (
-          <Link href="/liaison/timeline?view=stages&scope=open" prefetch={false} className="inline-flex min-h-10 items-center rounded-md text-[13.5px] font-semibold text-accent-soft-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">Open the task list</Link>
+          <Link href="/liaison/timeline?view=stages" prefetch={false} className="inline-flex min-h-10 items-center rounded-md text-[13.5px] font-semibold text-accent-soft-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">Open the task list</Link>
         )}
       </Section>
       {showChanges && data.secondApprover && (
