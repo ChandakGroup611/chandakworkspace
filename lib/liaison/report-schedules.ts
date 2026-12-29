@@ -292,8 +292,6 @@ export interface ReportData {
   };
 }
 
-/** Milestones saved before approvals existed have no approval status and count as approved. */
-const isApprovedMilestone = (c: Row) => String(c.approval_status || "APPROVED").toUpperCase() === "APPROVED";
 const closedStage = (s: string) => s === "Done" || s === "Skipped";
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 
@@ -309,8 +307,8 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   if (s.filters.case_ids.length) q = q.in("id", s.filters.case_ids);
   if (!s.filters.include_closed) q = q.not("status", "in", "(Closed,Dropped,Done,Completed)");
   const { data: cases } = await q;
-  // Only approved milestones go out: a draft, or one still waiting for approval, isn't a plan yet (the Timeline page leaves them out too).
-  const caseRows = ((cases || []) as Row[]).filter(isApprovedMilestone);
+  // Every milestone goes out with its own status, drafts too, as on the Dashboard and Timeline. Only closed ones can be left out, above.
+  const caseRows = (cases || []) as Row[];
   const caseIds = caseRows.map((c) => String(c.id));
   const none = ["00000000-0000-0000-0000-000000000000"];
 
@@ -1248,7 +1246,7 @@ export interface ReportSnapshot {
   expires_at: string;
   calendar: { weekly_off: number[]; holidays: string[]; names: Record<string, string> };
   timelines: SnapshotTimeline[];
-  /** Every project this report covers, also those without an approved milestone. Missing on reports sent before 30 Dec 2026. */
+  /** Every project this report covers, also those without a milestone. Missing on reports sent before 30 Dec 2026. */
   projects?: string[];
   daily_activities?: SnapshotDailyActivity[];
   /** First day the activities cover, and whether older ones were left out. Missing on reports sent before 29 Dec 2026. */
@@ -1465,7 +1463,7 @@ async function loadSnapshotDailyActivities(s: Pick<ReportSchedule, "filters">, t
 
     const [projectRows, milestoneRows, stageRows, userRows] = await Promise.all([
       rowsByIds(projIds, (ids) => supabaseAdmin.from("liaison_projects").select("id, name").in("id", ids).eq("is_deleted", false)),
-      rowsByIds(caseIds, (ids) => supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, approval_status, target_date, extended_end_date, extended_days").in("id", ids)),
+      rowsByIds(caseIds, (ids) => supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, target_date, extended_end_date, extended_days").in("id", ids)),
       rowsByIds(stageIds, (ids) => supabaseAdmin.from("liaison_case_stages").select("id, name, status").in("id", ids)),
       rowsByIds(userIds, (ids) => supabaseAdmin.from("user_master").select("id, full_name").in("id", ids)),
     ]);
@@ -1474,10 +1472,9 @@ async function loadSnapshotDailyActivities(s: Pick<ReportSchedule, "filters">, t
     const cMap = new Map(milestoneRows.map((c) => [String(c.id), c]));
     const stMap = new Map(stageRows.map((x) => [String(x.id), x]));
     const uMap = new Map(userRows.map((u) => [String(u.id), String(u.full_name || "—")]));
-    const unapproved = new Set(milestoneRows.filter((c) => !isApprovedMilestone(c)).map((c) => String(c.id)));
 
     const rows = logs
-      .filter((l) => (!l.project_id || pMap.has(String(l.project_id))) && !unapproved.has(String(l.case_id || "")))
+      .filter((l) => !l.project_id || pMap.has(String(l.project_id)))
       .map((l) => {
         const c = l.case_id ? cMap.get(String(l.case_id)) : undefined;
         const st = l.stage_id ? stMap.get(String(l.stage_id)) : undefined;

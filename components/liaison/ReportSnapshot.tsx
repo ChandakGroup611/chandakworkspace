@@ -815,7 +815,7 @@ export function LiaisonReportSnapshot({
   }
 
   const emptyTimeline = !allInProject.length
-    ? "This project has no approved milestones in this report."
+    ? "This project has no milestones in this report."
     : !projectTimelines.length
       ? "Every milestone in this project is closed. Turn on Show closed to see them."
       : period.kind === "all"

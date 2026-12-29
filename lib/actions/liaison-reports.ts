@@ -314,7 +314,7 @@ export async function getLiaisonPeriodReport(input: { project?: string; period?:
   const none = ["00000000-0000-0000-0000-000000000000"];
 
   let pq = supabaseAdmin.from("liaison_projects").select("id, name, status").eq("is_deleted", false);
-  let mq = supabaseAdmin.from("liaison_cases").select("project_id, status, approval_status").eq("is_deleted", false).limit(1000);
+  let mq = supabaseAdmin.from("liaison_cases").select("project_id, status").eq("is_deleted", false).limit(1000);
   if (ctx.projectIds) {
     const ids = ctx.projectIds.length ? ctx.projectIds : none;
     pq = pq.in("id", ids);
@@ -326,9 +326,7 @@ export async function getLiaisonPeriodReport(input: { project?: string; period?:
   const over = new Set((projectRows || []).filter((p) => ["Completed", "Archived"].includes(String(p.status))).map((p) => String(p.id)));
   const projects = timelineProjects(
     (projectRows || []).map((p) => ({ id: String(p.id), name: String(p.name) })),
-    (caseRows || [])
-      .filter((m) => String(m.approval_status || "APPROVED").toUpperCase() === "APPROVED")
-      .map((m) => ({ project_id: String(m.project_id), closed: isClosedCaseStatus(m.status) || done(String(m.status)) }))
+    (caseRows || []).map((m) => ({ project_id: String(m.project_id), closed: isClosedCaseStatus(m.status) || done(String(m.status)) }))
   ).map((p) => ({ ...p, closed: p.closed || over.has(p.id) }));
 
   // The period is a week unless the address names a month; "all dates" has no report.
