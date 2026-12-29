@@ -301,7 +301,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   if (s.filters.project_ids.length) q = q.in("project_id", s.filters.project_ids);
   if (s.filters.owner_ids.length) q = q.in("owner_id", s.filters.owner_ids);
   if (s.filters.case_ids.length) q = q.in("id", s.filters.case_ids);
-  if (!s.filters.include_closed) q = q.not("status", "in", "(Closed,Dropped)");
+  if (!s.filters.include_closed) q = q.not("status", "in", "(Closed,Dropped,Done,Completed)");
   const { data: cases } = await q;
   // Only approved milestones go out: a draft, or one still waiting for approval, isn't a plan yet (the Timeline page leaves them out too).
   const caseRows = ((cases || []) as Row[]).filter(isApprovedMilestone);

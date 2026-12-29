@@ -3720,7 +3720,7 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
     // Only open work blocks archiving: done tasks and closed or dropped cases keep their link to the archived row.
     let q = supabaseAdmin.from(table).select("id", { count: "exact", head: true }).eq(col, id).eq("is_deleted", false);
     if (table === "liaison_tasks") q = q.neq("status", "Done");
-    if (table === "liaison_cases") q = q.not("status", "in", "(Closed,Dropped)");
+    if (table === "liaison_cases") q = q.not("status", "in", "(Closed,Dropped,Done,Completed)");
     const { count } = await q;
     if ((count || 0) > 0) {
       const what = table === "liaison_tasks" ? (count === 1 ? "open task" : "open tasks") : table === "liaison_cases" ? (count === 1 ? "open case" : "open cases") : table.replace("liaison_", "").replace(/_/g, " ");
@@ -3728,7 +3728,7 @@ export async function archiveLiaisonMaster(kind: MasterKind, id: string): Promis
     }
   }
   if (kind === "authorities") {
-    const { data: stageRefs } = await supabaseAdmin.from("liaison_case_stages").select("id, kase:liaison_cases!inner(status, is_deleted)").eq("authority_id", id).not("status", "in", "(Done,Skipped)").eq("liaison_cases.is_deleted", false).not("liaison_cases.status", "in", "(Closed,Dropped)");
+    const { data: stageRefs } = await supabaseAdmin.from("liaison_case_stages").select("id, kase:liaison_cases!inner(status, is_deleted)").eq("authority_id", id).not("status", "in", "(Done,Skipped)").eq("liaison_cases.is_deleted", false).not("liaison_cases.status", "in", "(Closed,Dropped,Done,Completed)");
     if ((stageRefs?.length || 0) > 0) return fail(`This is still used by ${stageRefs!.length} open stage${stageRefs!.length === 1 ? "" : "s"}. Close or move those first.`);
   }
   const { data: row } = await supabaseAdmin.from(MASTER_TABLE[kind]).select("*").eq("id", id).maybeSingle();
@@ -3816,7 +3816,7 @@ function withScope(scope: string, o: Record<string, string>, path: string): stri
   for (const [k, v] of Object.entries(o)) p.set(k, v);
   return `${path}?${p.toString()}`;
 }
-const isOpenCase = (status: string) => status !== "Closed" && status !== "Dropped";
+const isOpenCase = (status: string) => !isClosedCaseStatus(status);
 
 /** Dashboard filters, from the address: one project, and (team views) one person's work. */
 export interface LiaisonDashboardFilters {
