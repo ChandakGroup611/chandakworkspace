@@ -521,6 +521,7 @@ export function CasesOverviewTimeline({
   const rows: GanttRow[] = timelines
     .filter((t) => t.id !== "tasks")
     .map((t) => {
+      const caseClosed = !!t.status && !(!isClosedCaseStatus(t.status));
       const starts = t.stages.map((s) => s.planned_start).filter(Boolean) as string[];
       const ends = t.stages.map((s) => s.planned_end).filter(Boolean) as string[];
       const actualEnds = t.stages.map((s) => s.actual_end).filter(Boolean) as string[];
@@ -529,7 +530,6 @@ export function CasesOverviewTimeline({
       const actualEnd = caseClosed && actualEnds.length ? actualEnds.sort()[actualEnds.length - 1] : null;
       const slip = actualEnd && plannedEnd && actualEnd > plannedEnd ? diff(plannedEnd, actualEnd) : null;
       const done = t.stages.filter((s) => closedStage(s.status)).length;
-      const caseClosed = !!t.status && !(!isClosedCaseStatus(t.status));
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => !/^not started$/i.test(s.status));
       const tone = TONE_INFO[milestoneTone(t, today)];
