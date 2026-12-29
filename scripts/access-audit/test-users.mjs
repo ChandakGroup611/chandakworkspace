@@ -30,7 +30,9 @@ export async function runUsersAccessTest() {
     const actionContent = fs.readFileSync('lib/actions/users.ts', 'utf8');
     assert(actionContent.includes("hasPermission(authUser.id, 'USERS_CREATE')"), 'USERS_CREATE missing from invite check');
     assert(actionContent.includes("hasPermission(authUser.id, 'USERS_MANAGE')"), 'USERS_MANAGE missing from invite check');
-    assert(actionContent.includes("only a Super Admin can assign the Super Admin role"), 'Missing Super Admin role assignment block for non-super caller');
+    const roleRules = fs.readFileSync('lib/users/role-rules.ts', 'utf8');
+    assert(actionContent.includes("whyRoleRefused(actor, alreadyIn"), 'Invite must check the role through whyRoleRefused');
+    assert(roleRules.includes("only a Super Admin can assign the Super Admin role"), 'Missing Super Admin role assignment block for non-super caller');
     assert(!actionContent.includes("adminClient.auth.admin.createUser({\n        email,\n        email_confirm: true"), 'Silent direct user creation fallback detected on invite error');
     logPass('USERS_INVITE_SECURITY', 'Invite action strictly gated, non-super callers cannot assign Super Admin, and invite errors never silently create active auth users');
   } catch (err) {

@@ -5,6 +5,8 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
+import { finishRoleChange, rolesGivenBy, whyRoleRefused } from "@/lib/users/role";
+import { ROLE_MESSAGES } from "@/lib/users/role-rules";
 
 // Admin client that uses service role key to bypass RLS and perform Auth updates
 const getAdminClient = () => {
@@ -12,6 +14,9 @@ const getAdminClient = () => {
 };
 
 export async function saveUserAction(editUserId: string | null, payload: any, password?: string) {
+  // A save that doesn't mention the role or L2 (such as deactivating someone) keeps what is set
+  const roleGiven = payload?.role_id !== undefined;
+  const level2Given = payload?.level2_manager_id !== undefined;
   // Sanitize empty string UUIDs to null to avoid database type syntax errors
   if (payload) {
     payload.role_id = (payload.role_id && payload.role_id.trim()) ? payload.role_id : null;
@@ -41,33 +46,19 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
                       await hasPermission(authUser.id, 'USERS_MANAGE') ||
                       (editUserId ? await hasPermission(authUser.id, 'USERS_UPDATE') : await hasPermission(authUser.id, 'USERS_CREATE'));
 
-  // Only a Super Admin may hand out a Super Admin role (otherwise USERS_UPDATE could be used to promote oneself).
-  if (!isCallerSuper && payload?.role_id) {
-    const { data: targetRole } = await getAdminClient().from("roles").select("code").eq("id", payload.role_id).maybeSingle();
-    const code = String(targetRole?.code || payload.role_id).toUpperCase();
-    if (["SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN", "ROLE_SUPER_ADMIN", "SUPER_ADMINISTRATOR", "ADMIN-ROLE-ID"].includes(code)) {
-      const { data: current } = editUserId ? await getAdminClient().from("user_master").select("role_id").eq("id", editUserId).maybeSingle() : { data: null };
-      if (!current || current.role_id !== payload.role_id) {
-        return { success: false, error: "Unauthorized: only a Super Admin can assign the Super Admin role." };
-      }
-    }
-  }
-
   // Self-deactivation guard: users cannot deactivate their own account
   if (editUserId === authUser.id && payload?.is_active === false) {
     return { success: false, error: "Unauthorized: users cannot deactivate their own account." };
   }
 
-  // Self-role-change guard: non-super users cannot change their own role
-  if (!isCallerSuper && editUserId === authUser.id && payload?.role_id) {
-    const { data: currentSelf } = await getAdminClient().from("user_master").select("role_id").eq("id", authUser.id).maybeSingle();
-    if (currentSelf && currentSelf.role_id !== payload.role_id) {
-      return { success: false, error: "Unauthorized: users cannot modify their own assigned role." };
-    }
-  }
-
   if (!isCallerAdmin && editUserId !== authUser.id) {
     return { success: false, error: "Unauthorized: You do not have permissions to manage other user records." };
+  }
+
+  // Role: the Super Admin, or the person's L1 or L2, within their own access (lib/users/role-rules.ts)
+  if (isCallerAdmin && roleGiven) {
+    const refused = await whyRoleRefused({ id: authUser.id, isSuperAdmin: isCallerSuper }, editUserId, payload.role_id);
+    if (refused) return { success: false, error: refused };
   }
 
   const isServiceRoleAvailable = !!process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -85,9 +76,17 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     // Fetch existing email, role_id, and active status to verify difference
     const { data: existingUser } = await targetClient
       .from("user_master")
-      .select("email, role_id, is_active")
+      .select("email, role_id, is_active, manager_id, level2_manager_id")
       .eq("id", editUserId)
       .single();
+
+    // An L1 or L2 can change the person's role, so nobody but a Super Admin makes themselves one
+    if (isCallerAdmin && !isCallerSuper && (
+      (payload.manager_id === authUser.id && existingUser?.manager_id !== authUser.id) ||
+      (payload.level2_manager_id === authUser.id && existingUser?.level2_manager_id !== authUser.id)
+    )) {
+      return { success: false, error: ROLE_MESSAGES.ownTeam };
+    }
 
     if (isCallerAdmin) {
       if (payload.email && payload.email.trim().toLowerCase() !== String(existingUser?.email || "").trim().toLowerCase()) {
@@ -147,16 +146,15 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
         updated_at: new Date().toISOString()
       };
 
-      // ONLY include role_id if it has actually changed, to prevent firing the broken DB trigger
-      if (existingUser && existingUser.role_id !== payload.role_id) {
-        updatePayload.role_id = payload.role_id;
-      } else if (!existingUser && payload.role_id) {
+      if (!level2Given) delete updatePayload.level2_manager_id;
+
+      // Only when it has changed; who may change it was checked above
+      if (roleGiven && (existingUser?.role_id || null) !== payload.role_id) {
         updatePayload.role_id = payload.role_id;
       }
 
       if (editUserId === authUser.id && !isCallerSuper) {
-        // Admin editing own account cannot change own role or active status
-        delete updatePayload.role_id;
+        // Admin editing own account cannot change own active status
         delete updatePayload.is_active;
       }
 
@@ -213,9 +211,9 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     }
 
     // Sync to user_roles to properly update backend RBAC permissions
-    if (updatePayload.role_id) {
-      await targetClient.from("user_roles").delete().eq("user_id", editUserId);
-      await targetClient.from("user_roles").insert({ user_id: editUserId, role_id: updatePayload.role_id });
+    if (updatePayload.role_id !== undefined) {
+      const roleError = await finishRoleChange({ userId: editUserId, actorId: authUser.id, oldRoleId: existingUser?.role_id || null, newRoleId: updatePayload.role_id });
+      if (roleError) return { success: false, error: roleError };
     }
 
     // C. Update asset assignments in the assets table (admins only)
@@ -238,7 +236,7 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     // Trying to recreate them throws "User already registered". 
     const { data: existingSoftDeleted } = await targetClient
       .from("user_master")
-      .select("id, is_deleted")
+      .select("id, is_deleted, role_id")
       .eq("email", payload.email)
       .maybeSingle();
 
@@ -274,10 +272,8 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
         return { success: false, error: `Resurrection Failed: ${resurrectDbError.message}` };
       }
 
-      if (payload.role_id) {
-        await targetClient.from("user_roles").delete().eq("user_id", existingSoftDeleted.id);
-        await targetClient.from("user_roles").insert({ user_id: existingSoftDeleted.id, role_id: payload.role_id });
-      }
+      const roleError = await finishRoleChange({ userId: existingSoftDeleted.id, actorId: authUser.id, oldRoleId: existingSoftDeleted.role_id || null, newRoleId: payload.role_id || null });
+      if (roleError) return { success: false, error: roleError };
 
       await updateAssetAssignments(targetClient, existingSoftDeleted.id, payload.assigned_assets || []);
       
@@ -413,6 +409,30 @@ export async function saveUserAction(editUserId: string | null, payload: any, pa
     revalidatePath(`/users/${savedUserId}`);
   }
   return { success: true, userId: savedUserId };
+}
+
+/** For an L1 or L2 who can open Users but not edit people: saves the role and nothing else. */
+export async function changeUserRoleAction(userId: string, roleId: string | null) {
+  const supabase = createServerClient(await cookies());
+  const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+  if (authError || !authUser) return { success: false, error: "Unauthenticated request. Please log in." };
+  if (!userId) return { success: false, error: "This person was not found." };
+
+  const { hasPermission } = await import("@/lib/permissions");
+  const newRoleId = roleId?.trim() || null;
+  const refused = await whyRoleRefused({ id: authUser.id, isSuperAdmin: await hasPermission(authUser.id, "SUPER_ADMIN") }, userId, newRoleId);
+  if (refused) return { success: false, error: refused };
+
+  const { data: before } = await supabaseAdmin.from("user_master").select("role_id").eq("id", userId).eq("is_deleted", false).maybeSingle();
+  if (!before) return { success: false, error: "This person was not found." };
+  if ((before.role_id || null) === newRoleId) return { success: true };
+  const { error } = await supabaseAdmin.from("user_master").update({ role_id: newRoleId, updated_at: new Date().toISOString() }).eq("id", userId);
+  if (error) return { success: false, error: `The role could not be saved: ${error.message}` };
+  const roleError = await finishRoleChange({ userId, actorId: authUser.id, oldRoleId: before.role_id || null, newRoleId });
+  if (roleError) return { success: false, error: roleError };
+  revalidatePath("/users");
+  revalidatePath(`/users/${userId}`);
+  return { success: true };
 }
 
 async function updateAssetAssignments(dbClient: any, userId: string, newAssetTags: string[]) {
@@ -551,6 +571,8 @@ export async function fetchUsersDashboardData() {
     users: users || [],
     authUser: user,
     isSuperAdmin,
+    /** Roles this person may give; null means all */
+    givableRoleIds: await rolesGivenBy({ id: user.id, isSuperAdmin }).catch(() => [] as string[]),
     userRights,
     departments: deptRes.data || [],
     designations: desigRes.data || [],
@@ -1028,15 +1050,6 @@ export async function inviteUserAction(
 
   const roleId = payload.roleId || null;
 
-  // Only a Super Admin may hand out a Super Admin role
-  if (!isCallerSuper && roleId) {
-    const { data: targetRole } = await getAdminClient().from("roles").select("code").eq("id", roleId).maybeSingle();
-    const code = String(targetRole?.code || roleId).toUpperCase();
-    if (["SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN", "ROLE_SUPER_ADMIN", "SUPER_ADMINISTRATOR", "ADMIN-ROLE-ID"].includes(code)) {
-      return { success: false, error: "Unauthorized: only a Super Admin can assign the Super Admin role." };
-    }
-  }
-
   const email = payload.email?.trim().toLowerCase();
   if (!email || !email.includes("@")) {
     return { success: false, error: "A valid email address is required." };
@@ -1061,11 +1074,22 @@ export async function inviteUserAction(
   const safeEmail = email.replace(/[,()]/g, "");
   const { data: localDirUser } = await adminClient
     .from("user_master")
-    .select("id, user_code, email, full_name, microsoft_id, user_principal_name, department_id, designation_id, manager_id, is_workspace_user")
+    .select("id, user_code, email, full_name, microsoft_id, user_principal_name, department_id, designation_id, manager_id, is_workspace_user, role_id")
     .or(`email.ilike.${safeEmail},user_principal_name.ilike.${safeEmail}`)
     .eq("is_deleted", false)
     .limit(1)
     .maybeSingle();
+
+  // Role: someone already in the workspace follows the same rule as in Users. Someone new only needs a role within the inviter's own access.
+  const alreadyIn = localDirUser && (localDirUser.is_workspace_user || localDirUser.id === authUser.id);
+  if (alreadyIn && !isCallerSuper && managerId === authUser.id && localDirUser.manager_id !== authUser.id) {
+    return { success: false, error: ROLE_MESSAGES.ownTeam };
+  }
+  if (roleId) {
+    const actor = { id: authUser.id, isSuperAdmin: isCallerSuper };
+    const refused = await whyRoleRefused(actor, alreadyIn ? localDirUser.id : null, roleId);
+    if (refused) return { success: false, error: refused };
+  }
 
   // Pre-fetch Microsoft Entra ID directory profile only if NOT already synced via SAML/SCIM
   let msAppToken: string | null = null;
@@ -1226,11 +1250,10 @@ export async function inviteUserAction(
 
   // 5. Update user_roles mapping
   if (roleId) {
-    await adminClient.from("user_roles").delete().eq("user_id", targetUserId);
-    const { error: roleErr } = await adminClient.from("user_roles").insert({ user_id: targetUserId, role_id: roleId });
-    if (roleErr) {
-      console.error("[Server Action] Failed to assign role on invite:", roleErr);
-      return { success: false, error: `Failed to assign user role: ${roleErr.message}` };
+    const roleError = await finishRoleChange({ userId: targetUserId, actorId: authUser.id, oldRoleId: localDirUser?.role_id || null, newRoleId: roleId });
+    if (roleError) {
+      console.error("[Server Action] Failed to assign role on invite:", roleError);
+      return { success: false, error: roleError };
     }
   }
 
