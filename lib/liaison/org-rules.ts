@@ -14,6 +14,8 @@ export interface OrgViewer {
 export const canSeeEveryone = (v: OrgViewer) => v.isSuperAdmin;
 /** Only the Super Admin changes who someone reports to. */
 export const canChangeManagers = (v: OrgViewer) => v.isSuperAdmin;
+/** Only the Super Admin opens the page the way someone else sees it. Nothing can be saved from there. */
+export const canViewAs = (v: OrgViewer) => v.isSuperAdmin;
 /** The Super Admin edits any description. Anyone else edits only their own. */
 export const canEditDescription = (v: OrgViewer, personId: string) => v.isSuperAdmin || v.id === personId;
 
@@ -22,6 +24,8 @@ export interface OrgRow {
   id: string;
   name: string;
   title: string | null;
+  /** Their access role in Liaison, for the "View as" list. */
+  role?: string | null;
   description: string | null;
   photo: string | null;
   managerId: string | null;

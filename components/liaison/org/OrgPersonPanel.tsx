@@ -9,7 +9,7 @@ import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
 import { ErrorState } from "@/components/ui/feedback/States";
-import { NO_DESCRIPTION, PersonAvatar, PersonChip, YouTag, plural, type Tree } from "./parts";
+import { NO_DESCRIPTION, PersonAvatar, PersonChip, YouTag, plural, tasksText, teamWork, type Tree } from "./parts";
 
 const field = "w-full rounded-lg border border-[var(--border-input)] bg-surface px-3 text-[14px] text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60";
 
@@ -31,6 +31,9 @@ export function OrgPersonPanel({
   people,
   tree,
   viewer,
+  meId,
+  readOnly,
+  canOpenTimeline,
   saving,
   onSelect,
   onChangeManager,
@@ -40,6 +43,10 @@ export function OrgPersonPanel({
   people: OrgPerson[];
   tree: Tree;
   viewer: OrgViewer;
+  meId: string;
+  /** "View as": shown as the viewer sees it, but nothing can be saved. */
+  readOnly: boolean;
+  canOpenTimeline: boolean;
   saving: boolean;
   onSelect: (id: string) => void;
   onChangeManager: (personId: string, managerId: string | null) => void;
@@ -48,25 +55,36 @@ export function OrgPersonPanel({
   const mine = person.side === "team";
   const manager = person.managerId ? tree.byId.get(person.managerId) : null;
   const reports = tree.reports(person.id);
-  const team = mine ? [person, ...tree.teamIds(person.id).map((id) => tree.byId.get(id)!)] : [];
-  const sum = (k: "open" | "late") => team.reduce((n, p) => n + (p[k] || 0), 0);
+  const total = mine ? teamWork(person, tree) : null;
+  const editsManager = canChangeManagers(viewer) && !readOnly;
+  const isTop = !person.managerId && person.id === tree.tops[0]?.id && reports.length > 0;
+  const [choosing, setChoosing] = useState(false);
 
   return (
     <div>
       <div className="flex items-center gap-3">
         <PersonAvatar person={person} size={54} />
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold leading-snug text-heading [overflow-wrap:anywhere]">{person.name}{person.id === viewer.id && <YouTag />}</h2>
+          <h2 className="text-[17px] font-semibold leading-snug text-heading [overflow-wrap:anywhere]">{person.name}{person.id === meId && <YouTag />}</h2>
           <p className="text-[13px] text-muted">{person.title || "No job title"}</p>
         </div>
       </div>
 
-      <Description person={person} canEdit={canEditDescription(viewer, person.id)} onSave={onSaveDescription} />
+      <Description person={person} canEdit={!readOnly && canEditDescription(viewer, person.id)} onSave={onSaveDescription} />
 
-      <Section title={<label htmlFor="org-manager">Reports to</label>}>
-        {canChangeManagers(viewer) ? (
+      <Section
+        title={editsManager && (!isTop || choosing) ? <label htmlFor="org-manager">Reports to</label> : "Reports to"}
+        action={editsManager && isTop && !choosing && (
+          <button type="button" onClick={() => setChoosing(true)} aria-label={`Choose a manager for ${person.name}`} className="-my-2 inline-flex min-h-10 items-center rounded-md px-2 text-[13px] font-semibold text-accent-soft-text hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-ring">
+            Change
+          </button>
+        )}
+      >
+        {isTop && !choosing ? (
+          <p className="text-[14px] font-medium text-foreground">Top of the structure</p>
+        ) : editsManager ? (
           <>
-            <select id="org-manager" className={`${field} h-10`} value={person.managerId || ""} disabled={saving} onChange={(e) => onChangeManager(person.id, e.target.value || null)}>
+            <select id="org-manager" className={`${field} h-10`} value={person.managerId || ""} disabled={saving} autoFocus={choosing} onChange={(e) => onChangeManager(person.id, e.target.value || null)}>
               <option value="">No manager</option>
               {people
                 .filter((p) => p.id !== person.id && (p.hasAccess || p.id === person.managerId))
@@ -86,17 +104,17 @@ export function OrgPersonPanel({
 
       {mine ? (
         <>
-          <Section title={reports.length ? `${plural(reports.length, "direct report")}, ${tree.teamSize(person.id)} in the whole team` : "Direct reports"}>
+          <Section title={reports.length ? `Team of ${tree.teamSize(person.id)}` : "Team"}>
             {reports.length ? (
               <>
                 <div className="flex flex-wrap gap-1.5">{reports.map((p) => <PersonChip key={p.id} person={p} onSelect={onSelect} />)}</div>
-                <p className="mt-2 text-[12.5px] text-muted">Together, including {person.name}: {plural(sum("open"), "open stage")}, {sum("late")} late.</p>
+                <p className="mt-2 text-[12.5px] text-muted">Together, including {person.name.split(" ")[0]}: {tasksText(total!.open).toLowerCase()}, {total!.late} late</p>
               </>
             ) : (
               <p className="text-[13.5px] text-subtle">No one reports to them.</p>
             )}
           </Section>
-          <Details person={person} showChanges={canChangeManagers(viewer)} />
+          <Details person={person} viewAs={readOnly ? viewer.id : null} canOpenTimeline={canOpenTimeline} showChanges={canChangeManagers(viewer)} />
         </>
       ) : (
         <p className="mt-5 text-[12.5px] text-muted">You can see the managers above you, but not their work or their other teams.</p>
@@ -148,8 +166,8 @@ function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: 
   );
 }
 
-/** Their open stages, most days late first, and for the Super Admin the manager changes. Read when a person is opened. */
-function Details({ person, showChanges }: { person: OrgPerson; showChanges: boolean }) {
+/** Their tasks, most days late first, and for the Super Admin the manager changes. Read when a person is opened. */
+function Details({ person, viewAs, canOpenTimeline, showChanges }: { person: OrgPerson; viewAs: string | null; canOpenTimeline: boolean; showChanges: boolean }) {
   const [data, setData] = useState<OrgPersonDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -157,7 +175,7 @@ function Details({ person, showChanges }: { person: OrgPerson; showChanges: bool
   // Read again when the saved manager changes, so the history shows the new row
   useEffect(() => {
     let live = true;
-    getLiaisonOrgPerson(person.id)
+    getLiaisonOrgPerson(person.id, viewAs)
       .then((res) => {
         if (!live) return;
         setError(res.success ? null : res.error);
@@ -167,13 +185,13 @@ function Details({ person, showChanges }: { person: OrgPerson; showChanges: bool
     return () => {
       live = false;
     };
-  }, [person.id, person.savedManagerId, attempt]);
+  }, [person.id, person.savedManagerId, viewAs, attempt]);
 
   if (error) return <ErrorState className="py-6" message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />;
   if (!data) return <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>;
   return (
     <>
-      <Section title={data.stages.length ? `${plural(data.stages.length, "open stage")}, ${data.stages.filter((x) => x.daysLate).length} late` : "Open stages"}>
+      <Section title={data.stages.length ? `${plural(data.stages.length, "task")}, ${data.stages.filter((x) => x.daysLate).length} late` : "Tasks"}>
         {data.stages.length ? (
           <ul className="divide-y divide-border">
             {data.stages.map((x) => (
@@ -189,7 +207,11 @@ function Details({ person, showChanges }: { person: OrgPerson; showChanges: bool
             ))}
           </ul>
         ) : (
-          <p className="text-[13.5px] text-subtle">No open stages.</p>
+          <p className="text-[13.5px] text-subtle">No tasks</p>
+        )}
+        <p className="mt-2 text-[12.5px] text-muted">Tasks are the open milestone stages {person.name.split(" ")[0]} owns.</p>
+        {canOpenTimeline && !viewAs && (
+          <Link href="/liaison/timeline?view=stages&scope=open" prefetch={false} className="inline-flex min-h-10 items-center rounded-md text-[13.5px] font-semibold text-accent-soft-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">Open the task list</Link>
         )}
       </Section>
       {showChanges && data.secondApprover && (

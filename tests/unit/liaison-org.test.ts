@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, canChangeManagers, canEditDescription, cleanDescription, currentManagers, makesLoop, visiblePeople, type OrgRow } from "../../lib/liaison/org-rules";
+import { buildTree, canChangeManagers, canEditDescription, canViewAs, cleanDescription, currentManagers, makesLoop, visiblePeople, type OrgRow } from "../../lib/liaison/org-rules";
 import { TEAM_WIDTH, teamLayout, wholeLayout, type ChartLayout } from "../../lib/liaison/org-layout";
 
 const row = (id: string, managerId: string | null, active = true): OrgRow => ({ id, name: `Sample ${id}`, title: null, description: null, photo: null, managerId, active, hasAccess: true });
@@ -20,6 +20,8 @@ test("only a Super Admin changes managers and edits other descriptions", () => {
   const member = { id: "d", isSuperAdmin: false };
   assert.equal(canChangeManagers(admin), true);
   assert.equal(canChangeManagers(member), false);
+  assert.equal(canViewAs(admin), true);
+  assert.equal(canViewAs(member), false);
   assert.equal(canEditDescription(member, "d"), true);
   assert.equal(canEditDescription(member, "e"), false);
   assert.equal(canEditDescription(admin, "e"), true);

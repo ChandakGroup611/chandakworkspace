@@ -5,7 +5,7 @@ import { Minus, Plus } from "lucide-react";
 import type { OrgPerson } from "@/lib/liaison/org-rules";
 import type { CardMode, ChartLayout, PlacedCard } from "@/lib/liaison/org-layout";
 import { cn } from "@/lib/utils";
-import { LateBadge, NO_DESCRIPTION, PersonAvatar, YouTag, plural, teamText, type Tree } from "./parts";
+import { LateBadge, NO_DESCRIPTION, PersonAvatar, YouTag, tasksText, teamText, teamWork, type Tree } from "./parts";
 import s from "./org.module.css";
 
 interface ChartProps {
@@ -119,22 +119,26 @@ function Card({
   onToggle?: (id: string) => void;
 }) {
   const mine = person.side === "team";
-  const work = mine ? `, ${plural(person.open || 0, "open stage")}, ${person.late || 0} late` : "";
   const size = tree.teamSize(person.id);
+  // The person at the top of the chart stands for their whole team
+  const whole = place.kind === "top" && mine && size > 0;
+  const { open: tasks, late } = whole ? teamWork(person, tree) : { open: person.open, late: person.late };
+  const work = mine ? `, ${whole ? "whole team: " : ""}${tasksText(tasks)}, ${late || 0} late` : "";
   return (
     <div
       className={cn(s.card, small && s.mini, place.kind === "top" && !person.managerId && s.top, selected && s.selected)}
       style={{ left: place.x, top: place.y, width: place.w, height: place.h }}
     >
       <button type="button" data-person={person.id} className={s.hit} aria-pressed={selected} aria-label={`${person.name}${isMe ? " (you)" : ""}, ${teamText(person, tree)}${work}`} onClick={() => onSelect(person.id)} />
+      {isMe && !small && <span aria-hidden className={s.you}>You</span>}
       <div className="flex min-w-0 items-center gap-2.5">
         <PersonAvatar person={person} size={small ? 30 : 42} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center">
             <span title={person.name} className={cn("font-semibold text-heading", small ? "line-clamp-2 text-[13px] leading-4 [overflow-wrap:anywhere]" : "truncate text-[14.5px]", s.name)}>{person.name}</span>
-            {isMe && <span className="shrink-0"><YouTag /></span>}
+            {isMe && small && <span className="shrink-0"><YouTag /></span>}
           </span>
-          {!small && <span className={cn("block text-[13px] text-muted", s.quiet)}>{teamText(person, tree)}</span>}
+          {!small && <span className={cn("block text-[13px] text-muted", s.quiet)}>{(whole && person.title) || teamText(person, tree)}</span>}
         </span>
         {onToggle && (
           <button
@@ -156,25 +160,16 @@ function Card({
           {person.current && <span className="block truncate text-[12px]">{person.current.milestone}</span>}
         </p>
       )}
-      {(mode !== "names" || onOpenTeam) && (
-        <div className={cn("mt-auto flex min-h-6 items-center gap-2 text-[13px] text-muted", s.quiet)}>
-          {mode !== "names" && mine && (
-            <>
-              <span>{person.open ? plural(person.open, "open stage") : "No open stages"}</span>
-              <LateBadge count={person.late} />
-            </>
-          )}
-          {onOpenTeam && (
-            <button
-              type="button"
-              aria-label={`Open ${person.name}'s team`}
-              onClick={() => onOpenTeam(person.id)}
-              className="relative z-[1] -my-1.5 -mr-1.5 ml-auto min-h-9 rounded-md px-2 text-[13px] font-semibold text-accent-soft-text hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              Open team
-            </button>
-          )}
+      {mine && (mode !== "names" || (whole && !small)) && (
+        <div className={cn("mt-auto flex min-h-6 items-center justify-between gap-2 text-[13px] text-muted", s.quiet)}>
+          <span>{whole && (size === 1 ? "1 person" : `${size} people`)}{whole && mode !== "names" && ", "}{mode !== "names" && (whole ? tasksText(tasks).toLowerCase() : tasksText(tasks))}</span>
+          {mode !== "names" && <LateBadge count={late} />}
         </div>
+      )}
+      {onOpenTeam && (
+        <button type="button" aria-label={`Open ${person.name}'s team`} onClick={() => onOpenTeam(person.id)} className={s.openTeam}>
+          Open team
+        </button>
       )}
     </div>
   );
