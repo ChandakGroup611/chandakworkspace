@@ -126,3 +126,10 @@ test("the parent rule names the milestone that breaks it, and leaves old untouch
   const early = old.map((x) => (x.id === "K" ? { ...x, start: "2028-01-25", manual_start: true } : x));
   assert.match(parentRuleError(computeCascadeChain(early, "2028-01-01").chain) || "", /K can start on 01 Feb 2028/);
 });
+
+test("linked schedule: a milestone with the status Done keeps its dates, like a closed one", () => {
+  const list = [item("A", "2028-01-01", "2028-01-31"), item("K", "2028-02-01", "2028-02-20", ["A"], { status: "Done" }), item("L", "2028-02-21", "2028-02-29", ["K"])];
+  const res = computeCascadeChain(list.map((x) => (x.id === "A" ? { ...x, days: x.days + 10 } : x)), "2028-01-01");
+  assert.equal(res.closedCount, 1);
+  assert.deepEqual(dates(res.chain), { ...dates(list), A: "2028-01-01 2028-02-10" });
+});

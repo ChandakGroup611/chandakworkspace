@@ -119,7 +119,7 @@ export interface PendingScheduleBatchRow {
   available_versions: number[];
 }
 
-const CLOSED_MILESTONE_STATUSES = new Set(["closed", "dropped", "completed"]);
+const CLOSED_MILESTONE_STATUSES = new Set(["closed", "dropped", "done", "completed"]);
 const CLOSED_STAGE_STATUSES = new Set(["done", "closed", "skipped", "completed"]);
 
 export function isClosedMilestoneStatus(status: string | null | undefined): boolean {
