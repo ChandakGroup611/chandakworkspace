@@ -2,7 +2,7 @@
 
 /**
  * Liaison Tracker: Org structure. Who sees and changes what is decided in lib/liaison/org-rules.ts.
- * People are read in one go and open stages in another; nothing is read per person.
+ * People are read in one go and milestones in another; nothing is read per person.
  */
 
 import { revalidatePath } from "next/cache";
@@ -16,8 +16,10 @@ import { liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { MANAGER_LOCKED_MESSAGE, setUserManager } from "@/lib/users/manager";
 import { diffCalendarDays } from "@/lib/liaison/constants";
-import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
-import { canChangeManagers, canEditDescription, canSeeEveryone, canViewAs, cleanDescription, visiblePeople, type OrgPerson, type OrgRow, type OrgViewer } from "@/lib/liaison/org-rules";
+import { countWork, isStageDone, workOf, type MilestoneState, type WorkMilestone } from "@/lib/liaison/org-work";
+import { splitActivitySessions } from "@/lib/liaison/session-notes";
+import { formatTenantDate, todayIST, toISTDateString } from "@/lib/utils/date-utils";
+import { canChangeManagers, canEditDescription, canSeeWork, canViewAs, cleanDescription, visiblePeople, type OrgPerson, type OrgRow, type OrgViewer } from "@/lib/liaison/org-rules";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -26,7 +28,8 @@ const fail = (error: string): Result<never> => ({ success: false, error });
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PATH = "/liaison/org-structure";
 const LOAD_ERROR = "The org structure could not be loaded. Try again, or contact IT support.";
-const NOT_VISIBLE = "This person is not in your reporting line.";
+const NOT_VISIBLE = "You can't see this person's work.";
+const RECENT_ACTIVITIES = 5;
 
 export interface OrgStructure {
   /** Whose view this is: the signed-in person, or the one the Super Admin chose under "View as". */
@@ -36,17 +39,43 @@ export interface OrgStructure {
   people: OrgPerson[];
   /** Super Admin only: everyone whose view can be opened. */
   viewAs: { id: string; name: string; role: string }[] | null;
-  /** The viewer may open the Timeline, where the open stages are listed. */
+  /** The viewer may open the Timeline, so they also see the work of people outside their team. */
   canOpenTimeline: boolean;
+  /** The work shown covers only some projects. */
+  someProjects: boolean;
 }
 
 export interface OrgStageRow {
   id: string;
   name: string;
-  milestone: string;
-  href: string;
-  due: string;
+  status: string;
+  dates: string;
+  done: boolean;
   daysLate: number;
+}
+
+export interface OrgMilestoneRow {
+  id: string;
+  title: string;
+  project: string;
+  status: string;
+  state: MilestoneState;
+  href: string;
+  dates: string;
+  daysLate: number;
+  closedOn: string | null;
+  /** False when only a stage in it is theirs. */
+  owns: boolean;
+  /** Only this person's stages. */
+  stages: OrgStageRow[];
+}
+
+export interface OrgActivityRow {
+  id: string;
+  date: string;
+  /** The project, and the milestone when there is one. */
+  about: string;
+  text: string;
 }
 
 export interface OrgManagerChange {
@@ -58,7 +87,9 @@ export interface OrgManagerChange {
 }
 
 export interface OrgPersonDetails {
-  stages: OrgStageRow[];
+  milestones: OrgMilestoneRow[];
+  /** Newest first. Null when the viewer may not open the Activity Report. */
+  activities: OrgActivityRow[] | null;
   /** Super Admin only, newest first. */
   changes: OrgManagerChange[];
   /** Super Admin only: the second approver (Level 2 manager), which a new manager does not change. */
@@ -67,7 +98,7 @@ export interface OrgPersonDetails {
 
 const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 
-type Who = { projectIds: string[] | null; viewer: OrgViewer; meId: string; canOpenTimeline: boolean };
+type Who = { projectIds: string[] | null; viewer: OrgViewer; meId: string; canOpenTimeline: boolean; canOpenReports: boolean };
 
 /** The signed-in person. Every save uses this one, never the "View as" choice. */
 async function viewerContext(): Promise<Who | null> {
@@ -76,7 +107,7 @@ async function viewerContext(): Promise<Who | null> {
   const { permissions, userId, projectIds } = res.data;
   const may = (p: LiaisonPermission) => permissions.includes(p) || permissions.includes("LIAISON_MANAGE");
   if (!may("LIAISON_ORG_VIEW")) return null;
-  return { projectIds, viewer: { id: userId, isSuperAdmin: await isSuperAdmin(userId) }, meId: userId, canOpenTimeline: may("LIAISON_TIMELINE_VIEW") };
+  return { projectIds, viewer: { id: userId, isSuperAdmin: await isSuperAdmin(userId) }, meId: userId, canOpenTimeline: may("LIAISON_TIMELINE_VIEW"), canOpenReports: may("LIAISON_REPORT_VIEW") };
 }
 
 /** For reading only: the page as the chosen person sees it, with their projects and their reporting line. */
@@ -86,15 +117,16 @@ async function readerContext(viewAs?: string | null): Promise<Result<Who>> {
   if (!viewAs || viewAs === who.meId) return ok(who);
   if (!canViewAs(who.viewer)) return fail("Only the Super Admin can view this page as someone else.");
   if (!UUID_RE.test(viewAs)) return fail("Choose a person from the list.");
-  const [target, role, superAdmin, mayOpen, canOpenTimeline] = await Promise.all([
+  const [target, role, superAdmin, mayOpen, canOpenTimeline, canOpenReports] = await Promise.all([
     assertUsersHaveModuleAccess("LIAISON", [viewAs], { includeSuperAdmins: true, label: "This person" }),
     getModuleRole(viewAs, "LIAISON"),
     isSuperAdmin(viewAs),
     canLiaison(viewAs, "LIAISON_ORG_VIEW"),
     canLiaison(viewAs, "LIAISON_TIMELINE_VIEW"),
+    canLiaison(viewAs, "LIAISON_REPORT_VIEW"),
   ]);
   if (!target.ok || !mayOpen) return fail("This person can't open Org structure, so there is nothing to show.");
-  return ok({ projectIds: superAdmin ? null : liaisonProjectIds(role?.scope), viewer: { id: viewAs, isSuperAdmin: superAdmin }, meId: who.meId, canOpenTimeline });
+  return ok({ projectIds: superAdmin ? null : liaisonProjectIds(role?.scope), viewer: { id: viewAs, isSuperAdmin: superAdmin }, meId: who.meId, canOpenTimeline, canOpenReports });
 }
 
 type UserRow = {
@@ -148,7 +180,7 @@ async function readPeople(viewerId: string): Promise<OrgRow[]> {
     .map((u) => ({
       id: u.id,
       name: u.full_name || u.email || "—",
-      title: one(u.designation)?.name || u.job_title || roleName(u),
+      title: one(u.designation)?.name || u.job_title || null,
       role: roleName(u),
       description: u.short_description || null,
       // A picture saved inside the row itself would be sent for everyone at once, so initials are shown instead
@@ -160,41 +192,77 @@ async function readPeople(viewerId: string): Promise<OrgRow[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-type StageRow = {
-  id: string;
-  name: string;
-  status: string | null;
-  planned_end: string;
-  owner_id: string | null;
-  kase: { id: string; case_no: string; title: string; owner_id: string | null } | null;
-};
+async function readAll(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...((data || []) as Record<string, unknown>[]));
+    if (!data || data.length < 1000) return out;
+  }
+}
 
-/** Open milestone stages in the viewer's projects, counted the same way as the Liaison dashboard. */
-async function openStages(ctx: Pick<Who, "projectIds">, ownerId?: string): Promise<(StageRow & { owner: string })[]> {
-  if (ctx.projectIds && !ctx.projectIds.length) return [];
-  const read = async (who: "all" | "stage" | "milestone") => {
-    const out: StageRow[] = [];
-    for (let from = 0; ; from += 1000) {
+const text = (v: unknown) => (v ? String(v) : null);
+
+/** Every milestone in the viewer's projects with its stages, and the status names that count as done. */
+async function readWork(ctx: Pick<Who, "projectIds">): Promise<{ milestones: WorkMilestone[]; done: Set<string> }> {
+  if (ctx.projectIds && !ctx.projectIds.length) return { milestones: [], done: new Set() };
+  const [statuses, cases, stages] = await Promise.all([
+    getLiaisonMasterStatuses(),
+    readAll((from, to) => {
+      let q = supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, owner_id, start_date, target_date, closed_at, project:liaison_projects(name)").eq("is_deleted", false);
+      if (ctx.projectIds) q = q.in("project_id", ctx.projectIds);
+      return q.order("id").range(from, to);
+    }),
+    readAll((from, to) => {
       let q = supabaseAdmin
         .from("liaison_case_stages")
-        .select("id, name, status, planned_end, owner_id, kase:liaison_cases!inner(id, case_no, title, owner_id, project_id, is_deleted)")
-        .eq("kase.is_deleted", false)
-        .not("planned_end", "is", null);
+        .select("id, case_id, seq, name, status, planned_start, planned_end, owner_id, kase:liaison_cases!inner(project_id, is_deleted)")
+        .eq("kase.is_deleted", false);
       if (ctx.projectIds) q = q.in("kase.project_id", ctx.projectIds);
-      if (who === "stage") q = q.eq("owner_id", ownerId!);
-      if (who === "milestone") q = q.is("owner_id", null).eq("kase.owner_id", ownerId!);
-      const { data, error } = await q.order("id").range(from, from + 999);
-      if (error) throw new Error(error.message);
-      out.push(...((data || []) as unknown as StageRow[]).map((s) => ({ ...s, kase: one(s.kase) })));
-      if (!data || data.length < 1000) return out;
-    }
-  };
-  const [statuses, ...parts] = await Promise.all([getLiaisonMasterStatuses(), ...(ownerId ? [read("stage"), read("milestone")] : [read("all")])]);
-  const done = new Set(["done", "skipped", ...statuses.filter((m) => m.category === "Done").map((m) => m.name.toLowerCase())]);
-  return parts
-    .flat()
-    .filter((s) => s.kase && !done.has(String(s.status || "").toLowerCase()))
-    .map((s) => ({ ...s, owner: String(s.owner_id || s.kase!.owner_id || "") }));
+      return q.order("case_id").order("seq").order("id").range(from, to);
+    }),
+  ]);
+  const milestones = new Map<string, WorkMilestone>();
+  for (const c of cases)
+    milestones.set(String(c.id), {
+      id: String(c.id),
+      no: String(c.case_no || ""),
+      title: String(c.title || ""),
+      project: one(c.project as { name: string } | { name: string }[] | null)?.name || "—",
+      status: String(c.status || ""),
+      ownerId: text(c.owner_id),
+      start: text(c.start_date),
+      end: text(c.target_date),
+      closedOn: c.closed_at ? toISTDateString(String(c.closed_at)) || null : null,
+      stages: [],
+    });
+  for (const s of stages)
+    milestones.get(String(s.case_id))?.stages.push({ id: String(s.id), name: String(s.name || ""), status: String(s.status || "Not started"), start: text(s.planned_start), end: text(s.planned_end), ownerId: text(s.owner_id) });
+  return { milestones: Array.from(milestones.values()), done: new Set(statuses.filter((m) => m.category === "Done").map((m) => m.name.trim().toLowerCase())) };
+}
+
+const datesText = (start: string | null, end: string | null) => (start || end ? `${start ? formatTenantDate(start) : "No start date"} – ${end ? formatTenantDate(end) : "no end date"}` : "No dates");
+const daysPast = (end: string | null, today: string) => (end ? Math.max(0, diffCalendarDays(end, today)) : 0);
+
+/** The person's latest activities in the viewer's projects, as the Activity Report shows them. */
+async function recentActivities(ctx: Pick<Who, "projectIds">, personId: string): Promise<OrgActivityRow[]> {
+  if (ctx.projectIds && !ctx.projectIds.length) return [];
+  let q = supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("id, log_date, activity_title, activity_type, notes, first_half_log, second_half_log, kase:liaison_cases(title), project:liaison_projects(name)")
+    .eq("is_deleted", false)
+    .eq("user_id", personId);
+  if (ctx.projectIds) q = q.in("project_id", ctx.projectIds);
+  const { data, error } = await q.order("log_date", { ascending: false }).order("id").limit(RECENT_ACTIVITIES);
+  if (error) throw new Error(error.message);
+  return (data || []).map((a) => {
+    const s = splitActivitySessions(a);
+    const parts = [[s.h1_kind, s.h1_note], [s.h2_kind, s.h2_note], [s.fd_kind, s.fd_note]].filter(([kind, note]) => kind || note).map(([kind, note]) => [kind, note].filter(Boolean).join(": "));
+    const project = one(a.project as { name: string } | { name: string }[] | null)?.name;
+    const milestone = one(a.kase as { title: string } | { title: string }[] | null)?.title;
+    return { id: String(a.id), date: formatTenantDate(a.log_date), about: [project, milestone].filter(Boolean).join(", ") || "—", text: parts.join(" · ") || "—" };
+  });
 }
 
 export async function getLiaisonOrg(viewAs?: string | null): Promise<Result<OrgStructure>> {
@@ -202,24 +270,16 @@ export async function getLiaisonOrg(viewAs?: string | null): Promise<Result<OrgS
     const reader = await readerContext(viewAs);
     if (!reader.success) return reader;
     const who = reader.data;
-    const [rows, stages] = await Promise.all([readPeople(who.viewer.id), openStages(who)]);
+    const [rows, { milestones, done }] = await Promise.all([readPeople(who.viewer.id), readWork(who)]);
     const people = visiblePeople(who.viewer, rows);
-    const today = todayIST();
-    const work = new Map<string, { open: number; late: number; first: (typeof stages)[number] }>();
-    for (const s of stages) {
-      const w = work.get(s.owner) || { open: 0, late: 0, first: s };
-      w.open += 1;
-      if (s.planned_end < today) w.late += 1;
-      if (s.planned_end < w.first.planned_end) w.first = s;
-      work.set(s.owner, w);
-    }
-    // Numbers only for the viewer's own team, never for the managers above
+    const work = countWork(milestones, todayIST(), done);
     for (const p of people) {
-      if (p.side !== "team") continue;
+      if (!canSeeWork(who.viewer, p.side, who.canOpenTimeline)) continue;
       const w = work.get(p.id);
-      p.open = w?.open ?? 0;
+      p.milestones = w?.milestones ?? 0;
+      p.stages = w?.stages ?? 0;
       p.late = w?.late ?? 0;
-      p.current = w ? { name: w.first.name, milestone: w.first.kase!.case_no } : null;
+      p.current = w?.current ?? null;
     }
     // Only the Super Admin gets here with a choice, or as themselves
     const choosing = who.viewer.id !== who.meId || canViewAs(who.viewer);
@@ -229,6 +289,7 @@ export async function getLiaisonOrg(viewAs?: string | null): Promise<Result<OrgS
       people,
       viewAs: choosing ? rows.filter((r) => r.active && r.hasAccess).map((r) => ({ id: r.id, name: r.name, role: r.role || "Liaison Tracker" })) : null,
       canOpenTimeline: who.canOpenTimeline,
+      someProjects: who.projectIds !== null,
     });
   } catch (e) {
     console.error("[getLiaisonOrg]", e);
@@ -242,13 +303,14 @@ export async function getLiaisonOrgPerson(personId: string, viewAs?: string | nu
     const reader = await readerContext(viewAs);
     if (!reader.success) return reader;
     const who = reader.data;
-    if (!canSeeEveryone(who.viewer) && personId !== who.viewer.id) {
+    if (!who.viewer.isSuperAdmin && personId !== who.viewer.id) {
       const person = visiblePeople(who.viewer, await readPeople(who.viewer.id)).find((p) => p.id === personId);
-      if (person?.side !== "team") return fail(NOT_VISIBLE);
+      if (!person || !canSeeWork(who.viewer, person.side, who.canOpenTimeline)) return fail(NOT_VISIBLE);
     }
     const showsChanges = canChangeManagers(who.viewer);
-    const [stages, history, user] = await Promise.all([
-      openStages(who, personId),
+    const [work, activities, history, user] = await Promise.all([
+      readWork(who),
+      who.canOpenReports ? recentActivities(who, personId) : null,
       showsChanges
         ? supabaseAdmin.from("user_manager_history").select("id, old_manager_id, new_manager_id, changed_by, source, changed_at").eq("user_id", personId).order("id", { ascending: false }).limit(20)
         : null,
@@ -263,18 +325,23 @@ export async function getLiaisonOrgPerson(personId: string, viewAs?: string | nu
     const name = (id: unknown) => (id ? nameOf.get(String(id)) || "Unknown" : null);
     const today = todayIST();
     return ok({
-      stages: stages
-        .map((s) => ({
-          id: s.id,
-          name: s.name,
-          milestone: `${s.kase!.case_no} · ${s.kase!.title}`,
-          href: `/liaison/cases/${s.kase!.id}`,
-          due: formatTenantDate(s.planned_end),
-          daysLate: Math.max(0, diffCalendarDays(s.planned_end, today)),
-          end: s.planned_end,
-        }))
-        .sort((a, b) => a.end.localeCompare(b.end) || a.name.localeCompare(b.name))
-        .map(({ end: _end, ...s }) => s),
+      milestones: workOf(personId, work.milestones, today, work.done).map((m) => ({
+        id: m.id,
+        title: m.title,
+        project: m.project,
+        status: m.status,
+        state: m.state,
+        href: `/liaison/cases/${m.id}`,
+        dates: datesText(m.start, m.end),
+        daysLate: m.state === "late" ? daysPast(m.end, today) : 0,
+        closedOn: m.closedOn ? formatTenantDate(m.closedOn) : null,
+        owns: m.ownerId === personId,
+        stages: m.stages.map((s) => {
+          const finished = m.state === "closed" || isStageDone(s.status, work.done);
+          return { id: s.id, name: s.name, status: s.status, dates: datesText(s.start, s.end), done: finished, daysLate: finished ? 0 : daysPast(s.end, today) };
+        }),
+      })),
+      activities,
       changes: rows.map((h) => ({
         id: Number(h.id),
         from: name(h.old_manager_id),

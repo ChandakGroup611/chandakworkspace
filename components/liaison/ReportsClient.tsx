@@ -775,17 +775,21 @@ export function ReportsClient({
   const projectOptions = useMemo(
     () =>
       Array.from(
-        new Map(data.daily_activities.map((d) => [d.project_id, { id: d.project_id, label: d.project_name }])).values()
+        new Map([
+          // A picked project keeps its name here even when it has no activities yet
+          ...data.timelines.filter((t) => t.project_id && projectIds.includes(t.project_id)).map((t) => [t.project_id as string, { id: t.project_id as string, label: t.project_name }] as const),
+          ...data.daily_activities.map((d) => [d.project_id, { id: d.project_id, label: d.project_name }] as const),
+        ]).values()
       ).sort((a, b) => a.label.localeCompare(b.label)),
-    [data.daily_activities]
+    [data.daily_activities, data.timelines, projectIds]
   );
 
   const ownerOptions = useMemo(
     () =>
-      Array.from(new Set(data.daily_activities.map((d) => d.user_name).filter((n) => n && n !== "—")))
+      Array.from(new Set([...ownerNames, ...data.daily_activities.map((d) => d.user_name).filter((n) => n && n !== "—")]))
         .sort((a, b) => a.localeCompare(b))
         .map((n) => ({ id: n, label: n })),
-    [data.daily_activities]
+    [data.daily_activities, ownerNames]
   );
 
   const statusOptions = useMemo(() => {
@@ -804,6 +808,7 @@ export function ReportsClient({
       Array.from(
         new Map(
           [
+            ...data.timelines.filter((t) => caseIds.includes(t.id)).map((t) => [t.id, { id: t.id, label: t.title || t.case_no }] as const),
             ...data.daily_activities
               .filter((d) => d.case_id)
               .map((d) => [d.case_id as string, { id: d.case_id as string, label: d.case_title || d.case_no }] as const),
@@ -812,7 +817,7 @@ export function ReportsClient({
           ]
         ).values()
       ).sort((a, b) => a.label.localeCompare(b.label)),
-    [data.daily_activities, data.stages, data.letters]
+    [data.daily_activities, data.stages, data.letters, data.timelines, caseIds]
   );
 
   const rowsFor = (k: Key): Record<string, unknown>[] => {

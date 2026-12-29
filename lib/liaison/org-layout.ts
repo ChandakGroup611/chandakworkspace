@@ -86,55 +86,116 @@ export function teamLayout(topId: string, reportIds: string[], mode: CardMode): 
   return { cards, wires, width: TEAM_WIDTH, height: rows ? firstRow + rows * (h + rowGap) - rowGap + pad + 18 : below + 90 };
 }
 
-/** Whole structure: direct reports in a row, and each one's team stacked below, stepping in slightly. */
-export function wholeLayout(topId: string, reports: (id: string) => { id: string }[], isOpen: (id: string) => boolean, mode: CardMode): ChartLayout {
+/** The space the chart has on the page. */
+export interface Room {
+  w: number;
+  h: number;
+}
+
+/** One direct report with everyone open below them, placed from 0,0. */
+interface Block {
+  cards: PlacedCard[];
+  lines: { to: string; points: Point[] }[];
+  w: number;
+  h: number;
+}
+
+/**
+ * Whole structure: everyone at the top side by side. Under each, their direct reports with each
+ * one's team stacked below, stepping in slightly. When the row would be much wider than the page,
+ * short teams share a column, so that the whole chart fits the space as large as it can.
+ */
+export function wholeLayout(topIds: string[], reports: (id: string) => { id: string }[], isOpen: (id: string) => boolean, mode: CardMode, room?: Room): ChartLayout {
   const small = mode === "names";
-  const card = 200;
+  const card = 236;
   const indent = 22;
   const gap = 26;
   const rowGap = 12;
   const pad = 30;
-  const h = small ? 46 : 126;
-  const topW = small ? 240 : 270;
-  const topH = small ? 54 : 134;
-  const firstRow = pad + topH + 56;
-  const cards: PlacedCard[] = [];
-  const inner: { to: string; points: Point[] }[] = [];
-  const heads: PlacedCard[] = [];
-  let x = pad;
-  let bottom = firstRow;
-  for (const head of reports(topId)) {
-    let y = firstRow;
-    let deepest = 0;
-    const place = (id: string, depth: number, parent: PlacedCard | null): PlacedCard => {
-      deepest = Math.max(deepest, depth);
-      const c: PlacedCard = { id, x: x + depth * indent, y, w: card, h, kind: "mini" };
-      cards.push(c);
+  const h = small ? 66 : 138;
+  const topW = 280;
+  const topH = small ? 72 : 150;
+  const drop = 56;
+  const treeGap = 60;
+
+  const blockOf = (headId: string): Block => {
+    const b: Block = { cards: [], lines: [], w: 0, h: 0 };
+    let y = 0;
+    const place = (id: string, depth: number, parent: PlacedCard | null) => {
+      const c: PlacedCard = { id, x: depth * indent, y, w: card, h, kind: "mini" };
+      b.cards.push(c);
+      b.w = Math.max(b.w, c.x + card);
+      b.h = y + h;
       y += h + rowGap;
       if (parent) {
         const down = parent.x + indent / 2;
-        inner.push({ to: id, points: [[down, parent.y + h], [down, c.y + h / 2], [c.x, c.y + h / 2]] });
+        b.lines.push({ to: id, points: [[down, parent.y + h], [down, c.y + h / 2], [c.x, c.y + h / 2]] });
       }
       if (isOpen(id)) for (const r of reports(id)) place(r.id, depth + 1, c);
-      return c;
     };
-    heads.push(place(head.id, 0, null));
-    x += card + deepest * indent + gap;
-    bottom = Math.max(bottom, y);
+    place(headId, 0, null);
+    return b;
+  };
+
+  const trees = topIds.map((id) => ({ id, blocks: reports(id).map((r) => blockOf(r.id)) }));
+  /** Fills each column up to this height, in order. */
+  const pack = (blocks: Block[], limit: number) => {
+    const columns: { blocks: Block[]; w: number; h: number }[] = [];
+    for (const b of blocks) {
+      const last = columns[columns.length - 1];
+      if (last && last.h + rowGap + b.h <= limit) {
+        last.blocks.push(b);
+        last.w = Math.max(last.w, b.w);
+        last.h += rowGap + b.h;
+      } else columns.push({ blocks: [b], w: b.w, h: b.h });
+    }
+    const used = columns.reduce((sum, c) => sum + c.w + gap, 0) - (columns.length ? gap : 0);
+    return { columns, used, w: Math.max(used, topW), h: topH + (columns.length ? drop + Math.max(...columns.map((c) => c.h)) : 0) };
+  };
+  const arrange = (limit: number) => {
+    const packed = trees.map((t) => pack(t.blocks, limit));
+    return { packed, w: packed.reduce((sum, p) => sum + p.w + treeGap, 0) - treeGap + 2 * pad, h: Math.max(...packed.map((p) => p.h)) + 2 * pad };
+  };
+  const scaleOf = (a: { w: number; h: number }) => (room && room.w && room.h ? Math.min(1, room.w / a.w, room.h / a.h) : 1);
+  // One column per direct report, unless sharing columns makes the cards clearly larger
+  let best = arrange(0);
+  let bestScale = scaleOf(best);
+  const tallest = Math.max(0, ...trees.map((t) => t.blocks.reduce((sum, b) => sum + b.h + rowGap, 0)));
+  for (let limit = 2 * h + rowGap; bestScale < 1 && limit <= tallest; limit += h + rowGap) {
+    const next = arrange(limit);
+    const scale = scaleOf(next);
+    if (scale > bestScale * 1.04) [best, bestScale] = [next, scale];
   }
-  const used = heads.length ? x - gap - pad : 0;
-  const width = Math.max(used, 340) + 2 * pad;
-  const cx = width / 2;
-  // A single column lines up under the top card; several are centred as a block
-  const shift = heads.length === 1 ? cx - pad - card / 2 : (width - 2 * pad - used) / 2;
-  for (const c of cards) c.x += shift;
-  const right = Math.max(width, ...cards.map((c) => c.x + c.w + pad));
-  const wires: Wire[] = inner.map((w) => ({ to: w.to, d: wire(w.points.map(([a, b]) => [a + shift, b])) }));
-  for (const c of heads) {
-    const mid = c.x + card / 2;
+
+  const cards: PlacedCard[] = [];
+  const wires: Wire[] = [];
+  let left = pad;
+  best.packed.forEach((p, i) => {
+    const cx = left + p.w / 2;
     const under = pad + topH;
-    wires.push({ to: c.id, d: wire(Math.abs(mid - cx) < 1 ? [[cx, under], [mid, firstRow]] : [[cx, under], [cx, under + 28], [mid, under + 28], [mid, firstRow]]) });
-  }
-  cards.unshift({ id: topId, x: cx - topW / 2, y: pad, w: topW, h: topH, kind: "top" });
-  return { cards, wires, width: right, height: bottom + pad };
+    const bus = under + drop / 2;
+    cards.push({ id: trees[i].id, x: cx - topW / 2, y: pad, w: topW, h: topH, kind: "top" });
+    let x = left + (p.w - p.used) / 2;
+    for (const column of p.columns) {
+      let y = under + drop;
+      column.blocks.forEach((b, row) => {
+        const head = b.cards[0];
+        const mid = x + card / 2;
+        for (const c of b.cards) cards.push({ ...c, x: c.x + x, y: c.y + y });
+        for (const l of b.lines) wires.push({ to: l.to, d: wire(l.points.map(([a, c]) => [a + x, c + y])) });
+        // The first in a column hangs from above; the ones below are reached along the column's left side
+        const side = x - gap / 2;
+        const points: Point[] = row
+          ? [[cx, under], [cx, bus], [side, bus], [side, y + h / 2], [x, y + h / 2]]
+          : Math.abs(mid - cx) < 1
+            ? [[cx, under], [mid, y]]
+            : [[cx, under], [cx, bus], [mid, bus], [mid, y]];
+        wires.push({ to: head.id, d: wire(points) });
+        y += b.h + rowGap;
+      });
+      x += column.w + gap;
+    }
+    left += p.w + treeGap;
+  });
+  return { cards, wires, width: best.w, height: best.h };
 }

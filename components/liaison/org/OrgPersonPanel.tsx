@@ -2,20 +2,22 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Pencil } from "lucide-react";
-import { getLiaisonOrgPerson, type OrgPersonDetails } from "@/lib/actions/liaison-org";
-import { DESCRIPTION_MAX, canChangeManagers, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
+import { Pencil, X } from "lucide-react";
+import { getLiaisonOrgPerson, type OrgMilestoneRow, type OrgPersonDetails } from "@/lib/actions/liaison-org";
+import { DESCRIPTION_MAX, canChangeManagers, canSeeDescription, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
 import { ErrorState } from "@/components/ui/feedback/States";
-import { NO_DESCRIPTION, PersonAvatar, PersonChip, YouTag, plural, tasksText, teamWork, type Tree } from "./parts";
+import { cn } from "@/lib/utils";
+import { StatusBadge } from "../bits";
+import { NO_DESCRIPTION, NO_TITLE, PersonAvatar, PersonChip, YouTag, plural, seesWork, teamWork, workText, type Tree } from "./parts";
 
 const field = "w-full rounded-lg border border-[var(--border-input)] bg-surface px-3 text-[14px] text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60";
 
 function Section({ title, action, children }: { title: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="mt-5">
+    <section className="mt-4">
       <div className="mb-1.5 flex min-h-6 items-center justify-between gap-2">
         <h3 className="text-[12.5px] font-medium text-muted">{title}</h3>
         {action}
@@ -33,8 +35,9 @@ export function OrgPersonPanel({
   viewer,
   meId,
   readOnly,
-  canOpenTimeline,
+  someProjects,
   saving,
+  onClose,
   onSelect,
   onChangeManager,
   onSaveDescription,
@@ -46,31 +49,39 @@ export function OrgPersonPanel({
   meId: string;
   /** "View as": shown as the viewer sees it, but nothing can be saved. */
   readOnly: boolean;
-  canOpenTimeline: boolean;
+  /** The work shown covers only the viewer's projects. */
+  someProjects: boolean;
   saving: boolean;
+  onClose?: () => void;
   onSelect: (id: string) => void;
   onChangeManager: (personId: string, managerId: string | null) => void;
   onSaveDescription: (personId: string, text: string) => Promise<string | null>;
 }) {
-  const mine = person.side === "team";
   const manager = person.managerId ? tree.byId.get(person.managerId) : null;
   const reports = tree.reports(person.id);
-  const total = mine ? teamWork(person, tree) : null;
+  const sees = seesWork(person);
+  const total = teamWork(person, tree);
   const editsManager = canChangeManagers(viewer) && !readOnly;
   const isTop = !person.managerId && person.id === tree.tops[0]?.id && reports.length > 0;
   const [choosing, setChoosing] = useState(false);
 
   return (
-    <div>
-      <div className="flex items-center gap-3">
+    <div className="relative grid gap-x-8 gap-y-2 lg:grid-cols-[280px_minmax(0,1fr)]">
+      {onClose && (
+        <button type="button" aria-label="Close details" onClick={onClose} className="absolute -right-1 -top-1 z-[1] inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      )}
+      <div className="min-w-0">
+      <div className="flex items-center gap-3 pr-10 lg:pr-0">
         <PersonAvatar person={person} size={54} />
         <div className="min-w-0">
           <h2 className="text-[17px] font-semibold leading-snug text-heading [overflow-wrap:anywhere]">{person.name}{person.id === meId && <YouTag />}</h2>
-          <p className="text-[13px] text-muted">{person.title || "No job title"}</p>
+          <p className="text-[13px] text-muted">{person.title || NO_TITLE}</p>
         </div>
       </div>
 
-      <Description person={person} canEdit={!readOnly && canEditDescription(viewer, person.id)} onSave={onSaveDescription} />
+      {canSeeDescription(viewer, person.side) && <Description person={person} canEdit={!readOnly && canEditDescription(viewer, person.id)} onSave={onSaveDescription} />}
 
       <Section
         title={editsManager && (!isTop || choosing) ? <label htmlFor="org-manager">Reports to</label> : "Reports to"}
@@ -102,22 +113,22 @@ export function OrgPersonPanel({
         )}
       </Section>
 
-      {mine ? (
-        <>
-          <Section title={reports.length ? `Team of ${tree.teamSize(person.id)}` : "Team"}>
-            {reports.length ? (
-              <>
-                <div className="flex flex-wrap gap-1.5">{reports.map((p) => <PersonChip key={p.id} person={p} onSelect={onSelect} />)}</div>
-                <p className="mt-2 text-[12.5px] text-muted">Together, including {person.name.split(" ")[0]}: {tasksText(total!.open).toLowerCase()}, {total!.late} late</p>
-              </>
-            ) : (
-              <p className="text-[13.5px] text-subtle">No one reports to them.</p>
-            )}
-          </Section>
-          <Details person={person} viewAs={readOnly ? viewer.id : null} canOpenTimeline={canOpenTimeline} showChanges={canChangeManagers(viewer)} />
-        </>
+      <Section title={reports.length ? `Team of ${tree.teamSize(person.id)}` : "Team"}>
+        {reports.length ? (
+          <>
+            <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">{reports.map((p) => <PersonChip key={p.id} person={p} onSelect={onSelect} />)}</div>
+            {sees && <p className="mt-2 text-[12.5px] text-muted">Together, including {person.name.split(" ")[0]}: {workText(total)}, {total.late} late</p>}
+          </>
+        ) : (
+          <p className="text-[13.5px] text-subtle">No one reports to them.</p>
+        )}
+      </Section>
+      </div>
+
+      {sees ? (
+        <Details person={person} viewAs={readOnly ? viewer.id : null} someProjects={someProjects} showChanges={canChangeManagers(viewer)} />
       ) : (
-        <p className="mt-5 text-[12.5px] text-muted">You can see the managers above you, but not their work or their other teams.</p>
+        <p className="self-center text-[13px] text-muted">You can see this person&apos;s place in the structure, but not their work.</p>
       )}
     </div>
   );
@@ -166,8 +177,66 @@ function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: 
   );
 }
 
-/** Their tasks, most days late first, and for the Super Admin the manager changes. Read when a person is opened. */
-function Details({ person, viewAs, canOpenTimeline, showChanges }: { person: OrgPerson; viewAs: string | null; canOpenTimeline: boolean; showChanges: boolean }) {
+type Tile = "open" | "late" | "upcoming" | "closed";
+const TILES: { id: Tile; label: string; empty: string }[] = [
+  { id: "open", label: "Open", empty: "No open milestones." },
+  { id: "late", label: "Late", empty: "No late milestones." },
+  { id: "upcoming", label: "Upcoming", empty: "No milestones start later." },
+  { id: "closed", label: "Closed", empty: "No closed milestones." },
+];
+const inTile = (m: OrgMilestoneRow, t: Tile) => (t === "open" ? m.state !== "closed" : m.state === t);
+
+function Milestones({ rows, someProjects }: { rows: OrgMilestoneRow[]; someProjects: boolean }) {
+  const [tile, setTile] = useState<Tile>("open");
+  const list = rows.filter((m) => inTile(m, tile));
+  return (
+    <section>
+      <h3 className="pr-10 text-[14px] font-semibold text-heading">Milestones{someProjects && <span className="font-normal text-muted"> in your projects</span>}</h3>
+      <div role="group" aria-label="Milestones shown" className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {TILES.map((t) => {
+          const n = rows.filter((m) => inTile(m, t.id)).length;
+          return (
+            <button key={t.id} type="button" aria-pressed={tile === t.id} onClick={() => setTile(t.id)} className={cn("flex min-h-12 items-baseline gap-2 rounded-lg border px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-ring", tile === t.id ? "border-primary bg-accent-soft" : "border-border bg-surface hover:bg-surface-hover")}>
+              <span className={cn("text-[20px] font-semibold tabular-nums", t.id === "late" && n ? "text-danger-text" : "text-heading")}>{n}</span>
+              <span className="text-[13px] text-subtle">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {list.length ? (
+        <ul className="mt-2 max-h-80 divide-y divide-border overflow-y-auto" tabIndex={0} aria-label="Milestones">
+          {list.map((m) => (
+            <li key={m.id} className="py-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <Link href={m.href} prefetch={false} className={cn("inline-flex min-h-10 min-w-0 items-center rounded-md text-[14px] font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring [overflow-wrap:anywhere] sm:min-h-6", m.state === "closed" ? "text-muted line-through" : "text-foreground")}>{m.title}</Link>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {m.daysLate > 0 && <AppBadge variant="danger">Late by {plural(m.daysLate, "day")}</AppBadge>}
+                  <StatusBadge status={m.status} />
+                </span>
+              </div>
+              <p className="text-[12.5px] text-muted">{m.project}, {m.dates}{m.closedOn && `, completed on ${m.closedOn}`}{!m.owns && ", owner of the stages below only"}</p>
+              {m.stages.length > 0 && (
+                <ul className="mt-1.5 space-y-1 border-l-2 border-border pl-3">
+                  {m.stages.map((x) => (
+                    <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
+                      <span className={cn("min-w-0 [overflow-wrap:anywhere]", x.done ? "text-muted line-through" : "text-foreground")}>{x.name}</span>
+                      <span className="text-[12.5px] text-muted">{x.dates}, {x.status}{x.daysLate > 0 && <span className="font-medium text-danger-text">, late by {plural(x.daysLate, "day")}</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-[13.5px] text-subtle">{TILES.find((t) => t.id === tile)!.empty}</p>
+      )}
+    </section>
+  );
+}
+
+/** Their milestones, stages and latest activities, and for the Super Admin the manager changes. Read when a person is opened. */
+function Details({ person, viewAs, someProjects, showChanges }: { person: OrgPerson; viewAs: string | null; someProjects: boolean; showChanges: boolean }) {
   const [data, setData] = useState<OrgPersonDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -190,30 +259,27 @@ function Details({ person, viewAs, canOpenTimeline, showChanges }: { person: Org
   if (error) return <ErrorState className="py-6" message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />;
   if (!data) return <div className="flex justify-center py-6"><ChandakLoader size="sm" /></div>;
   return (
-    <>
-      <Section title={data.stages.length ? `${plural(data.stages.length, "task")}, ${data.stages.filter((x) => x.daysLate).length} late` : "Tasks"}>
-        {data.stages.length ? (
-          <ul className="divide-y divide-border">
-            {data.stages.map((x) => (
-              <li key={x.id}>
-                <Link href={x.href} prefetch={false} className="flex min-h-11 items-center justify-between gap-3 rounded-md py-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
-                  <span className="min-w-0">
-                    <span className="block text-[13.5px] font-medium text-foreground [overflow-wrap:anywhere]">{x.name}</span>
-                    <span className="block text-[12.5px] text-muted [overflow-wrap:anywhere]">{x.milestone}</span>
-                  </span>
-                  <span className="shrink-0">{x.daysLate ? <AppBadge variant="danger">{plural(x.daysLate, "day")} late</AppBadge> : <span className="text-[12.5px] text-muted">Due {x.due}</span>}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13.5px] text-subtle">No tasks</p>
-        )}
-        <p className="mt-2 text-[12.5px] text-muted">Tasks are the open milestone stages {person.name.split(" ")[0]} owns.</p>
-        {canOpenTimeline && !viewAs && (
-          <Link href="/liaison/timeline?view=stages" prefetch={false} className="inline-flex min-h-10 items-center rounded-md text-[13.5px] font-semibold text-accent-soft-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">Open the task list</Link>
-        )}
-      </Section>
+    <div className="min-w-0">
+      <Milestones rows={data.milestones} someProjects={someProjects} />
+      {data.activities && (
+        <Section
+          title="Recent activities"
+          action={data.activities.length > 0 && !viewAs && <Link href={`/liaison/reports?tab=daily&owner=${encodeURIComponent(person.name)}`} prefetch={false} className="inline-flex min-h-10 items-center rounded-md px-1 text-[13px] font-semibold text-accent-soft-text hover:underline focus-visible:outline-2 focus-visible:outline-ring">Open Activity Report</Link>}
+        >
+          {data.activities.length ? (
+            <ul className="divide-y divide-border">
+              {data.activities.map((a) => (
+                <li key={a.id} className="grid gap-x-4 py-2 text-[13px] sm:grid-cols-[92px_minmax(0,1fr)]">
+                  <span className="tabular-nums text-muted">{a.date}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]"><span className="line-clamp-2 text-foreground">{a.text}</span><span className="block text-[12.5px] text-muted">{a.about}</span></span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13.5px] text-subtle">No activities logged yet.</p>
+          )}
+        </Section>
+      )}
       {showChanges && data.secondApprover && (
         <Section title="Second approver">
           <p className="text-[13.5px] text-foreground">{data.secondApprover}</p>
@@ -234,6 +300,6 @@ function Details({ person, viewAs, canOpenTimeline, showChanges }: { person: Org
           </ul>
         </Section>
       )}
-    </>
+    </div>
   );
 }

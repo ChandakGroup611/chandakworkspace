@@ -40,7 +40,7 @@ export function MultiPick({
   onOpenChange?: (open: boolean) => void;
 }) {
   const known = value.filter((v) => options.some((o) => o.id === v));
-  const all = known.length === 0 || known.length === options.length;
+  const all = known.length === 0 || (options.length > 1 && known.length === options.length);
   const text = all ? allLabel : known.length === 1 ? options.find((o) => o.id === known[0])?.label || allLabel : `${known.length} ${noun}`;
   return (
     <Popover.Root onOpenChange={onOpenChange}>

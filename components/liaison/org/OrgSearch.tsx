@@ -92,7 +92,7 @@ export function OrgSearch({ people, tree, meId, onPick }: { people: OrgPerson[];
                 <PersonAvatar person={p} size={32} />
                 <span className="min-w-0">
                   <span className="block truncate text-[13.5px] font-medium text-heading">{p.name}{p.id === meId && <YouTag />}</span>
-                  <span className="block truncate text-[12px] text-muted">{p.managerId ? `Reports to ${tree.byId.get(p.managerId)?.name || "—"}` : "No manager"}</span>
+                  <span className="block truncate text-[12px] text-muted">{[p.title, p.managerId ? `Reports to ${tree.byId.get(p.managerId)?.name || "—"}` : "No manager"].filter(Boolean).join(", ")}</span>
                 </span>
               </button>
             ))}
