@@ -1144,6 +1144,14 @@ export interface SnapshotTimeline {
   start_date: string | null;
   target_date: string | null;
   stages: SnapshotStage[];
+  /** Approved plans kept for this milestone (dates only), oldest first. Absent on links sent before 29 Dec 2026. */
+  versions?: SnapshotVersion[];
+}
+export interface SnapshotVersion {
+  no: number;
+  start: string | null;
+  end: string | null;
+  stages: { id: string | null; name: string; start: string | null; end: string | null }[];
 }
 export interface SnapshotDailyActivity {
   id: string;
@@ -1197,6 +1205,39 @@ async function readWorkCalendar(): Promise<{ weekly_off: number[]; list: Holiday
   return { weekly_off: ((st?.weekly_off as number[]) || [0]).map(Number), list, project_region: v.project_region || {} };
 }
 
+/** Each milestone's approved versions, dates only: who approved them and why stays in the app, as the link needs no sign-in. */
+async function loadSnapshotVersions(caseIds: string[]): Promise<Map<string, SnapshotVersion[]>> {
+  const out = new Map<string, SnapshotVersion[]>();
+  for (let i = 0; i < caseIds.length; i += 100) {
+    const { data, error } = await supabaseAdmin
+      .from("liaison_milestone_versions")
+      .select("case_id, version_no, start_date, end_date, target_date, stages_snapshot")
+      .in("case_id", caseIds.slice(i, i + 100))
+      .order("version_no", { ascending: true });
+    if (error) {
+      console.warn("[liaison-reports] versions left out of the link:", error.message);
+      return new Map();
+    }
+    for (const v of (data || []) as Row[]) {
+      const stages = (Array.isArray(v.stages_snapshot) ? v.stages_snapshot : []) as Row[];
+      const list = out.get(String(v.case_id)) || [];
+      list.push({
+        no: Number(v.version_no),
+        start: v.start_date ? String(v.start_date) : null,
+        end: v.target_date || v.end_date ? String(v.target_date || v.end_date) : null,
+        stages: stages.map((x) => ({
+          id: x.stage_id ? String(x.stage_id) : null,
+          name: String(x.name || ""),
+          start: x.planned_start ? String(x.planned_start) : null,
+          end: x.planned_end ? String(x.planned_end) : null,
+        })),
+      });
+      out.set(String(v.case_id), list);
+    }
+  }
+  return out;
+}
+
 async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Promise<string> {
   const cal = await readWorkCalendar();
   const names: Record<string, string> = {};
@@ -1210,6 +1251,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
   };
   const caseRows = await loadCaseRows(null, d.milestones.map((m) => m.id));
   const dailyActivities = await loadSnapshotDailyActivities(s, d.today);
+  const versions = await loadSnapshotVersions(d.milestones.map((m) => m.id));
   const now = new Date();
   const snap: ReportSnapshot = {
     name: s.name,
@@ -1232,6 +1274,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
       route: m.route,
       start_date: m.start_date,
       target_date: m.target_date,
+      versions: versions.get(m.id) || [],
       stages: m.stages.map((x) => ({
         id: x.id,
         seq: x.seq,
