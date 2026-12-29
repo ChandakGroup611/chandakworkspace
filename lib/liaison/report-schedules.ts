@@ -235,6 +235,8 @@ export interface ReportData {
     target_date: string | null;
     start: string | null;
     end: string | null;
+    actual_end?: string | null;
+    slip_days?: number | null;
     done: number;
     total: number;
     behind: boolean;
@@ -355,7 +357,11 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
     const closed = isClosedCaseStatus(c.status);
     const target = (c.end_date as string) || (c.target_date as string) || null;
     const starts = st.map((x) => x.start).filter(Boolean) as string[];
-    const ends = st.flatMap((x) => [x.end, x.actual_end]).filter(Boolean) as string[];
+    const ends = st.map((x) => x.end).filter(Boolean) as string[];
+    const actualEnds = st.map((x) => x.actual_end).filter(Boolean) as string[];
+    const plannedEnd = ends.sort()[ends.length - 1] || target;
+    const actualEnd = closed && actualEnds.length ? actualEnds.sort()[actualEnds.length - 1] : null;
+    const slipDays = actualEnd && plannedEnd && actualEnd > plannedEnd ? Math.round((Date.parse(`${actualEnd.slice(0, 10)}T00:00:00Z`) - Date.parse(`${plannedEnd.slice(0, 10)}T00:00:00Z`)) / 86400000) : null;
     return {
       id: String(c.id),
       case_no: String(c.case_no),
@@ -369,7 +375,9 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       start_date: (c.start_date as string) || null,
       target_date: (c.target_date as string) || (c.end_date as string) || null,
       start: starts.sort()[0] || (c.start_date as string) || null,
-      end: ends.sort()[ends.length - 1] || target,
+      end: plannedEnd,
+      actual_end: actualEnd,
+      slip_days: slipDays,
       done: st.filter((x) => closedStage(x.status)).length,
       total: st.length,
       behind: !closed && (st.some((x) => x.late_days > 0) || (!!target && target < today)),
@@ -684,7 +692,7 @@ function timelineRange(d: ReportData): Range | null {
   const dates: string[] = [];
   for (const m of d.milestones) {
     for (const x of [m.start, m.end]) if (x) dates.push(x);
-    for (const st of m.stages) for (const x of [st.start, st.end, st.actual_end]) if (x) dates.push(x);
+    for (const st of m.stages) for (const x of [st.start, st.end]) if (x) dates.push(x);
   }
   if (!dates.length) return null;
   dates.push(d.today);
@@ -779,7 +787,7 @@ function timelineChart(d: ReportData, r: Range, withStages: boolean, link: (p: s
     rows.push(`<tr>
 <td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:9px 10px;border-top:1px solid #eef2f6;vertical-align:top;">
 <div style="font-size:12.5px;font-weight:700;color:#0f172a;line-height:16px;">${link(`/liaison/cases/${m.id}`, escapeHtml(m.case_no))} <span style="font-weight:600;">${escapeHtml(m.title)}</span></div>
-<div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}</div>
+<div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}${m.actual_end && m.end && m.actual_end !== m.end ? ` · Actual ${date(m.actual_end)}${(m.slip_days ?? 0) > 0 ? ` (+${m.slip_days}d)` : ""}` : ""}</div>
 </td>
 <td bgcolor="${bg}" style="background:${bg};padding:12px 8px 0 0;border-top:1px solid #eef2f6;vertical-align:top;">${bar(r, m.start, m.end, hex, 14, `${m.case_no} · ${milestoneTone(m, d.today).label}`)}
 <div style="font-size:10.5px;color:${hex};font-weight:600;margin-top:3px;">${escapeHtml(milestoneTone(m, d.today).label)}${m.total ? ` · ${m.done} of ${m.total} stages done` : ""}</div></td>
@@ -787,8 +795,8 @@ function timelineChart(d: ReportData, r: Range, withStages: boolean, link: (p: s
     if (withStages) {
       for (const x of m.stages) {
         rows.push(`<tr>
-<td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:3px 10px 3px 22px;vertical-align:middle;font-size:11.5px;color:#334155;line-height:15px;">${x.seq}. ${escapeHtml(x.name)}${x.late_days ? ` <span style="color:#dc2626;font-weight:600;">${x.late_days}d late</span>` : ""}</td>
-<td bgcolor="${bg}" style="background:${bg};padding:3px 8px 3px 0;vertical-align:middle;">${bar(r, x.start, x.actual_end || x.end, stageHex(x, d.today), 8, `${x.name} · ${x.status}`)}</td>
+<td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:3px 10px 3px 22px;vertical-align:middle;font-size:11.5px;color:#334155;line-height:15px;">${x.seq}. ${escapeHtml(x.name)}${x.late_days ? ` <span style="color:#dc2626;font-weight:600;">${x.late_days}d late</span>` : ""}${x.actual_end && x.end && x.actual_end > x.end ? ` <span style="color:#64748b;font-size:10.5px;">(Actual ${date(x.actual_end)})</span>` : ""}</td>
+<td bgcolor="${bg}" style="background:${bg};padding:3px 8px 3px 0;vertical-align:middle;">${bar(r, x.start, x.end, stageHex(x, d.today), 8, `${x.name} · ${x.status}`)}</td>
 </tr>`);
       }
       if (m.stages.length) rows.push(`<tr><td colspan="2" bgcolor="${bg}" style="background:${bg};height:6px;font-size:0;line-height:0;">&nbsp;</td></tr>`);

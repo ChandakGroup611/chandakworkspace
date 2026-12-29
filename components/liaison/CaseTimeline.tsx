@@ -80,6 +80,10 @@ export interface GanttRow {
   originalEnd?: string | null;
   /** Number of days extended beyond original due/end date. */
   extendedDays?: number | null;
+  /** Latest actual stage completion date (shown separately so planned Days stay intact). */
+  actualEnd?: string | null;
+  /** Positive days completed after planned end. */
+  slipDays?: number | null;
   milestone?: boolean;
   /** Third column, when the chart has one: the person who answers for the row. */
   owner?: string | null;
@@ -379,7 +383,17 @@ export function Gantt({
                       )}
                     </td>
                   )}
-                  <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 tabular-nums text-foreground sm:table-cell">{range(r.start, r.end)}</td>
+                  <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 tabular-nums text-foreground sm:table-cell">
+                    <div>{range(r.start, r.end)}</div>
+                    {r.actualEnd && r.end && r.actualEnd !== r.end && (
+                      <div className="mt-0.5 text-[11px] font-normal text-muted">
+                        Actual {shortY(r.actualEnd)}
+                        {(r.slipDays ?? 0) > 0 && (
+                          <span className="ml-1 font-semibold text-warning-text">+{r.slipDays}d</span>
+                        )}
+                      </div>
+                    )}
+                  </td>
                   <td className="hidden border-r border-border px-2.5 py-2 text-center tabular-nums text-foreground sm:table-cell">{len ?? "—"}</td>
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
@@ -401,7 +415,7 @@ export function Gantt({
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
                       ) : (
                         <>
-                          <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={(() => { const wd = workingDays(r.start, r.end); const extTxt = (r.extendedDays ?? 0) > 0 && r.originalEnd ? ` · Extended +${r.extendedDays}d (orig ${shortY(r.originalEnd)})` : ""; return `${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${wd} ${wd === 1 ? "working day" : "working days"}${extTxt}`; })()} href={r.href} />
+                          <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={(() => { const wd = workingDays(r.start, r.end); const extTxt = (r.extendedDays ?? 0) > 0 && r.originalEnd ? ` · Extended +${r.extendedDays}d (orig ${shortY(r.originalEnd)})` : ""; const actTxt = r.actualEnd && r.end && r.actualEnd !== r.end ? ` · Actual ${shortY(r.actualEnd)}${(r.slipDays ?? 0) > 0 ? ` (+${r.slipDays}d slip)` : ""}` : ""; return `${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${wd} ${wd === 1 ? "working day" : "working days"}${extTxt}${actTxt}`; })()} href={r.href} />
                           {r.originalEnd && (r.extendedDays ?? 0) > 0 && r.end > r.originalEnd && (() => {
                             const extStartX = x(r.originalEnd) + dayW(r.originalEnd);
                             const extW = Math.max(4, right - extStartX);
@@ -508,7 +522,12 @@ export function CasesOverviewTimeline({
     .filter((t) => t.id !== "tasks")
     .map((t) => {
       const starts = t.stages.map((s) => s.planned_start).filter(Boolean) as string[];
-      const ends = t.stages.flatMap((s) => [s.planned_end, s.actual_end]).filter(Boolean) as string[];
+      const ends = t.stages.map((s) => s.planned_end).filter(Boolean) as string[];
+      const actualEnds = t.stages.map((s) => s.actual_end).filter(Boolean) as string[];
+      const plannedStart = starts.sort()[0] || t.start_date || null;
+      const plannedEnd = ends.sort()[ends.length - 1] || t.target_date || null;
+      const actualEnd = caseClosed && actualEnds.length ? actualEnds.sort()[actualEnds.length - 1] : null;
+      const slip = actualEnd && plannedEnd && actualEnd > plannedEnd ? diff(plannedEnd, actualEnd) : null;
       const done = t.stages.filter((s) => closedStage(s.status)).length;
       const caseClosed = !!t.status && !(!isClosedCaseStatus(t.status));
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
@@ -532,13 +551,15 @@ export function CasesOverviewTimeline({
           : null,
         holidays: t.holidays,
         tone,
-        // A milestone without planned stages still shows, from its start date to its target.
-        start: starts.sort()[0] || t.start_date || null,
-        end: ends.sort()[ends.length - 1] || t.target_date || null,
+        // Keep Dates, Days and bar strictly on planned schedule; show actual end separately.
+        start: plannedStart,
+        end: plannedEnd,
         progress: t.stages.length ? done / t.stages.length : null,
         marker: t.target_date,
         originalEnd: t.original_end_date || null,
         extendedDays: t.extended_days ?? null,
+        actualEnd,
+        slipDays: slip,
         closed: caseClosed,
         late,
         href: readOnly
