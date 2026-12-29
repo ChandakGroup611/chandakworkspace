@@ -289,7 +289,7 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
           )}
 
           {canSeeEveryone(viewer) && (
-            <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-dashed border-[var(--border-input)] bg-surface px-4 py-3">
+            <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-border bg-surface px-4 py-3">
               <h2 id="org-no-manager" className="text-[14px] font-semibold text-heading">No manager set</h2>
               {without.length ? (
                 <>
