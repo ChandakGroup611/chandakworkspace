@@ -7,6 +7,8 @@ import { Plus, ShieldCheck } from "lucide-react";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
 import { fmtShortDate } from "@/lib/liaison/schedule-batch";
+import { ExportMenu } from "./export/ExportMenu";
+import { dashboardDoc } from "./export/dashboard-doc";
 import type { CommandCenterData } from "@/lib/actions/liaison-command-center";
 
 const TONE_BAR: Record<string, string> = {
@@ -61,11 +63,21 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/liaison/reports">
-            <AppButton size="sm" variant="outline">
-              Executive reports
-            </AppButton>
-          </Link>
+          {user.canViewReports && (
+            <Link href={`/liaison/reports/weekly-monthly${appliedFilters.project ? `?project=${appliedFilters.project}` : ""}`}>
+              <AppButton size="sm" variant="outline">
+                Weekly and monthly report
+              </AppButton>
+            </Link>
+          )}
+          {user.canViewReports && (
+            <Link href="/liaison/reports">
+              <AppButton size="sm" variant="outline">
+                Activity Report
+              </AppButton>
+            </Link>
+          )}
+          {user.canExport && <ExportMenu build={() => dashboardDoc(data)} />}
           {user.canCreateMilestone && (
             <Link href="/liaison/milestones/new">
               <AppButton size="sm" variant="primary" leftIcon={<Plus className="h-3.5 w-3.5" />}>

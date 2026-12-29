@@ -113,3 +113,29 @@ export function finishedNote(status: string, completedOn: string | null | undefi
   if (/^(dropped|skipped)$/i.test(s)) return s;
   return isDate(completedOn) ? `Completed on ${formatTenantDate(completedOn.slice(0, 10))}` : "Completed";
 }
+
+/** Dates over a timeline, 0 to 100: days for a month or week, else months, at most about five. */
+export function monthTicks(minIso: string, maxIso: string): { label: string; pct: number }[] {
+  const start = new Date(`${minIso.slice(0, 10)}T00:00:00Z`);
+  const end = new Date(`${maxIso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return [];
+  const totalMs = end.getTime() - start.getTime();
+  const span = Math.round(totalMs / 86400000) + 1;
+  if (span <= 45) {
+    // One month or week: name days, not months.
+    const every = span <= 8 ? 2 : 10;
+    return Array.from({ length: Math.ceil(span / every) }, (_, i) => {
+      const d = new Date(start.getTime() + i * every * 86400000).toISOString();
+      return { label: `${d.slice(8, 10)} ${MONTHS[Number(d.slice(5, 7)) - 1]}`, pct: ((i * every) / span) * 100 };
+    });
+  }
+  const cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+  const all: { label: string; pct: number }[] = [];
+  while (cur <= end) {
+    const pct = Math.max(0, Math.min(100, ((cur.getTime() - start.getTime()) / totalMs) * 100));
+    all.push({ label: `${MONTHS[cur.getUTCMonth()]} ${String(cur.getUTCFullYear()).slice(2)}`, pct });
+    cur.setUTCMonth(cur.getUTCMonth() + 1);
+  }
+  const step = Math.max(1, Math.ceil(all.length / 5));
+  return all.filter((_, i) => i % step === 0);
+}

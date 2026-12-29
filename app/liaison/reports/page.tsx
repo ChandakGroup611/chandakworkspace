@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
 import { ReportsClient } from "@/components/liaison/ReportsClient";
@@ -35,6 +36,14 @@ export default async function LiaisonReportsPage({
         title="Activity Report"
         description="Daily activity, stage delays, letters, escalations, version drift, authority aging and compliance."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Activity Report" }]}
+        actions={
+          <Link
+            href={`/liaison/reports/weekly-monthly${projectId ? `?project=${encodeURIComponent(projectId)}` : ""}`}
+            className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium text-foreground hover:bg-surface-hover sm:h-9"
+          >
+            Weekly and monthly report
+          </Link>
+        }
       />
       {ccRes.success && <ExecutiveReportsTabs data={ccRes.data} />}
       <ReportsClient

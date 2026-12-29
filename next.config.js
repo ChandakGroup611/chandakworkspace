@@ -14,6 +14,9 @@ const nextConfig = {
   turbopack: {
     resolveAlias: {
       '@aws-sdk/client-s3': './lib/stubs/empty-module.js',
+      // pptxgenjs (PowerPoint downloads) names these for Node only; the browser never calls them.
+      'node:fs': { browser: './lib/stubs/empty-module.js' },
+      'node:https': { browser: './lib/stubs/empty-module.js' },
     },
   },
   // Vehicle photo background removal (lib/vehicle/cutout.ts) runs a WebAssembly model on the server.
@@ -50,7 +53,11 @@ const nextConfig = {
     // build and leaves the live app unable to spawn (503) while it runs. Override with NEXT_BUILD_CPUS.
     cpus: Number(process.env.NEXT_BUILD_CPUS) || 2,
   },
-  webpack: (config, { dev, isServer }) => {
+  webpack: (config, { dev, isServer, webpack }) => {
+    // pptxgenjs (PowerPoint downloads) names these for Node only; the browser never calls them.
+    if (!isServer) {
+      config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:(fs|https)$/, require.resolve('./lib/stubs/empty-module.js')));
+    }
     // The app does not use unzipper's optional S3 v3 helper.
     config.resolve.alias['@aws-sdk/client-s3'] = false;
     if (dev) {
