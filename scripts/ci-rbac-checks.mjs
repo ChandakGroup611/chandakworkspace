@@ -625,6 +625,18 @@ assertPresent(
   "HOD Meet manifest must declare project scope"
 );
 
+// 14. Roles: changed by the Super Admin, or the person's L1 or L2, never by the person themselves (owner, 29 Dec 2026)
+assertPresent(
+  "lib/users/role-rules.ts",
+  /if \(actor\.isSuperAdmin\) return true;\s*if \(!actor\.id \|\| actor\.id === person\.id\) return false;\s*return person\.manager_id === actor\.id \|\| person\.level2_manager_id === actor\.id;/,
+  "canChangeRoleOf must allow only the Super Admin, L1 and L2, and never the person themselves"
+);
+assertPresent(
+  "lib/actions/users.ts",
+  /isCallerAdmin && roleGiven\)[\s\S]*whyRoleRefused\([\s\S]*changeUserRoleAction[\s\S]*whyRoleRefused\([\s\S]*inviteUserAction[\s\S]*whyRoleRefused\(/,
+  "saveUserAction, changeUserRoleAction and inviteUserAction must check a role through whyRoleRefused"
+);
+
 if (failures > 0) {
   console.error(`\n[RBAC CI Check] FAILED with ${failures} violation(s).`);
   process.exit(1);
