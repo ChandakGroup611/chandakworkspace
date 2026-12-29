@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { BookmarkPlus, ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
+import { BookmarkPlus, ChevronLeft, ChevronRight, FileSpreadsheet, Flag } from "lucide-react";
 import { saveProjectAsPreDefinedTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
 import type { MilestoneVersionRow } from "@/lib/liaison/milestone-versions";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +16,8 @@ import { SERIES } from "@/components/ui/charts/chartTheme";
 import { statusFill } from "./statusColors";
 import { downloadWorkbook } from "./excel";
 import { AppButton } from "@/components/ui/AppButton";
+import { escalatedLabel, type EscalationLevel, type EscalationMarks } from "@/lib/liaison/escalation-rules";
+import { EscalationDialog } from "./EscalationDialog";
 
 /*
  * One Gantt for every timeline in Liaison: a case's stages, open tasks, and all cases side by side.
@@ -88,6 +90,10 @@ export interface GanttRow {
   closed?: boolean;
   late?: boolean;
   href?: string;
+  /** Levels with an open escalation on this row. */
+  escalated?: EscalationLevel[];
+  /** On a milestone: how many of its stages have an open escalation. */
+  escalatedStages?: number;
   /** This row's own holidays (its project's region), shaded on the row only. */
   holidays?: string[];
 }
@@ -148,6 +154,7 @@ export function Gantt({
   summary,
   emptyText,
   period = null,
+  onEscalate,
 }: {
   rows: GanttRow[];
   calendar?: WorkCalendar;
@@ -159,6 +166,8 @@ export function Gantt({
   emptyText: string;
   /** Show only these days on the calendar; without it the calendar covers every row. */
   period?: { from: string; to: string } | null;
+  /** Adds the Escalation column. */
+  onEscalate?: (rowId: string) => void;
 }) {
   const today = todayIST();
   const [picked, setPicked] = useState<Scale | "auto">("auto");
@@ -293,6 +302,7 @@ export function Gantt({
               {ownerHead && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">{ownerHead}</th>}
               <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">Dates</th>
               <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">Days</th>
+              {onEscalate && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">Escalation</th>}
               {top.map((m, i) => (
                 <th key={`${m.label}-${i}`} colSpan={m.span} className="border-b border-r border-border bg-sunken px-1 py-1 text-center text-xs font-bold text-heading">
                   {m.span * W >= 40 ? m.label : ""}
@@ -356,6 +366,8 @@ export function Gantt({
                     {r.closed && r.finished && <span className="mt-0.5 block text-xs font-normal text-muted">{r.finished}</span>}
                     <span className="mt-0.5 block text-xs font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
                     <Extension row={r} className="sm:hidden" />
+                    {onEscalate && <EscalateButton row={r} onOpen={onEscalate} className="mt-1 min-h-10 sm:hidden" />}
+                    {onEscalate && <EscalatedStages row={r} className="sm:hidden" />}
                   </td>
                   <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 text-foreground sm:table-cell">
                     {r.groupHref ? (
@@ -395,6 +407,12 @@ export function Gantt({
                     )}
                   </td>
                   <td className="hidden border-r border-border px-2.5 py-2 text-center tabular-nums text-foreground sm:table-cell">{len ?? "—"}</td>
+                  {onEscalate && (
+                    <td className="hidden border-r border-border px-2 py-2 sm:table-cell">
+                      <EscalateButton row={r} onOpen={onEscalate} className="min-h-7" />
+                      <EscalatedStages row={r} />
+                    </td>
+                  )}
                   <td colSpan={cols.length} className="relative h-10 p-0" style={{ minWidth: chartW }}>
                     <div className="absolute inset-0" aria-hidden>
                       {cols.map((c, i) => (
@@ -463,6 +481,28 @@ function Bar({ left, width, color, late, closed, progress, title, href }: { left
   );
 }
 
+/** Asks for help on a row, or shows who was asked. A closed row with nothing open has no button. */
+function EscalateButton({ row, onOpen, className = "" }: { row: GanttRow; onOpen: (rowId: string) => void; className?: string }) {
+  const levels = row.escalated || [];
+  if (row.closed && !levels.length) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(row.id)}
+      aria-label={levels.length ? `${escalatedLabel(levels)}: ${row.label}` : `Escalate ${row.label}`}
+      className={`inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[12px] font-medium ${levels.length ? "border-danger-border bg-danger-soft text-danger-text" : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"} ${className}`}
+    >
+      <Flag className={`h-3.5 w-3.5 ${levels.length ? "fill-current" : ""}`} aria-hidden />
+      {levels.length ? escalatedLabel(levels) : "Escalate"}
+    </button>
+  );
+}
+
+function EscalatedStages({ row, className = "" }: { row: GanttRow; className?: string }) {
+  if (!row.escalatedStages) return null;
+  return <span className={`mt-0.5 block whitespace-nowrap text-[11.5px] font-medium text-danger-text ${className}`}>{row.escalatedStages} {row.escalatedStages === 1 ? "stage" : "stages"} escalated</span>;
+}
+
 /** The first end date of an extended line and the days added since. */
 function Extension({ row, className = "" }: { row: GanttRow; className?: string }) {
   if (!row.originalEnd || !(Number(row.extendedDays) > 0)) return null;
@@ -503,6 +543,8 @@ export function CaseTimeline({
   hideClosed = false,
   period = null,
   backHref,
+  escalations,
+  onEscalate,
 }: {
   data: CaseTimelineData;
   calendar?: WorkCalendar;
@@ -512,6 +554,8 @@ export function CaseTimeline({
   period?: Period | null;
   /** The Timeline address to come back to. With it, an owner opens the Activity Report for this project and that owner. */
   backHref?: string;
+  escalations?: EscalationMarks;
+  onEscalate?: (rowId: string) => void;
 }) {
   const today = todayIST();
   const isTasks = data.id === "tasks";
@@ -545,6 +589,7 @@ export function CaseTimeline({
     owner,
     ownerHref: ownerLink(owner),
     ownerIsFallback: !s.owner_name && !!data.owner_name,
+    escalated: escalations?.[s.id],
     href: s.href,
     };
   });
@@ -555,6 +600,7 @@ export function CaseTimeline({
       rows={rows}
       calendar={cal}
       period={period ? periodRange(period) : null}
+      onEscalate={isTasks ? undefined : onEscalate}
       labelHead={isTasks ? "Task" : "Stage"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
       ownerHead={isTasks ? undefined : "Owner"}
@@ -587,12 +633,16 @@ export function CasesOverviewTimeline({
   readOnly = false,
   backHref = "/liaison/timeline",
   period = null,
+  escalations,
+  onEscalate,
 }: {
   timelines: CaseTimelineData[];
   calendar?: WorkCalendar;
   readOnly?: boolean;
   backHref?: string;
   period?: Period | null;
+  escalations?: EscalationMarks;
+  onEscalate?: (rowId: string) => void;
 }) {
   const today = todayIST();
   const backUrl = encodeURIComponent(backHref);
@@ -629,6 +679,8 @@ export function CasesOverviewTimeline({
           ? `/liaison/reports?tab=daily${projParam}${ownerParam}&returnTo=${backUrl}`
           : null,
         holidays: t.holidays,
+        escalated: escalations?.[t.id],
+        escalatedStages: t.stages.filter((s) => escalations?.[s.id]).length,
         tone,
         // Keep Dates, Days and bar strictly on planned schedule; show actual end separately.
         start: plannedStart,
@@ -654,6 +706,7 @@ export function CasesOverviewTimeline({
       rows={rows}
       calendar={calendar}
       period={period ? periodRange(period) : null}
+      onEscalate={onEscalate}
       labelHead="Milestone"
       groupHead="Project"
       ownerHead="Owner"
@@ -799,6 +852,8 @@ export function TimelineExplorer({
   readOnly = false,
   canExport = false,
   canCreateTemplate = false,
+  escalations,
+  escalateLine = "",
   initialFilters,
 }: {
   timelines: CaseTimelineData[];
@@ -807,6 +862,10 @@ export function TimelineExplorer({
   readOnly?: boolean;
   canExport?: boolean;
   canCreateTemplate?: boolean;
+  /** Open escalations by milestone or stage id. Without it the Timeline has no Escalate buttons. */
+  escalations?: EscalationMarks;
+  /** Milestone or stage whose escalation opens with the page, from a notice or the mail dashboard. */
+  escalateLine?: string;
   initialFilters?: {
     project?: string;
     owner?: string;
@@ -816,11 +875,17 @@ export function TimelineExplorer({
   };
 }) {
   const router = useRouter();
-  const [view, setView] = useState<"milestones" | "stages" | "tasks">(initialFilters?.view || "milestones");
   const today = todayIST();
+  // A link to an escalation opens on its project, and on its milestone's stages when it is a stage.
+  const [linked] = useState(() => {
+    const milestone = escalateLine ? timelines.find((t) => t.id === escalateLine || t.stages.some((s) => s.id === escalateLine)) : undefined;
+    return milestone ? { milestone, isStage: milestone.id !== escalateLine } : null;
+  });
+  const [view, setView] = useState<"milestones" | "stages" | "tasks">(linked?.isStage ? "stages" : initialFilters?.view || "milestones");
+  const [escalating, setEscalating] = useState(escalations ? escalateLine : "");
   // One project at a time; nothing is listed until it is picked. Links may name it by id or by name.
   const [projectId, setProjectId] = useState<string>(() => {
-    const raw = initialFilters?.project || "";
+    const raw = linked?.milestone.project_id || initialFilters?.project || "";
     const hit = (v: string) => projects.find((p) => p.id === v || p.name === v);
     return (hit(raw) || splitIds(raw).map(hit).find(Boolean))?.id || "";
   });
@@ -830,7 +895,7 @@ export function TimelineExplorer({
   const [ownersPicked, setOwnersPicked] = useState<string[]>(() => splitIds(initialFilters?.owner || ""));
   const [versionPick, setVersionPick] = useState<string>("latest");
   const [comparePick, setComparePick] = useState<string>("none");
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState(linked?.isStage ? linked.milestone.id : "");
   const owner = joinIds(ownersPicked);
   // The way back from the Activity Report: the project, its period and Show closed, never a milestone or an owner.
   const periodParam = periodToParam(period, today);
@@ -1212,6 +1277,7 @@ export function TimelineExplorer({
           </div>
         )}
       </div>
+      {escalating && <EscalationDialog lineId={escalating} onClose={() => setEscalating("")} />}
       <Dialog open={tplModalOpen} onOpenChange={setTplModalOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -1341,6 +1407,8 @@ export function TimelineExplorer({
               readOnly={readOnly}
               backHref={backHref}
               period={period.kind === "all" ? null : period}
+              escalations={escalations}
+              onEscalate={escalations && !readOnly ? setEscalating : undefined}
             />
           ) : (
             <NothingHere
@@ -1350,7 +1418,7 @@ export function TimelineExplorer({
           ))}
         {project && view === "stages" &&
           (current ? (
-            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} hideClosed={!showClosed} period={period.kind === "all" ? null : period} backHref={readOnly ? undefined : backHref} />
+            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} hideClosed={!showClosed} period={period.kind === "all" ? null : period} backHref={readOnly ? undefined : backHref} escalations={escalations} onEscalate={escalations && !readOnly ? setEscalating : undefined} />
           ) : (
             <p className="text-[13.5px] text-muted">No milestone in this period has planned stages. Choose another period, or add stages with dates.</p>
           ))}

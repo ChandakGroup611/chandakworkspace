@@ -7,6 +7,8 @@ import { ApprovalsExportButton } from "@/components/liaison/ApprovalsExportButto
 import { WorkflowApprovalsPanel } from "@/components/liaison/WorkflowApprovalsPanel";
 import { MilestoneApprovalsPanel } from "@/components/liaison/MilestoneApprovalsPanel";
 import { ScheduleBatchApprovalsPanel } from "@/components/liaison/ScheduleBatchApprovalsPanel";
+import { EscalationsPanel } from "@/components/liaison/EscalationsPanel";
+import { listEscalations } from "@/lib/actions/liaison-escalations";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, listLiaisonStageApprovals, listLiaisonTasks, listPendingApprovalMilestones } from "@/lib/actions/liaison";
 import { LIAISON_TASKS_ENABLED } from "@/lib/liaison/constants";
@@ -21,13 +23,14 @@ export const metadata = { title: "Approvals · Liaison · Chandak Workspace" };
 export default async function LiaisonApprovalsPage({ searchParams }: { searchParams: Promise<{ review?: string; filter?: string }> }) {
   await requireLiaisonPage("LIAISON_APPROVALS_VIEW");
   const sp = await searchParams;
-  const [ctx, stages, tasks, wfRes, pendingMsRes, batchRes] = await Promise.all([
+  const [ctx, stages, tasks, wfRes, pendingMsRes, batchRes, escRes] = await Promise.all([
     getLiaisonContext(),
     listLiaisonStageApprovals(),
     listLiaisonTasks({ approval: "pending", status: "open" }),
     listWorkflowApprovalRequests("All"),
     listPendingApprovalMilestones(),
     listPendingScheduleBatchRequests(),
+    listEscalations(),
   ]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
   const batchRequests = batchRes.success ? batchRes.data : [];
@@ -35,6 +38,8 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
     (r) => (r.payload_json as Record<string, unknown> | undefined)?.kind !== "SCHEDULE_BATCH_REVISION"
   );
   const pendingMilestones = pendingMsRes.success ? pendingMsRes.data : [];
+  const escalations = escRes.success ? escRes.data : [];
+  const toAnswer = escalations.filter((e) => e.can_resolve).length;
   const me = ctx.data.userId;
   const perms = ctx.data.permissions;
   const admin = perms.includes("LIAISON_MANAGE");
@@ -44,7 +49,8 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
   const myTasks = tasks.success && canApproveTasks ? tasks.data.filter((t) => t.reviewer_id === me || (admin && t.owner_id !== me)) : [];
   const mine = stages.success ? stages.data.mine : [];
   const sentBack = stages.success ? stages.data.sent_back : [];
-  const nothing = !mine.length && !sentBack.length && !myTasks.length && !wfRequests.length && !pendingMilestones.length && !batchRequests.length;
+  const noRequests = !mine.length && !sentBack.length && !myTasks.length && !wfRequests.length && !pendingMilestones.length && !batchRequests.length;
+  const nothing = noRequests && !escalations.length;
   const today = todayIST();
   // One list for both kinds; the open one is reviewed beside it (laptop) or in a sheet (phone).
   const items: ReviewItem[] = [
@@ -76,12 +82,13 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
         title="Approvals"
         description={items.length ? `${items.length} waiting for your decision. Open one to review details, then approve or send it back.` : "Milestones, schedules, and stages waiting for your decision."}
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Approvals" }]}
-        actions={canExport && !nothing ? <ApprovalsExportButton pendingItems={items} workflowRequests={wfRequests} sentBack={sentBack} /> : undefined}
+        actions={canExport && !noRequests ? <ApprovalsExportButton pendingItems={items} workflowRequests={wfRequests} sentBack={sentBack} /> : undefined}
       />
       {!stages.success && <ErrorState message={stages.error} />}
       {!nothing && (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
           {[
+            { label: "Escalations", count: toAnswer, tone: toAnswer > 0 ? "text-danger-text" : "text-muted" },
             { label: "Schedule batches", count: batchRequests.length, tone: batchRequests.length > 0 ? "text-primary" : "text-muted" },
             { label: "New milestones", count: pendingMilestones.length, tone: pendingMilestones.length > 0 ? "text-warning-text" : "text-muted" },
             { label: "Stage approvals", count: items.length, tone: items.length > 0 ? "text-info-text" : "text-muted" },
@@ -103,10 +110,11 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
       )}
       {nothing ? (
         <div className="rounded-xl border border-border bg-surface shadow-xs">
-          <EmptyState title="Nothing is waiting for you" description="When a milestone, schedule batch, or stage needs your approval, it appears here with a notification." />
+          <EmptyState title="Nothing is waiting for you" description="When a milestone, schedule batch, or stage needs your approval, or someone escalates to you, it appears here with a notification." />
         </div>
       ) : (
         <div className="space-y-4">
+          <EscalationsPanel rows={escalations} />
           <ScheduleBatchApprovalsPanel requests={batchRequests} />
           <MilestoneApprovalsPanel milestones={pendingMilestones} canApprove={canApproveMilestones} />
           {items.length > 0 && <ApprovalReview items={items} selected={sp.review || null} />}

@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Flag, Moon, Search, Sun } from "lucide-react";
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
+import { escalatedLabel, escalationLink, type EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
 import { daysAdded, extensionOf, finishedNote, inPeriod, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
 import "./report-snapshot.css";
@@ -109,6 +110,24 @@ function ExtendedNote({ line }: { line: { original_end?: string | null; extended
     <div className="mt-ext-note">
       Original end {fmtDate(ext.originalEnd)} <strong>{daysAdded(ext.days)}</strong>
     </div>
+  );
+}
+
+/**
+ * Opens the app's Escalate form for this line, or shows who was asked when the report was sent.
+ * Escalating needs a sign-in, because this page does not know who is reading it.
+ */
+function EscalateLink({ id, name, levels, stagesEscalated = 0, finished, enabled }: { id: string; name: string; levels?: EscalationLevel[]; stagesEscalated?: number; finished: boolean; enabled?: boolean }) {
+  const asked = levels?.length ? escalatedLabel(levels) : "";
+  return (
+    <>
+      {enabled && (asked || !finished) && (
+        <a className={`mt-esc ${asked ? "is-open" : ""}`} href={escalationLink(id)} target="_blank" rel="noopener noreferrer" aria-label={`${asked || "Escalate"}: ${name}, opens the app`}>
+          <Flag size={13} aria-hidden="true" /> {asked || "Escalate"}
+        </a>
+      )}
+      {stagesEscalated > 0 && <div className="mt-esc-note">{stagesEscalated} {stagesEscalated === 1 ? "stage" : "stages"} escalated</div>}
+    </>
   );
 }
 
@@ -1167,6 +1186,7 @@ export function LiaisonReportSnapshot({
                           <div style={{ flexShrink: 0, textAlign: "right" }}>
                             <StatusPill d={t.disp} />
                             {t.disp.lateDays > 0 && <div className="mt-late-note">{lateText(t.disp.lateDays)}</div>}
+                            <EscalateLink id={t.id} name={t.title} levels={t.escalated} stagesEscalated={t.stages.filter((x) => x.escalated?.length).length} finished={t.disp.finished} enabled={snapshot?.can_escalate} />
                           </div>
                         </div>
                         <div className="mt-m-meta">
@@ -1225,6 +1245,7 @@ export function LiaisonReportSnapshot({
                                     <div style={{ flexShrink: 0, textAlign: "right" }}>
                                       <StatusPill d={st.disp} />
                                       {st.disp.lateDays > 0 && <div className="mt-late-note">{lateText(st.disp.lateDays)}</div>}
+                                      <EscalateLink id={st.id} name={st.name} levels={st.escalated} finished={t.disp.finished || st.disp.finished} enabled={snapshot?.can_escalate} />
                                     </div>
                                   </div>
                                 ))}
@@ -1362,6 +1383,7 @@ export function LiaisonReportSnapshot({
                                 {t.disp.lateDays > 0 && (
                                   <div className="mt-late-note">{lateText(t.disp.lateDays)}</div>
                                 )}
+                                <EscalateLink id={t.id} name={t.title} levels={t.escalated} stagesEscalated={t.stages.filter((x) => x.escalated?.length).length} finished={t.disp.finished} enabled={snapshot?.can_escalate} />
                               </div>
                             </td>
                             <td className="mt-tl-cell">
@@ -1420,6 +1442,7 @@ export function LiaisonReportSnapshot({
                                   {st.disp.lateDays > 0 && (
                                     <div className="mt-late-note">{lateText(st.disp.lateDays)}</div>
                                   )}
+                                  <EscalateLink id={st.id} name={st.name} levels={st.escalated} finished={t.disp.finished || st.disp.finished} enabled={snapshot?.can_escalate} />
                                 </td>
                                 <td className="mt-tl-cell">
                                   <div className="mt-track-box" style={{ height: 34 }}>
