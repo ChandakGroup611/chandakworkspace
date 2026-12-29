@@ -68,7 +68,7 @@ const blank = (): ScheduleInput => ({
     attach_excel: true,
   },
   tasks: { overdue: true, due_soon: true, open: false },
-  link_view: "daily-tracker",
+  link_view: "period",
 });
 
 function to12h(t: string): string {
@@ -159,15 +159,70 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   );
 }
 
+/** The week or month the emailed report covers, in the same words as the rule in emailedPeriod. */
+function coversText(s: Pick<ScheduleInput, "frequency" | "days" | "day_of_month">): string {
+  if (s.frequency === "monthly") return s.day_of_month <= 15 ? "Covers the month before." : "Covers the running month.";
+  if (s.frequency === "daily") return "Covers the running week, Monday to Sunday.";
+  const early = s.days.filter((d) => d >= 1 && d <= 3).length;
+  if (early === s.days.length) return "Covers the week before, Monday to Sunday.";
+  return early ? "Sent on Monday to Wednesday it covers the week before, on other days the running week." : "Covers the running week, Monday to Sunday.";
+}
+
+/** Which projects the report, its Excel file and its link hold. The link opens without a sign-in, so it holds no more than this. */
+function ProjectPicker({ projects, value, some, onSome, onChange }: { projects: Opt[]; value: string[]; some: boolean; onSome: (v: boolean) => void; onChange: (ids: string[]) => void }) {
+  // A project that was picked and then removed stays listed, so it can be unticked.
+  const list = [...projects, ...value.filter((id) => !projects.some((p) => p.id === id)).map((id) => ({ id, label: "Removed project" }))];
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-[13px] font-semibold text-foreground">Projects</legend>
+      <div className="flex flex-wrap gap-x-6">
+        {([[false, "All projects you can see"], [true, "Only the projects I pick"]] as const).map(([v, label]) => (
+          <label key={label} className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 text-[13.5px]">
+            <input
+              type="radio"
+              name="schedule-projects"
+              className="h-4 w-4 accent-[var(--primary)]"
+              checked={some === v}
+              onChange={() => onSome(v)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {some && (
+        <div className="flex flex-wrap gap-x-6 border-l-2 border-border pl-3">
+          {list.map((p) => (
+            <Check key={p.id} label={p.label} checked={value.includes(p.id)} onChange={(on) => onChange(on ? [...value, p.id] : value.filter((x) => x !== p.id))} />
+          ))}
+        </div>
+      )}
+      <p className="text-[12.5px] text-muted">
+        The report link opens without a sign-in for 30 days and holds only these projects.
+      </p>
+    </fieldset>
+  );
+}
+
 function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lookups: Lookups; onDone: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [f, setF] = useState<ScheduleInput>(initial);
   const [previewing, startPreview] = useTransition();
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [someProjects, setSomeProjects] = useState(initial.filters.project_ids.length > 0);
+  /** The form as it is sent. Without a ticked project it is not sent, because an empty list means every project. */
+  const ready = (): ScheduleInput | null => {
+    if (someProjects && !f.filters.project_ids.length) {
+      toast.error("Pick at least one project.");
+      return null;
+    }
+    return someProjects ? f : { ...f, filters: { ...f.filters, project_ids: [] } };
+  };
   const showPreview = () =>
     startPreview(async () => {
-      const res = await previewLiaisonReportSchedule(f);
+      const input = ready();
+      if (!input) return;
+      const res = await previewLiaisonReportSchedule(input);
       if (!res.success) return void toast.error(res.error);
       setPreview(res.data);
     });
@@ -175,8 +230,10 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    const input = ready();
+    if (!input) return;
     start(async () => {
-      const res = await saveLiaisonReportSchedule(f);
+      const res = await saveLiaisonReportSchedule(input);
       if (!res.success) return void toast.error(res.error);
       toast.success(f.id ? "Schedule saved" : "Schedule added");
       onDone();
@@ -240,9 +297,7 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
         <p className="text-[12.5px] text-muted">{whenText(f)}</p>
       </div>
 
-      <p className="rounded-lg border border-border bg-sunken/50 p-3 text-[12.5px] text-subtle">
-        The email covers every milestone you can see, closed ones too. People who open it filter by project, owner and status on the linked page.
-      </p>
+      <ProjectPicker projects={lookups.projects} value={f.filters.project_ids} some={someProjects} onSome={setSomeProjects} onChange={(project_ids) => set({ filters: { ...f.filters, project_ids } })} />
 
       <div className="space-y-2">
         <p className="text-[13px] font-semibold text-foreground">What the email shows</p>
@@ -263,8 +318,8 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
           </div>
         )}
         <Field
-          label="Default tab when clicking 'See Report'"
-          hint="Every email sends the minimal Daily/Weekly notice with a single 'See Report →' button. The opened HTML report includes side-by-side Daily Timeline and Daily Report tabs with shared Reports-module filters."
+          label="See Report opens"
+          hint={f.link_view === "period" ? `${coversText(f)} The email also shows a short table of each project's numbers.` : "The page has all tabs. This one opens first."}
         >
           <select
             id="schedule-link-view"
@@ -273,8 +328,9 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
             value={f.link_view || "timeline"}
             onChange={(e) => set({ link_view: e.target.value as ScheduleInput["link_view"] })}
           >
-            <option value="timeline">Daily Timeline (default)</option>
-            <option value="daily-tracker">Daily Report (default)</option>
+            <option value="period">{f.frequency === "monthly" ? "Monthly report" : "Weekly report"}</option>
+            <option value="timeline">Project timeline</option>
+            <option value="daily-tracker">Activity report</option>
             <option value="dashboard">Dashboard</option>
             <option value="list">Milestones list</option>
             <option value="performance">User performance &amp; workload</option>
@@ -353,7 +409,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
                   {s.cc.length > 0 && <> · CC {s.cc.join(", ")}</>}
                 </p>
                 <p className="text-[12.5px] text-muted">
-                  Every milestone, closed too{s.filters.project_ids.length ? ` · ${s.filters.project_ids.map(projectName).join(", ")}` : ""}
+                  {s.filters.project_ids.length ? s.filters.project_ids.map(projectName).join(", ") : "All projects"}
                 </p>
                 <p className="text-[12.5px] text-muted">
                   {s.next_send ? `Next: ${fmtDate(s.next_send.slice(0, 10))}, ${to12h(s.next_send.slice(11))}` : "Not scheduled"}

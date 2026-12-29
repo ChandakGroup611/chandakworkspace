@@ -776,7 +776,7 @@ const chip = (on: boolean) =>
   `inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-foreground hover:bg-surface-hover"}`;
 
 /** Open projects as buttons; closed ones join them, marked, when Show closed is on. */
-function ProjectButtons({ projects, picked, showClosed, onPick, onShowClosed }: { projects: TimelineProject[]; picked: string; showClosed: boolean; onPick: (id: string) => void; onShowClosed: (on: boolean) => void }) {
+export function ProjectButtons({ projects, picked, showClosed, onPick, onShowClosed }: { projects: TimelineProject[]; picked: string; showClosed: boolean; onPick: (id: string) => void; onShowClosed: (on: boolean) => void }) {
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
       <div role="group" aria-label="Project" className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
@@ -795,8 +795,9 @@ function ProjectButtons({ projects, picked, showClosed, onPick, onShowClosed }: 
   );
 }
 
-function PeriodPicker({ period, today, onChange }: { period: Period; today: string; onChange: (p: Period) => void }) {
-  const kinds: { id: PeriodKind; label: string }[] = [{ id: "month", label: "Month" }, { id: "week", label: "Week" }, { id: "all", label: "All dates" }];
+export function PeriodPicker({ period, today, allDates = true, onChange }: { period: Period; today: string; allDates?: boolean; onChange: (p: Period) => void }) {
+  const kinds: { id: PeriodKind; label: string }[] = [{ id: "month", label: "Month" }, { id: "week", label: "Week" }];
+  if (allDates) kinds.push({ id: "all", label: "All dates" });
   const step = "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-subtle hover:bg-surface-hover sm:h-9 sm:w-9";
   const range = periodRange(period);
   return (

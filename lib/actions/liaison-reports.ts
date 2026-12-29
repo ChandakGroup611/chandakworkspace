@@ -2,9 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { getLiaisonContext, type LiaisonContext } from "@/lib/actions/liaison";
+import { supabaseAdmin } from "@/lib/supabase/service_role";
+import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
+import { MASTER_COLOR_HEX, isClosedCaseStatus, type MasterColorKey } from "@/lib/liaison/constants";
+import { finishedStatuses, type PeriodReport, type ReportKind } from "@/lib/liaison/period-report";
+import { periodFromParam, timelineProjects, type TimelineProject } from "@/lib/liaison/timeline-view";
+import { todayIST } from "@/lib/utils/date-utils";
 import {
   badEmails,
   cleanEmails,
+  LINK_VIEWS,
+  loadPeriodReport,
   nextSend,
   readSchedules,
   renderSchedule,
@@ -37,6 +45,16 @@ async function scheduleContext(): Promise<Result<LiaisonContext>> {
 function inScope(ctx: LiaisonContext, s: ReportSchedule): boolean {
   if (!ctx.projectIds) return true;
   return s.filters.project_ids.length > 0 && s.filters.project_ids.every((id) => ctx.projectIds!.includes(id));
+}
+
+/** The projects the report holds. None picked is every project the person can see, and nobody can pick one they can't. */
+function pickedProjects(ctx: LiaisonContext, input: ScheduleInput): Result<string[]> {
+  const asked = Array.from(new Set((input.filters?.project_ids || []).map(String).filter(Boolean)));
+  if (asked.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) return fail("Pick the projects again.");
+  if (!ctx.projectIds) return ok(asked);
+  if (!ctx.projectIds.length) return fail("You have no projects to report on.");
+  if (asked.some((id) => !ctx.projectIds!.includes(id))) return fail("You can only pick projects you have access to.");
+  return ok(asked.length ? asked : [...ctx.projectIds]);
 }
 
 export type ScheduleRow = ReportSchedule & { next_send: string | null };
@@ -90,9 +108,9 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
   }
   if (input.sections?.tasks && !input.tasks?.overdue && !input.tasks?.due_soon && !input.tasks?.open) return fail("Pick which tasks to include.");
 
-  // No filters: every milestone, closed too. People limited to some projects report on those projects.
-  const filters = { project_ids: ctx.projectIds ? [...ctx.projectIds] : [], owner_ids: [] as string[], case_ids: [] as string[], include_closed: true };
-  if (ctx.projectIds && !filters.project_ids.length) return fail("You have no projects to report on.");
+  const picked = pickedProjects(ctx, input);
+  if (!picked.success) return picked;
+  const filters = { project_ids: picked.data, owner_ids: [] as string[], case_ids: [] as string[], include_closed: true };
 
   const list = await readSchedules();
   const old = input.id ? list.find((s) => s.id === input.id) : undefined;
@@ -121,10 +139,7 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
       attach_excel: Boolean(input.sections.attach_excel),
     },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
-    link_view:
-      input.link_view === "dashboard" || input.link_view === "list" || input.link_view === "daily-tracker" || input.link_view === "performance"
-        ? input.link_view
-        : "timeline",
+    link_view: input.link_view && LINK_VIEWS.includes(input.link_view) ? input.link_view : "timeline",
     created_by: old?.created_by ?? ctx.userId,
     created_by_name: old?.created_by_name ?? ctx.name,
     updated_at: now,
@@ -237,7 +252,9 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
   if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions && !input.sections?.performance) {
     return fail("Pick at least one part to include.");
   }
-  const project_ids = ctx.projectIds ? [...ctx.projectIds] : [];
+  const picked = pickedProjects(ctx, input);
+  if (!picked.success) return picked;
+  const project_ids = picked.data;
   const s: ReportSchedule = {
     id: input.id || "preview",
     name: String(input.name || "").trim() || "Liaison report",
@@ -259,10 +276,7 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
       attach_excel: Boolean(input.sections.attach_excel),
     },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
-    link_view:
-      input.link_view === "dashboard" || input.link_view === "list" || input.link_view === "daily-tracker" || input.link_view === "performance"
-        ? input.link_view
-        : "timeline",
+    link_view: input.link_view && LINK_VIEWS.includes(input.link_view) ? input.link_view : "timeline",
     created_by: ctx.userId,
     created_by_name: ctx.name,
     updated_at: new Date().toISOString(),
@@ -277,4 +291,67 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e));
   }
+}
+
+export interface PeriodReportPage {
+  today: string;
+  projects: TimelineProject[];
+  period: { kind: ReportKind; day: string };
+  /** Null until a project is chosen. */
+  report: (PeriodReport & { project_id: string }) | null;
+  status_colors: Record<string, string>;
+  can_export: boolean;
+}
+
+/** The weekly and monthly report page: the projects this person can see, and one project's report. */
+export async function getLiaisonPeriodReport(input: { project?: string; period?: string }): Promise<Result<PeriodReportPage>> {
+  const c = await getLiaisonContext();
+  if (!c.success) return c;
+  const ctx = c.data;
+  const can = (p: LiaisonContext["permissions"][number]) => ctx.permissions.includes(p) || ctx.permissions.includes("LIAISON_MANAGE");
+  if (!can("LIAISON_REPORT_VIEW")) return fail("You don't have permission to see reports. Ask an admin in Access and roles.");
+  const today = todayIST();
+  const none = ["00000000-0000-0000-0000-000000000000"];
+
+  let pq = supabaseAdmin.from("liaison_projects").select("id, name, status").eq("is_deleted", false);
+  let mq = supabaseAdmin.from("liaison_cases").select("project_id, status, approval_status").eq("is_deleted", false).limit(1000);
+  if (ctx.projectIds) {
+    const ids = ctx.projectIds.length ? ctx.projectIds : none;
+    pq = pq.in("id", ids);
+    mq = mq.in("project_id", ids);
+  }
+  const [{ data: projectRows, error: pErr }, { data: caseRows, error: mErr }, statuses] = await Promise.all([pq, mq, getLiaisonMasterStatuses()]);
+  if (pErr || mErr) return fail("The report could not be read. Try again.");
+  const done = finishedStatuses(statuses);
+  const over = new Set((projectRows || []).filter((p) => ["Completed", "Archived"].includes(String(p.status))).map((p) => String(p.id)));
+  const projects = timelineProjects(
+    (projectRows || []).map((p) => ({ id: String(p.id), name: String(p.name) })),
+    (caseRows || [])
+      .filter((m) => String(m.approval_status || "APPROVED").toUpperCase() === "APPROVED")
+      .map((m) => ({ project_id: String(m.project_id), closed: isClosedCaseStatus(m.status) || done(String(m.status)) }))
+  ).map((p) => ({ ...p, closed: p.closed || over.has(p.id) }));
+
+  // The period is a week unless the address names a month; "all dates" has no report.
+  const raw = String(input.period || "");
+  const asked = periodFromParam(raw, today);
+  const period = { kind: (raw && asked.kind === "month" ? "month" : "week") as ReportKind, day: asked.day };
+
+  const project = projects.find((p) => p.id === input.project);
+  let report: PeriodReportPage["report"] = null;
+  if (project) {
+    try {
+      report = { ...(await loadPeriodReport(project, period, statuses)), project_id: project.id };
+    } catch (e) {
+      console.error("[liaison-reports] period report failed:", e);
+      return fail("The report could not be read. Try again.");
+    }
+  }
+  return ok({
+    today,
+    projects,
+    period,
+    report,
+    status_colors: Object.fromEntries(statuses.map((s) => [s.name.trim().toLowerCase(), MASTER_COLOR_HEX[s.color as MasterColorKey] || ""])),
+    can_export: can("LIAISON_EXPORT"),
+  });
 }

@@ -327,8 +327,9 @@
 
 .mt-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
+  gap: 0 24px;
 }
 
 .mt-tab {
@@ -1373,5 +1374,155 @@
   .mt-root * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* Weekly and monthly report, and the Export menu */
+.mt-dv {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mt-dv-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 14px 18px;
+  min-width: 0;
+}
+
+.mt-dv-card .mt-kpi-num {
+  margin-top: 8px;
+}
+
+.mt-dv-detail {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.mt-dv-head {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.mt-dv-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mt-dv-note {
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.mt-dv-empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--soft);
+}
+
+.mt-dv-soft {
+  color: var(--soft);
+}
+
+.mt-root .mt-dv-late {
+  color: var(--late);
+}
+
+.mt-table.mt-dv-table tbody td {
+  vertical-align: top;
+}
+
+.mt-dv-list {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mt-dv-item {
+  padding: 13px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mt-dv-item:first-child {
+  border-top: 0;
+}
+
+.mt-export-panel {
+  position: absolute;
+  top: 50px;
+  z-index: 60;
+  min-width: 210px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 8px;
+}
+
+.mt-export-item,
+.mt-export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mt-export-item:hover:not(:disabled) {
+  background: var(--sub);
+}
+
+.mt-export-check {
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.mt-export-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--late);
+}
+
+@media (max-width: 1023px) {
+  .mt-table.mt-dv-table {
+    display: none;
+  }
+  .mt-dv-list {
+    display: block;
+  }
+}
+
+@media (max-width: 680px) {
+  .mt-root .mt-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mt-tabs {
+    gap: 0 14px;
+  }
+  .mt-tab {
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
   }
 }

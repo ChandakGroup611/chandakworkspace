@@ -33,6 +33,8 @@ export interface CommandCenterData {
     roleName: string;
     isFullEdit: boolean;
     canCreateMilestone: boolean;
+    canExport: boolean;
+    canViewReports: boolean;
   };
   scope: {
     projectScopeLabel: string;
@@ -164,13 +166,15 @@ export async function getLiaisonCommandCenterData(
   const user = await getSessionUser();
   if (!user) return fail("Please sign in to view Liaison Tracker.");
 
-  const [role, superAdmin, profile, canView, canCreateMs, canManage, extSettings, myLevels] = await Promise.all([
+  const [role, superAdmin, profile, canView, canCreateMs, canManage, canExport, canViewReports, extSettings, myLevels] = await Promise.all([
     getModuleRole(user.id, "LIAISON"),
     isSuperAdmin(user.id),
     supabaseAdmin.from("user_master").select("full_name, email").eq("id", user.id).maybeSingle(),
     Promise.all([canLiaison(user.id, "LIAISON_DASHBOARD_VIEW"), canLiaison(user.id, "LIAISON_REPORT_VIEW")]).then((r) => r.some(Boolean)),
     canLiaison(user.id, "LIAISON_CASE_CREATE"),
     canLiaison(user.id, "LIAISON_MANAGE"),
+    canLiaison(user.id, "LIAISON_EXPORT"),
+    canLiaison(user.id, "LIAISON_REPORT_VIEW"),
     readExtendedSettingsRaw(),
     getApprovalLevels(user.id, null, "MILESTONE"),
   ]);
@@ -625,6 +629,8 @@ export async function getLiaisonCommandCenterData(
       roleName,
       isFullEdit,
       canCreateMilestone: Boolean(superAdmin || canManage || canCreateMs),
+      canExport: Boolean(superAdmin || canManage || canExport),
+      canViewReports: Boolean(superAdmin || canManage || canViewReports),
     },
     scope: {
       projectScopeLabel: selectedProjId

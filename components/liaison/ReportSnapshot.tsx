@@ -6,9 +6,15 @@ import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report
 import { escalatedLabel, escalationLink, type EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
 import { daysAdded, extensionOf, finishedNote, inPeriod, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
+import { buildPeriodReport, finishedStatuses, type ReportKind } from "@/lib/liaison/period-report";
+import { MAIL_THEME, type ExportCard, type ExportDoc } from "@/lib/liaison/export/doc";
+import { periodReportDoc } from "@/lib/liaison/export/period-doc";
+import { DocView } from "./export/DocView";
+import { ExportMenu } from "./export/ExportMenu";
+import { mailActivityDoc, mailTimelineDoc } from "./export/mail-docs";
 import "./report-snapshot.css";
 
-type Tab = "timeline" | "report";
+type Tab = "timeline" | "report" | "period";
 type ThemeMode = "light" | "dark";
 type CardKey = "delayed" | "current" | "upcoming" | "core";
 type StatusKey = "ns" | "open" | "prog" | "rev" | "hold" | "late" | "done";
@@ -131,9 +137,10 @@ function EscalateLink({ id, name, levels, stagesEscalated = 0, finished, enabled
   );
 }
 
-/** One month, one week or all dates, with steps to the period before and after. */
-function PeriodControl({ period, asOf, allLabel, onChange }: { period: Period; asOf: string; allLabel: string; onChange: (p: Period) => void }) {
-  const kinds: [PeriodKind, string][] = [["month", "Month"], ["week", "Week"], ["all", allLabel]];
+/** One month, one week or all dates (when allLabel is given), with steps to the period before and after. */
+function PeriodControl({ period, asOf, allLabel, onChange }: { period: Period; asOf: string; allLabel?: string; onChange: (p: Period) => void }) {
+  const kinds: [PeriodKind, string][] = [["month", "Month"], ["week", "Week"]];
+  if (allLabel) kinds.push(["all", allLabel]);
   return (
     <div className="mt-period">
       <div className="mt-seg" role="group" aria-label="Period">
@@ -389,17 +396,19 @@ export function LiaisonReportSnapshot({
   }, []);
 
   const [tab, setTab] = useState<Tab>(
-    initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
+    initialView === "period" ? "period" : initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
   // Each tab keeps its own period. Both start on the report's month; a link into the Activity Report opens all dates.
   const thisMonth: Period = { kind: "month", day: snapshot?.as_of || "2026-01-01" };
   const allDates: Period = { ...thisMonth, kind: "all" };
   const [period, setPeriod] = useState<Period>(thisMonth);
   const [reportPeriod, setReportPeriod] = useState<Period>(thisMonth);
+  /** The week or month of the weekly and monthly report; the email says which one it was sent for. */
+  const [workPeriod, setWorkPeriod] = useState<{ kind: ReportKind; day: string }>(snapshot?.period || { kind: "week", day: thisMonth.day });
 
   const [search, setSearch] = useState("");
   /** One project at a time; nothing is listed until it is picked. */
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(snapshot?.open_project || "");
   const [showClosed, setShowClosed] = useState(false);
   const [selMilestones, setSelMilestones] = useState<string[]>([]);
   const [selOwners, setSelOwners] = useState<string[]>([]);
@@ -788,6 +797,19 @@ export function LiaisonReportSnapshot({
     setTab("timeline");
   };
 
+  const workDoc = useMemo(() => {
+    if (!snapshot || !project || tab !== "period") return null;
+    const finished = finishedStatuses(snapshot.master_statuses);
+    const report = buildPeriodReport({ project, timelines: snapshot.timelines, activities: snapshot.daily_activities || [], period: workPeriod, asOf: snapshot.as_of, finished });
+    const since = snapshot.activities_since;
+    return periodReportDoc(report, {
+      theme: MAIL_THEME,
+      asOf: snapshot.as_of,
+      statusColor: (raw) => activeStatuses.find((x) => x.key === raw.trim().toLowerCase())?.color || null,
+      note: since && report.from < since ? `This report holds activities from ${fmtDate(since)}` : undefined,
+    });
+  }, [snapshot, project, tab, workPeriod, activeStatuses]);
+
   const toggleExpand = (id: string) => {
     setToggledIds((prev) => {
       const next = new Set(prev);
@@ -847,6 +869,86 @@ export function LiaisonReportSnapshot({
     },
   ];
 
+  const countText =
+    tab === "timeline"
+      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "all" ? "all dates" : periodLabel(period)}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
+      : `Showing ${filteredActivities.length} of ${projectActivities.length} activity records in ${project}${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`;
+
+  // A search that matches a stage opens its milestone, so the match can be seen.
+  const stagesOpen = (t: (typeof filteredTimelines)[number]) => {
+    const q = search.trim().toLowerCase();
+    return (q !== "" && t.stages.some((st) => st.name.toLowerCase().includes(q))) !== toggledIds.has(t.id);
+  };
+
+  /** The open tab as a file: same cards, rows and filters as on the screen. */
+  const buildExport = ({ allStages }: { allStages: boolean }): ExportDoc => {
+    if (workDoc) return workDoc;
+    const names = (label: string, values: string[]) => (values.length ? [`${label}: ${values.join(", ")}`] : []);
+    const filters = [
+      ...(tab === "timeline" && selCard ? [`Only ${CARD_LABEL[selCard].toLowerCase()}`] : []),
+      ...names("Milestones", selMilestones.map((v) => milestoneOptions.find((o) => o.value === v)?.label || v)),
+      ...names("Owners", selOwners),
+      ...names("Statuses", selStatuses.map((v) => activeStatuses.find((x) => x.key === v)?.label || v)),
+      ...(tab === "report" ? names("Sessions", selSessions.map((v) => ({ "1st": "1st Half", "2nd": "2nd Half", full: "Full Day" })[v] || v)) : []),
+      ...names("Search", search.trim() ? [search.trim()] : []),
+      ...(tab === "timeline" && comparison ? [`Comparing ${versionName(cmpFrom)} with ${versionName(cmpTo).toLowerCase()}${cmpChangedOnly ? ", changed milestones only" : ""}`] : []),
+    ];
+    const docCards: ExportCard[] = cards.map((c) => ({ value: String(summary[c.key].length), label: CARD_LABEL[c.key], detail: c.detail, late: c.key === "delayed" && summary.delayed.length > 0 }));
+    const base = { project, asOf: snapshot.as_of, filters, count: countText, cards: docCards };
+    if (tab === "report") {
+      const r = periodRange(reportPeriod);
+      return mailActivityDoc({
+        ...base,
+        period: r ? periodLabel(reportPeriod) : snapshot.activities_since ? "Last 90 days" : "All dates",
+        rows: filteredActivities.map((a) => ({ a, status: activityStatus(a, snapshot.as_of), plan: activityRange(a) })),
+      });
+    }
+    const compareText = (from: Plan | null | undefined, to: Plan | null | undefined, stagesChanged = false) => {
+      const side = (name: string, p: Plan | null | undefined) => (p ? `${name}: ${fmtDate(p.start)} – ${fmtDate(p.end)}` : `Not in ${name.toLowerCase()}`);
+      const change = from && to ? planChange(from, to) : null;
+      return [side(versionName(cmpFrom), from), ...(cmpTo === "now" ? [] : [side(versionName(cmpTo), to)]), ...(change ? [change.tone === "same" && stagesChanged ? "Same dates, stages changed" : change.text] : [])];
+    };
+    return mailTimelineDoc({
+      ...base,
+      period: periodLabel(period),
+      ticks: months,
+      todayPct: todayShown ? todayPct : null,
+      empty: emptyTimeline,
+      lines: filteredTimelines.map((t) => {
+        const cmp = comparison?.get(t.id);
+        return {
+          name: t.title,
+          note: stageSummaryText(t.stages),
+          project: t.project_name,
+          owner: t.owner_name,
+          start: t.start,
+          end: t.end,
+          plannedEnd: t.target_date,
+          originalEnd: t.original_end,
+          extendedDays: t.extended_days,
+          status: t.disp,
+          completedOn: t.completedOn,
+          compare: cmp ? compareText(cmp.from, cmp.to, cmp.changed) : [],
+          bar: barBox(t.start, t.end, 0.8),
+          stages: (allStages || stagesOpen(t) ? t.stages.filter((st) => showClosed || !st.disp.finished) : []).map((st) => ({
+            name: st.name,
+            owner: st.owner_name || null,
+            responsible: st.responsible_party,
+            start: st.sStart,
+            end: st.sEnd,
+            plannedEnd: st.planned_end,
+            originalEnd: st.original_end,
+            extendedDays: st.extended_days,
+            status: st.disp,
+            completedOn: st.actual_end,
+            compare: cmp?.from && cmp.to ? compareText(cmp.stages.get(st.id)?.from, cmp.stages.get(st.id)?.to) : [],
+            bar: barBox(st.sStart, st.sEnd, 0.8),
+          })),
+        };
+      }),
+    });
+  };
+
   return (
     <div className={`mt-root ${theme === "dark" ? "th-dark" : "th-light"}`}>
       {/* 1. Header band */}
@@ -895,7 +997,8 @@ export function LiaisonReportSnapshot({
             <h1 className="mt-title">Project Milestone Tracker</h1>
             <div className="mt-underline" aria-hidden="true" />
           </div>
-          <div className="mt-kpi-grid">
+          {/* The weekly and monthly report has its own numbers, for its week or month. */}
+          {tab !== "period" && <div className="mt-kpi-grid">
             {cards.map((c) => (
               <button
                 key={c.key}
@@ -914,13 +1017,13 @@ export function LiaisonReportSnapshot({
                 </span>
               </button>
             ))}
-          </div>
+          </div>}
         </section>
 
         {/* 3. Project: open ones as buttons, closed ones on request */}
         <div className="mt-projects">
           <div className="mt-proj-list" role="group" aria-label="Project">
-            {projects.filter((p) => showClosed || !p.closed).map((p) => (
+            {projects.filter((p) => showClosed || !p.closed || p.name === project).map((p) => (
               <button key={p.id} type="button" aria-pressed={project === p.name} className={`mt-proj ${project === p.name ? "is-active" : ""}`} onClick={() => pickProject(p.name)}>
                 {p.name}
                 {p.closed && <span className="mt-proj-tag">Closed</span>}
@@ -960,10 +1063,25 @@ export function LiaisonReportSnapshot({
             >
               Activity Report
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "period"}
+              className={`mt-tab ${tab === "period" ? "is-active" : ""}`}
+              onClick={() => {
+                if (cameFromTimeline) backToTimeline();
+                setSelCard(null);
+                setTab("period");
+              }}
+            >
+              Weekly / Monthly
+            </button>
           </div>
-          <div className="mt-hint">
-            Select any project, milestone, stage or owner to open its Activity Report
-          </div>
+          {tab === "timeline" && (
+            <div className="mt-hint">
+              Select any milestone, stage or owner to open its Activity Report
+            </div>
+          )}
         </div>
 
         {!project ? (
@@ -972,6 +1090,14 @@ export function LiaisonReportSnapshot({
               {projects.some((p) => showClosed || !p.closed) ? "Choose a project above to see its milestones and activities." : projects.length ? "Every project is closed. Turn on Show closed to see them." : "This report has no projects."}
             </p>
           </div>
+        ) : workDoc ? (
+        <>
+          <div className="mt-filter-row1">
+            <PeriodControl period={workPeriod} asOf={snapshot.as_of} onChange={(p) => p.kind !== "all" && setWorkPeriod({ kind: p.kind, day: p.day })} />
+            <ExportMenu skin="mail" build={buildExport} />
+          </div>
+          <DocView doc={workDoc} skin="mail" />
+        </>
         ) : (
         <>
         {tab === "report" && cameFromTimeline && (
@@ -1013,6 +1139,7 @@ export function LiaisonReportSnapshot({
           <button type="button" className="mt-btn-outline" onClick={resetFilters}>
             Reset filters
           </button>
+          <ExportMenu skin="mail" build={buildExport} stagesOption={tab === "timeline"} />
         </div>
 
         {/* 5. Filter row 2: multi-select dropdowns */}
@@ -1135,9 +1262,7 @@ export function LiaisonReportSnapshot({
         {/* 8. Count + legend */}
         <div ref={listRef} className="mt-count-legend">
           <span>
-            {tab === "timeline"
-              ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "all" ? "all dates" : periodLabel(period)}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
-              : `Showing ${filteredActivities.length} of ${projectActivities.length} activity records in ${project}${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`}
+            {countText}
           </span>
           {tab === "timeline" && (
             <div className="mt-legend">
@@ -1165,7 +1290,7 @@ export function LiaisonReportSnapshot({
                 ) : (
                   filteredTimelines.map((t) => {
                     const hasStages = t.stages.length > 0;
-                    const isExpanded = toggledIds.has(t.id);
+                    const isExpanded = stagesOpen(t);
                     const bar = barBox(t.start, t.end, 1.2);
                     const stages = t.stages.filter((st) => showClosed || !st.disp.finished);
                     return (
@@ -1302,10 +1427,7 @@ export function LiaisonReportSnapshot({
                   ) : (
                     filteredTimelines.map((t) => {
                       const hasStages = t.stages.length > 0;
-                      // A search that matches a stage opens its milestone, so the match can be seen.
-                      const q = search.trim().toLowerCase();
-                      const stageFound = q !== "" && t.stages.some((st) => st.name.toLowerCase().includes(q));
-                      const isExpanded = stageFound !== toggledIds.has(t.id);
+                      const isExpanded = stagesOpen(t);
                       const cmp = comparison?.get(t.id);
                       const bar = barBox(t.start, t.end, 0.8);
                       const stages = t.stages.filter((st) => showClosed || !st.disp.finished);

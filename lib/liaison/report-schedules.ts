@@ -11,6 +11,8 @@ import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getLiaisonMasterStatuses, type LiaisonActiveStatus } from "@/lib/liaison/masters";
 import { getOpenEscalationMarks } from "@/lib/liaison/escalations";
 import type { EscalationLevel } from "@/lib/liaison/escalation-rules";
+import { buildPeriodReport, emailedPeriod, finishedStatuses, type PeriodReport, type ReportKind } from "@/lib/liaison/period-report";
+import { periodRange } from "@/lib/liaison/timeline-view";
 import { splitActivitySessions } from "@/lib/liaison/session-notes";
 import { isCorporateEmailDomain } from "@/lib/email/recipient-policy";
 
@@ -29,7 +31,8 @@ const MAX_HISTORY = 20;
 
 export type Frequency = "daily" | "weekly" | "monthly";
 /** Which app view the email's button opens (authenticated @chandakgroup.com access only). */
-export type LinkView = "timeline" | "dashboard" | "list" | "daily-tracker" | "performance";
+export type LinkView = "timeline" | "dashboard" | "list" | "daily-tracker" | "performance" | "period";
+export const LINK_VIEWS: LinkView[] = ["timeline", "dashboard", "list", "daily-tracker", "performance", "period"];
 
 export interface ReportRun {
   at: string;
@@ -115,7 +118,8 @@ function normalise(s: Partial<ReportSchedule>): ReportSchedule {
     day_of_month: Math.min(31, Math.max(1, Number(s.day_of_month) || 1)),
     time: /^\d{2}:\d{2}$/.test(String(s.time)) ? String(s.time) : "09:00",
     // Reports go out without filters (owner, picked milestones, closed); the linked page filters.
-    // project_ids only holds the projects of a creator limited to some projects.
+    // project_ids: the projects picked on the schedule. Empty is every project; a creator limited to
+    // some projects always has theirs written here.
     filters: {
       project_ids: Array.isArray(s.filters?.project_ids) ? s.filters!.project_ids.map(String) : [],
       owner_ids: [],
@@ -132,10 +136,7 @@ function normalise(s: Partial<ReportSchedule>): ReportSchedule {
       attach_excel: Boolean(s.sections?.attach_excel),
     },
     tasks: { overdue: s.tasks?.overdue !== false, due_soon: s.tasks?.due_soon !== false, open: Boolean(s.tasks?.open) },
-    link_view:
-      s.link_view === "dashboard" || s.link_view === "list" || s.link_view === "daily-tracker" || s.link_view === "performance"
-        ? s.link_view
-        : "timeline",
+    link_view: s.link_view && LINK_VIEWS.includes(s.link_view) ? s.link_view : "timeline",
     created_by: s.created_by ?? null,
     created_by_name: s.created_by_name ?? null,
     updated_at: String(s.updated_at || new Date().toISOString()),
@@ -845,18 +846,46 @@ function sectionTitle(text: string, sub?: string): string {
   return `<tr><td style="padding:26px 24px 10px;"><div style="font-size:16px;font-weight:700;color:#0f172a;">${text}</div>${sub ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${sub}</div>` : ""}</td></tr>`;
 }
 
+/** One report for each open project of the email, for the week or month it covers. */
+function projectReports(snap: ReportSnapshot, finished: (status: string) => boolean): PeriodReport[] {
+  return (snap.projects || [])
+    .map((project) => buildPeriodReport({ project, timelines: snap.timelines, activities: snap.daily_activities || [], period: snap.period!, asOf: snap.as_of, finished }))
+    .filter((r) => r.completed.length || r.late.length || r.upcoming.length || r.activities.length);
+}
+
+/** The email's own short table: what each project's report counts. Projects with nothing to report are left out. */
+export function reportSummaryTable(reports: PeriodReport[]): string {
+  if (!reports.length) return "";
+  const cell = (v: string | number, more = "") => `<td align="center" style="padding:9px 6px;border-top:1px solid #e5e0e6;font-size:13px;color:#1c1520;${more}">${v}</td>`;
+  const head = (v: string, align = "center") => `<th align="${align}" style="padding:8px 6px;font-size:11.5px;font-weight:700;color:#6b5f70;">${v}</th>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e0e6;border-radius:10px;margin:0 0 26px;">
+          <tr bgcolor="#faf9fb">${head("Project", "left")}${head("Completed")}${head("Late")}${head("Coming up")}${head("Activities")}</tr>
+          ${reports
+            .map(
+              (r) =>
+                `<tr><td align="left" style="padding:9px 6px;border-top:1px solid #e5e0e6;font-size:13px;font-weight:700;color:#1c1520;">${escapeHtml(r.project)}</td>${cell(r.completed.length)}${cell(r.late.length, r.late.length ? "font-weight:700;color:#b42318;" : "")}${cell(r.upcoming.length)}${cell(r.activities.length)}</tr>`
+            )
+            .join("")}
+        </table>`;
+}
+
 export function renderReportHtml(
   s: ReportSchedule,
   d: ReportData,
   site: string,
   _projectNames: string[],
   _ownerNames: string[] = [],
-  snapshotUrl: string | null = null
+  snapshotUrl: string | null = null,
+  reports: PeriodReport[] = []
 ): string {
   const freqLabel = s.frequency === "weekly" ? "Weekly" : s.frequency === "monthly" ? "Monthly" : "Daily";
   const ctaUrl = snapshotUrl || `${site}/liaison/reports`;
   const generatedDate = escapeHtml(formatTenantDate(d.today));
   const excelNote = s.sections.attach_excel ? " · Excel workbook attached" : "";
+
+  const heading = reports.length
+    ? `${reports[0].kind === "week" ? "Weekly" : "Monthly"} report, ${escapeHtml(reports[0].label)}`
+    : `Auto mailed Generate ${freqLabel} Liaison Tracker report.`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
 <body style="margin:0;padding:0;background:#f6f4f7;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;">
@@ -866,8 +895,9 @@ export function renderReportHtml(
       <tr><td bgcolor="#702963" style="background:#702963;height:6px;font-size:0;line-height:0;">&nbsp;</td></tr>
       <tr><td align="center" style="padding:40px 28px 36px;text-align:center;">
         <div style="display:inline-block;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#702963;background:#f6eef5;padding:5px 12px;border-radius:999px;margin-bottom:16px;">Chandak Workspace &middot; Liaison Tracker</div>
-        <div style="font-size:20px;font-weight:700;color:#1c1520;line-height:28px;">Auto mailed Generate ${freqLabel} Liaison Tracker report.</div>
+        <div style="font-size:20px;font-weight:700;color:#1c1520;line-height:28px;">${heading}</div>
         <div style="font-size:13px;color:#6b5f70;margin:10px 0 26px;">${freqLabel} schedule &middot; Generated ${generatedDate}${excelNote}</div>
+        ${reportSummaryTable(reports)}
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
           <tr><td bgcolor="#702963" style="background:#702963;border-radius:10px;">
             <a href="${ctaUrl}" style="display:inline-block;padding:13px 28px;font-size:14.5px;font-weight:700;color:#ffffff;text-decoration:none;">See Report &rarr;</a>
@@ -1038,10 +1068,13 @@ export function siteUrl(): string {
 /** The email exactly as it would go out now: subject and HTML body. */
 export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: number; withExcel?: boolean } = {}): Promise<{ subject: string; html: string; snapshotUrl: string | null; attachments: EmailAttachment[] }> {
   const data = await buildReportData(s);
-  const snapshotUrl = await saveSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch((e) => {
+  const failed = (e: unknown) => {
     console.warn("[liaison-reports] snapshot not saved:", e);
     return null;
-  });
+  };
+  const snap = await buildSnapshot(s, data, opts.snapshotDays ?? SNAPSHOT_DAYS).catch(failed);
+  const snapshotUrl = snap ? await saveSnapshot(s, snap).catch(failed) : null;
+  const reports = snap && s.link_view === "period" ? projectReports(snap, finishedStatuses(await getLiaisonMasterStatuses())) : [];
   let projectNames: string[] = [];
   if (s.filters.project_ids.length) {
     const { data: ps } = await supabaseAdmin.from("liaison_projects").select("name").in("id", s.filters.project_ids);
@@ -1061,7 +1094,7 @@ export async function renderSchedule(s: ReportSchedule, opts: { snapshotDays?: n
       contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
   }
-  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames, snapshotUrl), snapshotUrl, attachments };
+  return { subject: `${s.name} · ${formatTenantDate(data.today)}`, html: renderReportHtml(s, data, siteUrl(), projectNames, ownerNames, snapshotUrl, reports), snapshotUrl, attachments };
 }
 
 /** Extracts the lr-… token from a snapshot share URL, or null. */
@@ -1228,6 +1261,10 @@ export interface ReportSnapshot {
   /** Active statuses from liaison_task_statuses master. */
   master_statuses?: LiaisonActiveStatus[];
   view?: LinkView;
+  /** The week or month the weekly or monthly report opens on. */
+  period?: { kind: ReportKind; day: string };
+  /** Set when the schedule was made for one project, so the page opens on it. */
+  open_project?: string;
 }
 
 type HolidayRow = { date: string; name: string; region: string | null };
@@ -1291,7 +1328,42 @@ async function reportProjectNames(s: ReportSchedule, d: ReportData): Promise<str
   return Array.from(names).sort((a, b) => a.localeCompare(b));
 }
 
-async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Promise<string> {
+/** A milestone and its stages as the timeline and the reports read them. */
+function toTimeline(m: ReportData["milestones"][number]): SnapshotTimeline {
+  return {
+    id: m.id,
+    case_no: m.case_no,
+    title: m.title,
+    project_name: m.project,
+    owner_name: m.owner === "—" ? null : m.owner,
+    holidays: [],
+    status: m.status,
+    is_core: Boolean(m.is_core),
+    route: m.route,
+    start_date: m.start_date,
+    target_date: m.target_date,
+    original_end: m.original_end,
+    extended_days: m.extended_days,
+    closed_on: m.closed_on,
+    stages: m.stages.map((x) => ({
+      id: x.id,
+      seq: x.seq,
+      name: x.name,
+      owner_name: x.owner && x.owner !== "—" ? x.owner : null,
+      responsible_party: x.responsible_party,
+      planned_start: x.start,
+      planned_end: x.end,
+      actual_end: x.actual_end,
+      original_end: x.original_end,
+      extended_days: x.extended_days,
+      status: x.status,
+      is_milestone: x.is_milestone,
+      task_statuses: x.task_statuses,
+    })),
+  };
+}
+
+async function buildSnapshot(s: ReportSchedule, d: ReportData, days: number): Promise<ReportSnapshot> {
   const cal = await readWorkCalendar();
   const names: Record<string, string> = {};
   for (const h of cal.list) {
@@ -1306,8 +1378,9 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
   const activities = await loadSnapshotDailyActivities(s, d.today);
   const versions = await loadSnapshotVersions(d.milestones.map((m) => m.id));
   const escalations = await getOpenEscalationMarks(s.filters.project_ids.length ? s.filters.project_ids : null);
+  const projects = await reportProjectNames(s, d);
   const now = new Date();
-  const snap: ReportSnapshot = {
+  return {
     name: s.name,
     frequency: s.frequency,
     view: s.link_view,
@@ -1315,53 +1388,31 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     daily_activities: activities.rows,
     activities_since: activities.since,
     activities_cut: activities.cut,
-    projects: await reportProjectNames(s, d),
+    projects,
+    period: emailedPeriod(s.frequency, d.today),
+    ...(s.filters.project_ids.length === 1 && projects.length === 1 ? { open_project: projects[0] } : {}),
     can_escalate: escalations.ready,
     as_of: d.today,
     created_at: now.toISOString(),
     expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
     calendar: { weekly_off: cal.weekly_off, holidays: Array.from(new Set(cal.list.filter((h) => !h.region).map((h) => h.date))).sort(), names },
     timelines: d.milestones.map((m) => ({
-      id: m.id,
-      case_no: m.case_no,
-      title: m.title,
-      project_name: m.project,
-      owner_name: m.owner === "—" ? null : m.owner,
+      ...toTimeline(m),
       holidays: holidaysFor(m.project_id),
-      status: m.status,
-      is_core: Boolean(m.is_core),
-      route: m.route,
-      start_date: m.start_date,
-      target_date: m.target_date,
-      original_end: m.original_end,
-      extended_days: m.extended_days,
-      closed_on: m.closed_on,
       escalated: escalations.marks[m.id],
       versions: versions.get(m.id) || [],
-      stages: m.stages.map((x) => ({
-        id: x.id,
-        seq: x.seq,
-        name: x.name,
-        owner_name: x.owner && x.owner !== "—" ? x.owner : null,
-        responsible_party: x.responsible_party,
-        planned_start: x.start,
-        planned_end: x.end,
-        actual_end: x.actual_end,
-        original_end: x.original_end,
-        extended_days: x.extended_days,
-        status: x.status,
-        is_milestone: x.is_milestone,
-        task_statuses: x.task_statuses,
-        escalated: escalations.marks[x.id],
-      })),
+      stages: toTimeline(m).stages.map((x) => ({ ...x, escalated: escalations.marks[x.id] })),
     })),
   };
+}
+
+async function saveSnapshot(s: ReportSchedule, snap: ReportSnapshot): Promise<string> {
   const token = `${SNAPSHOT_PREFIX}${randomBytes(24).toString("base64url")}`;
   const { error } = await supabaseAdmin
     .from("core_module_settings")
     .insert({ module_key: SNAPSHOT_MODULE, key: token, value_json: snap, updated_by: null, updated_at: snap.created_at });
   if (error) throw new Error(error.message);
-  const viewQuery = s.link_view === "daily-tracker" ? "?view=report" : "";
+  const viewQuery = s.link_view === "daily-tracker" ? "?view=report" : s.link_view === "period" ? "?view=period" : "";
   return `${siteUrl()}/share/${token}${viewQuery}`;
 }
 
@@ -1379,8 +1430,8 @@ async function rowsByIds(ids: string[], load: (part: string[]) => PromiseLike<{ 
   return out.flatMap((r) => (r.data || []) as Row[]);
 }
 
-async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Promise<{ rows: SnapshotDailyActivity[]; since: string; cut: boolean }> {
-  const since = addDaysYYYYMMDD(today, -(ACTIVITY_DAYS - 1)) || today;
+async function loadSnapshotDailyActivities(s: Pick<ReportSchedule, "filters">, today: string, days?: { from: string; to: string }): Promise<{ rows: SnapshotDailyActivity[]; since: string; cut: boolean }> {
+  const since = days?.from || addDaysYYYYMMDD(today, -(ACTIVITY_DAYS - 1)) || today;
   try {
     // The database hands out at most 1,000 rows at a time, so read page by page.
     const logs: Row[] = [];
@@ -1395,6 +1446,7 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
         .order("id")
         .range(from, from + 999);
       if (s.filters.project_ids.length) q = q.in("project_id", s.filters.project_ids);
+      if (days) q = q.lte("log_date", days.to);
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       logs.push(...((data || []) as Row[]));
@@ -1454,9 +1506,26 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
       });
     return { rows, since, cut };
   } catch (e) {
+    // On screen a failed read must say so; "no activities" would be wrong.
+    if (days) throw e;
     console.warn("[liaison-reports] snapshot daily_activities skipped:", e);
     return { rows: [], since, cut: false };
   }
+}
+
+/** The weekly or monthly report of one project from today's data, for the app's own page. */
+export async function loadPeriodReport(project: { id: string; name: string }, period: { kind: ReportKind; day: string }, statuses: LiaisonActiveStatus[]): Promise<PeriodReport> {
+  const s = normalise({ filters: { project_ids: [project.id], owner_ids: [], case_ids: [], include_closed: true }, tasks: { overdue: false, due_soon: false, open: false } });
+  const today = todayIST();
+  const [data, activities] = await Promise.all([buildReportData(s), loadSnapshotDailyActivities(s, today, periodRange(period)!)]);
+  return buildPeriodReport({
+    project: project.name,
+    timelines: data.milestones.map((m) => ({ ...toTimeline(m), project_name: project.name })),
+    activities: activities.rows.map((a) => ({ ...a, project_name: project.name })),
+    period,
+    asOf: today,
+    finished: finishedStatuses(statuses),
+  });
 }
 
 /** The frozen copy behind a link, or null when the link is unknown or has expired. */
