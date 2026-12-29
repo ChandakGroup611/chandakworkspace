@@ -893,7 +893,7 @@ export function LiaisonReportSnapshot({
         const cmp = comparison?.get(t.id);
         return {
           name: t.title,
-          note: [t.plan, stageSummaryText(t.stages)].filter(Boolean).join(", "),
+          note: stageSummaryText(t.stages),
           project: t.project_name,
           owner: t.owner_name,
           start: t.start,
@@ -1280,7 +1280,6 @@ export function LiaisonReportSnapshot({
                               >
                                 {t.title}
                               </button>
-                              {t.plan && <div className="mt-stage-meta">{t.plan}</div>}
                               {t.disp.finished && <div className="mt-stage-meta">{finishedNote(t.disp.label, t.completedOn)}</div>}
                             </div>
                           </div>
@@ -1433,7 +1432,6 @@ export function LiaisonReportSnapshot({
                                   >
                                     {t.title}
                                   </button>
-                                  {t.plan && <div className="mt-stage-meta">{t.plan}</div>}
                                   {t.disp.finished && <div className="mt-stage-meta">{finishedNote(t.disp.label, t.completedOn)}</div>}
                                   {hasStages && (
                                     <button
@@ -1587,7 +1585,6 @@ export function LiaisonReportSnapshot({
                             <div className="mt-name" style={{ marginTop: 2 }}>
                               {a.case_title || "—"}
                             </div>
-                            {a.plan && <div className="mt-stage-meta">{a.plan}</div>}
                             {a.stage_name && <div className="mt-stage-meta">{a.stage_name}</div>}
                           </div>
                           <div style={{ flexShrink: 0, textAlign: "right" }}>
@@ -1669,7 +1666,6 @@ export function LiaisonReportSnapshot({
                             ) : (
                               <span style={{ color: "var(--soft)" }}>—</span>
                             )}
-                            {a.plan && <div className="mt-stage-meta">{a.plan}</div>}
                             {a.stage_name && (
                               <div className="mt-stage-meta">{a.stage_name}</div>
                             )}

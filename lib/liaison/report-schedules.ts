@@ -11,7 +11,7 @@ import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getLiaisonMasterStatuses, type LiaisonActiveStatus } from "@/lib/liaison/masters";
 import { getOpenEscalationMarks } from "@/lib/liaison/escalations";
 import type { EscalationLevel } from "@/lib/liaison/escalation-rules";
-import { buildPeriodReport, emailedPeriod, finishedStatuses, planLabel, type PeriodReport, type ReportKind } from "@/lib/liaison/period-report";
+import { buildPeriodReport, emailedPeriod, finishedStatuses, type PeriodReport, type ReportKind } from "@/lib/liaison/period-report";
 import { periodRange } from "@/lib/liaison/timeline-view";
 import { splitActivitySessions } from "@/lib/liaison/session-notes";
 import { isCorporateEmailDomain } from "@/lib/email/recipient-policy";
@@ -233,8 +233,6 @@ export interface ReportData {
     project_id: string;
     owner: string;
     status: string;
-    /** Set when the plan is not approved: "Draft plan". */
-    plan?: string | null;
     is_core?: boolean;
     route: string | null;
     start_date: string | null;
@@ -309,7 +307,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   if (s.filters.case_ids.length) q = q.in("id", s.filters.case_ids);
   if (!s.filters.include_closed) q = q.not("status", "in", "(Closed,Dropped,Done,Completed)");
   const { data: cases } = await q;
-  // Every milestone goes out, as on the Dashboard and Timeline. One without an approved plan is labelled (planLabel), never left out.
+  // Every milestone goes out with its own status, drafts too, as on the Dashboard and Timeline. Only closed ones can be left out, above.
   const caseRows = (cases || []) as Row[];
   const caseIds = caseRows.map((c) => String(c.id));
   const none = ["00000000-0000-0000-0000-000000000000"];
@@ -382,7 +380,6 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       project_id: String(c.project_id),
       owner: nameOf.get(String(c.owner_id)) || "—",
       status: String(c.status),
-      plan: planLabel(c.approval_status),
       is_core: Boolean(c.is_core),
       route: (c.route as string) || null,
       start_date: (c.start_date as string) || null,
@@ -803,7 +800,7 @@ function timelineChart(d: ReportData, r: Range, withStages: boolean, link: (p: s
     rows.push(`<tr>
 <td width="${LABEL}" bgcolor="${bg}" style="width:${LABEL};background:${bg};padding:9px 10px;border-top:1px solid #eef2f6;vertical-align:top;">
 <div style="font-size:12.5px;font-weight:700;color:#0f172a;line-height:16px;">${link(`/liaison/cases/${m.id}`, escapeHtml(m.case_no))} <span style="font-weight:600;">${escapeHtml(m.title)}</span></div>
-<div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${m.plan ? `${escapeHtml(m.plan)} · ` : ""}${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}${m.actual_end && m.end && m.actual_end !== m.end ? ` · Actual ${date(m.actual_end)}${(m.slip_days ?? 0) > 0 ? ` (+${m.slip_days}d)` : ""}` : ""}</div>
+<div style="font-size:11px;color:#64748b;line-height:15px;margin-top:2px;">${escapeHtml(m.owner)} · ${date(m.start)} – ${date(m.end)}${m.actual_end && m.end && m.actual_end !== m.end ? ` · Actual ${date(m.actual_end)}${(m.slip_days ?? 0) > 0 ? ` (+${m.slip_days}d)` : ""}` : ""}</div>
 </td>
 <td bgcolor="${bg}" style="background:${bg};padding:12px 8px 0 0;border-top:1px solid #eef2f6;vertical-align:top;">${bar(r, m.start, m.end, hex, 14, `${m.case_no} · ${milestoneTone(m, d.today).label}`)}
 <div style="font-size:10.5px;color:${hex};font-weight:600;margin-top:3px;">${escapeHtml(milestoneTone(m, d.today).label)}${m.total ? ` · ${m.done} of ${m.total} stages done` : ""}</div></td>
@@ -1011,8 +1008,8 @@ export async function buildReportExcelBuffer(s: ReportSchedule, d: ReportData): 
   // 5. Milestones Sheet
   if (d.milestones.length) {
     const wsMil = wb.addWorksheet("Milestones");
-    wsMil.columns = [{ width: 14 }, { width: 36 }, { width: 22 }, { width: 22 }, { width: 14 }, { width: 20 }, { width: 16 }, { width: 16 }];
-    styleHeader(wsMil.addRow(["Case #", "Milestone", "Project", "Owner", "Status", "Plan", "Start Date", "Target Date"]));
+    wsMil.columns = [{ width: 14 }, { width: 36 }, { width: 22 }, { width: 22 }, { width: 14 }, { width: 16 }, { width: 16 }];
+    styleHeader(wsMil.addRow(["Case #", "Milestone", "Project", "Owner", "Status", "Start Date", "Target Date"]));
     for (const m of d.milestones) {
       wsMil.addRow([
         m.case_no,
@@ -1020,7 +1017,6 @@ export async function buildReportExcelBuffer(s: ReportSchedule, d: ReportData): 
         m.project,
         m.owner,
         m.status,
-        m.plan || "Approved",
         m.start ? formatTenantDate(m.start) : "—",
         m.target_date ? formatTenantDate(m.target_date) : "—",
       ]);
@@ -1205,8 +1201,6 @@ export interface SnapshotTimeline {
   owner_name: string | null;
   holidays: string[];
   status: string;
-  /** Set when the plan is not approved: "Draft plan". */
-  plan?: string | null;
   is_core?: boolean;
   route: string | null;
   start_date: string | null;
@@ -1232,8 +1226,6 @@ export interface SnapshotDailyActivity {
   case_no: string;
   case_title: string;
   case_status: string | null;
-  /** Set when the milestone's plan is not approved. */
-  plan?: string | null;
   stage_name: string | null;
   stage_status: string | null;
   user_name: string;
@@ -1344,7 +1336,6 @@ function toTimeline(m: ReportData["milestones"][number]): SnapshotTimeline {
     owner_name: m.owner === "—" ? null : m.owner,
     holidays: [],
     status: m.status,
-    plan: m.plan,
     is_core: Boolean(m.is_core),
     route: m.route,
     start_date: m.start_date,
@@ -1472,7 +1463,7 @@ async function loadSnapshotDailyActivities(s: Pick<ReportSchedule, "filters">, t
 
     const [projectRows, milestoneRows, stageRows, userRows] = await Promise.all([
       rowsByIds(projIds, (ids) => supabaseAdmin.from("liaison_projects").select("id, name").in("id", ids).eq("is_deleted", false)),
-      rowsByIds(caseIds, (ids) => supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, approval_status, target_date, extended_end_date, extended_days").in("id", ids)),
+      rowsByIds(caseIds, (ids) => supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, target_date, extended_end_date, extended_days").in("id", ids)),
       rowsByIds(stageIds, (ids) => supabaseAdmin.from("liaison_case_stages").select("id, name, status").in("id", ids)),
       rowsByIds(userIds, (ids) => supabaseAdmin.from("user_master").select("id, full_name").in("id", ids)),
     ]);
@@ -1503,7 +1494,6 @@ async function loadSnapshotDailyActivities(s: Pick<ReportSchedule, "filters">, t
           case_no: c ? String(c.case_no || "") : "",
           case_title: c ? String(c.title || "") : "",
           case_status: c?.status ? String(c.status) : null,
-          plan: c ? planLabel(c.approval_status) : null,
           stage_name: st?.name ? String(st.name) : null,
           stage_status: st?.status ? String(st.status) : null,
           user_name: uMap.get(String(l.user_id || l.created_by || "")) || "—",

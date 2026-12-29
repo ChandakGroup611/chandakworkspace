@@ -110,7 +110,7 @@ export function mailActivityDoc(v: { project: string; asOf: string; period: stri
           cells: [
             [{ text: d(a.log_date), bold: true }],
             a.project_name,
-            a.case_title ? [{ text: a.case_title, bold: true }, ...(a.plan ? [soft(a.plan)] : []), ...(a.stage_name ? [soft(a.stage_name)] : [])] : "—",
+            a.case_title ? [{ text: a.case_title, bold: true }, ...(a.stage_name ? [soft(a.stage_name)] : [])] : "—",
             statusCell(status),
             plan ? [{ text: `${d(plan.start)} –` }, { text: d(plan.end) }] : "—",
             a.user_name,

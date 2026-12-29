@@ -27,8 +27,6 @@ export interface ReportLine {
   /** Days past the planned end: when it was completed, or up to the report's last day while open. */
   late_days: number;
   extended_days: number;
-  /** Set when the milestone's plan is not approved, also on its stages: "Draft plan". */
-  plan?: string | null;
 }
 
 export interface PeriodReport {
@@ -51,12 +49,6 @@ const isDate = (v: string | null | undefined): v is string => !!v && /^\d{4}-\d{
 const day = (v: string | null | undefined) => (isDate(v) ? v.slice(0, 10) : null);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 const given_up = (status: string) => /^(dropped|skipped|cancelled)$/i.test(status.trim());
-
-/** What to say about a milestone whose plan is not approved. Milestones saved before approvals existed have no approval status and count as approved. */
-export function planLabel(approval: unknown): string | null {
-  const a = String(approval || "APPROVED").trim().toUpperCase();
-  return a === "APPROVED" ? null : a === "PENDING" ? "Waiting for approval" : a === "REJECTED" ? "Plan not approved" : "Draft plan";
-}
 
 /** Which statuses mean the work is over: the master's Done and Dropped categories, and the built-in names. */
 export function finishedStatuses(master: { name: string; category: string }[] | undefined): (status: string) => boolean {
@@ -90,7 +82,7 @@ export function buildPeriodReport(input: {
       lines.push({ ...l, completed_on, late_days: l.end && (!isOver || completed_on) && l.end < upTo ? daysBetween(l.end, upTo) : 0, extended_days: extensionOf(ext)?.days || 0 });
     };
     push(
-      { id: t.id, kind: "Milestone", name: t.title, milestone: null, case_no: t.case_no, owner: t.owner_name, status: t.status, start: day(t.start_date), end: day(t.target_date), plan: t.plan },
+      { id: t.id, kind: "Milestone", name: t.title, milestone: null, case_no: t.case_no, owner: t.owner_name, status: t.status, start: day(t.start_date), end: day(t.target_date) },
       over,
       day(t.closed_on) || lastStage,
       { original: t.original_end, end: t.target_date, days: t.extended_days }
@@ -100,7 +92,7 @@ export function buildPeriodReport(input: {
       const done = input.finished(s.status);
       if (over && !done) continue;
       push(
-        { id: s.id, kind: "Stage", name: s.name, milestone: t.title, case_no: t.case_no, owner: s.owner_name || t.owner_name, status: s.status, start: day(s.planned_start), end: day(s.planned_end), plan: t.plan },
+        { id: s.id, kind: "Stage", name: s.name, milestone: t.title, case_no: t.case_no, owner: s.owner_name || t.owner_name, status: s.status, start: day(s.planned_start), end: day(s.planned_end) },
         done,
         day(s.actual_end),
         { original: s.original_end, end: s.planned_end, days: s.extended_days }
