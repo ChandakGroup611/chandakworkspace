@@ -65,6 +65,7 @@ function range(a: string | null, b: string | null) {
 export interface GanttRow {
   id: string;
   seq: string | number;
+  seqHref?: string | null;
   label: string;
   /** Second column: responsibility, owner or project. Also picks the bar colour. */
   group: string | null;
@@ -333,7 +334,15 @@ export function Gantt({
               );
               return (
                 <tr key={r.id} className={`border-b border-border last:border-0 ${r.milestone ? "font-semibold" : ""}`}>
-                  <td className="sticky left-0 z-[1] min-w-[78px] whitespace-nowrap border-r border-border bg-surface px-2.5 py-2 text-xs font-semibold tabular-nums text-primary">{r.seq}</td>
+                  <td className="sticky left-0 z-[1] min-w-[78px] whitespace-nowrap border-r border-border bg-surface px-2.5 py-2 text-xs font-semibold tabular-nums text-primary">
+                    {r.seqHref ? (
+                      <Link href={r.seqHref} className="hover:underline" title={`Open ${r.seq} to edit`}>
+                        {r.seq}
+                      </Link>
+                    ) : (
+                      r.seq
+                    )}
+                  </td>
                   <td className="sticky left-[78px] z-[1] max-w-[190px] border-r border-border bg-surface px-2.5 py-2 sm:max-w-[260px]">
                     <span className={`flex items-center gap-1.5 ${r.closed ? "text-subtle" : "text-foreground"}`}>
                       {r.closed && <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />}
@@ -511,6 +520,7 @@ export function CasesOverviewTimeline({
       return {
         id: t.id,
         seq: t.case_no,
+        seqHref: t.id ? `/liaison/milestones/${encodeURIComponent(t.id)}/edit` : null,
         label: t.title,
         group: t.project_name,
         groupHref: t.project_id

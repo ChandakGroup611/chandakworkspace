@@ -414,7 +414,7 @@ export function LiaisonReportSnapshot({
         return { ...st, sStart, sEnd, disp: sDisp };
       });
       return { ...t, start, end, disp, stages };
-    });
+    }).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.case_no.localeCompare(b.case_no));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot, activeStatuses, defaultMasterStatus]);
 
@@ -662,6 +662,15 @@ export function LiaisonReportSnapshot({
     setTab("report");
   };
 
+  const backToTimeline = () => {
+    setSelOwners([]);
+    setSelMilestones([]);
+    setSelProjects([]);
+    setSearch("");
+    setCameFromTimeline(false);
+    setTab("timeline");
+  };
+
   const toggleExpand = (id: string) => {
     setToggledIds((prev) => {
       const next = new Set(prev);
@@ -670,27 +679,6 @@ export function LiaisonReportSnapshot({
       return next;
     });
   };
-
-  const activeTags = useMemo(() => {
-    const list: { key: string; label: string; remove: () => void }[] = [];
-    if (selCard && tab === "timeline") list.push({ key: `c-${selCard}`, label: CARD_LABEL[selCard], remove: () => setSelCard(null) });
-    for (const p of selProjects) list.push({ key: `p-${p}`, label: p, remove: () => setSelProjects((x) => x.filter((v) => v !== p)) });
-    for (const m of selMilestones) list.push({ key: `m-${m}`, label: m, remove: () => setSelMilestones((x) => x.filter((v) => v !== m)) });
-    for (const o of selOwners) list.push({ key: `o-${o}`, label: o, remove: () => setSelOwners((x) => x.filter((v) => v !== o)) });
-    for (const s of selStatuses) {
-      const meta = activeStatuses.find((x) => x.key === s);
-      list.push({
-        key: `s-${s}`,
-        label: meta?.label || STATUS_LABEL_BY_KEY[s as StatusKey] || s,
-        remove: () => setSelStatuses((x) => x.filter((v) => v !== s)),
-      });
-    }
-    const sessMap: Record<string, string> = { "1st": "1st Half", "2nd": "2nd Half", full: "Full Day" };
-    for (const ss of selSessions) {
-      list.push({ key: `ss-${ss}`, label: sessMap[ss] || ss, remove: () => setSelSessions((x) => x.filter((v) => v !== ss)) });
-    }
-    return list;
-  }, [selProjects, selMilestones, selOwners, selStatuses, selSessions, activeStatuses, selCard, tab]);
 
   if (!snapshot) {
     return (
@@ -972,20 +960,6 @@ export function LiaisonReportSnapshot({
           </div>
         )}
 
-        {/* 6. Selected-filter tags */}
-        {activeTags.length > 0 && (
-          <div className="mt-tags" aria-label="Selected filters">
-            {activeTags.map((tag) => (
-              <span key={tag.key} className="mt-tag">
-                {tag.label}
-                <button type="button" onClick={tag.remove} aria-label={`Remove filter ${tag.label}`}>
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
         {/* 7. Status row (driven dynamically from liaison_task_statuses master + Delayed) */}
         <div className="mt-status-row" aria-label="Filter by status">
           {activeStatuses.map((s) => {
@@ -1255,10 +1229,7 @@ export function LiaisonReportSnapshot({
                         <button
                           type="button"
                           className="mt-btn-outline"
-                          onClick={() => {
-                            setCameFromTimeline(false);
-                            setTab("timeline");
-                          }}
+                          onClick={backToTimeline}
                         >
                           <ArrowLeft size={14} aria-hidden="true" />
                           Back to project timeline
@@ -1347,10 +1318,7 @@ export function LiaisonReportSnapshot({
             <button
               type="button"
               className="mt-btn-outline"
-              onClick={() => {
-                setCameFromTimeline(false);
-                setTab("timeline");
-              }}
+              onClick={backToTimeline}
             >
               <ArrowLeft size={14} aria-hidden="true" />
               Back to project timeline
