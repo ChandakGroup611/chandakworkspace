@@ -5,8 +5,9 @@ import { useRouter, useParams } from "next/navigation";
 import { AppCard, AppCardContent, AppCardHeader, AppCardTitle } from "@/components/ui/AppCard";
 import { AppButton } from "@/components/ui/AppButton";
 import { createClient } from "@/utils/supabase/client";
-import { saveUserAction, fetchUsersDashboardData, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
+import { saveUserAction, changeUserRoleAction, fetchUsersDashboardData, fetchUserModulesAction, fetchUserDashboardsAction } from "@/lib/actions/users";
 import { getMicrosoftSyncModeAction, syncSingleUserFromMicrosoftAction } from "@/lib/actions/microsoft-identity";
+import { canChangeRoleOf } from "@/lib/users/role-rules";
 import { DASHBOARDS } from "@/lib/dashboards/registry";
 import { UserModuleAccessModal } from "@/components/users/UserModuleAccessModal";
 import { CORPORATE_DOMAIN_ERROR, isAllowedCorporateEmail } from "@/lib/auth/domain-validation";
@@ -126,6 +127,9 @@ export default function UserFormPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [isRealSuperAdmin, setIsRealSuperAdmin] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  // Role: the Super Admin, or this person's L1 or L2 (lib/users/role-rules.ts)
+  const [canChangeRole, setCanChangeRole] = useState(false);
+  const [givableRoleIds, setGivableRoleIds] = useState<string[] | null>([]);
 
   // Module Entitlements (single source of truth in edit mode is UserModuleAccessModal)
   const [availableModules, setAvailableModules] = useState<any[]>([]);
@@ -238,12 +242,17 @@ export default function UserFormPage() {
       const canManageUsers = isRealSuper || !!rights.canManage || !!rights.canUpdate;
       setIsRealSuperAdmin(isRealSuper);
       setIsSuperAdmin(canManageUsers);
+      const mayChangeRole = isEditingMode
+        ? Boolean(currentEditUser) && canChangeRoleOf({ id: authUser.id, isSuperAdmin: isRealSuper }, currentEditUser as any)
+        : canManageUsers;
+      setCanChangeRole(mayChangeRole);
+      setGivableRoleIds(isRealSuper ? null : (data as any).givableRoleIds || []);
 
       if (!canManageUsers && !isEditingMode) {
         router.push("/users");
         return;
       }
-      if (!canManageUsers && isEditingMode && id !== authUser.id && id !== me?.id) {
+      if (!canManageUsers && !mayChangeRole && isEditingMode && id !== authUser.id && id !== me?.id) {
         router.push("/users");
         return;
       }
@@ -416,7 +425,11 @@ export default function UserFormPage() {
 
     setSaving(true);
     try {
-      const result = await saveUserAction(isEditingMode ? id : null, payload, formPassword || undefined);
+      // An L1 or L2 without the right to edit people saves only the role
+      const roleOnly = isEditingMode && !isSuperAdmin && canChangeRole;
+      const result = roleOnly
+        ? await changeUserRoleAction(id, formRoleId || null)
+        : await saveUserAction(isEditingMode ? id : null, payload, formPassword || undefined);
       if (result && !result.success) {
         throw new Error(result.error || "An unknown error occurred during save.");
       }
@@ -1106,32 +1119,26 @@ export default function UserFormPage() {
                     <select
                       value={formRoleId}
                       onChange={(e) => setFormRoleId(e.target.value)}
-                      disabled={!isSuperAdmin || (!isRealSuperAdmin && isEditingMode && id === currentUserId)}
+                      disabled={!canChangeRole}
+                      aria-describedby={canChangeRole ? undefined : "role-rule"}
                       className={`${inputStyle} appearance-none pr-9 font-semibold`}
                     >
                       <option value="">Select role…</option>
                       {roles
-                        .filter(
-                          (r) =>
-                            isRealSuperAdmin ||
-                            !["SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN", "ROLE_SUPER_ADMIN", "SUPER_ADMINISTRATOR", "ADMIN-ROLE-ID"].includes(r.code?.toUpperCase()) ||
-                            r.id === formRoleId
-                        )
+                        .filter((r) => givableRoleIds === null || givableRoleIds.includes(r.id) || r.id === formRoleId)
                         .map((r) => (
-                          <option
-                            key={r.id}
-                            value={r.id}
-                            disabled={
-                              !isRealSuperAdmin &&
-                              ["SUPER_ADMIN", "ROLE_ADMIN", "ADMIN", "SUPERADMIN", "ROLE_SUPER_ADMIN", "SUPER_ADMINISTRATOR", "ADMIN-ROLE-ID"].includes(r.code?.toUpperCase())
-                            }
-                          >
+                          <option key={r.id} value={r.id}>
                             {r.name}
                           </option>
                         ))}
                     </select>
                     <ChevronDown className="absolute right-3 top-3.5 h-4 w-4 pointer-events-none text-muted" />
                   </div>
+                  {!canChangeRole && (
+                    <p id="role-rule" className="text-[11px] text-muted mt-1">
+                      Only the Super Admin, or this person&apos;s L1 or L2 manager, can change the role.
+                    </p>
+                  )}
                 </div>
 
                 {/* Local password fields: shown ONLY for new local accounts or non-SAML accounts */}

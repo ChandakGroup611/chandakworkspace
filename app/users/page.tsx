@@ -2,6 +2,7 @@
 
 // Live Production deployment check
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { canChangeRoleOf } from "@/lib/users/role-rules";
 import { useRouter } from "next/navigation";
 import { AppCard, AppCardHeader, AppCardTitle, AppCardContent } from "@/components/ui/AppCard";
 import { AppBadge } from "@/components/ui/AppBadge";
@@ -1732,7 +1733,7 @@ export default function UserMasterPage() {
                                       <Layers className="h-3.5 w-3.5" />
                                     </AppButton>
                                   )}
-                                  {(canUpdateUsers || usr.id === currentUserProfile?.id) && (
+                                  {(canUpdateUsers || usr.id === currentUserProfile?.id || (currentUserProfile && canChangeRoleOf({ id: currentUserProfile.id, isSuperAdmin }, usr))) && (
                                     <AppButton aria-label="Edit user profile" variant="secondary"
                                       type="button"
                                       onClick={() => router.push("/users/" + usr.id)}
