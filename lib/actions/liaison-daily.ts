@@ -24,6 +24,7 @@ import {
   computeDateSla,
   computeWorkloadBand,
   diffCalendarDays,
+  type LiaisonActivityCategory,
   type LiaisonApprovalRequest,
   type LiaisonApprovalWorkflow,
   type LiaisonDailyWorkRow,
@@ -53,8 +54,8 @@ import { addL2Step, assignStepApprovers, L2_STEP, type ApprovalStep } from "@/li
 import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
-import { formatSessionNotes, parseSessionNotes } from "@/lib/liaison/session-notes";
-import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
+import { formatSessionNotes, parseSessionNotes, renameSessionCategory } from "@/lib/liaison/session-notes";
+import { getActivityExtras, getLiaisonActivityCategories, getLiaisonMasterStatuses, NO_ACTIVITY_EXTRA, type ActivityExtra } from "@/lib/liaison/masters";
 import { loadParents } from "@/lib/liaison/parents";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
@@ -99,6 +100,7 @@ const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_STAGE_UPDATE",
   "LIAISON_APPROVE",
   "LIAISON_SETTINGS_EDIT",
+  "LIAISON_MASTERS_VIEW",
   "LIAISON_MASTERS_CREATE",
   "LIAISON_MASTERS",
   "LIAISON_MASTERS_DELETE",
@@ -502,6 +504,88 @@ export async function archiveLiaisonPriorityMaster(id: string): Promise<Result<{
     .eq("id", id);
   if (error) return fail(error.message);
   revalidatePath("/liaison");
+  return ok({ id });
+}
+
+/** Activity categories master (29 Dec 2026). `ready` is false until its database script has been run. */
+export async function listLiaisonActivityCategories(): Promise<Result<{ ready: boolean; rows: LiaisonActivityCategory[] }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  return ok(await getLiaisonActivityCategories());
+}
+
+export async function saveLiaisonActivityCategory(
+  input: { name: string; sort_order?: number; is_active?: boolean },
+  id?: string
+): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, id ? "LIAISON_MASTERS" : "LIAISON_MASTERS_CREATE")) return fail("Your role cannot change masters.");
+
+  const name = String(input.name || "").trim().replace(/\s+/g, " ");
+  if (!name) return fail("Add a category name.");
+  if (name.length > 60) return fail("Keep the category name within 60 letters.");
+  if (/[[\]|]/.test(name)) return fail("A category name can't contain [, ] or |.");
+  const row = {
+    name,
+    sort_order: Math.max(1, Math.round(Number(input.sort_order) || 1)),
+    is_active: input.is_active !== false,
+    updated_at: new Date().toISOString(),
+  };
+  const taken = (code?: string, message?: string) => (code === "23505" ? "This category already exists." : message || "The category was not saved.");
+
+  if (!id) {
+    const { data, error } = await supabaseAdmin.from("liaison_activity_categories").insert({ ...row, created_by: ctx.userId }).select("id").single();
+    if (error) return fail(taken(error.code, error.message));
+    revalidatePath("/liaison/masters");
+    return ok({ id: String(data.id) });
+  }
+
+  const { data: cur } = await supabaseAdmin
+    .from("liaison_activity_categories")
+    .select("name, is_protected")
+    .eq("id", id)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!cur) return fail("This category was not found.");
+  if (cur.is_protected && (name !== cur.name || !row.is_active)) {
+    return fail(`${cur.name} can't be renamed or turned off, because the "On leave" tick boxes use it.`);
+  }
+  const { error } = await supabaseAdmin.from("liaison_activity_categories").update(row).eq("id", id);
+  if (error) return fail(taken(error.code, error.message));
+
+  // Activities keep their category by name, so saved ones follow a rename.
+  if (name !== cur.name) {
+    const from = String(cur.name);
+    const like = `%${from.replace(/[\\%_]/g, (c) => `\\${c}`)}]%`;
+    await supabaseAdmin.from("liaison_daily_work_logs").update({ activity_type: name }).eq("activity_type", from);
+    for (let round = 0; round < 50; round++) {
+      const { data: rows } = await supabaseAdmin.from("liaison_daily_work_logs").select("id, notes").ilike("notes", like).limit(500);
+      const changed = (rows || []).map((r) => ({ id: r.id, before: r.notes, notes: renameSessionCategory(r.notes, from, name) })).filter((r) => r.notes !== r.before);
+      if (!changed.length) break;
+      for (let i = 0; i < changed.length; i += 20) {
+        await Promise.all(changed.slice(i, i + 20).map((r) => supabaseAdmin.from("liaison_daily_work_logs").update({ notes: r.notes }).eq("id", r.id)));
+      }
+      if (from.toLowerCase() === name.toLowerCase()) break;
+    }
+  }
+  revalidatePath("/liaison", "layout");
+  return ok({ id });
+}
+
+export async function archiveLiaisonActivityCategory(id: string): Promise<Result<{ id: string }>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  if (!hasPerm(ctx, "LIAISON_MASTERS_DELETE")) return fail("Your role cannot archive masters.");
+  const { data: cur } = await supabaseAdmin.from("liaison_activity_categories").select("name, is_protected").eq("id", id).eq("is_deleted", false).maybeSingle();
+  if (!cur) return fail("This category was not found.");
+  if (cur.is_protected) return fail(`${cur.name} can't be archived, because the "On leave" tick boxes use it.`);
+  const { error } = await supabaseAdmin
+    .from("liaison_activity_categories")
+    .update({ is_deleted: true, is_active: false, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return fail(error.message);
+  revalidatePath("/liaison/masters");
   return ok({ id });
 }
 
@@ -3957,6 +4041,13 @@ export interface MultiActivityOptions {
   stages: { id: string; case_id: string; seq: number; name: string; status: string; is_closed: boolean }[];
   can_reopen_milestone?: boolean;
   can_reopen_stage?: boolean;
+  /** Active names from the Activity categories master, in its order. */
+  categories?: string[];
+  /** false until the database script for these two fields has been run: the form hides them. */
+  extras_ready?: boolean;
+  contacts?: { id: string; name: string; designation: string | null; authority: string }[];
+  departments?: { id: string; name: string }[];
+  can_add_contacts?: boolean;
 }
 
 export interface MultiActivityLineInput {
@@ -3970,12 +4061,63 @@ export interface MultiActivityLineInput {
   second_half?: string;
   full_day_category?: string;
   full_day?: string;
+  /** Left out = not changed. */
+  authority_contact_id?: string | null;
+  internal_department_ids?: string[];
+}
+
+/** People who may log an activity need the form's lists even when their role hides the Daily tracker page. */
+const canUseActivityForm = (ctx: DailyCtx) =>
+  hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW") || hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") || hasPerm(ctx, "LIAISON_TASK_CREATE");
+
+/** The authority person and departments to save, or the reason they can't be. `was` keeps an archived pick on an old activity. */
+async function activityExtrasPatch(
+  input: Pick<MultiActivityLineInput, "authority_contact_id" | "internal_department_ids">,
+  was: ActivityExtra = NO_ACTIVITY_EXTRA
+): Promise<{ error: string } | { patch: { authority_contact_id?: string | null; internal_department_ids?: string[] } }> {
+  const patch: { authority_contact_id?: string | null; internal_department_ids?: string[] } = {};
+  if (input.authority_contact_id !== undefined) {
+    const id = input.authority_contact_id || null;
+    if (id && id !== was.authority_contact_id) {
+      const { data } = UUID_RE.test(id)
+        ? await supabaseAdmin.from("liaison_authority_contacts").select("id").eq("id", id).eq("is_deleted", false).maybeSingle()
+        : { data: null };
+      if (!data) return { error: "The authority person is no longer in the master. Select another one." };
+    }
+    patch.authority_contact_id = id;
+  }
+  if (input.internal_department_ids !== undefined) {
+    const ids = Array.from(new Set((input.internal_department_ids || []).map(String)));
+    const added = ids.filter((id) => !was.internal_department_ids.includes(id));
+    if (added.length) {
+      const { data } = added.every((id) => UUID_RE.test(id))
+        ? await supabaseAdmin.from("departments").select("id").in("id", added).eq("is_deleted", false)
+        : { data: [] };
+      if ((data || []).length !== added.length) return { error: "An internal department is no longer in the list. Select the departments again." };
+    }
+    patch.internal_department_ids = ids;
+  }
+  return { patch };
+}
+
+/** The authority person and internal departments of one saved activity, for the form. */
+export async function getActivityExtrasForForm(rowId: string): Promise<Result<ActivityExtra>> {
+  const ctx = await loadDailyCtx();
+  if (!ctx) return fail("You do not have access to Liaison Tracker.");
+  const { data: log, error } = await supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select("id, project_id, authority_contact_id")
+    .eq("id", rowId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (error || !log || !inScope(ctx, String(log.project_id))) return fail("Activity log not found.");
+  return ok((await getActivityExtras([rowId])).get(rowId) || NO_ACTIVITY_EXTRA);
 }
 
 export async function getMultiActivityOptions(): Promise<Result<MultiActivityOptions>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
+  if (!canUseActivityForm(ctx)) return fail("Your role cannot view Daily Tracker.");
 
   let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
   let caseQ = supabaseAdmin
@@ -3989,7 +4131,13 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
     caseQ = caseQ.in("project_id", ids);
   }
 
-  const [pRes, cRes] = await Promise.all([projQ, caseQ]);
+  const [pRes, cRes, cats, contactRes, deptRes] = await Promise.all([
+    projQ,
+    caseQ,
+    getLiaisonActivityCategories(),
+    supabaseAdmin.from("liaison_authority_contacts").select("id, name, designation, authority:liaison_authorities(name)").eq("is_deleted", false).order("name"),
+    supabaseAdmin.from("departments").select("id, name").eq("is_deleted", false).order("name"),
+  ]);
   const caseRows = cRes.data || [];
   const caseIds = caseRows.map((c: any) => String(c.id));
   const sRes = caseIds.length
@@ -4001,6 +4149,16 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
     : { data: [] as any[] };
 
   return ok({
+    categories: cats.rows.filter((c) => c.is_active).map((c) => c.name),
+    extras_ready: cats.ready,
+    contacts: ((contactRes.data || []) as any[]).map((c) => ({
+      id: String(c.id),
+      name: String(c.name || ""),
+      designation: c.designation ? String(c.designation) : null,
+      authority: String((Array.isArray(c.authority) ? c.authority[0] : c.authority)?.name || ""),
+    })),
+    departments: (deptRes.data || []).map((d: any) => ({ id: String(d.id), name: String(d.name || "") })),
+    can_add_contacts: hasPerm(ctx, "LIAISON_MASTERS_CREATE") && hasPerm(ctx, "LIAISON_MASTERS_VIEW"),
     can_reopen_milestone: hasPerm(ctx, "LIAISON_CASE_EDIT"),
     can_reopen_stage: hasPerm(ctx, "LIAISON_STAGE_UPDATE"),
     projects: (pRes.data || []).map((p: any) => ({ id: String(p.id), name: String(p.name) })),
@@ -4092,7 +4250,7 @@ export async function getExistingActivitiesForDate(
 ): Promise<Result<ExistingDayActivityRef[]>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
+  if (!canUseActivityForm(ctx)) return fail("Your role cannot view Daily Tracker.");
   const targetDate = DATE_RE.test(activityDate || "") ? activityDate : todayIST();
   let q = supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -4172,6 +4330,8 @@ export async function updateDailyActivityStructured(
     second_half?: string;
     full_day_category?: string;
     full_day?: string;
+    authority_contact_id?: string | null;
+    internal_department_ids?: string[];
   }
 ): Promise<Result<{ id: string; status_notes: string[] }>> {
   const ctx = await loadDailyCtx();
@@ -4264,6 +4424,8 @@ export async function updateDailyActivityStructured(
 
   const nowIso = new Date().toISOString();
   const targetStatus = stageId || caseId ? String(input.status || "Open").trim() : "Open";
+  const extras = await activityExtrasPatch(input, (await getActivityExtras([rowId])).get(rowId));
+  if ("error" in extras) return fail(extras.error);
 
   const { error: updErr } = await supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -4281,6 +4443,7 @@ export async function updateDailyActivityStructured(
       completed_at: targetStatus === "Done" || targetStatus === "Completed" || targetStatus === "Closed" ? nowIso : null,
       updated_by: ctx.userId,
       updated_at: nowIso,
+      ...extras.patch,
     })
     .eq("id", rowId);
   if (updErr) return fail(updErr.message);
@@ -4445,6 +4608,9 @@ export async function saveMultiLineActivities(input: {
       fdNote: fd,
     });
 
+    const extras = await activityExtrasPatch(l);
+    if ("error" in extras) return fail(`Line #${i + 1}: ${extras.error}`);
+
     // Status applies strictly to Milestone or Stage — never standalone Activity status
     const targetStatus = l.stage_id || l.case_id ? String(l.status || "Open").trim() : "Open";
 
@@ -4468,6 +4634,7 @@ export async function saveMultiLineActivities(input: {
       approval_status: "Draft",
       created_by: ctx.userId,
       updated_by: ctx.userId,
+      ...extras.patch,
     });
 
     if (l.status && (l.stage_id || l.case_id)) {

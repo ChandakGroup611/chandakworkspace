@@ -138,6 +138,13 @@ export function formatSessionNotes(input: ParsedSessionNotes): {
   };
 }
 
+/** Puts a category's new name into the saved session labels, and changes nothing else in the note. */
+export function renameSessionCategory(notes: string | null | undefined, from: string, to: string): string {
+  return String(notes || "").replace(/\[(1st Half|2nd Half|Full Day)(\s*[·•-]\s*)([^\]]+)\]/gi, (all, session, sep, cat) =>
+    String(cat).trim().toLowerCase() === from.trim().toLowerCase() ? `[${session}${sep}${to}]` : all
+  );
+}
+
 export const LEAVE_SESSION_TEXT = {
   h1: "1st Half Leave",
   h2: "2nd Half Leave",

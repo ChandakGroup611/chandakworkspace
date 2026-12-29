@@ -22,15 +22,17 @@ import {
   MASTER_COLOR_HEX,
   PROJECT_STATUSES,
   masterColorBadgeVariant,
+  type LiaisonActivityCategory,
   type LiaisonTaskPriorityMaster,
   type LiaisonTaskStatusMaster,
   type MasterColorKey,
   type StatusCategory,
 } from "@/lib/liaison/constants";
 import { AppBadge } from "@/components/ui/AppBadge";
+import { ActivityCategoriesMaster } from "./ActivityCategoriesMaster";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
 
-type MastersTab = MasterKind | "statuses" | "priorities";
+type MastersTab = MasterKind | "statuses" | "priorities" | "activity_categories";
 const STATUS_CATEGORIES: StatusCategory[] = ["Open", "In progress", "Waiting", "On hold", "Done", "Dropped"];
 const MASTER_COLORS: { id: MasterColorKey; label: string }[] = [
   { id: "slate", label: "Slate" },
@@ -49,6 +51,7 @@ export function MastersClient({
   lookups,
   statuses = [],
   priorities = [],
+  activityCategories = null,
   canCreate,
   canEdit,
   canArchive,
@@ -57,6 +60,7 @@ export function MastersClient({
   lookups: LiaisonLookups;
   statuses?: LiaisonTaskStatusMaster[];
   priorities?: LiaisonTaskPriorityMaster[];
+  activityCategories?: LiaisonActivityCategory[] | null;
   canCreate: boolean;
   canEdit: boolean;
   canArchive: boolean;
@@ -92,8 +96,8 @@ export function MastersClient({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const t = new URLSearchParams(window.location.search).get("tab") as MastersTab | null;
-    if (t && (t in data || t === "statuses" || t === "priorities")) setTab(t);
-  }, [data]);
+    if (t && (t in data || t === "statuses" || t === "priorities" || (t === "activity_categories" && activityCategories))) setTab(t);
+  }, [data, activityCategories]);
 
   const selectTab = (k: MastersTab) => {
     setTab(k);
@@ -173,7 +177,7 @@ export function MastersClient({
       ],
     },
   };
-  const isCoreTab = tab !== "statuses" && tab !== "priorities";
+  const isCoreTab = tab !== "statuses" && tab !== "priorities" && tab !== "activity_categories";
   const activeCoreTab: MasterKind = isCoreTab ? tab : "projects";
   const cfg = CONFIG[activeCoreTab];
   const allRows = isCoreTab ? data[activeCoreTab] || [] : [];
@@ -347,8 +351,22 @@ export function MastersClient({
         >
           Priorities ({priorities.length})
         </button>
+        {activityCategories && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "activity_categories"}
+            onClick={() => selectTab("activity_categories")}
+            className={`min-h-10 shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-medium sm:min-h-9 ${tab === "activity_categories" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-subtle hover:bg-surface-hover"}`}
+          >
+            Activity categories ({activityCategories.length})
+          </button>
+        )}
       </div>
 
+      {tab === "activity_categories" ? (
+        <ActivityCategoriesMaster rows={activityCategories || []} canCreate={canCreate} canEdit={canEdit} canArchive={canArchive} />
+      ) : (
       <div className="rounded-xl border border-border bg-surface shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-3.5 py-2.5">
           <label className="relative min-w-0 flex-1 sm:max-w-xs">
@@ -512,7 +530,7 @@ export function MastersClient({
             ))}
           </ul>
         )}
-        {tab !== "statuses" && tab !== "priorities" && (
+        {isCoreTab && (
           rows.length === 0 ? (
           <EmptyState
             compact
@@ -600,6 +618,7 @@ export function MastersClient({
           )
         )}
       </div>
+      )}
 
       <Dialog open={spEditing !== null} onOpenChange={(o) => !o && setSpEditing(null)}>
         <DialogContent className="sm:max-w-lg">

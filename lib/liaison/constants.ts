@@ -13,6 +13,27 @@ export const TASK_TYPES = [
   "Other",
 ] as const;
 
+/** Used only when the Activity categories master cannot be read (29 Dec 2026). */
+export const ACTIVITY_CATEGORIES = [
+  "Authority visit",
+  "Phone follow-up",
+  "Email / letter",
+  "Internal meeting",
+  "Document submission",
+  "Leave",
+  "Other",
+] as const;
+/** The "On leave" tick boxes save this category, so it can't be renamed or archived. */
+export const LEAVE_CATEGORY = "Leave";
+
+export interface LiaisonActivityCategory {
+  id: string;
+  name: string;
+  sort_order: number;
+  is_protected: boolean;
+  is_active: boolean;
+}
+
 /** Liaison tasks were removed (28 Dec 2026). Stages no longer make tasks and no new task can be added. */
 export const LIAISON_TASKS_ENABLED = false;
 

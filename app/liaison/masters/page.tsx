@@ -6,7 +6,7 @@ import { ExportWorkbookButton } from "@/components/liaison/ExportWorkbookButton"
 import type { SheetSpec } from "@/components/liaison/excel";
 import { todayIST } from "@/lib/utils/date-utils";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonMaster, type MasterKind } from "@/lib/actions/liaison";
-import { listLiaisonPriorityMaster, listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
+import { listLiaisonActivityCategories, listLiaisonPriorityMaster, listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
 import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +16,12 @@ const KINDS: MasterKind[] = ["projects", "sub_projects", "authorities", "contact
 
 export default async function LiaisonMastersPage() {
   await requireLiaisonPage("LIAISON_MASTERS_VIEW");
-  const [ctx, lookups, statusesRes, prioritiesRes, ...lists] = await Promise.all([
+  const [ctx, lookups, statusesRes, prioritiesRes, categoriesRes, ...lists] = await Promise.all([
     getLiaisonContext(),
     getLiaisonLookups(),
     listLiaisonStatusMaster(),
     listLiaisonPriorityMaster(),
+    listLiaisonActivityCategories(),
     ...KINDS.map((k) => listLiaisonMaster(k)),
   ]);
   if (!ctx.success) return <ErrorState message={ctx.error} />;
@@ -36,6 +37,8 @@ export default async function LiaisonMastersPage() {
   const canExport = has("LIAISON_EXPORT");
   const statuses = statusesRes.success ? statusesRes.data : [];
   const priorities = prioritiesRes.success ? prioritiesRes.data : [];
+  // null until the database script for this master has been run: the tab stays hidden
+  const activityCategories = categoriesRes.success && categoriesRes.data.ready ? categoriesRes.data.rows : null;
 
   const str = (v: unknown): string | number => {
     if (v === null || v === undefined) return "";
@@ -60,6 +63,7 @@ export default async function LiaisonMastersPage() {
     masterSheet("Types", data.types),
     masterSheet("Statuses", statuses as unknown as Record<string, unknown>[]),
     masterSheet("Priorities", priorities as unknown as Record<string, unknown>[]),
+    ...(activityCategories ? [masterSheet("Activity categories", activityCategories as unknown as Record<string, unknown>[])] : []),
   ];
 
   return (
@@ -79,6 +83,7 @@ export default async function LiaisonMastersPage() {
         lookups={lookups.data}
         statuses={statuses}
         priorities={priorities}
+        activityCategories={activityCategories}
         canCreate={canCreate}
         canEdit={canEdit}
         canArchive={canArchive}
