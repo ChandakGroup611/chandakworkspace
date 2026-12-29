@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import zlib from "zlib";
+import { linkManagerFromMicrosoft, takeManager } from "@/lib/users/manager";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
@@ -1326,6 +1327,8 @@ export async function completeSamlSignInResponse(params: {
     existingManagerId: userRecord.manager_id,
   });
 
+  const newManagerId = takeManager(profileUpdates);
+
   // If matched by immutable Entra OID and user's verified email changed in Microsoft, sync safely when unique
   let effectiveUserEmail = String(userRecord.email || identity.email).trim();
   if (
@@ -1371,6 +1374,7 @@ export async function completeSamlSignInResponse(params: {
   }
 
   await supabaseAdmin.from("user_master").update(profileUpdates).eq("id", userRecord.id);
+  const linkedManagerId = await linkManagerFromMicrosoft(userRecord.id, newManagerId);
 
   // Best-effort app-only Microsoft Graph enrichment (non-blocking 2.5s budget)
   try {
@@ -1386,7 +1390,7 @@ export async function completeSamlSignInResponse(params: {
               microsoft_id: identity.objectIdentifier || userRecord.microsoft_id,
               department_id: resolvedDepartmentId || userRecord.department_id,
               designation_id: resolvedDesignationId || userRecord.designation_id,
-              manager_id: userRecord.manager_id,
+              manager_id: linkedManagerId || userRecord.manager_id,
             },
             tokenRes.token
           );

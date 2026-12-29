@@ -1,0 +1,99 @@
+/* Org structure. Everything uses the app's theme colours except the eight people colours, which stay
+   the same in every theme so a person is always recognised, with a lighter set for dark mode. */
+.root {
+  --p0: #1f7a6e;
+  --p1: #2a5bb8;
+  --p2: #b0306a;
+  --p3: #a4522a;
+  --p4: #6b6b1e;
+  --p5: #6a48b8;
+  --p6: #4a5f88;
+  --p7: #0f7490;
+  --tint: 14%;
+  /* The top person's card: the theme's brand colour, always dark enough for white text */
+  --top-bg: color-mix(in srgb, var(--accent-primary) 48%, #0a0f1c);
+  --top-muted: #d3daea;
+  --wire: color-mix(in srgb, var(--text-muted) 55%, var(--bg-surface));
+}
+:global([data-mode="dark"]) .root {
+  --p0: #6fd3c3;
+  --p1: #9bbcff;
+  --p2: #f59ac4;
+  --p3: #f3ad86;
+  --p4: #d6d67a;
+  --p5: #c3adff;
+  --p6: #b3c2e0;
+  --p7: #7fd4ea;
+  --tint: 22%;
+  --top-bg: color-mix(in srgb, var(--accent-primary) 26%, #0a0f1c);
+}
+
+.avatar {
+  color: var(--person);
+  background: color-mix(in srgb, var(--person) var(--tint), var(--bg-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--person) 30%, transparent);
+}
+
+.canvas {
+  background: var(--bg-surface) radial-gradient(var(--border-subtle) 1px, transparent 1px) 0 0 / 22px 22px;
+}
+.wire {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 1.6;
+}
+.wireOn {
+  stroke: var(--accent-primary);
+  stroke-width: 2.8;
+}
+
+.card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  box-shadow: var(--elevation-md);
+}
+.mini {
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  box-shadow: var(--elevation-sm);
+}
+.card:hover {
+  border-color: var(--border-active);
+}
+.selected,
+.selected:hover {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary), 0 0 0 6px color-mix(in srgb, var(--accent-primary) 18%, transparent), var(--elevation-md);
+}
+.top {
+  border-color: transparent;
+  background: var(--top-bg);
+  color: #fff;
+}
+.top .quiet {
+  color: var(--top-muted);
+}
+.top .name {
+  color: #fff;
+}
+.top .avatar {
+  color: #14203a;
+  background: #fff;
+}
+/* The whole card is one button; other buttons sit above it */
+.hit {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.hit:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}

@@ -900,7 +900,7 @@ export default function UserFormPage() {
                       <select
                         value={formManagerId}
                         onChange={(e) => setFormManagerId(e.target.value)}
-                        disabled={!isSuperAdmin}
+                        disabled={!isRealSuperAdmin}
                         className={`${inputStyle} appearance-none pr-9`}
                       >
                         <option value="">Select Level 1 manager…</option>
@@ -910,6 +910,7 @@ export default function UserFormPage() {
                       </select>
                       <ChevronDown className="absolute right-3 top-3.5 h-4 w-4 pointer-events-none text-muted" />
                     </div>
+                    {!isRealSuperAdmin && <p className="text-[11px] text-muted mt-1">Only the Super Admin can change managers.</p>}
                     {(msDirectoryProfile?.ms_manager_name || msDirectoryProfile?.ms_manager_email) && (
                       <p className="text-[11px] text-muted mt-1">
                         Synced from SAML:{" "}

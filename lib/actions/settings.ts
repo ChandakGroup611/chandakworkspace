@@ -188,16 +188,20 @@ export async function deleteSettingsEntity(tableName: string, id: string, hardDe
   return { success: true };
 }
 
-export async function updateMyProfile(payload: any) {
+/** What a person may change on their own profile. Their manager is not here: only the Super Admin sets it. */
+const MY_PROFILE_FIELDS = ["profile_photo", "department_id", "designation_id"] as const;
+
+export async function updateMyProfile(payload: Partial<Record<(typeof MY_PROFILE_FIELDS)[number], string | null>>) {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
 
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return { success: false, error: "Unauthenticated." };
+  const changes = Object.fromEntries(MY_PROFILE_FIELDS.filter((k) => payload?.[k] !== undefined).map((k) => [k, payload[k]]));
 
   const { error } = await supabase
     .from("user_master")
-    .update({ ...payload, updated_at: new Date().toISOString() })
+    .update({ ...changes, updated_at: new Date().toISOString() })
     .eq("id", user.id);
 
   if (error) return { success: false, error: error.message };
