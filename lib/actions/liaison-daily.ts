@@ -767,7 +767,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   const priorities = prioritiesRes.success ? prioritiesRes.data : [];
 
   const none = ["00000000-0000-0000-0000-000000000000"];
-  const [{ data: subRows }, { data: rawLogs }, { data: activeTasks }, { data: pendingExts }] = await Promise.all([
+  const [{ data: subRows }, { data: rawLogs }, { data: pendingExts }] = await Promise.all([
     supabaseAdmin.from("liaison_sub_projects").select("id, project_id, name").eq("is_deleted", false).in("project_id", projectIds.length ? projectIds : none).order("name"),
     supabaseAdmin
       .from("liaison_daily_work_logs")
@@ -778,22 +778,6 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       .eq("log_date", selectedDate)
       .in("project_id", projectIds.length ? projectIds : none)
       .order("created_at", { ascending: false }),
-    // Also surface open tasks scheduled on selectedDate that don't have a manual log entry yet (zero double work)
-    supabaseAdmin
-      .from("liaison_tasks")
-      .select(
-        "id, task_no, title, task_type, status, status_id, priority, priority_id, project_id, sub_project_id, case_id, stage_id, owner_id, co_owner_ids, created_by, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, owner:user_master!liaison_tasks_owner_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no, title), stage:liaison_case_stages!liaison_tasks_stage_id_fkey(seq, name)"
-      )
-      .eq("is_deleted", false)
-      .is("parent_task_id", null)
-      .in("project_id", projectIds.length ? projectIds : none)
-      // Only tasks that can matter on selectedDate, so old finished work never pushes live tasks past the row limit:
-      // started by then (or finished), not finished before that day, and (except today, which also shows overdue) not due before it.
-      .or(`start_date.lte.${selectedDate},start_date.is.null,completed_at.not.is.null`)
-      .or(`completed_at.is.null,completed_at.gte.${selectedDate}T00:00:00+05:30`)
-      .or(selectedDate === today ? "due_date.not.is.null,due_date.is.null" : `due_date.gte.${selectedDate},completed_at.not.is.null`)
-      .order("due_date", { ascending: true })
-      .limit(2000),
     supabaseAdmin
       .from("liaison_approval_requests")
       .select("task_id")
@@ -808,12 +792,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   const pendingExtTaskIds = new Set((pendingExts || []).map((r) => String(r.task_id)).filter(Boolean));
 
   // Sub-task counts across visible parent tasks
-  const parentTaskIds = Array.from(
-    new Set([
-      ...((rawLogs || []).map((l) => l.task_id).filter(Boolean) as string[]),
-      ...((activeTasks || []).map((t) => String(t.id))),
-    ])
-  );
+  const parentTaskIds = Array.from(new Set((rawLogs || []).map((l) => l.task_id).filter(Boolean) as string[]));
   const { data: childSubtasks } = parentTaskIds.length
     ? await supabaseAdmin
         .from("liaison_tasks")
@@ -834,23 +813,18 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
   const origins = await loadTaskOrigins(
     parentTaskIds,
-    new Map([
-      ...((rawLogs || []).filter((l) => l.task_id).map((l) => [String(l.task_id), l.stage_id ? String(l.stage_id) : null] as [string, string | null])),
-      ...((activeTasks || []).map((t) => [String(t.id), t.stage_id ? String(t.stage_id) : null] as [string, string | null])),
-    ])
+    new Map((rawLogs || []).filter((l) => l.task_id).map((l) => [String(l.task_id), l.stage_id ? String(l.stage_id) : null] as [string, string | null]))
   );
   const canEditAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const canEditDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
-  const canEditTaskPerm = hasPerm(ctx, "LIAISON_TASK_EDIT");
   const canDeleteAny = hasPerm(ctx, "LIAISON_CASE_DELETE") || hasPerm(ctx, "LIAISON_MANAGE");
   const canDeleteDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_DELETE");
 
-  const loggedTaskIds = new Set<string>();
+  // Only activities someone logged for this day (29 Dec 2026). Open tasks and stages are not listed: people log work on them with Log activity.
   const rows: LiaisonDailyWorkRow[] = [];
 
   for (const r of (rawLogs || []) as Record<string, unknown>[]) {
     const tid = r.task_id ? String(r.task_id) : null;
-    if (tid) loggedTaskIds.add(tid);
 
     const linkedTask = one<Record<string, unknown>>(r.task as Record<string, unknown> | Record<string, unknown>[] | null);
     const effStatus = String((linkedTask?.status as string) || r.status || "Open");
@@ -935,97 +909,6 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       can_edit: canEditDaily && (canEditAny || ownerId === ctx.userId || r.created_by === ctx.userId) && (!isSignOffLocked(r.approval_status) || hasPerm(ctx, "LIAISON_MANAGE")),
       can_delete: canDeleteDaily && (canDeleteAny || ownerId === ctx.userId || r.created_by === ctx.userId) && (!isSignOffLocked(r.approval_status) || hasPerm(ctx, "LIAISON_MANAGE")),
       has_pending_extension: tid ? pendingExtTaskIds.has(tid) : false,
-    });
-  }
-
-  // Surface active Liaison tasks active across selectedDate (or overdue on today) so milestone tasks connect automatically
-  for (const t of (activeTasks || []) as Record<string, unknown>[]) {
-    const tid = String(t.id);
-    if (loggedTaskIds.has(tid)) continue;
-
-    const stStr = String(t.status || "Open");
-    const stMeta = (t.status_id ? statusById.get(String(t.status_id)) : null) || statusByName.get(stStr.toLowerCase());
-    const prMeta = (t.priority_id ? prioById.get(String(t.priority_id)) : null) || prioByName.get(String(t.priority || "Medium").toLowerCase());
-    const isDone = stMeta?.category === "Done" || stStr === "Done";
-
-    const startStr = String(t.start_date || t.due_date);
-    const dueStr = String(t.due_date);
-    const compDate = t.completed_at ? String(t.completed_at).slice(0, 10) : null;
-
-    const isRelevantOnDate = isDone
-      ? compDate === selectedDate
-      : (startStr <= selectedDate && dueStr >= selectedDate) || (selectedDate === today && dueStr < today);
-    if (!isRelevantOnDate) continue;
-
-    const ownerId = String(t.owner_id);
-    const coOwners = Array.isArray(t.co_owner_ids) ? (t.co_owner_ids as string[]) : [];
-    const sla = computeDateSla({
-      startDate: startStr,
-      dueDate: dueStr,
-      originalEndDate: t.original_end_date ? String(t.original_end_date) : null,
-      extendedDays: Number(t.extended_days || 0),
-      completedDate: compDate,
-      isDone,
-      today,
-    });
-    const subStats = subCountMap.get(tid) || { total: 0, done: 0 };
-    const uObj = one(t.owner as { full_name?: string } | null);
-    const pObj = one(t.project as { name?: string } | null);
-    const spObj = one(t.sub_project as { name?: string } | null);
-    const kObj = one(t.kase as { case_no?: string; title?: string } | null);
-    const sgObj = one(t.stage as { seq?: number; name?: string } | null);
-
-    rows.push({
-      id: `task:${tid}`,
-      origin: origins.get(tid) || "task",
-      log_no: Number(t.task_no || 0),
-      log_date: selectedDate,
-      user_id: ownerId,
-      user_name: uObj?.full_name || "—",
-      project_id: String(t.project_id),
-      project_name: pObj?.name || "—",
-      sub_project_id: t.sub_project_id ? String(t.sub_project_id) : null,
-      sub_project_name: spObj?.name || null,
-      task_id: tid,
-      task_no: Number(t.task_no),
-      case_id: t.case_id ? String(t.case_id) : null,
-      case_no: kObj?.case_no || null,
-      case_title: kObj?.title || null,
-      stage_id: t.stage_id ? String(t.stage_id) : null,
-      stage_seq: sgObj?.seq !== undefined ? Number(sgObj.seq) : null,
-      stage_name: sgObj?.name || null,
-      activity_title: String(t.title),
-      activity_type: String(t.task_type || "Other"),
-      status: stMeta?.name || stStr,
-      status_id: stMeta?.id || (t.status_id ? String(t.status_id) : null),
-      status_color: stMeta?.color || "slate",
-      status_category: stMeta?.category || "Open",
-      priority: prMeta?.name || String(t.priority || "Medium"),
-      priority_id: prMeta?.id || (t.priority_id ? String(t.priority_id) : null),
-      priority_color: prMeta?.color || "amber",
-      start_date: startStr,
-      due_date: dueStr,
-      original_start_date: t.original_start_date ? String(t.original_start_date) : null,
-      original_end_date: t.original_end_date ? String(t.original_end_date) : null,
-      extended_start_date: t.extended_start_date ? String(t.extended_start_date) : null,
-      extended_end_date: t.extended_end_date ? String(t.extended_end_date) : null,
-      extended_days: Number(t.extended_days || 0),
-      extension_count: Number(t.extension_count || 0),
-      completed_at: compDate,
-      // Not logged yet, so there is nothing to sign off (the task's own approval is a different thing).
-      approval_status: "Draft",
-      approval_request_id: null,
-      notes: null,
-      first_half_log: null,
-      second_half_log: null,
-      subtask_count: subStats.total,
-      subtask_done_count: subStats.done,
-      sla_label: sla.label,
-      tat_days: sla.tatDays,
-      plan_days: sla.planDays,
-      can_edit: (canEditDaily || canEditTaskPerm) && (canEditAny || ownerId === ctx.userId || t.created_by === ctx.userId || coOwners.includes(ctx.userId)),
-      can_delete: false,
-      has_pending_extension: pendingExtTaskIds.has(tid),
     });
   }
 

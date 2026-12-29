@@ -12,7 +12,7 @@ export const metadata = { title: "Daily work tracker · Liaison · Chandak Works
 export default async function LiaisonDailyTrackerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; q?: string; projectId?: string; ownerId?: string; status?: string; priority?: string; sla?: string; entry?: string; kind?: string; link?: string }>;
+  searchParams: Promise<{ date?: string; q?: string; projectId?: string; ownerId?: string; status?: string; priority?: string; sla?: string; kind?: string; link?: string }>;
 }) {
   await requireLiaisonPage("LIAISON_DAILY_TRACKER_VIEW");
   const sp = await searchParams;
@@ -29,7 +29,7 @@ export default async function LiaisonDailyTrackerPage({
       />
       <DailyTrackerClient
         data={res.data}
-        initial={{ q: sp.q, projectId: sp.projectId, ownerId: sp.ownerId, statusId: sp.status, priorityId: sp.priority, sla: sp.sla, entry: sp.entry, kind: sp.kind, link: sp.link }}
+        initial={{ q: sp.q, projectId: sp.projectId, ownerId: sp.ownerId, statusId: sp.status, priorityId: sp.priority, sla: sp.sla, kind: sp.kind, link: sp.link }}
         canExport={canExport}
       />
     </div>
