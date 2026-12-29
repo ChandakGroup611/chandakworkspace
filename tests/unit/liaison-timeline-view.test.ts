@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extensionOf, finishedNote, inPeriod, periodFromParam, periodLabel, periodRange, periodToParam, shiftPeriod, timelineProjects, type Period } from "../../lib/liaison/timeline-view";
+import { extensionOf, finishedNote, inPeriod, periodFromParam, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period } from "../../lib/liaison/timeline-view";
 
 const today = "2026-12-29";
 const dec: Period = { kind: "month", day: today };
@@ -15,11 +15,10 @@ test("month and week periods, and the steps before and after them", () => {
   assert.deepEqual(periodRange(shiftPeriod({ kind: "week", day: today }, -1)), { from: "2026-12-21", to: "2026-12-27" });
 });
 
-test("the period survives the address, and a broken one falls back to this month", () => {
-  for (const p of [dec, { kind: "month", day: "2027-03-01" }, { kind: "week", day: "2026-12-28" }, { kind: "all", day: today }] as Period[]) {
-    assert.deepEqual(periodRange(periodFromParam(periodToParam(p, today), today)), periodRange(p));
-  }
-  assert.equal(periodToParam(dec, today), "");
+test("the period is read from the address, and a broken one falls back to this month", () => {
+  assert.deepEqual(periodFromParam("2027-03", today), { kind: "month", day: "2027-03-01" });
+  assert.deepEqual(periodFromParam("w2026-12-28", today), { kind: "week", day: "2026-12-28" });
+  assert.deepEqual(periodFromParam("all", today), { kind: "all", day: today });
   for (const bad of ["2026-13", "w2026-02-31", "x", ""]) assert.deepEqual(periodFromParam(bad, today), dec);
 });
 

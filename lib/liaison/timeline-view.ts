@@ -42,13 +42,7 @@ export function periodLabel(p: Period): string {
   return `${MONTHS[Number(p.day.slice(5, 7)) - 1]} ${p.day.slice(0, 4)}`;
 }
 
-/** For the address: "all", "2026-12" or "w2026-12-28"; empty for the current month, which is the default. */
-export function periodToParam(p: Period, today: string): string {
-  if (p.kind === "all") return "all";
-  if (p.kind === "week") return `w${periodRange(p)!.from}`;
-  return p.day.slice(0, 7) === today.slice(0, 7) ? "" : p.day.slice(0, 7);
-}
-
+/** From the address: "all", "2026-12" or "w2026-12-28"; anything else is the current month. */
 export function periodFromParam(raw: string | null | undefined, today: string): Period {
   const v = String(raw || "");
   const real = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;

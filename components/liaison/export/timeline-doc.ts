@@ -2,7 +2,7 @@ import type { CaseTimelineData } from "@/lib/actions/liaison";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { escalatedLabel, type EscalationMarks } from "@/lib/liaison/escalation-rules";
 import { APP_THEME as T, APP_TONES, safeFileName, type ExportCell, type ExportDoc, type ExportSection, type ExportText } from "@/lib/liaison/export/doc";
-import { daysAdded, extensionOf, finishedNote, inPeriod, monthTicks, periodLabel, periodRange, type Period } from "@/lib/liaison/timeline-view";
+import { daysAdded, extensionOf, finishedNote, monthTicks } from "@/lib/liaison/timeline-view";
 import { formatTenantDate } from "@/lib/utils/date-utils";
 import { statusFill } from "../statusColors";
 
@@ -62,7 +62,6 @@ export function timelineDoc(v: {
   timelines: CaseTimelineData[];
   project: string;
   today: string;
-  period: Period;
   showClosed: boolean;
   allStages: boolean;
   escalations?: EscalationMarks;
@@ -70,7 +69,6 @@ export function timelineDoc(v: {
   compare: { from: string; to: string; rows: CompareRow[] } | null;
 }): ExportDoc {
   const seen = new Map<string, string>();
-  const range = periodRange(v.period);
   const asked = (id: string) => (v.escalations?.[id]?.length ? escalatedLabel(v.escalations[id]) : "");
 
   const stageRow = (t: CaseTimelineData, s: Stage, nested: boolean): Row => ({
@@ -88,8 +86,7 @@ export function timelineDoc(v: {
     escalated: asked(s.id),
     stage: nested,
   });
-  const stagesOf = (t: CaseTimelineData) =>
-    t.stages.filter((s) => (v.showClosed || !closedStage(s.status)) && inPeriod({ start: s.planned_start, end: s.planned_end, closed: closedStage(s.status), completedOn: s.actual_end }, v.period, v.today));
+  const stagesOf = (t: CaseTimelineData) => t.stages.filter((s) => v.showClosed || !closedStage(s.status));
 
   const groups = v.timelines.map((t): Row[] => {
     if (v.view === "stages") return stagesOf(t).map((s) => stageRow(t, s, false));
@@ -121,8 +118,8 @@ export function timelineDoc(v: {
   const rows = groups.flat();
 
   const dates = rows.flatMap((r) => (r.start && r.end ? [r.start.slice(0, 10), r.end.slice(0, 10)] : [])).sort();
-  const min = range?.from || dates[0] || v.today;
-  const max = range?.to || dates[dates.length - 1] || v.today;
+  const min = dates[0] || v.today;
+  const max = dates[dates.length - 1] || v.today;
   const span = days(min, max) + 1;
   const bar = (r: Row): ExportCell => {
     if (!r.start || !r.end || r.end < min || r.start > max) return { bars: [], thin: r.stage };
@@ -167,7 +164,7 @@ export function timelineDoc(v: {
       ],
     })),
     note: rows.some((r) => r.ext) ? "Amber is the time added by an extension" : undefined,
-    empty: `No ${noun}s in these dates.`,
+    empty: `No ${noun}s to show.`,
   };
 
   const dated = (v.compare?.rows || []).filter((r) => r.baseStart && r.baseEnd && r.curEnd);
@@ -197,7 +194,7 @@ export function timelineDoc(v: {
   return {
     fileName: safeFileName([v.view === "stages" ? "stage-timeline" : "milestone-timeline", v.project, one?.case_no || "", v.today]),
     title: one ? `Stage timeline: ${one.title}` : `Milestone timeline: ${v.project}`,
-    lines: [one ? `${one.case_no}, ${v.project}` : "", v.period.kind === "all" ? "All dates" : periodLabel(v.period), `${count} ${noun}${count === 1 ? "" : "s"}`, ...v.filters].filter(Boolean),
+    lines: [one ? `${one.case_no}, ${v.project}` : "", `${count} ${noun}${count === 1 ? "" : "s"}`, ...v.filters].filter(Boolean),
     footer: `Liaison Tracker, data as of ${d(v.today)}`,
     cards: [],
     sections,
