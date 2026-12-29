@@ -160,3 +160,46 @@ export function formatSessionCell(cat: string, note: string): string {
   const c = cat.trim();
   return c ? `${c} · ${n}` : n;
 }
+
+export interface ActivitySessions {
+  h1_kind: string | null;
+  h1_note: string | null;
+  h2_kind: string | null;
+  h2_note: string | null;
+  fd_kind: string | null;
+  fd_note: string | null;
+}
+
+/**
+ * One saved activity as 1st half, 2nd half and full day, each with the category it was saved with.
+ * A full-day entry stores its note in both half columns, so an older row without a session label
+ * and with the same note in both halves is a full day.
+ */
+export function splitActivitySessions(row: {
+  notes?: string | null;
+  first_half_log?: string | null;
+  second_half_log?: string | null;
+  activity_type?: string | null;
+  activity_title?: string | null;
+}): ActivitySessions {
+  const p = parseSessionNotes(row.notes, row.first_half_log, row.second_half_log, row.activity_type);
+  const labelled = /\[\s*(1st half|2nd half|full day)|(1st half|2nd half|full day)\s*:/i.test(String(row.notes || ""));
+  if (!labelled && p.h1Note && p.h1Note === p.h2Note) {
+    p.fdNote = p.h1Note;
+    p.fdCat = p.h1Cat;
+    p.h1Note = p.h1Cat = p.h2Note = p.h2Cat = "";
+  }
+  if (!p.h1Note && !p.h2Note && !p.fdNote && !p.h1Cat && !p.h2Cat && !p.fdCat) {
+    p.fdNote = String(row.activity_title || "").trim();
+    p.fdCat = p.fdNote ? String(row.activity_type || "") : "";
+  }
+  const kind = (cat: string, note: string) => cat || (note && row.activity_type) || null;
+  return {
+    h1_kind: kind(p.h1Cat, p.h1Note),
+    h1_note: p.h1Note || null,
+    h2_kind: kind(p.h2Cat, p.h2Note),
+    h2_note: p.h2Note || null,
+    fd_kind: kind(p.fdCat, p.fdNote),
+    fd_note: p.fdNote || null,
+  };
+}

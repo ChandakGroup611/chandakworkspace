@@ -54,6 +54,8 @@ import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-s
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
 import { formatSessionNotes, parseSessionNotes } from "@/lib/liaison/session-notes";
+import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
+import { loadParents } from "@/lib/liaison/parents";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -345,6 +347,10 @@ export async function saveLiaisonStatusMaster(
       await Promise.all([
         supabaseAdmin.from("liaison_tasks").update({ status: name }).eq("status_id", id),
         supabaseAdmin.from("liaison_daily_work_logs").update({ status: name }).eq("status_id", id),
+        // Milestones, stages and activities keep the status by name, so they follow a rename too.
+        supabaseAdmin.from("liaison_daily_work_logs").update({ status: name }).eq("status", String(existing.name)),
+        supabaseAdmin.from("liaison_cases").update({ status: name }).eq("status", String(existing.name)),
+        supabaseAdmin.from("liaison_case_stages").update({ status: name }).eq("status", String(existing.name)),
       ]);
     }
     revalidatePath("/liaison");
@@ -2217,19 +2223,10 @@ export async function decideWorkflowApprovalRequest(
           .select("id, seq, status, planned_start, planned_end, duration_days, depends_on_stage_ids, task_id")
           .eq("case_id", targetCaseId)
           .order("seq"),
-        supabaseAdmin.from("liaison_cases").select("parent_case_id, start_date, end_date, target_date").eq("id", targetCaseId).maybeSingle(),
+        supabaseAdmin.from("liaison_cases").select("parent_case_id, parent_case_ids, start_date, end_date, target_date").eq("id", targetCaseId).maybeSingle(),
       ]);
 
-      let parentFloorEnd: string | null = null;
-      if ((caseRow as { parent_case_id?: string | null } | null)?.parent_case_id) {
-        const { data: parentRow } = await supabaseAdmin
-          .from("liaison_cases")
-          .select("end_date, target_date")
-          .eq("id", String((caseRow as { parent_case_id: string }).parent_case_id))
-          .eq("is_deleted", false)
-          .maybeSingle();
-        parentFloorEnd = (parentRow?.end_date || parentRow?.target_date || null) as string | null;
-      }
+      const parentMin = caseRow ? (await loadParents(caseRow)).latest?.min_start || null : null;
 
       const { stages: cascaded, changedKeys } = cascadeStageSchedules(
         (allStages || []).map((st) => ({
@@ -2256,7 +2253,7 @@ export async function decideWorkflowApprovalRequest(
       const nextCasePatch: Record<string, unknown> = { updated_at: nowIso };
       if (env.minStageStart && (!caseRow?.start_date || env.minStageStart < caseRow.start_date)) {
         nextCasePatch.start_date =
-          parentFloorEnd && env.minStageStart < parentFloorEnd ? parentFloorEnd : env.minStageStart;
+          parentMin && env.minStageStart < parentMin ? parentMin : env.minStageStart;
       }
       if (env.maxStageEnd && (!caseRow?.end_date || env.maxStageEnd > caseRow.end_date)) {
         nextCasePatch.end_date = env.maxStageEnd;
@@ -3918,6 +3915,8 @@ export async function saveQuickTwoModeActivity(input: {
   const targetProjectId = input.project_id || null;
   if (!targetProjectId) return fail("Choose a project for this general activity.");
   if (!inScope(ctx, targetProjectId)) return fail("You do not have access to this project.");
+  const targetErr = await activityTargetError(targetProjectId, input.case_id, input.stage_id);
+  if (targetErr) return fail(targetErr);
 
   const { data: inserted, error: insErr } = await supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -4030,58 +4029,45 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
   });
 }
 
+/** The active "work has started" status from the status master, for reopened milestones and stages. */
+async function startedStatusName(): Promise<string> {
+  const list = await getLiaisonMasterStatuses();
+  return (
+    list.find((m) => m.name.toLowerCase() === "in progress") ||
+    list.find((m) => m.category === "In progress") ||
+    list.find((m) => m.category !== "Done" && m.category !== "Dropped") ||
+    list[0]
+  )?.name || "In progress";
+}
+
 export async function reopenLiaisonMilestoneForActivity(caseId: string): Promise<Result<{ id: string; status: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_CASE_EDIT")) return fail("Your role cannot reopen milestones.");
-  const { data: row } = await supabaseAdmin
-    .from("liaison_cases")
-    .select("id, project_id, status")
-    .eq("id", caseId)
-    .eq("is_deleted", false)
-    .maybeSingle();
-  if (!row) return fail("Milestone not found.");
-  if (!inScope(ctx, String(row.project_id))) return fail("You do not have access to this project.");
-
-  const { error } = await supabaseAdmin
-    .from("liaison_cases")
-    .update({ status: "Open", updated_at: new Date().toISOString() })
-    .eq("id", caseId);
-  if (error) return fail(error.message);
+  const status = await startedStatusName();
+  const { updateLiaisonCaseStatus } = await import("@/lib/actions/liaison");
+  const res = await updateLiaisonCaseStatus(caseId, status, "Reopened to log an activity");
+  if (!res.success) return res;
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
-  return ok({ id: String(caseId), status: "Open" });
+  return ok({ id: String(caseId), status });
 }
 
 export async function reopenLiaisonStageForActivity(stageId: string): Promise<Result<{ id: string; status: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_STAGE_UPDATE")) return fail("Your role cannot reopen stages.");
-  const { data: stage } = await supabaseAdmin
-    .from("liaison_case_stages")
-    .select("id, case_id")
-    .eq("id", stageId)
-    .maybeSingle();
-  if (!stage) return fail("Stage not found.");
-  const { data: cs } = await supabaseAdmin
-    .from("liaison_cases")
-    .select("id, project_id")
-    .eq("id", stage.case_id)
-    .maybeSingle();
-  if (!cs || !inScope(ctx, String(cs.project_id))) return fail("You do not have access to this project.");
-
-  const { error } = await supabaseAdmin
-    .from("liaison_case_stages")
-    .update({ status: "In progress" })
-    .eq("id", stageId);
-  if (error) return fail(error.message);
+  const status = await startedStatusName();
+  const { updateLiaisonStage } = await import("@/lib/actions/liaison");
+  const res = await updateLiaisonStage(stageId, { status });
+  if (!res.success) return res;
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
-  return ok({ id: String(stageId), status: "In progress" });
+  return ok({ id: String(stageId), status });
 }
 
 export interface ExistingDayActivityRef {
@@ -4187,13 +4173,13 @@ export async function updateDailyActivityStructured(
     full_day_category?: string;
     full_day?: string;
   }
-): Promise<Result<{ id: string }>> {
+): Promise<Result<{ id: string; status_notes: string[] }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
-    .select("id, project_id, case_id, stage_id, user_id, created_by, approval_status, log_date")
+    .select("id, project_id, case_id, stage_id, user_id, created_by, approval_status, log_date, status")
     .eq("id", rowId)
     .eq("is_deleted", false)
     .maybeSingle();
@@ -4220,6 +4206,8 @@ export async function updateDailyActivityStructured(
   const logDate = DATE_RE.test(input.activity_date || "") ? input.activity_date : String(log.log_date);
   const caseId = input.case_id || null;
   const stageId = input.stage_id || null;
+  const targetErr = await activityTargetError(input.project_id, caseId, stageId);
+  if (targetErr) return fail(targetErr);
 
   const formatted = formatSessionNotes({
     h1Cat: input.first_half_category || "",
@@ -4297,27 +4285,21 @@ export async function updateDailyActivityStructured(
     .eq("id", rowId);
   if (updErr) return fail(updErr.message);
 
-  // Sync status strictly to Stage or Milestone
-  if (stageId && input.status) {
-    const { error: sErr } = await supabaseAdmin
-      .from("liaison_case_stages")
-      .update({ status: input.status })
-      .eq("id", stageId);
-    if (sErr) return fail(`Activity updated, but stage status sync failed: ${sErr.message}`);
-  } else if (caseId && input.status) {
-    const { error: cErr } = await supabaseAdmin
-      .from("liaison_cases")
-      .update({ status: input.status, updated_at: nowIso })
-      .eq("id", caseId);
-    if (cErr) return fail(`Activity updated, but milestone status sync failed: ${cErr.message}`);
-  }
+  // The milestone or stage follows only when this edit really changed the status, or moved the
+  // activity to another milestone or stage. Correcting the text of an old activity changes nothing else.
+  const sameTarget = (log.case_id || null) === caseId && (log.stage_id || null) === stageId;
+  const changes: ActivityStatusChange[] =
+    input.status && (caseId || stageId) && !(sameTarget && input.status === log.status)
+      ? [{ project_id: input.project_id, case_id: caseId, stage_id: stageId, status: input.status, log_date: logDate, note: formatted.summaryText }]
+      : [];
+  const sync = await syncActivityStatuses(changes);
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
   revalidatePath("/liaison/performance");
   revalidatePath("/liaison/reports");
-  return ok({ id: rowId });
+  return ok({ id: rowId, status_notes: sync.notes });
 }
 
 interface ActivityStatusChange {
@@ -4325,46 +4307,64 @@ interface ActivityStatusChange {
   case_id: string | null;
   stage_id: string | null;
   status: string;
+  log_date: string;
+  note: string;
+}
+
+/** An activity's milestone must be in its project, and its stage in that milestone. */
+async function activityTargetError(projectId: string, caseId?: string | null, stageId?: string | null): Promise<string | null> {
+  if (!caseId) return stageId ? "Select the milestone of this stage." : null;
+  const { data: cs } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
+  if (!cs || String(cs.project_id) !== projectId) return "The selected milestone is not in this project. Select it again.";
+  if (!stageId) return null;
+  const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("case_id").eq("id", stageId).maybeSingle();
+  if (!st || String(st.case_id) !== caseId) return "The selected stage is not in this milestone. Select it again.";
+  return null;
 }
 
 /**
- * Copies the status picked on an activity to its stage or milestone, with the same permissions as
- * changing it on the milestone page: stages need "Update milestone stages"; milestones need "Edit
- * milestones", and closing one also needs "Approve". The activity keeps its own status either way.
- * Returns how many changes the person's role did not allow.
+ * Copies the status picked on an activity to its stage or milestone through the same actions as the
+ * milestone page, so permissions, approval, stage order, actual dates and history all apply. The
+ * activity keeps its own status either way. An activity older than the latest one on that stage or
+ * milestone changes nothing. Returns, in words, every status that was not changed.
  */
-async function syncActivityStatuses(ctx: DailyCtx, changes: ActivityStatusChange[]): Promise<{ skipped: number; error: string | null }> {
-  let skipped = 0;
+async function syncActivityStatuses(changes: ActivityStatusChange[]): Promise<{ notes: string[] }> {
+  const notes: string[] = [];
+  if (!changes.length) return { notes };
+  const { updateLiaisonStage, updateLiaisonCaseStatus } = await import("@/lib/actions/liaison");
   for (const u of changes) {
-    if (u.stage_id) {
-      const { data: st } = await supabaseAdmin.from("liaison_case_stages").select("id, status, case_id").eq("id", u.stage_id).maybeSingle();
-      if (!st || st.status === u.status) continue;
-      const { data: cs } = await supabaseAdmin.from("liaison_cases").select("project_id").eq("id", st.case_id).maybeSingle();
-      if (!cs || String(cs.project_id) !== u.project_id || !hasPerm(ctx, "LIAISON_STAGE_UPDATE")) {
-        skipped += 1;
-        continue;
-      }
-      const { error } = await supabaseAdmin.from("liaison_case_stages").update({ status: u.status }).eq("id", u.stage_id);
-      if (error) return { skipped, error: error.message };
-    } else if (u.case_id) {
-      const { data: cs } = await supabaseAdmin.from("liaison_cases").select("project_id, status").eq("id", u.case_id).maybeSingle();
-      if (!cs || cs.status === u.status) continue;
-      const allowed = hasPerm(ctx, "LIAISON_CASE_EDIT") && (!isClosedCaseStatus(u.status) || hasPerm(ctx, "LIAISON_APPROVE"));
-      if (String(cs.project_id) !== u.project_id || !allowed) {
-        skipped += 1;
-        continue;
-      }
-      const { error } = await supabaseAdmin.from("liaison_cases").update({ status: u.status, updated_at: new Date().toISOString() }).eq("id", u.case_id);
-      if (error) return { skipped, error: error.message };
+    const what = u.stage_id ? "Stage" : "Milestone";
+    const { data: cur } = u.stage_id
+      ? await supabaseAdmin.from("liaison_case_stages").select("status").eq("id", u.stage_id).maybeSingle()
+      : await supabaseAdmin.from("liaison_cases").select("status").eq("id", String(u.case_id)).maybeSingle();
+    if (!cur || cur.status === u.status) continue;
+
+    let newerQ = supabaseAdmin
+      .from("liaison_daily_work_logs")
+      .select("id")
+      .eq("case_id", String(u.case_id))
+      .eq("is_deleted", false)
+      .gt("log_date", u.log_date)
+      .limit(1);
+    newerQ = u.stage_id ? newerQ.eq("stage_id", u.stage_id) : newerQ.is("stage_id", null);
+    const { data: newer } = await newerQ;
+    if (newer?.length) {
+      notes.push(`${what} status stays ${cur.status}, because a newer activity is already logged.`);
+      continue;
     }
+
+    const res = u.stage_id
+      ? await updateLiaisonStage(u.stage_id, { status: u.status })
+      : await updateLiaisonCaseStatus(String(u.case_id), u.status, `Activity of ${formatTenantDate(u.log_date)}: ${u.note}`);
+    if (!res.success) notes.push(`${what} status stays ${cur.status}. ${res.error}`);
   }
-  return { skipped, error: null };
+  return { notes: Array.from(new Set(notes)) };
 }
 
 export async function saveMultiLineActivities(input: {
   activity_date: string;
   lines: MultiActivityLineInput[];
-}): Promise<Result<{ saved: number; status_skipped: number }>> {
+}): Promise<Result<{ saved: number; status_notes: string[] }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) return fail("Your role cannot log daily activities.");
@@ -4393,6 +4393,8 @@ export async function saveMultiLineActivities(input: {
     const l = input.lines[i];
     if (!l.project_id) return fail(`Line #${i + 1}: Select a project.`);
     if (!inScope(ctx, l.project_id)) return fail(`Line #${i + 1}: You do not have access to this project.`);
+    const targetErr = await activityTargetError(l.project_id, l.case_id, l.stage_id);
+    if (targetErr) return fail(`Line #${i + 1}: ${targetErr}`);
 
     const h1 = String(l.first_half || "").trim();
     const h2 = String(l.second_half || "").trim();
@@ -4469,23 +4471,22 @@ export async function saveMultiLineActivities(input: {
     });
 
     if (l.status && (l.stage_id || l.case_id)) {
-      statusChanges.push({ project_id: l.project_id, case_id: l.case_id || null, stage_id: l.stage_id || null, status: l.status });
+      statusChanges.push({ project_id: l.project_id, case_id: l.case_id || null, stage_id: l.stage_id || null, status: l.status, log_date: logDate, note: formatted.summaryText });
     }
   }
 
   const { error: insErr } = await supabaseAdmin.from("liaison_daily_work_logs").insert(rowsToInsert);
   if (insErr) return fail(insErr.message);
 
-  // Sync status updates back to selected Milestone / Stage and surface any constraint error
-  const sync = await syncActivityStatuses(ctx, statusChanges);
-  if (sync.error) return fail(`Activity saved, but status sync failed: ${sync.error}`);
+  // Sync status updates back to selected Milestone / Stage 
+  const sync = await syncActivityStatuses(statusChanges);
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
   revalidatePath("/liaison/performance");
   revalidatePath("/liaison/reports");
-  return ok({ saved: rowsToInsert.length, status_skipped: sync.skipped });
+  return ok({ saved: rowsToInsert.length, status_notes: sync.notes });
 }
 
 export interface OpenActivityForQuickUpdate {
@@ -4583,7 +4584,7 @@ async function checkParentDeadlinePassed(
 
 export async function saveQuickActivityBatchUpdates(
   updates: { id: string; status: string; first_half?: string; second_half?: string; full_day?: string }[]
-): Promise<Result<{ saved: number; status_skipped: number }>> {
+): Promise<Result<{ saved: number; failed: string[]; status_notes: string[] }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) return fail("Your role cannot log daily activities.");
@@ -4591,30 +4592,51 @@ export async function saveQuickActivityBatchUpdates(
 
   const today = todayIST();
   const nowIso = new Date().toISOString();
-  let statusSkipped = 0;
+  let saved = 0;
+  const failed: string[] = [];
+  const statusChanges: ActivityStatusChange[] = [];
+
+  // Check every row before the first one is saved.
+  for (const u of updates) {
+    const half = String(u.first_half || "").trim() || String(u.second_half || "").trim();
+    const full = String(u.full_day || "").trim();
+    if (!half && !full) return fail("Fill at least 1st Half, 2nd Half, or Full Day for every selected activity.");
+    if (half && full) return fail("Cannot enter both Half-day (1st/2nd) and Full Day notes together.");
+  }
 
   for (let i = 0; i < updates.length; i++) {
     const u = updates[i];
     const h1 = String(u.first_half || "").trim();
     const h2 = String(u.second_half || "").trim();
     const fd = String(u.full_day || "").trim();
-    if (!h1 && !h2 && !fd) return fail("Fill at least 1st Half, 2nd Half, or Full Day for every selected activity.");
-    if ((h1 || h2) && fd) return fail("Cannot enter both Half-day (1st/2nd) and Full Day notes together.");
 
     const { data: orig } = await supabaseAdmin
       .from("liaison_daily_work_logs")
-      .select("id, project_id, case_id, stage_id, activity_type")
+      .select("id, project_id, case_id, stage_id, activity_type, notes, first_half_log, second_half_log")
       .eq("id", u.id)
       .eq("is_deleted", false)
       .maybeSingle();
-    if (!orig || !inScope(ctx, String(orig.project_id))) continue;
+    const label = orig?.activity_type || "Activity";
+    if (!orig || !inScope(ctx, String(orig.project_id))) {
+      failed.push(`Row ${i + 1}: this activity is no longer available to you.`);
+      continue;
+    }
 
-    const parts: string[] = [];
-    if (h1) parts.push(`1st Half: ${h1}`);
-    if (h2) parts.push(`2nd Half: ${h2}`);
-    if (fd) parts.push(`Full Day: ${fd}`);
+    // Each half keeps the category it had on the activity being updated. Leave is a day off, not a
+    // category to carry over to the next day's work.
+    const before = parseSessionNotes(orig.notes, orig.first_half_log, orig.second_half_log, orig.activity_type);
+    const main = [orig.activity_type, before.h1Cat, before.h2Cat, before.fdCat].find((c) => c && c !== "Leave") || "Other";
+    const keep = (c: string) => (c && c !== "Leave" ? c : main);
+    const formatted = formatSessionNotes({
+      h1Cat: keep(before.h1Cat),
+      h1Note: h1,
+      h2Cat: keep(before.h2Cat),
+      h2Note: h2,
+      fdCat: keep(before.fdCat),
+      fdNote: fd,
+    });
 
-    await supabaseAdmin
+    const { error: insErr } = await supabaseAdmin
       .from("liaison_daily_work_logs")
       .insert({
         log_date: today,
@@ -4623,29 +4645,36 @@ export async function saveQuickActivityBatchUpdates(
         task_id: null,
         case_id: orig.case_id || null,
         stage_id: orig.stage_id || null,
-        activity_title: `${orig.activity_type || "Activity"}: ${(fd || h1 || h2).slice(0, 80)}`,
-        activity_type: orig.activity_type || "Other",
+        activity_title: formatted.summaryText,
+        activity_type: formatted.primaryCat,
         status: u.status,
         priority: "Medium",
         start_date: today,
         due_date: today,
-        notes: parts.join(" | ").slice(0, 2000),
-        first_half_log: h1 || fd || null,
-        second_half_log: h2 || fd || null,
+        notes: formatted.combined,
+        first_half_log: formatted.firstHalfLog,
+        second_half_log: formatted.secondHalfLog,
         completed_at: u.status === "Done" || u.status === "Completed" || u.status === "Closed" ? nowIso : null,
         approval_status: "Draft",
         created_by: ctx.userId,
         updated_by: ctx.userId,
       });
 
-    const sync = await syncActivityStatuses(ctx, [{ project_id: String(orig.project_id), case_id: orig.case_id || null, stage_id: orig.stage_id || null, status: u.status }]);
-    if (sync.error) return fail(`Activity saved, but status sync failed: ${sync.error}`);
-    statusSkipped += sync.skipped;
+    if (insErr) {
+      failed.push(`Row ${i + 1} (${label}): ${insErr.message}`);
+      continue;
+    }
+    saved += 1;
+    if (orig.case_id) {
+      statusChanges.push({ project_id: String(orig.project_id), case_id: orig.case_id, stage_id: orig.stage_id || null, status: u.status, log_date: today, note: formatted.summaryText });
+    }
   }
+  if (!saved) return fail(failed[0] || "No activity was saved.");
+  const sync = await syncActivityStatuses(statusChanges);
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/performance");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/reports");
-  return ok({ saved: updates.length, status_skipped: statusSkipped });
+  return ok({ saved, failed, status_notes: sync.notes });
 }

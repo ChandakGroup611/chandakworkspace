@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { addDays, daysBetween, type StepKind, type TrackerStep, type TrackerSummary } from "@/lib/liaison/tracker";
-import { statusBadgeStyle } from "./statusColors";
 
 /** Linked Liaison task assigned under a milestone stage. */
 export interface StepTask {

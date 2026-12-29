@@ -744,6 +744,11 @@
 .mt-p-hold { color: var(--s-hold); background: var(--b-hold); }
 .mt-p-late { color: var(--s-late); background: var(--b-late); }
 .mt-p-done { color: var(--s-done); background: var(--b-done); }
+/* A status in the colour picked for it in the status master (--mc), mixed with the page's ink and card so it reads in both themes. */
+.mt-p-master {
+  color: color-mix(in srgb, var(--mc) 45%, var(--ink));
+  background: color-mix(in srgb, var(--mc) 18%, var(--card));
+}
 
 /* Summary / legend line */
 .mt-count-legend {

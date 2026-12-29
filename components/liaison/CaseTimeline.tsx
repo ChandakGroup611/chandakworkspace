@@ -7,11 +7,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { BookmarkPlus, Check, FileSpreadsheet } from "lucide-react";
 import { saveProjectAsPreDefinedTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
+import type { MilestoneVersionRow } from "@/lib/liaison/milestone-versions";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { todayIST } from "@/lib/utils/date-utils";
 import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
 import { SERIES } from "@/components/ui/charts/chartTheme";
-import { milestoneTone, stageTone, TONE_INFO } from "./statusColors";
+import { statusFill } from "./statusColors";
 import { downloadWorkbook } from "./excel";
 import { AppButton } from "@/components/ui/AppButton";
 
@@ -24,17 +25,6 @@ import { AppButton } from "@/components/ui/AppButton";
 
 /* Colours come from the theme's chart series, in the printed chart's order: blue, amber, teal, then plum. */
 const PALETTE = [SERIES[1], SERIES[3], SERIES[2], SERIES[0], SERIES[5], SERIES[4]];
-/** A milestone's bar colour by where it stands: the same colours as status badges everywhere in Liaison. */
-const TONES = {
-  notStarted: TONE_INFO["not-started"],
-  onTrack: TONE_INFO["in-progress"],
-  waiting: TONE_INFO.waiting,
-  onHold: TONE_INFO["on-hold"],
-  behind: TONE_INFO.behind,
-  done: TONE_INFO.closed,
-  dropped: TONE_INFO.dropped,
-};
-const TONE_ORDER = Object.values(TONES).map((t) => t.label);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -218,8 +208,8 @@ export function Gantt({
       ? groupHeader(cols, (c) => c.start.slice(0, 4))
       : groupHeader(cols, (c) => `${MONTHS[+c.start.slice(5, 7) - 1]} ${c.start.slice(0, 4)}`);
   const behind = rows.filter((r) => r.late).length;
-  // Status colours in the legend, in a fixed order, only those on the chart.
-  const tones = Array.from(new Map(rows.filter((r) => r.tone).map((r) => [r.tone!.label, r.tone!])).values()).sort((a, b) => TONE_ORDER.indexOf(a.label) - TONE_ORDER.indexOf(b.label));
+  // Status colours in the legend, only those on the chart.
+  const tones = Array.from(new Map(rows.filter((r) => r.tone).map((r) => [r.tone!.label.toLowerCase(), r.tone!])).values());
   const chartW = cols.length * W;
 
   return (
@@ -459,6 +449,23 @@ function Bar({ left, width, color, late, closed, progress, title, href }: { left
 
 const closedStage = (s: string) => s === "Done" || s === "Skipped";
 
+/** Legend name and bar colour of a status, both as the status master has them. */
+const statusTag = (status?: string | null) => {
+  const label = String(status || "").trim() || "Not Started";
+  return { label, color: statusFill(label) };
+};
+
+type TimelineStage = CaseTimelineData["stages"][number];
+
+/** The stages with the dates they had in a saved version. A stage added after that version has no dates in it. */
+function stagesAtVersion(stages: TimelineStage[], saved: MilestoneVersionRow["stages_snapshot"]): TimelineStage[] {
+  if (!saved.length) return stages;
+  return stages.map((s) => {
+    const hit = saved.find((x) => x.stage_id === s.id) || saved.find((x) => !x.stage_id && x.name === s.name);
+    return { ...s, planned_start: hit?.planned_start || null, planned_end: hit?.planned_end || null, original_end_date: null, extended_days: 0 };
+  });
+}
+
 /** Gantt of one case's stages: bars coloured by who is responsible, milestones as diamonds, days off shaded, today marked. */
 export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: CaseTimelineData; calendar?: WorkCalendar; showCaseLink?: boolean }) {
   const today = todayIST();
@@ -476,9 +483,9 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
     milestone: s.is_milestone,
     closed: closedStage(s.status),
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
-    // Bars by status, the same colours as status badges everywhere in Liaison; late open work is "Behind plan".
-    // Colour from the stage and its tasks together (see stageTone), the same as the milestone timeline.
-    tone: TONE_INFO[stageTone(s, today)],
+    // The bar shows the stage's own status, in its colour from the status master. Late work keeps it and gets a red outline.
+    tone: statusTag(s.status),
+    owner: s.owner_name || null,
     href: s.href,
   }));
   // One milestone: its project's holidays, its region's included, are the chart's holidays.
@@ -489,6 +496,7 @@ export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: C
       calendar={cal}
       labelHead={isTasks ? "Task" : "Activity"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
+      ownerHead={isTasks ? undefined : "Owner"}
       emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is given planned dates."
       summary={
         <>
@@ -532,7 +540,7 @@ export function CasesOverviewTimeline({
       const done = t.stages.filter((s) => closedStage(s.status)).length;
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
       const started = t.stages.some((s) => !/^not started$/i.test(s.status));
-      const tone = TONE_INFO[milestoneTone(t, today)];
+      const tone = statusTag(t.status);
       const projParam = t.project_id ? `&projectId=${encodeURIComponent(t.project_id)}` : "";
       const caseParam = t.id ? `&caseId=${encodeURIComponent(t.id)}` : t.case_no ? `&q=${encodeURIComponent(t.case_no)}` : "";
       const ownerParam = t.owner_name ? `&owner=${encodeURIComponent(t.owner_name)}` : "";
@@ -664,7 +672,10 @@ export function TimelineExplorer({
   const [view, setView] = useState<"milestones" | "stages" | "tasks">(initialFilters?.view || "milestones");
   // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
   const [caseScope, setCaseScope] = useState<"open" | "all">(initialFilters?.scope === "open" ? "open" : "all");
-  const [projectsPicked, setProjectsPicked] = useState<string[]>(() => splitIds(initialFilters?.project || ""));
+  // Links may name a project by its id or by its name; the filter works on names.
+  const [projectsPicked, setProjectsPicked] = useState<string[]>(() =>
+    splitIds(initialFilters?.project || "").map((p) => timelines.find((t) => t.project_id === p)?.project_name || p)
+  );
   const [ownersPicked, setOwnersPicked] = useState<string[]>(() => splitIds(initialFilters?.owner || ""));
   const [versionPick, setVersionPick] = useState<string>("latest");
   const [comparePick, setComparePick] = useState<string>("none");
@@ -717,9 +728,11 @@ export function TimelineExplorer({
         target_date: snapEnd,
         original_end_date: snapEnd,
         extended_days: 0,
+        stages: stagesAtVersion(c.stages, snap.stages_snapshot || []),
       };
     });
   }, [inScope, versionPick]);
+  const withoutVersion = versionPick === "latest" ? 0 : inScope.filter((c) => !(c.versions || []).some((v) => v.version_no === Number(versionPick))).length;
   const compareRows = useMemo(() => {
     if (comparePick === "none") return [];
     const baseNo = Number(comparePick);
@@ -745,7 +758,7 @@ export function TimelineExplorer({
       };
     });
   }, [inScope, comparePick, versionPick]);
-  const withStages = inScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
+  const withStages = versionedScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
   const [picked, setPicked] = useState("");
   const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
   const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
@@ -800,7 +813,7 @@ export function TimelineExplorer({
       return {
         seq: idx + 1,
         name: st.name,
-        party: st.responsible_party || "",
+        party: st.responsible_party || st.owner_name || "",
         offset: ps ? Math.max(0, diff(base, ps)) : idx,
         days: ps && pe && pe >= ps ? Math.max(0, diff(ps, pe)) : 0,
       };
@@ -851,7 +864,7 @@ export function TimelineExplorer({
             rows: tasks.stages.map((s) => ({
               seq: s.seq,
               name: s.name,
-              responsible: s.responsible_party || "",
+              responsible: s.responsible_party || s.owner_name || "",
               start: s.planned_start || "",
               end: s.planned_end || "",
               actual: s.actual_end || "",
@@ -881,7 +894,7 @@ export function TimelineExplorer({
             project: t.project_name,
             seq: s.seq,
             stage: s.name,
-            responsible: s.responsible_party || "",
+            responsible: s.responsible_party || s.owner_name || "",
             start: s.planned_start || "",
             end: s.planned_end || "",
             actual: s.actual_end || "",
@@ -984,7 +997,7 @@ export function TimelineExplorer({
                 ))}
               </select>
             )}
-            {view === "milestones" && availableVersionNos.length > 0 && (
+            {availableVersionNos.length > 0 && (
               <>
                 <select
                   aria-label="Version"
@@ -999,7 +1012,7 @@ export function TimelineExplorer({
                     </option>
                   ))}
                 </select>
-                <select
+                {view === "milestones" && <select
                   aria-label="Compare with"
                   value={comparePick}
                   onChange={(e) => setComparePick(e.target.value)}
@@ -1011,14 +1024,14 @@ export function TimelineExplorer({
                       Compare with: v{n}{n === 1 ? " Baseline" : ""}
                     </option>
                   ))}
-                </select>
+                </select>}
               </>
             )}
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.</p>
+        <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.{withoutVersion > 0 ? ` ${withoutVersion} ${withoutVersion === 1 ? "milestone has" : "milestones have"} no version ${versionPick}, so ${withoutVersion === 1 ? "its" : "their"} current dates show.` : ""}</p>
         {!readOnly && (
           <div className="flex flex-wrap items-center gap-2">
             {canCreateTemplate && view !== "tasks" && inScope.length > 0 && (
@@ -1122,8 +1135,8 @@ export function TimelineExplorer({
                   <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-3.5 rounded-sm border border-warning-border bg-warning" /> Extension delta (+days)</span>
                 </div>
               </div>
-              <div className="space-y-2">
-                {dated.slice(0, 25).map((r) => {
+              <div className="max-h-[70vh] space-y-2 overflow-y-auto">
+                {dated.map((r) => {
                   const left = pct(r.baseStart as string);
                   const baseW = Math.max(1.5, pct(r.baseEnd as string) - left);
                   const deltaW = r.deltaDays > 0 ? Math.max(1.5, pct(r.curEnd as string) - (left + baseW)) : 0;

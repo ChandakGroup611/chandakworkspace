@@ -1,7 +1,7 @@
 "use client";
 
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -23,7 +23,7 @@ import {
   resolveLiaisonExtensionGovernance,
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
-import { batchParentIds, datesAfterParents, latestEndOf, planMilestoneDateChange } from "@/lib/liaison/schedule-batch";
+import { batchParentIds, datesForNewParents, earliestStart, latestEndOf, planMilestoneDateChange, startForNewParents } from "@/lib/liaison/schedule-batch";
 import { changeMilestoneDates, type MilestoneScheduleData } from "@/lib/actions/liaison-schedule-batch";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
@@ -245,10 +245,13 @@ export function MilestoneEditorPage({
       if (found) list.push(found);
       else if (milestone?.parent_case && milestone.parent_case.id === pid) {
         list.push({ ...milestone.parent_case, project_id: d.project_id });
+      } else {
+        const inSchedule = schedule?.items.find((x) => x.id === pid);
+        if (inSchedule) list.push({ id: pid, case_no: inSchedule.case_no, title: inSchedule.title, project_id: d.project_id, start_date: inSchedule.start, end_date: inSchedule.end });
       }
     }
     return list;
-  }, [parentMilestones, d.parent_case_ids, d.parent_case_id, d.project_id, milestone?.parent_case]);
+  }, [parentMilestones, d.parent_case_ids, d.parent_case_id, d.project_id, milestone?.parent_case, schedule]);
   const selectedParent = useMemo(() => {
     let latest: ParentMilestoneOpt | null = null;
     for (const pm of selectedParents) {
@@ -258,7 +261,8 @@ export function MilestoneEditorPage({
     }
     return latest || selectedParents[0] || null;
   }, [selectedParents]);
-  const parentMinStart = selectedParent?.end_date || undefined;
+  // The day after the latest parent ends. Without parents there is no minimum.
+  const parentMinStart = selectedParent?.end_date ? earliestStart(selectedParent.end_date, milestone?.start_date) : undefined;
   const projectParents = useMemo(
     () => parentMilestones.filter((pm) => pm.project_id === d.project_id && pm.id !== milestone?.id),
     [parentMilestones, d.project_id, milestone?.id]
@@ -294,24 +298,48 @@ export function MilestoneEditorPage({
     [milestone, schedule, newDates, milestoneMoved, d.parent_case_ids]
   );
   // Until the new dates are saved, stages are still checked against the parents they were planned with.
-  const stageFloor = milestoneMoved && milestone && schedule ? latestEndOf(schedule.items, savedParentIds(milestone))?.end : parentMinStart;
+  const savedParentEnd = milestone && schedule ? (latestEndOf(schedule.items, savedParentIds(milestone))?.end ?? null) : null;
+  const stageFloor = milestoneMoved && milestone ? (savedParentEnd ? earliestStart(savedParentEnd, milestone.start_date) : undefined) : parentMinStart;
+  const stageFloorParent = milestoneMoved && milestone && schedule ? parentMilestones.find((pm) => pm.id === latestEndOf(schedule.items, savedParentIds(milestone))?.id) || selectedParent : selectedParent;
+  /** A saved stage date that nobody changed is left alone, even when a parent was moved after it was planned. */
+  const breaksFloor = (st: StageDraft) => {
+    if (!stageFloor || st.locked) return false;
+    const was = st.id ? milestone?.stages.find((x) => x.id === st.id) : undefined;
+    if (was && (was.planned_start || "") === st.planned_start && (was.planned_end || "") === st.planned_end) return false;
+    return Boolean((st.planned_start && st.planned_start < stageFloor) || (st.planned_end && st.planned_end < stageFloor));
+  };
+  // The start a new milestone had before any parent was picked, to go back to when all are removed.
+  const startWithoutParents = useRef("");
 
-  /** Picks parents. A saved milestone then starts the day after the latest one ends, for the same number of days. */
+  /** Picks parents. Their latest end sets the start: at once in a new milestone, as new dates to save in a saved one. */
   function chooseParents(nextIds: string[]) {
-    if (!canMoveDates || !milestone || !schedule) {
-      setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+    const setParents = (more: Partial<Draft> = {}) => setD((p) => ({ ...p, ...more, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+    if (!milestone) {
+      const minOf = (ids: string[]) => {
+        const last = projectParents.filter((x) => ids.includes(x.id) && x.end_date).map((x) => x.end_date as string).sort().pop();
+        return last ? earliestStart(last) : null;
+      };
+      const previousMin = minOf(d.parent_case_ids);
+      if (!previousMin) startWithoutParents.current = d.start_date;
+      const start = startForNewParents({ start: d.start_date, previousMin, nextMin: minOf(nextIds), startWithoutParents: startWithoutParents.current });
+      const days = computeInclusiveDurationDays(d.start_date, d.end_date);
+      const end = start !== d.start_date && d.end_date ? addDaysYYYYMMDD(start, days ?? 14) || d.end_date : d.end_date;
+      setBaselineBounds({ start: start || todayIST(), end: end || "" });
+      setParents({ start_date: start, end_date: end });
       return;
     }
+    if (!canMoveDates || !schedule) return setParents();
     const savedIds = savedParentIds(milestone);
     const sameAsSaved = savedIds.length === nextIds.length && savedIds.every((id) => nextIds.includes(id));
-    const latest = latestEndOf(schedule.items, nextIds);
     const days = computeInclusiveDurationDays(startDate, endDate) ?? computeInclusiveDurationDays(d.start_date, d.end_date) ?? 0;
-    const next = sameAsSaved || !latest ? null : datesAfterParents(latest.end, days);
-    setNewDates(next);
-    const note = next ? `Parent milestone changed to ${selectedNames(nextIds)}` : "";
+    const next = sameAsSaved
+      ? null
+      : datesForNewParents({ savedStart: d.start_date, savedParentEnd, nextParentEnd: latestEndOf(schedule.items, nextIds)?.end ?? null, days });
+    setNewDates(next && (next.start !== d.start_date || next.end !== d.end_date) ? next : null);
+    const note = sameAsSaved ? "" : nextIds.length ? `Parent milestone changed to ${selectedNames(nextIds)}` : "Parent milestones removed";
     setReason((prev) => (!prev.trim() || prev === autoReason ? note : prev));
     setAutoReason(note);
-    setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+    setParents();
   }
   const selectedNames = (ids: string[]) => ids.map((id) => parentMilestones.find((pm) => pm.id === id)?.case_no || "—").join(", ");
   const extSettings = extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS;
@@ -400,9 +428,7 @@ export function MilestoneEditorPage({
 
     // Parent milestone floor ALWAYS takes precedence over Sub-milestone stage dates.
     if (stageFloor) {
-      const idxBad = nextStages.findIndex(
-        (st) => !st.locked && ((st.planned_start && st.planned_start < stageFloor) || (st.planned_end && st.planned_end < stageFloor))
-      );
+      const idxBad = nextStages.findIndex(breaksFloor);
       if (idxBad >= 0) {
         const badSt = nextStages[idxBad];
         const stageLabel = `Stage ${idxBad + 1}${badSt.name ? ` (${badSt.name})` : ""}`;
@@ -411,8 +437,9 @@ export function MilestoneEditorPage({
           buildParentFloorAlertOptions({
             stageLabel,
             stageDate: badDate,
-            parentLabel: selectedParent ? `${selectedParent.case_no} · ${selectedParent.title}` : "Parent milestone",
-            parentEnd: stageFloor,
+            parentLabel: stageFloorParent ? `${stageFloorParent.case_no} · ${stageFloorParent.title}` : "Parent milestone",
+            parentEnd: stageFloorParent?.end_date || stageFloor,
+            minStart: stageFloor,
           })
         );
         return;
@@ -495,7 +522,7 @@ export function MilestoneEditorPage({
     if (!d.project_id) out.push({ message: "Choose a project." });
     if (!startDate) out.push({ message: "Choose a start date." });
     if (parentMinStart && startDate && startDate < parentMinStart) {
-      out.push({ message: `Sub-milestone start date must be on or after the Parent milestone end date (${fmtDate(parentMinStart)}).` });
+      out.push({ message: `The start date must be on or after ${fmtDate(parentMinStart)}, because parent milestone ${selectedParent?.case_no} ends on ${fmtDate(selectedParent?.end_date)}.` });
     }
     if (!endDate) out.push({ message: "Choose the end date." });
     else if (startDate && endDate < startDate) out.push({ message: "The end date cannot be before the start date." });
@@ -507,8 +534,8 @@ export function MilestoneEditorPage({
       if (!x.owner_id) out.push({ key: x.key, message: `Stage ${n}: choose who does it.` });
       if (!x.planned_end) out.push({ key: x.key, message: `Stage ${n}: choose a due date or duration.` });
       if (x.planned_start && x.planned_end && x.planned_end < x.planned_start) out.push({ key: x.key, message: `Stage ${n}: the due date is before the start date.` });
-      if (stageFloor && ((x.planned_start && x.planned_start < stageFloor) || (x.planned_end && x.planned_end < stageFloor))) {
-        out.push({ key: x.key, message: `Stage ${n}: date cannot be before Parent milestone's end date (${fmtDate(stageFloor)}).` });
+      if (stageFloor && breaksFloor(x)) {
+        out.push({ key: x.key, message: `Stage ${n}: its dates must be on or after ${fmtDate(stageFloor)}, the first day after the parent milestone.` });
       }
       if (x.needs_approval && !x.approver_id) out.push({ key: x.key, message: `Stage ${n}: choose whose approval it needs.` });
     });
@@ -931,8 +958,8 @@ export function MilestoneEditorPage({
                 label="Parent milestones (optional)"
                 hint={
                   selectedParent?.end_date
-                    ? `Latest parent end: ${fmtDate(selectedParent.end_date)} (${selectedParent.case_no}) — start date must be on or after this date.`
-                    : "Select one or more parent milestones. Start date must be on or after the latest selected parent end date."
+                    ? `${selectedParent.case_no} ends last, on ${fmtDate(selectedParent.end_date)}, so this milestone can start on ${fmtDate(parentMinStart)} at the earliest.`
+                    : "Pick one or more parent milestones. This milestone then starts the day after the last one ends."
                 }
                 className="sm:col-span-2"
               >
@@ -982,30 +1009,7 @@ export function MilestoneEditorPage({
                                   const nextIds = e.target.checked
                                     ? Array.from(new Set([...d.parent_case_ids, pm.id]))
                                     : d.parent_case_ids.filter((id) => id !== pm.id);
-                                  if (milestone) {
-                                    chooseParents(nextIds);
-                                    return;
-                                  }
-                                  const latestEnd = nextIds.reduce<string | null>((acc, id) => {
-                                    const end = projectParents.find((x) => x.id === id)?.end_date || null;
-                                    return end && (!acc || end > acc) ? end : acc;
-                                  }, null);
-                                  let nextStart = d.start_date;
-                                  if (latestEnd && (!nextStart || nextStart < latestEnd)) {
-                                    nextStart = latestEnd;
-                                  }
-                                  let nextEnd = d.end_date;
-                                  if (nextEnd && nextStart && nextEnd < nextStart) {
-                                    nextEnd = addDaysYYYYMMDD(nextStart, 14) || nextEnd;
-                                  }
-                                  setBaselineBounds({ start: nextStart || todayIST(), end: nextEnd || "" });
-                                  setD((p) => ({
-                                    ...p,
-                                    parent_case_ids: nextIds,
-                                    parent_case_id: nextIds[0] || "",
-                                    start_date: nextStart,
-                                    end_date: nextEnd,
-                                  }));
+                                  chooseParents(nextIds);
                                 }}
                                 className="h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
                               />
@@ -1048,7 +1052,7 @@ export function MilestoneEditorPage({
                 <Field
                   label={isDatesFrozen ? "Start date (Frozen)" : "Start date"}
                   required
-                  hint={parentMinStart ? `Min ${fmtDate(parentMinStart)} (parent end)` : isDatesFrozen ? "Managed in linked schedule" : undefined}
+                  hint={parentMinStart ? `Earliest ${fmtDate(parentMinStart)} (after ${selectedParent?.case_no})` : isDatesFrozen ? "Managed in linked schedule" : undefined}
                 >
                   <input
                     id="milestone-start-date"

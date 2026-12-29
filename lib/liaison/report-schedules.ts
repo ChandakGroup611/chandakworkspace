@@ -9,6 +9,7 @@ import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/comp
 import { computeDateSla, computeWorkloadBand, type SlaHealthLabel, type WorkloadBand } from "@/lib/liaison/constants";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getLiaisonMasterStatuses, type LiaisonActiveStatus } from "@/lib/liaison/masters";
+import { splitActivitySessions } from "@/lib/liaison/session-notes";
 import { isCorporateEmailDomain } from "@/lib/email/recipient-policy";
 
 /*
@@ -285,6 +286,8 @@ export interface ReportData {
   };
 }
 
+/** Milestones saved before approvals existed have no approval status and count as approved. */
+const isApprovedMilestone = (c: Row) => String(c.approval_status || "APPROVED").toUpperCase() === "APPROVED";
 const closedStage = (s: string) => s === "Done" || s === "Skipped";
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 
@@ -300,7 +303,8 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   if (s.filters.case_ids.length) q = q.in("id", s.filters.case_ids);
   if (!s.filters.include_closed) q = q.not("status", "in", "(Closed,Dropped)");
   const { data: cases } = await q;
-  const caseRows = (cases || []) as Row[];
+  // Only approved milestones go out: a draft, or one still waiting for approval, isn't a plan yet (the Timeline page leaves them out too).
+  const caseRows = ((cases || []) as Row[]).filter(isApprovedMilestone);
   const caseIds = caseRows.map((c) => String(c.id));
   const none = ["00000000-0000-0000-0000-000000000000"];
 
@@ -1194,6 +1198,9 @@ export interface ReportSnapshot {
   calendar: { weekly_off: number[]; holidays: string[]; names: Record<string, string> };
   timelines: SnapshotTimeline[];
   daily_activities?: SnapshotDailyActivity[];
+  /** First day the activities cover, and whether older ones were left out. Missing on reports sent before 29 Dec 2026. */
+  activities_since?: string;
+  activities_cut?: boolean;
   /** Milestones list rows, as the app's Milestones page shows them. */
   rows?: CaseRow[];
   /** Active statuses from liaison_task_statuses master. */
@@ -1262,7 +1269,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     return Array.from(new Set(cal.list.filter((h) => !h.region || (region && h.region === region)).map((h) => h.date))).sort();
   };
   const caseRows = await loadCaseRows(null, d.milestones.map((m) => m.id));
-  const dailyActivities = await loadSnapshotDailyActivities(s, d.today);
+  const activities = await loadSnapshotDailyActivities(s, d.today);
   const versions = await loadSnapshotVersions(d.milestones.map((m) => m.id));
   const now = new Date();
   const snap: ReportSnapshot = {
@@ -1270,7 +1277,9 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     frequency: s.frequency,
     view: s.link_view,
     rows: caseRows.rows,
-    daily_activities: dailyActivities,
+    daily_activities: activities.rows,
+    activities_since: activities.since,
+    activities_cut: activities.cut,
     as_of: d.today,
     created_at: now.toISOString(),
     expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
@@ -1312,47 +1321,67 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
   return `${siteUrl()}/share/${token}${viewQuery}`;
 }
 
-async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Promise<SnapshotDailyActivity[]> {
+/** The activities a mailed report carries: this many days back, and at most this many rows. The page says so. */
+const ACTIVITY_DAYS = 90;
+const ACTIVITY_MAX = 5000;
+
+/** Rows by id, 150 ids at a time so the request stays short enough. */
+async function rowsByIds(ids: string[], load: (part: string[]) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<Row[]> {
+  const parts: string[][] = [];
+  for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+  const out = await Promise.all(parts.map(load));
+  const bad = out.find((r) => r.error);
+  if (bad?.error) throw new Error(bad.error.message);
+  return out.flatMap((r) => (r.data || []) as Row[]);
+}
+
+async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Promise<{ rows: SnapshotDailyActivity[]; since: string; cut: boolean }> {
+  const since = addDaysYYYYMMDD(today, -(ACTIVITY_DAYS - 1)) || today;
   try {
-    const since = addDaysYYYYMMDD(today, -90) || today;
-    let q = supabaseAdmin
-      .from("liaison_daily_work_logs")
-      .select("id, log_date, project_id, case_id, stage_id, user_id, created_by, activity_title, activity_type, notes, first_half_log, second_half_log")
-      .eq("is_deleted", false)
-      .gte("log_date", since)
-      .order("log_date", { ascending: false })
-      .limit(500);
-    if (s.filters.project_ids.length) q = q.in("project_id", s.filters.project_ids);
-    const { data: logs } = await q;
-    if (!logs || !logs.length) return [];
+    // The database hands out at most 1,000 rows at a time, so read page by page.
+    const logs: Row[] = [];
+    let cut = false;
+    for (let from = 0; ; from += 1000) {
+      let q = supabaseAdmin
+        .from("liaison_daily_work_logs")
+        .select("id, log_date, project_id, case_id, stage_id, user_id, created_by, activity_title, activity_type, notes, first_half_log, second_half_log")
+        .eq("is_deleted", false)
+        .gte("log_date", since)
+        .order("log_date", { ascending: false })
+        .order("id")
+        .range(from, from + 999);
+      if (s.filters.project_ids.length) q = q.in("project_id", s.filters.project_ids);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      logs.push(...((data || []) as Row[]));
+      if ((data || []).length < 1000) break;
+      if (logs.length >= ACTIVITY_MAX) {
+        cut = true;
+        break;
+      }
+    }
+    if (!logs.length) return { rows: [], since, cut: false };
 
     const projIds = Array.from(new Set(logs.map((l) => String(l.project_id || "")).filter(Boolean)));
     const caseIds = Array.from(new Set(logs.map((l) => String(l.case_id || "")).filter(Boolean)));
     const stageIds = Array.from(new Set(logs.map((l) => String(l.stage_id || "")).filter(Boolean)));
     const userIds = Array.from(new Set(logs.map((l) => String(l.user_id || l.created_by || "")).filter(Boolean)));
 
-    const [pRes, cRes, stRes, uRes] = await Promise.all([
-      projIds.length
-        ? supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds).eq("is_deleted", false)
-        : Promise.resolve({ data: [] as Row[] }),
-      caseIds.length
-        ? supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, target_date, extended_end_date, extended_days").in("id", caseIds)
-        : Promise.resolve({ data: [] as Row[] }),
-      stageIds.length
-        ? supabaseAdmin.from("liaison_case_stages").select("id, name, status").in("id", stageIds)
-        : Promise.resolve({ data: [] as Row[] }),
-      userIds.length
-        ? supabaseAdmin.from("user_master").select("id, full_name").in("id", userIds)
-        : Promise.resolve({ data: [] as Row[] }),
+    const [projectRows, milestoneRows, stageRows, userRows] = await Promise.all([
+      rowsByIds(projIds, (ids) => supabaseAdmin.from("liaison_projects").select("id, name").in("id", ids).eq("is_deleted", false)),
+      rowsByIds(caseIds, (ids) => supabaseAdmin.from("liaison_cases").select("id, case_no, title, status, approval_status, target_date, extended_end_date, extended_days").in("id", ids)),
+      rowsByIds(stageIds, (ids) => supabaseAdmin.from("liaison_case_stages").select("id, name, status").in("id", ids)),
+      rowsByIds(userIds, (ids) => supabaseAdmin.from("user_master").select("id, full_name").in("id", ids)),
     ]);
 
-    const pMap = new Map(((pRes.data || []) as Row[]).map((p) => [String(p.id), String(p.name)]));
-    const cMap = new Map(((cRes.data || []) as Row[]).map((c) => [String(c.id), c]));
-    const stMap = new Map(((stRes.data || []) as Row[]).map((x) => [String(x.id), x]));
-    const uMap = new Map(((uRes.data || []) as Row[]).map((u) => [String(u.id), String(u.full_name || "—")]));
+    const pMap = new Map(projectRows.map((p) => [String(p.id), String(p.name)]));
+    const cMap = new Map(milestoneRows.map((c) => [String(c.id), c]));
+    const stMap = new Map(stageRows.map((x) => [String(x.id), x]));
+    const uMap = new Map(userRows.map((u) => [String(u.id), String(u.full_name || "—")]));
+    const unapproved = new Set(milestoneRows.filter((c) => !isApprovedMilestone(c)).map((c) => String(c.id)));
 
-    return (logs as Row[])
-      .filter((l) => !l.project_id || pMap.has(String(l.project_id)))
+    const rows = logs
+      .filter((l) => (!l.project_id || pMap.has(String(l.project_id))) && !unapproved.has(String(l.case_id || "")))
       .map((l) => {
         const c = l.case_id ? cMap.get(String(l.case_id)) : undefined;
         const st = l.stage_id ? stMap.get(String(l.stage_id)) : undefined;
@@ -1367,16 +1396,17 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
               dueDate,
               originalEndDate: baseDue,
               extendedDays: extDays,
-              isDone: ["Closed", "Completed", "Done"].includes(String(c?.status || "")),
+              isDone: isClosedCaseStatus(c?.status),
               today,
             })
           : { label: "On time" as SlaHealthLabel };
-        const actType = l.activity_type ? String(l.activity_type) : null;
-        const h1Raw = l.first_half_log ? String(l.first_half_log) : null;
-        const h2Raw = l.second_half_log ? String(l.second_half_log) : null;
-        const notesRaw = l.notes ? String(l.notes) : null;
-        const titleRaw = l.activity_title ? String(l.activity_title) : null;
-        const fdRaw = !h1Raw && !h2Raw ? (notesRaw || titleRaw) : null;
+        const session = splitActivitySessions({
+          notes: l.notes as string | null,
+          first_half_log: l.first_half_log as string | null,
+          second_half_log: l.second_half_log as string | null,
+          activity_type: l.activity_type as string | null,
+          activity_title: l.activity_title as string | null,
+        });
         return {
           id: String(l.id),
           log_date: String(l.log_date || today),
@@ -1387,19 +1417,15 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
           stage_name: st?.name ? String(st.name) : null,
           stage_status: st?.status ? String(st.status) : null,
           user_name: uMap.get(String(l.user_id || l.created_by || "")) || "—",
-          h1_kind: h1Raw ? actType : null,
-          h1_note: h1Raw,
-          h2_kind: h2Raw ? actType : null,
-          h2_note: h2Raw,
-          fd_kind: fdRaw ? actType : null,
-          fd_note: fdRaw,
+          ...session,
           sla_label: sla.label,
           extended_due: extEnd && extDays > 0 ? `${formatTenantDate(extEnd)} (+${extDays}d)` : extEnd ? formatTenantDate(extEnd) : null,
         };
       });
+    return { rows, since, cut };
   } catch (e) {
     console.warn("[liaison-reports] snapshot daily_activities skipped:", e);
-    return [];
+    return { rows: [], since, cut: false };
   }
 }
 

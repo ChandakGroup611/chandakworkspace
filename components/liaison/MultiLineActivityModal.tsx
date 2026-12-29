@@ -386,10 +386,10 @@ export function MultiLineActivityModal({
       setOpts((prev) => ({
         ...prev,
         milestones: prev.milestones.map((m) =>
-          m.id === id ? { ...m, status: "Open", is_closed: false } : m
+          m.id === id ? { ...m, status: res.data.status, is_closed: false } : m
         ),
       }));
-      updateLine(reopenCtx.lineUid, { case_id: id, stage_id: "", status: "Open" });
+      updateLine(reopenCtx.lineUid, { case_id: id, stage_id: "", status: res.data.status });
       toast.success("Milestone reopened and selected.");
     } else {
       const res = await reopenLiaisonStageForActivity(id);
@@ -398,10 +398,10 @@ export function MultiLineActivityModal({
       setOpts((prev) => ({
         ...prev,
         stages: prev.stages.map((s) =>
-          s.id === id ? { ...s, status: "In progress", is_closed: false } : s
+          s.id === id ? { ...s, status: res.data.status, is_closed: false } : s
         ),
       }));
-      updateLine(reopenCtx.lineUid, { stage_id: id, status: "In progress" });
+      updateLine(reopenCtx.lineUid, { stage_id: id, status: res.data.status });
       toast.success("Stage reopened and selected.");
     }
     setReopenCtx(null);
@@ -568,6 +568,7 @@ export function MultiLineActivityModal({
         return;
       }
       toast.success("Activity updated.");
+      for (const note of res.data.status_notes) toast.info(note, { autoClose: 8000 });
       onOpenChange(false);
       onSaved?.();
       return;
@@ -599,7 +600,7 @@ export function MultiLineActivityModal({
       return;
     }
     toast.success(`Saved ${res.data.saved} ${res.data.saved === 1 ? "activity" : "activities"}.`);
-    if (res.data.status_skipped) toast.info("Your role cannot change that milestone or stage status, so it stays as it was.");
+    for (const note of res.data.status_notes) toast.info(note, { autoClose: 8000 });
     onOpenChange(false);
     onSaved?.();
   };

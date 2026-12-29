@@ -723,6 +723,7 @@ function StageDialog({
   caseId,
   caseStart,
   caseEnd,
+  parentMin,
   parentEnd,
   parentLabel,
   extPolicy,
@@ -736,6 +737,8 @@ function StageDialog({
   caseId: string;
   caseStart?: string;
   caseEnd?: string;
+  /** First day a stage may start, and the parent's end it comes from. */
+  parentMin?: string;
   parentEnd?: string;
   parentLabel?: string;
   extPolicy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
@@ -808,13 +811,15 @@ function StageDialog({
     let boundaryRemark = reason.trim();
     if (canPlan && !isStageExtended) {
       const stageLabel = stage ? `Stage ${stage.seq}${f.name ? ` (${f.name})` : ""}` : f.name || "New stage";
-      if (parentEnd && ((f.planned_start && f.planned_start < parentEnd) || (f.planned_end && f.planned_end < parentEnd))) {
+      const datesChanged = f.planned_start !== initial.planned_start || f.planned_end !== initial.planned_end;
+      if (datesChanged && parentMin && parentEnd && ((f.planned_start && f.planned_start < parentMin) || (f.planned_end && f.planned_end < parentMin))) {
         await confirmAction(
           buildParentFloorAlertOptions({
             stageLabel,
-            stageDate: f.planned_start && f.planned_start < parentEnd ? f.planned_start : f.planned_end,
+            stageDate: f.planned_start && f.planned_start < parentMin ? f.planned_start : f.planned_end,
             parentLabel: parentLabel || "Parent milestone",
             parentEnd,
+            minStart: parentMin,
           })
         );
         setF((p) => ({
@@ -938,7 +943,7 @@ function StageDialog({
               <Field label={isStageExtended ? "Original start" : "Planned start"} hint={f.depends_on_stage_ids.length ? "Chained from predecessor" : undefined}>
                 <input
                   type="date"
-                  min={parentEnd || undefined}
+                  min={parentMin || undefined}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isStageExtended ? (stageExtInfo?.originalStartDate || f.planned_start) : f.planned_start}
                   disabled={!canPlan || isStageExtended || f.depends_on_stage_ids.length > 0}
@@ -985,7 +990,7 @@ function StageDialog({
                   type="date"
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isStageExtended ? (stageExtInfo?.originalEndDate || f.planned_end) : f.planned_end}
-                  min={f.planned_start || parentEnd || undefined}
+                  min={f.planned_start || parentMin || undefined}
                   disabled={!canPlan || isStageExtended}
                   onChange={(e) => {
                     const nextEnd = e.target.value;
@@ -1402,6 +1407,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           caseId={caseId}
           caseStart={typeof detail.case.start_date === "string" ? detail.case.start_date : ""}
           caseEnd={typeof detail.case.end_date === "string" ? detail.case.end_date : typeof detail.case.target_date === "string" ? detail.case.target_date : ""}
+          parentMin={detail.parent_case?.min_start || undefined}
           parentEnd={detail.parent_case?.end_date || undefined}
           parentLabel={detail.parent_case ? `${detail.parent_case.case_no} · ${detail.parent_case.title}` : undefined}
           extPolicy={detail.extension_policy}
