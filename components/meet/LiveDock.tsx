@@ -67,7 +67,7 @@ export default function LiveDock() {
   const input = "h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground placeholder:text-muted focus:border-primary focus:outline-none";
 
   return (
-    <div className="fixed bottom-20 right-4 z-40 w-[min(92vw,360px)] overflow-visible rounded-xl border border-border bg-surface shadow-2xl md:bottom-4" role="region" aria-label="Meeting in progress">
+    <div data-corner-notice className="fixed bottom-20 right-4 z-40 w-[min(92vw,360px)] overflow-visible rounded-xl border border-border bg-surface shadow-2xl md:bottom-4" role="region" aria-label="Meeting in progress">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left hover:bg-surface-hover">
         <Radio className="h-4 w-4 shrink-0 animate-pulse text-success-text" aria-hidden />
         <span className="min-w-0 flex-1">

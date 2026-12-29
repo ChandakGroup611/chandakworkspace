@@ -140,6 +140,7 @@ export function DeploymentVersionBanner() {
         type="button"
         onClick={() => setSnoozed(false)}
         aria-label="New version available — click to review"
+        data-corner-notice
         className="fixed bottom-20 right-4 z-50 inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-foreground shadow-md transition-colors hover:border-primary hover:text-primary md:bottom-4"
       >
         <span className="h-2 w-2 rounded-full bg-success" aria-hidden />

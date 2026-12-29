@@ -1,10 +1,23 @@
 import React from "react";
 import { requirePageModuleAccess } from "@/lib/permissions/page-guard";
+import { canLiaison } from "@/lib/permissions/modules/liaison";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { LogActivityShortcut } from "@/components/liaison/LogActivityShortcut";
 
 export const metadata = { title: "Liaison tracker · Chandak Workspace" };
 
 export default async function LiaisonLayout({ children }: { children: React.ReactNode }) {
-  await requirePageModuleAccess(["LIAISON"], ["LIAISON_VIEW", "LIAISON_MANAGE"], "LIAISON");
-  return <PageContainer>{children}</PageContainer>;
+  const user = await requirePageModuleAccess(["LIAISON"], ["LIAISON_VIEW", "LIAISON_MANAGE"], "LIAISON");
+  // The same rule as the Log activity button on the Daily tracker page
+  const [canView, canCreate, canCreateTask] = await Promise.all([
+    canLiaison(user.id, "LIAISON_DAILY_TRACKER_VIEW"),
+    canLiaison(user.id, "LIAISON_DAILY_TRACKER_CREATE"),
+    canLiaison(user.id, "LIAISON_TASK_CREATE"),
+  ]);
+  return (
+    <PageContainer>
+      {children}
+      {canView && (canCreate || canCreateTask) && <LogActivityShortcut />}
+    </PageContainer>
+  );
 }

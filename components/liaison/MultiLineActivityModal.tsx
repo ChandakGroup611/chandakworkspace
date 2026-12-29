@@ -185,10 +185,10 @@ export function MultiLineActivityModal({
           return;
         }
 
-        const initProj = defaultProjectId || res.data.projects[0]?.id || "";
-        const initMs = defaultCaseId
-          ? res.data.milestones.find((m) => m.id === defaultCaseId && !m.is_closed)
-          : undefined;
+        const defaultMs = defaultCaseId ? res.data.milestones.find((m) => m.id === defaultCaseId) : undefined;
+        const initMs = defaultMs && !defaultMs.is_closed ? defaultMs : undefined;
+        // A closed milestone is not filled in, but its project still is
+        const initProj = defaultProjectId || defaultMs?.project_id || res.data.projects[0]?.id || "";
         const initSt = defaultStageId
           ? res.data.stages.find((s) => s.id === defaultStageId && !s.is_closed)
           : undefined;
