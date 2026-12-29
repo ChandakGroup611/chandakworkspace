@@ -23,6 +23,8 @@ import {
   resolveLiaisonExtensionGovernance,
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
+import { batchParentIds, datesAfterParents, latestEndOf, planMilestoneDateChange } from "@/lib/liaison/schedule-batch";
+import { changeMilestoneDates, type MilestoneScheduleData } from "@/lib/actions/liaison-schedule-batch";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
 import { parseProjectPack, projectPackSummaryText } from "@/lib/liaison/project-pack";
@@ -137,6 +139,10 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
   };
 }
 
+function savedParentIds(m: MilestoneDetail): string[] {
+  return batchParentIds({ parent_case_id: m.parent_case_id ?? null, parent_case_ids: m.parent_case_ids });
+}
+
 function move<T>(list: T[], i: number, dir: -1 | 1): T[] {
   const j = i + dir;
   if (j < 0 || j >= list.length) return list;
@@ -180,6 +186,7 @@ export function MilestoneEditorPage({
   subProjects,
   parentMilestones = [],
   extensionPolicy,
+  schedule = null,
   types,
   authorities,
   people,
@@ -196,6 +203,8 @@ export function MilestoneEditorPage({
   subProjects: { id: string; project_id: string; name: string }[];
   parentMilestones?: ParentMilestoneOpt[];
   extensionPolicy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
+  /** The project's schedule: what else moves when this milestone's dates change. */
+  schedule?: MilestoneScheduleData | null;
   types: Opt[];
   authorities: Opt[];
   people: Opt[];
@@ -258,7 +267,52 @@ export function MilestoneEditorPage({
   const [extReason, setExtReason] = useState("");
   const [extBusy, setExtBusy] = useState(false);
 
-  const isDatesFrozen = Boolean(milestone?.id);
+  // A saved milestone keeps its dates in `d` as saved, since its stages are placed inside them. New
+  // dates are held here and saved through the linked schedule, which moves the stages and what follows.
+  const [newDates, setNewDates] = useState<{ start: string; end: string } | null>(null);
+  const [autoReason, setAutoReason] = useState("");
+  const canMoveDates = Boolean(
+    milestone &&
+      schedule &&
+      !schedule.pendingRequestNo &&
+      milestone.start_date &&
+      milestone.end_date &&
+      d.project_id === milestone.project_id &&
+      milestone.can_edit_approved !== false &&
+      !isClosedCaseStatus(milestone.status)
+  );
+  const isDatesFrozen = Boolean(milestone?.id) && !canMoveDates;
+  const startDate = newDates?.start ?? d.start_date;
+  const endDate = newDates?.end ?? d.end_date;
+  const milestoneMoved = Boolean(newDates && (newDates.start !== d.start_date || newDates.end !== d.end_date));
+  const datePlan = useMemo(
+    () =>
+      milestone && schedule && newDates && milestoneMoved
+        ? planMilestoneDateChange(schedule.items, { caseId: milestone.id, start: newDates.start, end: newDates.end, parentIds: d.parent_case_ids }, schedule.baseStartDate)
+        : null,
+    [milestone, schedule, newDates, milestoneMoved, d.parent_case_ids]
+  );
+  // Until the new dates are saved, stages are still checked against the parents they were planned with.
+  const stageFloor = milestoneMoved && milestone && schedule ? latestEndOf(schedule.items, savedParentIds(milestone))?.end : parentMinStart;
+
+  /** Picks parents. A saved milestone then starts the day after the latest one ends, for the same number of days. */
+  function chooseParents(nextIds: string[]) {
+    if (!canMoveDates || !milestone || !schedule) {
+      setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+      return;
+    }
+    const savedIds = savedParentIds(milestone);
+    const sameAsSaved = savedIds.length === nextIds.length && savedIds.every((id) => nextIds.includes(id));
+    const latest = latestEndOf(schedule.items, nextIds);
+    const days = computeInclusiveDurationDays(startDate, endDate) ?? computeInclusiveDurationDays(d.start_date, d.end_date) ?? 0;
+    const next = sameAsSaved || !latest ? null : datesAfterParents(latest.end, days);
+    setNewDates(next);
+    const note = next ? `Parent milestone changed to ${selectedNames(nextIds)}` : "";
+    setReason((prev) => (!prev.trim() || prev === autoReason ? note : prev));
+    setAutoReason(note);
+    setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+  }
+  const selectedNames = (ids: string[]) => ids.map((id) => parentMilestones.find((pm) => pm.id === id)?.case_no || "—").join(", ");
   const extSettings = extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS;
   const hasCustomExtFlow = Boolean(extensionPolicy?.hasCustomWorkflow);
   const extTargetPreview = useMemo(() => {
@@ -276,12 +330,13 @@ export function MilestoneEditorPage({
   // A saved stage whose dates moved needs a reason, as everywhere else in Liaison.
   const datesMoved = useMemo(() => {
     if (!milestone) return false;
+    if (milestoneMoved) return true;
     const byId = new Map(milestone.stages.map((x) => [x.id, x]));
     return d.stages.some((x) => {
       const o = x.id ? byId.get(x.id) : null;
       return o && !x.locked && ((o.planned_start && o.planned_start !== x.planned_start && x.planned_start) || (o.planned_end && o.planned_end !== x.planned_end));
     }) || Boolean((milestone.start_date && milestone.start_date !== d.start_date) || (milestone.end_date && milestone.end_date !== d.end_date));
-  }, [d.stages, d.start_date, d.end_date, milestone]);
+  }, [d.stages, d.start_date, d.end_date, milestone, milestoneMoved]);
 
   const summary = useMemo(() => {
     const live = d.stages.filter((x) => !x.locked);
@@ -343,20 +398,20 @@ export function MilestoneEditorPage({
     );
 
     // Parent milestone floor ALWAYS takes precedence over Sub-milestone stage dates.
-    if (parentMinStart) {
+    if (stageFloor) {
       const idxBad = nextStages.findIndex(
-        (st) => !st.locked && ((st.planned_start && st.planned_start < parentMinStart) || (st.planned_end && st.planned_end < parentMinStart))
+        (st) => !st.locked && ((st.planned_start && st.planned_start < stageFloor) || (st.planned_end && st.planned_end < stageFloor))
       );
       if (idxBad >= 0) {
         const badSt = nextStages[idxBad];
         const stageLabel = `Stage ${idxBad + 1}${badSt.name ? ` (${badSt.name})` : ""}`;
-        const badDate = badSt.planned_start && badSt.planned_start < parentMinStart ? badSt.planned_start : badSt.planned_end;
+        const badDate = badSt.planned_start && badSt.planned_start < stageFloor ? badSt.planned_start : badSt.planned_end;
         await confirmAction(
           buildParentFloorAlertOptions({
             stageLabel,
             stageDate: badDate,
             parentLabel: selectedParent ? `${selectedParent.case_no} · ${selectedParent.title}` : "Parent milestone",
-            parentEnd: parentMinStart,
+            parentEnd: stageFloor,
           })
         );
         return;
@@ -437,12 +492,13 @@ export function MilestoneEditorPage({
     const out: { message: string; key?: string }[] = [];
     if (!d.title.trim()) out.push({ message: "Add a milestone name." });
     if (!d.project_id) out.push({ message: "Choose a project." });
-    if (!d.start_date) out.push({ message: "Choose a start date." });
-    if (parentMinStart && d.start_date && d.start_date < parentMinStart) {
+    if (!startDate) out.push({ message: "Choose a start date." });
+    if (parentMinStart && startDate && startDate < parentMinStart) {
       out.push({ message: `Sub-milestone start date must be on or after the Parent milestone end date (${fmtDate(parentMinStart)}).` });
     }
-    if (!d.end_date) out.push({ message: "Choose the end date." });
-    else if (d.start_date && d.end_date < d.start_date) out.push({ message: "The end date cannot be before the start date." });
+    if (!endDate) out.push({ message: "Choose the end date." });
+    else if (startDate && endDate < startDate) out.push({ message: "The end date cannot be before the start date." });
+    if (!out.length && datePlan && !datePlan.ok) out.push({ message: datePlan.error });
     d.stages.forEach((x, i) => {
       if (x.locked) return;
       const n = i + 1;
@@ -450,8 +506,8 @@ export function MilestoneEditorPage({
       if (!x.owner_id) out.push({ key: x.key, message: `Stage ${n}: choose who does it.` });
       if (!x.planned_end) out.push({ key: x.key, message: `Stage ${n}: choose a due date or duration.` });
       if (x.planned_start && x.planned_end && x.planned_end < x.planned_start) out.push({ key: x.key, message: `Stage ${n}: the due date is before the start date.` });
-      if (parentMinStart && ((x.planned_start && x.planned_start < parentMinStart) || (x.planned_end && x.planned_end < parentMinStart))) {
-        out.push({ key: x.key, message: `Stage ${n}: date cannot be before Parent milestone's end date (${fmtDate(parentMinStart)}).` });
+      if (stageFloor && ((x.planned_start && x.planned_start < stageFloor) || (x.planned_end && x.planned_end < stageFloor))) {
+        out.push({ key: x.key, message: `Stage ${n}: date cannot be before Parent milestone's end date (${fmtDate(stageFloor)}).` });
       }
       if (x.needs_approval && !x.approver_id) out.push({ key: x.key, message: `Stage ${n}: choose whose approval it needs.` });
     });
@@ -492,14 +548,16 @@ export function MilestoneEditorPage({
       setConfirmBoundaryExt(true);
     }
     setSaving(true);
+    // New parents are saved together with the new dates, once those are applied or approved.
+    const parentsNow = milestoneMoved && milestone ? savedParentIds(milestone) : d.parent_case_ids;
     const res = await saveLiaisonMilestone(
       {
         title: d.title,
         description: d.description,
         project_id: d.project_id,
         sub_project_id: d.sub_project_id || null,
-        parent_case_id: d.parent_case_ids[0] || null,
-        parent_case_ids: d.parent_case_ids,
+        parent_case_id: parentsNow[0] || null,
+        parent_case_ids: parentsNow,
         liaison_type_id: d.liaison_type_id || null,
         owner_id: d.owner_id || null,
         priority: d.priority,
@@ -553,6 +611,12 @@ export function MilestoneEditorPage({
         }
       }
     }
+    let dates: { outcome: "draft" | "applied" | "sent"; requestNo: string | null; movedCount: number } | null = null;
+    if (milestoneMoved && milestone && newDates) {
+      const moved = await changeMilestoneDates({ caseId: milestone.id, start: newDates.start, end: newDates.end, parentIds: d.parent_case_ids, reason });
+      if (moved.success) dates = moved.data;
+      else toast.error(`The new dates were not saved: ${moved.error} Your other changes are saved.`, { autoClose: false });
+    }
     setSaving(false);
     if (uploaded) toast.success(`${uploaded} file${uploaded === 1 ? "" : "s"} uploaded`);
     if (failed.length) toast.error(`Not uploaded: ${failed.join(", ")}. Add them from the milestone's Documents list.`);
@@ -560,6 +624,8 @@ export function MilestoneEditorPage({
       res.data.tasks_made ? `${res.data.tasks_made} task${res.data.tasks_made === 1 ? "" : "s"} made` : "",
       res.data.sent_for_approval ? `${res.data.sent_for_approval} sent for approval` : "",
       res.data.pending_boundary_requests ? `${res.data.pending_boundary_requests} boundary extension${res.data.pending_boundary_requests === 1 ? "" : "s"} awaiting approval` : "",
+      dates?.outcome === "sent" ? `New dates sent for approval (${dates.requestNo})` : "",
+      dates && dates.outcome !== "sent" && dates.movedCount > 1 ? `${dates.movedCount - 1} linked milestone${dates.movedCount === 2 ? "" : "s"} moved too` : "",
     ].filter(Boolean);
     toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
     router.push(returnTo || `/liaison/cases/${res.data.id}`);
@@ -590,7 +656,7 @@ export function MilestoneEditorPage({
 
   /** Recomputes sequential start/end dates from milestone start_date and each stage's duration_days. */
   function recalcSequentialDates(stages: StageDraft[], baseStart: string): { stages: StageDraft[]; endDate: string } {
-    let cursor = parentMinStart && baseStart < parentMinStart ? parentMinStart : baseStart || todayIST();
+    let cursor = stageFloor && baseStart < stageFloor ? stageFloor : baseStart || todayIST();
     let maxEnd = cursor;
     const next = stages.map((st) => {
       if (st.locked || st.dates_locked) {
@@ -649,12 +715,12 @@ export function MilestoneEditorPage({
     if (d.stages.length === 0) {
       // Rule 3: Pre-fill first stage start date with Milestone start date (respecting Parent floor).
       const base = d.start_date || todayIST();
-      st.planned_start = parentMinStart && base < parentMinStart ? parentMinStart : base;
+      st.planned_start = stageFloor && base < stageFloor ? stageFloor : base;
     } else if (prev && !prev.locked) {
       st.depends_on = [prev.key];
       if (prev.planned_end) {
         const chained = computeStartAfterDate([prev.planned_end]);
-        st.planned_start = parentMinStart && chained < parentMinStart ? parentMinStart : chained;
+        st.planned_start = stageFloor && chained < stageFloor ? stageFloor : chained;
       }
     }
     setD((p) => ({ ...p, stages: [...p.stages, st] }));
@@ -837,7 +903,10 @@ export function MilestoneEditorPage({
                 <input className={bad(!d.title.trim())} aria-invalid={tried && !d.title.trim()} value={d.title} onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))} placeholder="NOC from BMC for Tower A" />
               </Field>
               <Field label="Project" required>
-                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "", parent_case_ids: [] }))}>
+                <select className={bad(!d.project_id)} aria-invalid={tried && !d.project_id} value={d.project_id} onChange={(e) => {
+                  setNewDates(null);
+                  setD((p) => ({ ...p, project_id: e.target.value, sub_project_id: "", parent_case_id: "", parent_case_ids: [] }));
+                }}>
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -880,7 +949,7 @@ export function MilestoneEditorPage({
                             aria-label={`Remove parent ${pm.case_no}`}
                             onClick={() => {
                               const nextIds = d.parent_case_ids.filter((id) => id !== pm.id);
-                              setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+                              chooseParents(nextIds);
                             }}
                             className="ml-0.5 rounded hover:bg-primary/20 p-0.5"
                           >
@@ -911,8 +980,8 @@ export function MilestoneEditorPage({
                                   const nextIds = e.target.checked
                                     ? Array.from(new Set([...d.parent_case_ids, pm.id]))
                                     : d.parent_case_ids.filter((id) => id !== pm.id);
-                                  if (isDatesFrozen) {
-                                    setD((p) => ({ ...p, parent_case_ids: nextIds, parent_case_id: nextIds[0] || "" }));
+                                  if (milestone) {
+                                    chooseParents(nextIds);
                                     return;
                                   }
                                   const latestEnd = nextIds.reduce<string | null>((acc, id) => {
@@ -985,15 +1054,16 @@ export function MilestoneEditorPage({
                     type="date"
                     min={parentMinStart}
                     disabled={isDatesFrozen}
-                    className={`${bad(!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))} ${isDatesFrozen ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
-                    aria-invalid={tried && (!d.start_date || Boolean(parentMinStart && d.start_date < parentMinStart))}
-                    value={d.start_date}
+                    className={`${bad(!startDate || Boolean(parentMinStart && startDate < parentMinStart))} ${isDatesFrozen ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    aria-invalid={tried && (!startDate || Boolean(parentMinStart && startDate < parentMinStart))}
+                    value={startDate}
                     onChange={(e) => {
                       const nextStart = e.target.value;
-                      const currentDays = computeInclusiveDurationDays(d.start_date, d.end_date);
+                      const currentDays = computeInclusiveDurationDays(startDate, endDate);
                       const nextEnd = nextStart && currentDays !== null && currentDays > 0
-                        ? addDaysYYYYMMDD(nextStart, currentDays) || d.end_date
-                        : d.end_date;
+                        ? addDaysYYYYMMDD(nextStart, currentDays) || endDate
+                        : endDate;
+                      if (milestone) return setNewDates({ start: nextStart, end: nextEnd });
                       setBaselineBounds((b) => ({
                         start: nextStart || b.start,
                         end: nextEnd || b.end,
@@ -1013,24 +1083,26 @@ export function MilestoneEditorPage({
                     min={0}
                     step={1}
                     inputMode="numeric"
-                    disabled={isDatesFrozen || !d.start_date}
+                    disabled={isDatesFrozen || !startDate}
                     placeholder="e.g. 15"
-                    className={`${fieldClass} tabular-nums ${isDatesFrozen || !d.start_date ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    className={`${fieldClass} tabular-nums ${isDatesFrozen || !startDate ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
                     value={
-                      d.start_date && d.end_date && d.end_date >= d.start_date
-                        ? String(computeInclusiveDurationDays(d.start_date, d.end_date) ?? "")
+                      startDate && endDate && endDate >= startDate
+                        ? String(computeInclusiveDurationDays(startDate, endDate) ?? "")
                         : ""
                     }
                     onChange={(e) => {
                       const raw = e.target.value.trim();
                       if (!raw) {
-                        setD((p) => ({ ...p, end_date: "" }));
+                        if (milestone) setNewDates({ start: startDate, end: "" });
+                        else setD((p) => ({ ...p, end_date: "" }));
                         return;
                       }
                       const parsed = Number(raw);
-                      if (!Number.isFinite(parsed) || parsed < 0 || !d.start_date) return;
+                      if (!Number.isFinite(parsed) || parsed < 0 || !startDate) return;
                       const days = Math.floor(parsed);
-                      const nextEnd = addDaysYYYYMMDD(d.start_date, days) || "";
+                      const nextEnd = addDaysYYYYMMDD(startDate, days) || "";
+                      if (milestone) return setNewDates({ start: startDate, end: nextEnd });
                       setBaselineBounds((b) => ({ ...b, end: nextEnd || b.end }));
                       setD((p) => ({ ...p, end_date: nextEnd }));
                     }}
@@ -1045,13 +1117,14 @@ export function MilestoneEditorPage({
                     id="milestone-end-date"
                     name="end_date"
                     type="date"
-                    min={d.start_date || undefined}
+                    min={startDate || undefined}
                     disabled={isDatesFrozen}
-                    className={`${bad(!d.end_date)} ${isDatesFrozen ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
-                    aria-invalid={tried && !d.end_date}
-                    value={d.end_date}
+                    className={`${bad(!endDate)} ${isDatesFrozen ? "cursor-not-allowed bg-sunken text-muted" : ""}`}
+                    aria-invalid={tried && !endDate}
+                    value={endDate}
                     onChange={(e) => {
                       const nextEnd = e.target.value;
+                      if (milestone) return setNewDates({ start: startDate, end: nextEnd });
                       setBaselineBounds((b) => ({ ...b, end: nextEnd || b.end }));
                       setD((p) => ({ ...p, end_date: nextEnd }));
                     }}
@@ -1065,12 +1138,71 @@ export function MilestoneEditorPage({
                   </select>
                 </Field>
               </div>
+              {canMoveDates && milestone && (
+                <div className="space-y-2 rounded-lg border border-border bg-sunken/50 px-3 py-2.5 text-[12.5px] sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-foreground">
+                      {!milestoneMoved ? (
+                        "Linked milestones and open stages move with these dates."
+                      ) : (
+                        <>
+                          Saved dates: <span className="tabular-nums">{fmtDate(d.start_date)} to {fmtDate(d.end_date)}</span>.{" "}
+                          {datePlan?.ok && (datePlan.moved.some((x) => x.approval_status === "APPROVED") ? "The new dates follow the approval day limits." : "The new dates are saved as draft.")}
+                        </>
+                      )}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-3">
+                      {milestoneMoved && (
+                        <button
+                          type="button"
+                          className="font-medium text-primary hover:underline"
+                          onClick={() => {
+                            const ids = savedParentIds(milestone);
+                            setNewDates(null);
+                            setReason((prev) => (prev === autoReason ? "" : prev));
+                            setD((p) => ({ ...p, parent_case_ids: ids, parent_case_id: ids[0] || "" }));
+                          }}
+                        >
+                          Undo date change
+                        </button>
+                      )}
+                      <Link href={`/liaison/projects/${milestone.project_id}/schedule`} className="font-medium text-primary hover:underline">
+                        Open linked schedule
+                      </Link>
+                    </span>
+                  </div>
+                  {datePlan?.ok && datePlan.moved.length > 1 && (
+                    <div>
+                      <p className="font-medium text-heading">
+                        {datePlan.moved.length - 1} linked milestone{datePlan.moved.length === 2 ? "" : "s"} will move too
+                      </p>
+                      <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
+                        {datePlan.moved.slice(1).map((x) => (
+                          <li key={x.id} className="flex flex-wrap justify-between gap-x-3">
+                            <span className="min-w-0">
+                              <span className="font-semibold text-primary">{x.case_no}</span> · {x.title}
+                            </span>
+                            <span className="tabular-nums text-muted">
+                              {fmtDate(x.base_start)} to {fmtDate(x.base_end)} → <span className="font-medium text-foreground">{fmtDate(x.start)} to {fmtDate(x.end)}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {datePlan && !datePlan.ok && <p className="font-medium text-danger-text">{datePlan.error}</p>}
+                </div>
+              )}
               {isDatesFrozen && milestone && d.project_id && !isClosedCaseStatus(milestone.status) && (
                 <div className="sm:col-span-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-muted">
                       <Lock className="h-3.5 w-3.5" aria-hidden />
-                      Dates are managed in the linked schedule so dependent milestones stay aligned and changes go through one batch approval.
+                      {schedule?.pendingRequestNo
+                        ? `Schedule revision ${schedule.pendingRequestNo} is waiting for approval. Dates can change once it is decided.`
+                        : d.project_id !== milestone.project_id
+                          ? "Save the project change first, then change the dates."
+                          : "Dates are managed in the linked schedule."}
                     </span>
                     <Link
                       href={`/liaison/projects/${d.project_id}/schedule`}
@@ -1104,6 +1236,11 @@ export function MilestoneEditorPage({
             <div className="mb-3">
               <h2 className="text-[15px] font-semibold text-heading">Stages</h2>
               <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
+              {milestoneMoved && (
+                <p className="mt-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-[12.5px] text-foreground">
+                  Stage dates below are the saved ones. Open stages move with the milestone&apos;s new dates.
+                </p>
+              )}
             </div>
             {d.stages.length > 1 && (
               <label className="mb-3 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-sunken/50 p-3">
@@ -1304,7 +1441,7 @@ export function MilestoneEditorPage({
                               <Field label="Start date" hint={x.depends_on.length ? "Auto-chained (predecessor end + 1d)" : i === 0 ? "Pre-filled from milestone start" : undefined}>
                               <input
                                 type="date"
-                                min={parentMinStart}
+                                min={stageFloor}
                                 className={fieldClass}
                                 value={x.planned_start}
                                 disabled={x.dates_locked || x.depends_on.length > 0}
@@ -1355,7 +1492,7 @@ export function MilestoneEditorPage({
                             <Field label="Due date" required hint={x.dates_locked ? "Extended via Extend button." : undefined}>
                               <input
                                 type="date"
-                                min={x.planned_start || parentMinStart}
+                                min={x.planned_start || stageFloor}
                                 className={bad(!x.planned_end)}
                                 aria-invalid={tried && !x.planned_end}
                                 value={x.planned_end}
@@ -1666,6 +1803,7 @@ export function MilestoneEditorPage({
                   isLoading={saving}
                   disabled={saving}
                   onClick={async () => {
+                    if (milestoneMoved) return void toast.info("Save the new dates as draft first, then send for approval.");
                     setSaving(true);
                     try {
                       const res = await submitLiaisonMilestoneForApproval(milestone.id);
@@ -1781,6 +1919,7 @@ export function MilestoneEditorPage({
             isLoading={saving}
             disabled={saving}
             onClick={async () => {
+              if (milestoneMoved) return void toast.info("Save the new dates as draft first, then send for approval.");
               setSaving(true);
               try {
                 const res = await submitLiaisonMilestoneForApproval(milestone.id);
