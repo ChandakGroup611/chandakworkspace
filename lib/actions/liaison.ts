@@ -1897,7 +1897,6 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
       start_date: start,
       target_date: lastEnd,
       priority,
-      is_core: isCore,
       approval_status: "DRAFT",
       current_version_no: 1,
       created_by: ctx.userId,
@@ -7683,7 +7682,7 @@ export async function saveProjectAsPreDefinedTemplate(
 
   let casesQuery = supabaseAdmin
     .from("liaison_cases")
-    .select("id, case_no, title, liaison_type_id, priority, owner_id, start_date, target_date, end_date, parent_case_id, parent_case_ids, created_at")
+    .select("id, case_no, title, liaison_type_id, priority, is_core, owner_id, start_date, target_date, end_date, parent_case_id, parent_case_ids, created_at")
     .eq("project_id", projectId)
     .eq("is_deleted", false)
     .order("start_date", { ascending: true, nullsFirst: false })
