@@ -99,15 +99,11 @@ export default function UserProfileEditor() {
   // Setup options (if in setup mode)
   const [departments, setDepartments] = useState<any[]>([]);
   const [designations, setDesignations] = useState<any[]>([]);
-  const [managers, setManagers] = useState<any[]>([]);
 
   // Setup selections
   const [selectedDept, setSelectedDept] = useState("");
   const [selectedDesig, setSelectedDesig] = useState("");
-  const [selectedManager, setSelectedManager] = useState("");
   const [isSavingOrg, setIsSavingOrg] = useState(false);
-  const [managerDropdownOpen, setManagerDropdownOpen] = useState(false);
-  const managerDropdownRef = useRef<HTMLDivElement>(null);
 
   // Form state
   const [formPhoto, setFormPhoto] = useState("");
@@ -190,26 +186,13 @@ export default function UserProfileEditor() {
       });
       setFormPhoto(data.profile_photo || "");
 
-      const missingDetails = !data.department_id || !data.designation_id || !data.manager_id;
+      const missingDetails = !data.department_id || !data.designation_id;
       if (missingDetails) {
         const { fetchOnboardingMasters } = await import("@/lib/actions/auth-permissions");
-        const [masters, usersRes] = await Promise.all([
-          fetchOnboardingMasters(),
-          supabase
-            .from("user_master")
-            .select("id, full_name, profile_photo, role_id")
-            .eq("is_active", true)
-            .eq("is_deleted", false)
-            .eq("is_workspace_user", true)
-            .neq("id", authUser.id),
-        ]);
+        const masters = await fetchOnboardingMasters();
 
         if (masters.departments) setDepartments(masters.departments);
         if (masters.designations) setDesignations(masters.designations);
-        if (usersRes.data) {
-          const viewerRoleId = masters.roles?.find((r) => r.code === "VIEWER")?.id;
-          setManagers(usersRes.data.filter((u) => u.role_id !== viewerRoleId));
-        }
       }
 
       setLoading(false);
@@ -219,16 +202,6 @@ export default function UserProfileEditor() {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (managerDropdownRef.current && !managerDropdownRef.current.contains(event.target as Node)) {
-        setManagerDropdownOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   const triggerToast = (msg: string, isError = false) => {
     if (isError) {
@@ -300,7 +273,7 @@ export default function UserProfileEditor() {
 
   const handleCompleteSetup = async () => {
     if (!profile) return;
-    if (!selectedDept || !selectedDesig || !selectedManager) {
+    if (!selectedDept || !selectedDesig) {
       triggerToast("Please complete all organizational details.", true);
       return;
     }
@@ -310,7 +283,6 @@ export default function UserProfileEditor() {
       const res = await updateMyProfile({
         department_id: selectedDept,
         designation_id: selectedDesig,
-        manager_id: selectedManager,
       });
       if (!res.success) throw new Error(res.error);
 
@@ -331,8 +303,7 @@ export default function UserProfileEditor() {
     );
   }
 
-  const isMissingDetails = !profile?.department_id || !profile?.designation_id || !profile?.manager_id;
-  const selectedManagerObj = managers.find((m) => m.id === selectedManager);
+  const isMissingDetails = !profile?.department_id || !profile?.designation_id;
   const reportingLevelMeta = REPORTING_LEVEL_OPTIONS.find((o) => o.value === (profile?.reporting_level || "L1"));
 
   const samlGroups: Array<{ title: string; fields: Array<[string, any]> }> = [
@@ -449,7 +420,7 @@ export default function UserProfileEditor() {
       {(isMissingDetails || isSetupMode) && isMissingDetails && (
         <div className="rounded-xl border border-warning-border bg-warning-soft px-4 py-3 text-xs text-warning-text">
           <p className="font-semibold">Action required: complete your profile</p>
-          <p className="mt-0.5 opacity-90">Select your department, designation, and L1 reporting manager below to continue.</p>
+          <p className="mt-0.5 opacity-90">Select your department and designation below to continue.</p>
         </div>
       )}
 
@@ -675,61 +646,14 @@ export default function UserProfileEditor() {
                     </div>
                   </div>
 
-                  <div className="space-y-1.5 relative" ref={managerDropdownRef}>
-                    <label className="text-[11px] font-semibold text-warning-text flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5" /> Level 1 reporting manager (TL) *
-                    </label>
-                    <button
-                      type="button"
-                      className="h-10 w-full flex items-center justify-between rounded-lg border border-warning-border bg-background px-3 text-sm text-foreground cursor-pointer"
-                      onClick={() => setManagerDropdownOpen(!managerDropdownOpen)}
-                    >
-                      {selectedManagerObj ? (
-                        <span className="flex items-center gap-2.5 truncate">
-                          <img
-                            src={getAvatarUrl(selectedManagerObj.full_name, selectedManagerObj.profile_photo)}
-                            onError={(e) => { (e.currentTarget as HTMLImageElement).src = getInitialsAvatarUrl(selectedManagerObj.full_name); }}
-                            className="h-6 w-6 rounded-full object-cover"
-                            alt=""
-                          />
-                          <span className="font-medium truncate">{selectedManagerObj.full_name}</span>
-                        </span>
-                      ) : (
-                        <span className="text-muted">Select reporting manager…</span>
-                      )}
-                      <ChevronDown className={`h-4 w-4 text-muted transition-transform ${managerDropdownOpen ? "rotate-180" : ""}`} />
-                    </button>
-
-                    {managerDropdownOpen && (
-                      <div className="absolute z-50 w-full mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface shadow-lg p-1 space-y-0.5">
-                        {managers.map((m) => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left text-sm cursor-pointer ${selectedManager === m.id ? "bg-accent-soft text-accent-soft-text font-medium" : "hover:bg-sunken text-foreground"}`}
-                            onClick={() => {
-                              setSelectedManager(m.id);
-                              setManagerDropdownOpen(false);
-                            }}
-                          >
-                            <img
-                              src={getAvatarUrl(m.full_name, m.profile_photo)}
-                              onError={(e) => { (e.currentTarget as HTMLImageElement).src = getInitialsAvatarUrl(m.full_name); }}
-                              className="h-6 w-6 rounded-full object-cover shrink-0"
-                              alt=""
-                            />
-                            <span className="truncate">{m.full_name}</span>
-                            {selectedManager === m.id && <Check className="h-4 w-4 ml-auto shrink-0" />}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <p className="text-[12px] text-muted">
+                    Your reporting manager: <span className="font-medium text-foreground">{profile?.manager?.full_name || (profile?.manager_id ? "Set" : "Not set yet")}</span>. Only the Super Admin can set or change it.
+                  </p>
 
                   <div className="pt-2 flex justify-end">
                     <AppButton
                       onClick={handleCompleteSetup}
-                      disabled={isSavingOrg || !selectedDept || !selectedDesig || !selectedManager}
+                      disabled={isSavingOrg || !selectedDept || !selectedDesig}
                       variant="primary"
                       leftIcon={isSavingOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                     >

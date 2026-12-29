@@ -660,12 +660,14 @@ export function UserInviteWizardModal({
                   className="w-full text-xs bg-surface border border-border rounded-lg px-3 py-2 outline-none focus:border-primary"
                   value={managerId}
                   onChange={e => setManagerId(e.target.value)}
+                  disabled={!isCallerSuperAdmin}
                 >
                   <option value="">Select Reporting Manager (Optional)</option>
                   {managers.map(m => (
                     <option key={m.id} value={m.id}>{m.full_name} ({m.email})</option>
                   ))}
                 </select>
+                {!isCallerSuperAdmin && <p className="mt-1 text-[11px] text-muted">Only the Super Admin can set a manager.</p>}
               </div>
             </div>
           )}

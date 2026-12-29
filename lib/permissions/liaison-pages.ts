@@ -11,6 +11,7 @@ export const LIAISON_PAGES: { href: string; permission: LiaisonPermission }[] = 
   { href: "/liaison/timeline", permission: "LIAISON_TIMELINE_VIEW" },
   { href: "/liaison/pre-defined-templates", permission: "LIAISON_PACK_VIEW" },
   { href: "/liaison/performance", permission: "LIAISON_PERFORMANCE_VIEW" },
+  { href: "/liaison/org-structure", permission: "LIAISON_ORG_VIEW" },
   { href: "/liaison/reports", permission: "LIAISON_REPORT_VIEW" },
   { href: "/liaison/masters", permission: "LIAISON_MASTERS_VIEW" },
   { href: "/liaison/recycle-bin", permission: "LIAISON_DELETE" },

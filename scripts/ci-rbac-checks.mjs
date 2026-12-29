@@ -568,6 +568,31 @@ assertPresent(
   }
 }
 
+// 12c. Org structure: managers change in one place, by the Super Admin only
+assertPresent(
+  "lib/actions/liaison-org.ts",
+  /getModuleScopedUsers\(["']LIAISON["'][\s\S]*visiblePeople\(who\.viewer, rows\)[\s\S]*!canChangeManagers\(who\.viewer\)[\s\S]*assertUsersHaveModuleAccess\(["']LIAISON["']/,
+  "Org structure must list LIAISON users only, apply visiblePeople before sending them, and check canChangeManagers before a change"
+);
+assertPresent(
+  "lib/liaison/org-rules.ts",
+  /canChangeManagers = \(v: OrgViewer\) => v\.isSuperAdmin;/,
+  "Only a Super Admin may change managers (owner, 29 Dec 2026)"
+);
+assertPresent(
+  "lib/actions/settings.ts",
+  /MY_PROFILE_FIELDS = \["profile_photo", "department_id", "designation_id"\]/,
+  "updateMyProfile must accept only the listed profile fields"
+);
+assertAbsent(
+  "lib/actions/users.ts",
+  /^\s*manager_id: (?:payload|managerId|resolvedManagerId)[^\n]*,\n\s*(?:reporting_level|level2_manager_id)/m,
+  "saveUserAction must change managers through setUserManager, never inside the user update"
+);
+for (const f of ["lib/auth/saml-runtime.ts", "lib/auth/microsoft-graph.ts", "app/api/scim/v2/Users/route.ts", "app/api/scim/v2/Users/[id]/route.ts"]) {
+  assertPresent(f, /takeManager\([\s\S]*linkManagerFromMicrosoft\(/, `${f}: a Microsoft update must link the manager through linkManagerFromMicrosoft`);
+}
+
 // 13. Chandak HOD Meet (HOD_MEET): scoped pickers, write validation, no cross-module reads
 assertPresent(
   "lib/actions/hod-meet.ts",

@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { resilientFetch } from "@/lib/supabase/resilient-fetch";
 import { acquireMicrosoftGraphToken } from "@/lib/utils/meet-azure";
+import { linkManagerFromMicrosoft, takeManager } from "@/lib/users/manager";
 
 export interface MicrosoftGraphManager {
   microsoftId?: string;
@@ -687,6 +688,7 @@ export async function syncMicrosoftUserToMaster({
         existingManagerId: existingUser.manager_id,
       });
 
+      const newManagerId = takeManager(updatePayload);
       const { data: updatedRecord, error: updateError } = await supabaseAdmin
         .from("user_master")
         .update(updatePayload)
@@ -699,6 +701,8 @@ export async function syncMicrosoftUserToMaster({
         return { success: true, userRecord: existingUser, isNewUser: false };
       }
 
+      const linkedManagerId = await linkManagerFromMicrosoft(existingUser.id, newManagerId);
+      if (linkedManagerId && updatedRecord) updatedRecord.manager_id = linkedManagerId;
       return { success: true, userRecord: updatedRecord || existingUser, isNewUser: false };
     }
 
@@ -808,6 +812,7 @@ export async function syncExistingUserFromMicrosoft(
     existingManagerId: userRow.manager_id,
   });
 
+  const newManagerId = takeManager(updatePayload);
   const { data: updatedRecord, error } = await supabaseAdmin
     .from("user_master")
     .update(updatePayload)
@@ -818,6 +823,8 @@ export async function syncExistingUserFromMicrosoft(
   if (error) {
     return { updated: false, reason: error.message };
   }
+  const linkedManagerId = await linkManagerFromMicrosoft(userRow.id, newManagerId);
+  if (linkedManagerId && updatedRecord) updatedRecord.manager_id = linkedManagerId;
   return { updated: true, profile: graphProfile, userRecord: updatedRecord };
 }
 
@@ -854,13 +861,7 @@ export async function resolveSyncedManagersPass2(): Promise<number> {
   for (const r of rows) {
     if (r.manager_id || !r.ms_manager_email) continue;
     const mgrId = byKey.get(String(r.ms_manager_email).trim().toLowerCase());
-    if (mgrId && mgrId !== r.id) {
-      const { error } = await supabaseAdmin
-        .from("user_master")
-        .update({ manager_id: mgrId, updated_at: new Date().toISOString() })
-        .eq("id", r.id);
-      if (!error) linked++;
-    }
+    if (mgrId && mgrId !== r.id && (await linkManagerFromMicrosoft(r.id, mgrId))) linked++;
   }
   return linked;
 }

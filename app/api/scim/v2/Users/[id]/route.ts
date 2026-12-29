@@ -1,3 +1,4 @@
+import { linkManagerFromMicrosoft, takeManager } from "@/lib/users/manager";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { scimError, scimJson, verifyScimBearerRequest } from "@/lib/auth/scim-auth";
@@ -31,6 +32,7 @@ async function applyUpdateToTenantUser(
   attrs: ExtractedScimAttributes
 ) {
   const updateFields = await buildScimUserMasterUpdate(attrs, existing);
+  const newManagerId = takeManager(updateFields);
 
   if (attrs.email && attrs.email !== String(existing.email || "").toLowerCase()) {
     const { data: conflict } = await supabaseAdmin
@@ -54,6 +56,7 @@ async function applyUpdateToTenantUser(
     .maybeSingle();
 
   if (error || !updated) return null;
+  await linkManagerFromMicrosoft(id, newManagerId);
 
   if (attrs.active === false) {
     await supabaseAdmin.auth.admin.signOut(id, "global").catch(() => {});

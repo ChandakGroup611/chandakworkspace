@@ -13,6 +13,7 @@ const ALL = [
   "LIAISON_APPROVALS_VIEW",
   "LIAISON_TIMELINE_VIEW",
   "LIAISON_PACK_VIEW",
+  "LIAISON_ORG_VIEW",
   "LIAISON_REPORT_VIEW",
   "LIAISON_MASTERS_VIEW",
   "LIAISON_SETTINGS_VIEW",
@@ -76,6 +77,7 @@ const PAGES = [
   "LIAISON_APPROVALS_VIEW",
   "LIAISON_TIMELINE_VIEW",
   "LIAISON_PACK_VIEW",
+  "LIAISON_ORG_VIEW",
   "LIAISON_REPORT_VIEW",
   "LIAISON_MASTERS_VIEW",
   "LIAISON_LEARNING_VIEW",
@@ -113,6 +115,7 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_APPROVALS_VIEW", name: "View Approvals", category: "VIEW" },
     { code: "LIAISON_TIMELINE_VIEW", name: "View Timeline", category: "VIEW" },
     { code: "LIAISON_PACK_VIEW", name: "View Pre Defined Templates", category: "VIEW" },
+    { code: "LIAISON_ORG_VIEW", name: "View Org structure", category: "VIEW", description: "Own managers and own team. Only the Super Admin sees everyone and changes managers" },
     { code: "LIAISON_REPORT_VIEW", name: "View Activity Report", category: "VIEW" },
     { code: "LIAISON_MASTERS_VIEW", name: "View Masters", category: "VIEW" },
     { code: "LIAISON_SETTINGS_VIEW", name: "View Settings", category: "VIEW" },
@@ -268,6 +271,15 @@ const liaisonManifest: ModuleManifest = {
           routePath: "/liaison/performance",
           actions: {
             view: ["LIAISON_PERFORMANCE_VIEW"],
+          },
+        },
+        {
+          code: "LIAISON_ORG",
+          name: "Org structure",
+          description: "Who reports to whom: the person's managers and own team. Only the Super Admin sees everyone and changes managers",
+          routePath: "/liaison/org-structure",
+          actions: {
+            view: ["LIAISON_ORG_VIEW"],
           },
         },
         {
