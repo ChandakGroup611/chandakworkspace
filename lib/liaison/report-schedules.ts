@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import ExcelJS from "exceljs";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
-import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
+import { addDaysYYYYMMDD, formatTenantDate, toISTDateString, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
 import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/components/liaison/statusColors";
 import { computeDateSla, computeWorkloadBand, type SlaHealthLabel, type WorkloadBand } from "@/lib/liaison/constants";
@@ -234,6 +234,9 @@ export interface ReportData {
     route: string | null;
     start_date: string | null;
     target_date: string | null;
+    original_end?: string | null;
+    extended_days?: number;
+    closed_on?: string | null;
     start: string | null;
     end: string | null;
     actual_end?: string | null;
@@ -241,7 +244,7 @@ export interface ReportData {
     done: number;
     total: number;
     behind: boolean;
-    stages: { id: string; task_statuses: string[]; responsible_party: string | null; is_milestone: boolean; seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; status: string; late_days: number }[];
+    stages: { id: string; task_statuses: string[]; responsible_party: string | null; is_milestone: boolean; seq: number; name: string; owner: string; start: string | null; end: string | null; actual_end: string | null; original_end?: string | null; extended_days?: number; status: string; late_days: number }[];
   }[];
   tasks: { id: string; task_no: number; title: string; milestone: string; owner: string; priority: string; due: string | null; status: string; bucket: "Overdue" | "Due soon" | "Open" }[];
   daily?: {
@@ -316,7 +319,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   const [{ data: stages }, { data: tasks }, { data: projects }, { data: stageTasks }] = await Promise.all([
     supabaseAdmin
       .from("liaison_case_stages")
-      .select("id, case_id, seq, name, responsible_party, is_milestone, owner_id, planned_start, planned_end, actual_end, status")
+      .select("id, case_id, seq, name, responsible_party, is_milestone, owner_id, planned_start, planned_end, actual_end, original_end_date, extended_days, status")
       .in("case_id", caseIds.length ? caseIds : none)
       .order("seq"),
     wantTasks ? tq : Promise.resolve({ data: [] as Row[] }),
@@ -354,6 +357,8 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
         start: (x.planned_start as string) || null,
         end,
         actual_end: (x.actual_end as string) || null,
+        original_end: (x.original_end_date as string) || null,
+        extended_days: Number(x.extended_days || 0),
         status: String(x.status),
         late_days: open && end && end < today ? dayDiff(end, today) : 0,
       };
@@ -378,6 +383,9 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       route: (c.route as string) || null,
       start_date: (c.start_date as string) || null,
       target_date: (c.target_date as string) || (c.end_date as string) || null,
+      original_end: (c.original_end_date as string) || null,
+      extended_days: Number(c.extended_days || 0),
+      closed_on: c.closed_at ? toISTDateString(String(c.closed_at)) : null,
       start: starts.sort()[0] || (c.start_date as string) || null,
       end: plannedEnd,
       actual_end: actualEnd,
@@ -1143,6 +1151,9 @@ export interface SnapshotStage {
   planned_start: string | null;
   planned_end: string | null;
   actual_end: string | null;
+  /** Extension of the planned end. Missing on reports sent before 30 Dec 2026. */
+  original_end?: string | null;
+  extended_days?: number;
   status: string;
   is_milestone: boolean;
   task_statuses: string[];
@@ -1159,6 +1170,9 @@ export interface SnapshotTimeline {
   route: string | null;
   start_date: string | null;
   target_date: string | null;
+  original_end?: string | null;
+  extended_days?: number;
+  closed_on?: string | null;
   stages: SnapshotStage[];
   /** Approved plans kept for this milestone (dates only), oldest first. Absent on links sent before 29 Dec 2026. */
   versions?: SnapshotVersion[];
@@ -1185,7 +1199,6 @@ export interface SnapshotDailyActivity {
   h2_note: string | null;
   fd_kind: string | null;
   fd_note: string | null;
-  sla_label: string;
   extended_due: string | null;
 }
 
@@ -1197,6 +1210,8 @@ export interface ReportSnapshot {
   expires_at: string;
   calendar: { weekly_off: number[]; holidays: string[]; names: Record<string, string> };
   timelines: SnapshotTimeline[];
+  /** Every project this report covers, also those without an approved milestone. Missing on reports sent before 30 Dec 2026. */
+  projects?: string[];
   daily_activities?: SnapshotDailyActivity[];
   /** First day the activities cover, and whether older ones were left out. Missing on reports sent before 29 Dec 2026. */
   activities_since?: string;
@@ -1257,6 +1272,18 @@ async function loadSnapshotVersions(caseIds: string[]): Promise<Map<string, Snap
   return out;
 }
 
+/** Projects to offer as buttons. A report narrowed to owners or milestones offers only the projects it holds. */
+async function reportProjectNames(s: ReportSchedule, d: ReportData): Promise<string[]> {
+  const names = new Set(d.milestones.map((m) => m.project).filter((n) => n !== "—"));
+  if (!s.filters.owner_ids.length && !s.filters.case_ids.length) {
+    let q = supabaseAdmin.from("liaison_projects").select("name").eq("is_deleted", false).not("status", "in", '("Completed","Archived")');
+    if (s.filters.project_ids.length) q = q.in("id", s.filters.project_ids);
+    const { data } = await q;
+    for (const p of data || []) names.add(String(p.name));
+  }
+  return Array.from(names).sort((a, b) => a.localeCompare(b));
+}
+
 async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Promise<string> {
   const cal = await readWorkCalendar();
   const names: Record<string, string> = {};
@@ -1280,6 +1307,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     daily_activities: activities.rows,
     activities_since: activities.since,
     activities_cut: activities.cut,
+    projects: await reportProjectNames(s, d),
     as_of: d.today,
     created_at: now.toISOString(),
     expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
@@ -1296,6 +1324,9 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
       route: m.route,
       start_date: m.start_date,
       target_date: m.target_date,
+      original_end: m.original_end,
+      extended_days: m.extended_days,
+      closed_on: m.closed_on,
       versions: versions.get(m.id) || [],
       stages: m.stages.map((x) => ({
         id: x.id,
@@ -1306,6 +1337,8 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
         planned_start: x.start,
         planned_end: x.end,
         actual_end: x.actual_end,
+        original_end: x.original_end,
+        extended_days: x.extended_days,
         status: x.status,
         is_milestone: x.is_milestone,
         task_statuses: x.task_statuses,
@@ -1387,19 +1420,6 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
         const st = l.stage_id ? stMap.get(String(l.stage_id)) : undefined;
         const extEnd = c?.extended_end_date ? String(c.extended_end_date) : null;
         const extDays = Number(c?.extended_days || 0);
-        const baseDue = c?.target_date ? String(c.target_date) : null;
-        const dueDate = extEnd || baseDue;
-        const logDate = String(l.log_date || today);
-        const sla = dueDate
-          ? computeDateSla({
-              startDate: logDate,
-              dueDate,
-              originalEndDate: baseDue,
-              extendedDays: extDays,
-              isDone: isClosedCaseStatus(c?.status),
-              today,
-            })
-          : { label: "On time" as SlaHealthLabel };
         const session = splitActivitySessions({
           notes: l.notes as string | null,
           first_half_log: l.first_half_log as string | null,
@@ -1418,7 +1438,6 @@ async function loadSnapshotDailyActivities(s: ReportSchedule, today: string): Pr
           stage_status: st?.status ? String(st.status) : null,
           user_name: uMap.get(String(l.user_id || l.created_by || "")) || "—",
           ...session,
-          sla_label: sla.label,
           extended_due: extEnd && extDays > 0 ? `${formatTenantDate(extEnd)} (+${extDays}d)` : extEnd ? formatTenantDate(extEnd) : null,
         };
       });

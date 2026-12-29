@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Moon, Search, Sun } from "lucide-react";
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
+import { daysAdded, extensionOf, finishedNote, inPeriod, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
 import "./report-snapshot.css";
 
 type Tab = "timeline" | "report";
-type RangeKey = "7d" | "30d" | "all";
 type ThemeMode = "light" | "dark";
 type CardKey = "delayed" | "current" | "upcoming" | "core";
 type StatusKey = "ns" | "open" | "prog" | "rev" | "hold" | "late" | "done";
@@ -83,9 +83,65 @@ const pillClass = (d: { iconKey: StatusKey; color: string | null }) => `mt-pill 
 function StatusPill({ d }: { d: RowStatus }) {
   return (
     <span className={pillClass(d)} style={{ flexShrink: 0, ...masterPillStyle(d.color) }}>
-      <StatusIcon k={d.iconKey} />
+      {/* A finished line is struck through, so it needs no tick. */}
+      {!d.finished && <StatusIcon k={d.iconKey} />}
       {d.label}
     </span>
+  );
+}
+
+/** The stage's own owner, else its milestone's owner in lighter text. */
+function StageOwner({ stage, milestoneOwner, onOpen }: { stage: { owner_name?: string | null }; milestoneOwner: string | null; onOpen: (owner: string) => void }) {
+  const name = stage.owner_name || milestoneOwner;
+  if (!name) return <span style={{ color: "var(--soft)" }}>—</span>;
+  return (
+    <button type="button" className="mt-row-link" style={stage.owner_name ? undefined : { color: "var(--soft)" }} title={stage.owner_name ? undefined : "Milestone owner"} onClick={() => onOpen(name)}>
+      {name}
+    </button>
+  );
+}
+
+/** Under the planned dates of an extended line: its first end date and the days added since. */
+function ExtendedNote({ line }: { line: { original_end?: string | null; extended_days?: number; end: string | null } }) {
+  const ext = extensionOf({ original: line.original_end, end: line.end, days: line.extended_days });
+  if (!ext) return null;
+  return (
+    <div className="mt-ext-note">
+      Original end {fmtDate(ext.originalEnd)} <strong>{daysAdded(ext.days)}</strong>
+    </div>
+  );
+}
+
+/** One month, one week or all dates, with steps to the period before and after. */
+function PeriodControl({ period, asOf, allLabel, onChange }: { period: Period; asOf: string; allLabel: string; onChange: (p: Period) => void }) {
+  const kinds: [PeriodKind, string][] = [["month", "Month"], ["week", "Week"], ["all", allLabel]];
+  return (
+    <div className="mt-period">
+      <div className="mt-seg" role="group" aria-label="Period">
+        {kinds.map(([k, lbl]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={period.kind === k}
+            className={`mt-seg-btn ${period.kind === k ? "is-active" : ""}`}
+            onClick={() => period.kind !== k && onChange({ kind: k, day: asOf })}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+      {period.kind !== "all" && (
+        <div className="mt-period-step">
+          <button type="button" className="mt-step" aria-label={`Previous ${period.kind}`} onClick={() => onChange(shiftPeriod(period, -1))}>
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <span aria-live="polite">{periodLabel(period)}</span>
+          <button type="button" className="mt-step" aria-label={`Next ${period.kind}`} onClick={() => onChange(shiftPeriod(period, 1))}>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -129,6 +185,15 @@ function monthTicks(minIso: string, maxIso: string): { label: string; pct: numbe
   const end = new Date(`${maxIso.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return [];
   const totalMs = end.getTime() - start.getTime();
+  const span = Math.round(totalMs / 86400000) + 1;
+  if (span <= 45) {
+    // One month or week: name days, not months.
+    const every = span <= 8 ? 2 : 10;
+    return Array.from({ length: Math.ceil(span / every) }, (_, i) => {
+      const d = new Date(start.getTime() + i * every * 86400000).toISOString();
+      return { label: `${d.slice(8, 10)} ${SHORT_MONTHS[Number(d.slice(5, 7)) - 1]}`, pct: ((i * every) / span) * 100 };
+    });
+  }
   const cur = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
   const all: { label: string; pct: number }[] = [];
   while (cur <= end) {
@@ -307,14 +372,16 @@ export function LiaisonReportSnapshot({
   const [tab, setTab] = useState<Tab>(
     initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
-  const [reportRange, setReportRange] = useState<RangeKey>("7d");
-  const range = reportRange;
-  const setRange = (next: RangeKey) => {
-    setReportRange(next);
-  };
+  // Each tab keeps its own period. Both start on the report's month; a link into the Activity Report opens all dates.
+  const thisMonth: Period = { kind: "month", day: snapshot?.as_of || "2026-01-01" };
+  const allDates: Period = { ...thisMonth, kind: "all" };
+  const [period, setPeriod] = useState<Period>(thisMonth);
+  const [reportPeriod, setReportPeriod] = useState<Period>(thisMonth);
 
   const [search, setSearch] = useState("");
-  const [selProjects, setSelProjects] = useState<string[]>([]);
+  /** One project at a time; nothing is listed until it is picked. */
+  const [project, setProject] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
   const [selMilestones, setSelMilestones] = useState<string[]>([]);
   const [selOwners, setSelOwners] = useState<string[]>([]);
   const [selStatuses, setSelStatuses] = useState<string[]>([]);
@@ -329,41 +396,6 @@ export function LiaisonReportSnapshot({
   // Stages start closed; this holds the milestones the reader has clicked open (or shut).
   const [toggledIds, setToggledIds] = useState<Set<string>>(() => new Set());
   const [cameFromTimeline, setCameFromTimeline] = useState(false);
-
-  const projects = useMemo(() => {
-    if (!snapshot) return [];
-    const set = new Set<string>();
-    for (const t of snapshot.timelines) if (t.project_name) set.add(t.project_name);
-    for (const a of snapshot.daily_activities || []) if (a.project_name && a.project_name !== "—") set.add(a.project_name);
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [snapshot]);
-
-  const milestoneOptions = useMemo(() => {
-    if (!snapshot) return [];
-    const map = new Map<string, string>();
-    for (const t of snapshot.timelines) {
-      if (t.case_no) map.set(t.case_no, t.title || t.case_no);
-    }
-    for (const a of snapshot.daily_activities || []) {
-      if (a.case_no && !map.has(a.case_no)) map.set(a.case_no, a.case_title || a.case_no);
-    }
-    return Array.from(map.entries())
-      .map(([value, label]) => ({ value, label }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [snapshot]);
-
-  const owners = useMemo(() => {
-    if (!snapshot) return [];
-    const set = new Set<string>();
-    for (const t of snapshot.timelines) {
-      if (t.owner_name) set.add(t.owner_name);
-      for (const st of t.stages) {
-        if (st.owner_name) set.add(st.owner_name);
-      }
-    }
-    for (const a of snapshot.daily_activities || []) if (a.user_name && a.user_name !== "—") set.add(a.user_name);
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [snapshot]);
 
   // Status pills come from the status master, plus any other status still saved on this report's rows, plus Delayed.
   const activeStatuses = useMemo<{ key: string; label: string; iconKey: StatusKey; category: string; color: string | null }[]>(() => {
@@ -422,16 +454,52 @@ export function LiaisonReportSnapshot({
         const sDisp = mapRowStatus(st.status, sEnd, snapshot.as_of);
         return { ...st, sStart, sEnd, disp: sDisp };
       });
-      return { ...t, start, end, disp, stages };
+      const lastDone = (t.stages.map((s) => s.actual_end).filter(Boolean) as string[]).sort().pop() || null;
+      return { ...t, start, end, disp, stages, completedOn: disp.finished ? t.closed_on || lastDone : null };
     }).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.case_no.localeCompare(b.case_no));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot, activeStatuses]);
 
+  const projects = useMemo(() => {
+    if (!snapshot) return [];
+    const names = new Set<string>(snapshot.projects || []);
+    for (const t of snapshot.timelines) if (t.project_name) names.add(t.project_name);
+    for (const a of snapshot.daily_activities || []) if (a.project_name && a.project_name !== "—") names.add(a.project_name);
+    return timelineProjects(
+      Array.from(names, (name) => ({ id: name, name })),
+      enrichedTimelines.map((t) => ({ project_id: t.project_name, closed: t.disp.finished }))
+    );
+  }, [snapshot, enrichedTimelines]);
+  const allInProject = useMemo(() => enrichedTimelines.filter((t) => t.project_name === project), [enrichedTimelines, project]);
+  /** What the cards, filters and list work on: the picked project, without closed milestones unless asked for. */
+  const projectTimelines = useMemo(() => allInProject.filter((t) => showClosed || !t.disp.finished), [allInProject, showClosed]);
+  const closedHidden = allInProject.length - projectTimelines.length;
+  const projectActivities = useMemo(() => (snapshot?.daily_activities || []).filter((a) => a.project_name === project), [snapshot, project]);
+
+  const milestoneOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of tab === "report" ? allInProject : projectTimelines) if (t.case_no) map.set(t.case_no, t.title || t.case_no);
+    if (tab === "report") for (const a of projectActivities) if (a.case_no && !map.has(a.case_no)) map.set(a.case_no, a.case_title || a.case_no);
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [tab, allInProject, projectTimelines, projectActivities]);
+
+  const owners = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of tab === "report" ? allInProject : projectTimelines) {
+      if (t.owner_name) set.add(t.owner_name);
+      for (const st of t.stages) if (st.owner_name) set.add(st.owner_name);
+    }
+    if (tab === "report") for (const a of projectActivities) if (a.user_name && a.user_name !== "—") set.add(a.user_name);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [tab, allInProject, projectTimelines, projectActivities]);
+
   const versionNos = useMemo(() => {
     const set = new Set<number>();
-    for (const t of enrichedTimelines) for (const v of t.versions || []) set.add(v.no);
+    for (const t of projectTimelines) for (const v of t.versions || []) set.add(v.no);
     return Array.from(set).sort((a, b) => a - b);
-  }, [enrichedTimelines]);
+  }, [projectTimelines]);
   const versionName = (v: string) => (v === "now" ? "Current plan" : `Version ${v}`);
 
   // Both plans of every milestone and its stages. A milestone that never had one of the versions gets null.
@@ -477,20 +545,20 @@ export function LiaisonReportSnapshot({
   // Summary cards calculated strictly from snapshot data
   const summary = useMemo(() => {
     const ref = snapshot?.as_of || "";
-    const pastEnd = enrichedTimelines
+    const pastEnd = projectTimelines
       .filter((t) => t.disp.lateDays > 0)
       .sort((a, b) => b.disp.lateDays - a.disp.lateDays);
-    const underWay = enrichedTimelines
+    const underWay = projectTimelines
       .filter((t) => !t.disp.finished && t.disp.lateDays === 0 && t.start <= ref && t.end >= ref)
       .sort((a, b) => a.end.localeCompare(b.end));
-    const toBegin = enrichedTimelines
+    const toBegin = projectTimelines
       .filter((t) => !t.disp.finished && t.start > ref)
       .sort((a, b) => a.start.localeCompare(b.start));
-    const core = enrichedTimelines
+    const core = projectTimelines
       .filter((t) => Boolean(t.is_core))
       .sort((a, b) => a.start.localeCompare(b.start));
     return { delayed: pastEnd, current: underWay, upcoming: toBegin, core };
-  }, [enrichedTimelines, snapshot]);
+  }, [projectTimelines, snapshot]);
 
   /** An activity's status, late against its stage's planned end (or its milestone's when it has no stage). */
   const activityRange = (a: SnapshotDailyActivity) => {
@@ -504,10 +572,10 @@ export function LiaisonReportSnapshot({
     if (!snapshot) return [];
     const q = search.trim().toLowerCase();
     const cardIds = selCard ? new Set(summary[selCard].map((t) => t.id)) : null;
-    return enrichedTimelines.filter((t) => {
+    return projectTimelines.filter((t) => {
+      if (!inPeriod({ start: t.start, end: t.end, closed: t.disp.finished, completedOn: t.completedOn }, period, snapshot.as_of)) return false;
       if (cardIds && !cardIds.has(t.id)) return false;
       if (comparison && cmpChangedOnly && !comparison.get(t.id)?.changed) return false;
-      if (selProjects.length > 0 && !selProjects.includes(t.project_name)) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
       if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "") && !t.stages.some((st) => selOwners.includes(st.owner_name || ""))) return false;
       if (q) {
@@ -516,16 +584,14 @@ export function LiaisonReportSnapshot({
       }
       return true;
     });
-  }, [snapshot, enrichedTimelines, selProjects, selMilestones, selOwners, search, selCard, summary, comparison, cmpChangedOnly]);
+  }, [snapshot, projectTimelines, period, selMilestones, selOwners, search, selCard, summary, comparison, cmpChangedOnly]);
 
   const activitiesBeforeStatus = useMemo<SnapshotDailyActivity[]>(() => {
     if (!snapshot) return [];
     const q = search.trim().toLowerCase();
-    const ref = snapshot.as_of;
-    return (snapshot.daily_activities || []).filter((a) => {
-      if (reportRange === "7d" && diffDays(a.log_date, ref) > 6) return false;
-      if (reportRange === "30d" && diffDays(a.log_date, ref) > 29) return false;
-      if (selProjects.length > 0 && !selProjects.includes(a.project_name)) return false;
+    const days = periodRange(reportPeriod);
+    return projectActivities.filter((a) => {
+      if (days && (a.log_date < days.from || a.log_date > days.to)) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(a.case_no)) return false;
       if (selOwners.length > 0 && !selOwners.includes(a.user_name)) return false;
       if (selSessions.length > 0) {
@@ -541,7 +607,7 @@ export function LiaisonReportSnapshot({
       }
       return true;
     });
-  }, [snapshot, reportRange, selProjects, selMilestones, selOwners, selSessions, search]);
+  }, [snapshot, projectActivities, reportPeriod, selMilestones, selOwners, selSessions, search]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -565,10 +631,12 @@ export function LiaisonReportSnapshot({
   );
 
   const bounds = useMemo(() => {
+    const days = periodRange(period);
+    if (days) return { min: days.from, max: days.to, span: diffDays(days.from, days.to) + 1 };
     const fallback = snapshot?.as_of || "2026-12-01";
     let min = fallback;
     let max = fallback;
-    for (const t of enrichedTimelines) {
+    for (const t of projectTimelines) {
       for (const d of [t.start, t.end, ...t.stages.flatMap((s) => [s.sStart, s.sEnd]), ...(t.versions || []).filter((v) => String(v.no) === cmpFrom).flatMap((v) => [v.start, v.end])]) {
         if (d && /^\d{4}-\d{2}-\d{2}/.test(d)) {
           if (d < min) min = d;
@@ -578,16 +646,25 @@ export function LiaisonReportSnapshot({
     }
     const span = Math.max(14, diffDays(min, max) + 1);
     return { min, max, span };
-  }, [enrichedTimelines, snapshot, cmpFrom]);
+  }, [projectTimelines, snapshot, cmpFrom, period]);
 
   const months = useMemo(() => monthTicks(bounds.min, bounds.max), [bounds]);
+  const todayShown = Boolean(snapshot && snapshot.as_of >= bounds.min && snapshot.as_of <= bounds.max);
+  /** A bar cut to the days on the calendar, or null when none of it falls there. */
+  const barBox = (start: string, end: string, minWidth: number) => {
+    if (end < bounds.min || start > bounds.max) return null;
+    const from = start < bounds.min ? bounds.min : start;
+    const to = end > bounds.max ? bounds.max : end;
+    const left = Math.min(100 - minWidth, (diffDays(bounds.min, from) / bounds.span) * 100);
+    return { left: `${left}%`, width: `${Math.max(minWidth, Math.min(100 - left, ((diffDays(from, to) + 1) / bounds.span) * 100))}%` };
+  };
   const todayPct = snapshot ? Math.max(0, Math.min(100, (diffDays(bounds.min, snapshot.as_of) / bounds.span) * 100)) : 0;
 
   const tlHeadRef = useRef<HTMLTableCellElement>(null);
   const [nowLinePos, setNowLinePos] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
-    if (tab !== "timeline") {
+    if (tab !== "timeline" || !todayShown) {
       setNowLinePos(null);
       return;
     }
@@ -615,7 +692,7 @@ export function LiaisonReportSnapshot({
       window.removeEventListener("resize", update);
       ro?.disconnect();
     };
-  }, [tab, todayPct, filteredTimelines.length, toggledIds]);
+  }, [tab, todayPct, todayShown, filteredTimelines.length, toggledIds]);
 
   const toggleStatusPill = (k: string) => {
     setSelStatuses((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
@@ -626,7 +703,8 @@ export function LiaisonReportSnapshot({
     const next = selCard === k ? null : k;
     resetFilters();
     setSelCard(next);
-    setCameFromTimeline(false);
+    // The cards count the whole project, so the list shows all dates while one is pressed.
+    if (next) setPeriod(allDates);
     setTab("timeline");
     if (!next) return;
     window.requestAnimationFrame(() => {
@@ -644,8 +722,8 @@ export function LiaisonReportSnapshot({
     setCmpTo("now");
     setCmpChangedOnly(false);
     setSearch("");
-    setReportRange("7d");
-    setSelProjects([]);
+    setPeriod(thisMonth);
+    setReportPeriod(thisMonth);
     setSelMilestones([]);
     setSelOwners([]);
     setSelStatuses([]);
@@ -653,22 +731,39 @@ export function LiaisonReportSnapshot({
     setOpenFilter(null);
   };
 
-  const drillToActivity = (opts: { project?: string; milestone?: string; owner?: string; stageQuery?: string }) => {
+  const pickProject = (name: string) => {
+    resetFilters();
+    setProject(name);
+    setCameFromTimeline(false);
+  };
+
+  const toggleClosed = (on: boolean) => {
+    setShowClosed(on);
     setSelCard(null);
-    setSelProjects(opts.project ? [opts.project] : []);
+    // A closed project has no button any more, so it can't stay picked.
+    if (!on && projects.find((p) => p.name === project)?.closed) pickProject("");
+  };
+
+  // Always inside the picked project: all its activities, or one milestone's, or one owner's.
+  const drillToActivity = (opts: { milestone?: string; owner?: string; stageQuery?: string }) => {
+    setSelCard(null);
+    setSelStatuses([]);
+    setSelSessions([]);
     setSelMilestones(opts.milestone ? [opts.milestone] : []);
     setSelOwners(opts.owner ? [opts.owner] : []);
     setSearch(opts.stageQuery || "");
-    setReportRange("7d");
+    setReportPeriod(allDates);
     setOpenFilter(null);
     setCameFromTimeline(true);
     setTab("report");
   };
 
+  // Back to the project alone, without the milestone or owner that was opened.
   const backToTimeline = () => {
     setSelOwners([]);
     setSelMilestones([]);
-    setSelProjects([]);
+    setSelStatuses([]);
+    setSelSessions([]);
     setSearch("");
     setCameFromTimeline(false);
     setTab("timeline");
@@ -703,6 +798,13 @@ export function LiaisonReportSnapshot({
     );
   }
 
+  const emptyTimeline = !allInProject.length
+    ? "This project has no approved milestones in this report."
+    : !projectTimelines.length
+      ? "Every milestone in this project is closed. Turn on Show closed to see them."
+      : period.kind === "all"
+        ? "No milestones match these filters."
+        : `No milestones match these filters in ${periodLabel(period)}. Try All dates.`;
   const more = (n: number) => (n > 1 ? ` +${n - 1} more` : "");
   const { delayed, current, upcoming, core } = summary;
   const cards: { key: CardKey; detail: string }[] = [
@@ -780,22 +882,39 @@ export function LiaisonReportSnapshot({
                 key={c.key}
                 type="button"
                 aria-pressed={selCard === c.key}
+                disabled={!project}
                 className={`mt-kpi-card ${selCard === c.key ? "is-selected" : ""}`}
                 onClick={() => toggleCard(c.key)}
               >
                 <span className={`mt-kpi-num ${c.key === "delayed" && summary.delayed.length > 0 ? "is-late" : ""}`}>
-                  {summary[c.key].length}
+                  {project ? summary[c.key].length : "—"}
                 </span>
                 <span className="mt-kpi-text">
                   <span className="mt-kpi-label">{CARD_LABEL[c.key]}</span>
-                  <span className="mt-kpi-detail">{c.detail}</span>
+                  <span className="mt-kpi-detail">{project ? c.detail : "Choose a project"}</span>
                 </span>
               </button>
             ))}
           </div>
         </section>
 
-        {/* 3. Tabs */}
+        {/* 3. Project: open ones as buttons, closed ones on request */}
+        <div className="mt-projects">
+          <div className="mt-proj-list" role="group" aria-label="Project">
+            {projects.filter((p) => showClosed || !p.closed).map((p) => (
+              <button key={p.id} type="button" aria-pressed={project === p.name} className={`mt-proj ${project === p.name ? "is-active" : ""}`} onClick={() => pickProject(p.name)}>
+                {p.name}
+                {p.closed && <span className="mt-proj-tag">Closed</span>}
+              </button>
+            ))}
+          </div>
+          <label className="mt-cmp-check">
+            <input type="checkbox" role="switch" checked={showClosed} onChange={(e) => toggleClosed(e.target.checked)} />
+            <span>Show closed</span>
+          </label>
+        </div>
+
+        {/* 4. Tabs */}
         <div className="mt-tabs-bar">
           <div className="mt-tabs" role="tablist" aria-label="Report views">
             <button
@@ -804,8 +923,8 @@ export function LiaisonReportSnapshot({
               aria-selected={tab === "timeline"}
               className={`mt-tab ${tab === "timeline" ? "is-active" : ""}`}
               onClick={() => {
-                setCameFromTimeline(false);
-                setTab("timeline");
+                if (cameFromTimeline) backToTimeline();
+                else setTab("timeline");
               }}
             >
               Project Timeline
@@ -828,21 +947,37 @@ export function LiaisonReportSnapshot({
           </div>
         </div>
 
-        {/* 4. Filter row 1 (date range toggle shown only on Activity Report) */}
+        {!project ? (
+          <div className="mt-table-card mt-empty">
+            <p style={{ margin: 0 }}>
+              {projects.some((p) => showClosed || !p.closed) ? "Choose a project above to see its milestones and activities." : projects.length ? "Every project is closed. Turn on Show closed to see them." : "This report has no projects."}
+            </p>
+          </div>
+        ) : (
+        <>
+        {tab === "report" && cameFromTimeline && (
+          <div style={{ marginBottom: 12 }}>
+            <button type="button" className="mt-btn-outline" onClick={backToTimeline}>
+              <ArrowLeft size={14} aria-hidden="true" />
+              Back to {project} timeline
+            </button>
+          </div>
+        )}
+
+        {/* 5. Filter row 1 */}
         <div className="mt-filter-row1">
-          {tab === "report" && (
-            <div className="mt-seg" role="group" aria-label="Date range">
-              {([["7d", "7 days"], ["30d", "30 days"], ["all", snapshot.activities_since ? "90 days" : "All dates"]] as const).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={`mt-seg-btn ${range === k ? "is-active" : ""}`}
-                  onClick={() => setRange(k)}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
+          {tab === "report" ? (
+            <PeriodControl period={reportPeriod} asOf={snapshot.as_of} allLabel={snapshot.activities_since ? "90 days" : "All dates"} onChange={setReportPeriod} />
+          ) : (
+            <PeriodControl
+              period={period}
+              asOf={snapshot.as_of}
+              allLabel="All dates"
+              onChange={(p) => {
+                setSelCard(null);
+                setPeriod(p);
+              }}
+            />
           )}
           <div className="mt-search-wrap">
             <Search size={15} className="mt-search-ico" aria-hidden="true" />
@@ -863,16 +998,6 @@ export function LiaisonReportSnapshot({
 
         {/* 5. Filter row 2: multi-select dropdowns */}
         <div className="mt-filter-row2">
-          <MultiFilter
-            id="project"
-            nounPlural="projects"
-            allLabel="All projects"
-            options={projects.map((p) => ({ value: p, label: p }))}
-            selected={selProjects}
-            openId={openFilter}
-            onToggleOpen={setOpenFilter}
-            onChange={setSelProjects}
-          />
           <MultiFilter
             id="milestone"
             nounPlural="milestones"
@@ -957,7 +1082,7 @@ export function LiaisonReportSnapshot({
                   <span>Show only changed milestones</span>
                 </label>
                 <span className="mt-cmp-sum" aria-live="polite">
-                  {`${Array.from(comparison?.values() || []).filter((x) => x.changed).length} of ${enrichedTimelines.length} milestones changed`}
+                  {`${Array.from(comparison?.values() || []).filter((x) => x.changed).length} of ${projectTimelines.length} milestones changed`}
                 </span>
                 <button type="button" className="mt-ms-action" onClick={() => { setCmpFrom(""); setCmpTo("now"); setCmpChangedOnly(false); }}>
                   Stop comparing
@@ -992,8 +1117,8 @@ export function LiaisonReportSnapshot({
         <div ref={listRef} className="mt-count-legend">
           <span>
             {tab === "timeline"
-              ? `Showing ${filteredTimelines.length} of ${enrichedTimelines.length} milestones, ${fmtDate(bounds.min)} – ${fmtDate(bounds.max)}`
-              : `Showing ${filteredActivities.length} of ${(snapshot.daily_activities || []).length} activity records${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`}
+              ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "all" ? "all dates" : periodLabel(period)}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
+              : `Showing ${filteredActivities.length} of ${projectActivities.length} activity records in ${project}${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`}
           </span>
           {tab === "timeline" && (
             <div className="mt-legend">
@@ -1013,7 +1138,7 @@ export function LiaisonReportSnapshot({
               <div className="mt-mobile-cards" aria-label="Milestones list">
                 {filteredTimelines.length === 0 ? (
                   <div className="mt-m-card mt-empty">
-                    <p style={{ margin: "0 0 12px" }}>No milestones match these filters.</p>
+                    <p style={{ margin: "0 0 12px" }}>{emptyTimeline}</p>
                     <button type="button" className="mt-btn-outline" onClick={resetFilters}>
                       Reset filters
                     </button>
@@ -1022,8 +1147,8 @@ export function LiaisonReportSnapshot({
                   filteredTimelines.map((t) => {
                     const hasStages = t.stages.length > 0;
                     const isExpanded = toggledIds.has(t.id);
-                    const leftPct = Math.max(0, Math.min(99, (diffDays(bounds.min, t.start) / bounds.span) * 100));
-                    const widthPct = Math.max(1.2, Math.min(100 - leftPct, ((diffDays(t.start, t.end) + 1) / bounds.span) * 100));
+                    const bar = barBox(t.start, t.end, 1.2);
+                    const stages = t.stages.filter((st) => showClosed || !st.disp.finished);
                     return (
                       <div key={`m-${t.id}`} className="mt-m-card">
                         <div className="mt-m-top">
@@ -1031,11 +1156,12 @@ export function LiaisonReportSnapshot({
                             <div>
                               <button
                                 type="button"
-                                className="mt-row-link mt-name"
-                                onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no })}
+                                className={`mt-row-link mt-name ${t.disp.finished ? "is-done" : ""}`}
+                                onClick={() => drillToActivity({ milestone: t.case_no })}
                               >
                                 {t.title}
                               </button>
+                              {t.disp.finished && <div className="mt-stage-meta">{finishedNote(t.disp.label, t.completedOn)}</div>}
                             </div>
                           </div>
                           <div style={{ flexShrink: 0, textAlign: "right" }}>
@@ -1044,7 +1170,7 @@ export function LiaisonReportSnapshot({
                           </div>
                         </div>
                         <div className="mt-m-meta">
-                          <button type="button" className="mt-row-link" onClick={() => drillToActivity({ project: t.project_name })}>
+                          <button type="button" className="mt-row-link" onClick={() => drillToActivity({})}>
                             {t.project_name}
                           </button>
                           <span aria-hidden="true">·</span>
@@ -1058,12 +1184,10 @@ export function LiaisonReportSnapshot({
                           <span aria-hidden="true">·</span>
                           <span className="mt-date-nowrap">{fmtDate(t.start)} – {fmtDate(t.end)}</span>
                         </div>
+                        <ExtendedNote line={{ ...t, end: t.target_date }} />
                         <div className="mt-track">
-                          <div
-                            className={`mt-bar ${t.disp.lateDays > 0 ? "is-late" : ""}`}
-                            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                          />
-                          <div className="mt-m-now" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                          {bar && <div className={`mt-bar ${t.disp.lateDays > 0 ? "is-late" : ""}`} style={bar} />}
+                          {todayShown && <div className="mt-m-now" style={{ left: `${todayPct}%` }} aria-hidden="true" />}
                         </div>
                         {hasStages && (
                           <>
@@ -1078,24 +1202,25 @@ export function LiaisonReportSnapshot({
                             </button>
                             {isExpanded && (
                               <div className="mt-m-stages">
-                                {t.stages.map((st) => (
+                                {stages.map((st) => (
                                   <div key={`ms-${st.id}`} className="mt-m-stage-row">
                                     <div style={{ minWidth: 0 }}>
                                       <button
                                         type="button"
-                                        className="mt-row-link"
+                                        className={`mt-row-link ${st.disp.finished ? "is-done" : ""}`}
                                         style={{ fontWeight: 500, minWidth: 0, textAlign: "left" }}
-                                        onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
+                                        onClick={() => drillToActivity({ milestone: t.case_no, stageQuery: st.name })}
                                       >
                                         {st.name}
                                       </button>
-                                      {st.owner_name && (
-                                        <div style={{ fontSize: 11.5, color: "var(--soft)", marginTop: 2 }}>
-                                          <button type="button" className="mt-row-link" onClick={() => drillToActivity({ owner: st.owner_name || "" })}>
-                                            {st.owner_name}
-                                          </button>
-                                        </div>
-                                      )}
+                                      {st.disp.finished && <div className="mt-stage-meta">{finishedNote(st.disp.label, st.actual_end)}</div>}
+                                      <div className="mt-stage-meta">
+                                        <span className="mt-date-nowrap">{fmtDate(st.sStart)} – {fmtDate(st.sEnd)}</span>
+                                        <ExtendedNote line={{ ...st, end: st.planned_end }} />
+                                      </div>
+                                      <div className="mt-stage-meta">
+                                        <StageOwner stage={st} milestoneOwner={t.owner_name} onOpen={(owner) => drillToActivity({ owner })} />
+                                      </div>
                                     </div>
                                     <div style={{ flexShrink: 0, textAlign: "right" }}>
                                       <StatusPill d={st.disp} />
@@ -1130,10 +1255,10 @@ export function LiaisonReportSnapshot({
                     <th style={{ width: "12%" }}>Status</th>
                     <th ref={tlHeadRef} style={{ width: "22%" }}>
                       <div className="mt-cal-head">
-                        {months.map((m, idx) => (
+                        {months.map((m) => (
                           <span
                             key={m.label}
-                            className={`mt-cal-tick ${idx === 0 ? "is-first" : idx === months.length - 1 ? "is-last" : ""}`}
+                            className={`mt-cal-tick ${m.pct < 8 ? "is-first" : m.pct > 85 ? "is-last" : ""}`}
                             style={{ left: `${m.pct}%` }}
                           >
                             {m.label}
@@ -1147,7 +1272,7 @@ export function LiaisonReportSnapshot({
                   {filteredTimelines.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="mt-empty">
-                        <p style={{ margin: "0 0 12px" }}>No milestones match these filters.</p>
+                        <p style={{ margin: "0 0 12px" }}>{emptyTimeline}</p>
                         <button type="button" className="mt-btn-outline" onClick={resetFilters}>
                           Reset filters
                         </button>
@@ -1161,8 +1286,8 @@ export function LiaisonReportSnapshot({
                       const stageFound = q !== "" && t.stages.some((st) => st.name.toLowerCase().includes(q));
                       const isExpanded = stageFound !== toggledIds.has(t.id);
                       const cmp = comparison?.get(t.id);
-                      const leftPct = Math.max(0, Math.min(99, (diffDays(bounds.min, t.start) / bounds.span) * 100));
-                      const widthPct = Math.max(0.8, Math.min(100 - leftPct, ((diffDays(t.start, t.end) + 1) / bounds.span) * 100));
+                      const bar = barBox(t.start, t.end, 0.8);
+                      const stages = t.stages.filter((st) => showClosed || !st.disp.finished);
                       return (
                         <React.Fragment key={t.id}>
                           <tr>
@@ -1184,11 +1309,12 @@ export function LiaisonReportSnapshot({
                                 <div style={{ minWidth: 0 }}>
                                   <button
                                     type="button"
-                                    className="mt-row-link mt-name"
-                                    onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no })}
+                                    className={`mt-row-link mt-name ${t.disp.finished ? "is-done" : ""}`}
+                                    onClick={() => drillToActivity({ milestone: t.case_no })}
                                   >
                                     {t.title}
                                   </button>
+                                  {t.disp.finished && <div className="mt-stage-meta">{finishedNote(t.disp.label, t.completedOn)}</div>}
                                   {hasStages && (
                                     <button
                                       type="button"
@@ -1196,7 +1322,7 @@ export function LiaisonReportSnapshot({
                                       aria-expanded={isExpanded}
                                       onClick={() => toggleExpand(t.id)}
                                     >
-                                      {stageSummaryText(t.stages)}
+                                      {stageSummaryText(t.stages)}{isExpanded && stages.length < t.stages.length ? " (hidden)" : ""}
                                     </button>
                                   )}
                                 </div>
@@ -1207,7 +1333,7 @@ export function LiaisonReportSnapshot({
                                 type="button"
                                 className="mt-row-link"
                                 style={{ fontWeight: 500 }}
-                                onClick={() => drillToActivity({ project: t.project_name })}
+                                onClick={() => drillToActivity({})}
                               >
                                 {t.project_name}
                               </button>
@@ -1227,6 +1353,7 @@ export function LiaisonReportSnapshot({
                             </td>
                             <td className="mt-date-nowrap">
                               {fmtDate(t.start)} – {fmtDate(t.end)}
+                              <ExtendedNote line={{ ...t, end: t.target_date }} />
                               {cmp && <PlanCompare fromName={versionName(cmpFrom)} toName={versionName(cmpTo)} from={cmp.from} to={cmp.to} showTo={cmpTo !== "now"} stagesChanged={cmp.changed} />}
                             </td>
                             <td>
@@ -1241,55 +1368,43 @@ export function LiaisonReportSnapshot({
                               <div className="mt-track-box">
                                 {cmp?.from?.start && cmp.from.end && <WasBar plan={cmp.from} bounds={bounds} name={versionName(cmpFrom)} />}
                                 <div className="mt-track">
-                                  <div
-                                    className={`mt-bar ${t.disp.lateDays > 0 ? "is-late" : ""}`}
-                                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                                    title={`${t.case_no}: ${fmtDate(t.start)} – ${fmtDate(t.end)}`}
-                                  />
+                                  {bar && <div className={`mt-bar ${t.disp.lateDays > 0 ? "is-late" : ""}`} style={bar} title={`${t.title}: ${fmtDate(t.start)} – ${fmtDate(t.end)}`} />}
                                 </div>
-                                <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                                {todayShown && <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />}
                               </div>
                             </td>
                           </tr>
-                          {hasStages && isExpanded && t.stages.map((st) => {
-                            const sLeft = Math.max(0, Math.min(99, (diffDays(bounds.min, st.sStart) / bounds.span) * 100));
-                            const sWidth = Math.max(0.8, Math.min(100 - sLeft, ((diffDays(st.sStart, st.sEnd) + 1) / bounds.span) * 100));
+                          {hasStages && isExpanded && stages.map((st) => {
+                            const sBar = barBox(st.sStart, st.sEnd, 0.8);
                             return (
                               <tr key={st.id} className="mt-row-stage">
                                 <td style={{ paddingLeft: 48 }}>
                                   <button
                                     type="button"
-                                    className="mt-row-link"
+                                    className={`mt-row-link ${st.disp.finished ? "is-done" : ""}`}
                                     style={{ fontWeight: 500, fontSize: 13 }}
-                                    onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
+                                    onClick={() => drillToActivity({ milestone: t.case_no, stageQuery: st.name })}
                                   >
                                     {st.name}
                                   </button>
+                                  {st.disp.finished && <div className="mt-stage-meta">{finishedNote(st.disp.label, st.actual_end)}</div>}
+                                  {st.responsible_party && <div className="mt-stage-meta">Responsible: {st.responsible_party}</div>}
                                 </td>
                                 <td style={{ color: "var(--soft)" }}>
                                   <button
                                     type="button"
                                     className="mt-row-link"
-                                    onClick={() => drillToActivity({ project: t.project_name })}
+                                    onClick={() => drillToActivity({})}
                                   >
                                     {t.project_name}
                                   </button>
                                 </td>
                                 <td>
-                                  {st.owner_name ? (
-                                    <button
-                                      type="button"
-                                      className="mt-row-link"
-                                      onClick={() => drillToActivity({ owner: st.owner_name || "" })}
-                                    >
-                                      {st.owner_name}
-                                    </button>
-                                  ) : (
-                                    <span style={{ color: "var(--soft)" }}>{st.responsible_party || "—"}</span>
-                                  )}
+                                  <StageOwner stage={st} milestoneOwner={t.owner_name} onOpen={(owner) => drillToActivity({ owner })} />
                                 </td>
                                 <td className="mt-date-nowrap" style={{ color: "var(--soft)" }}>
                                   {fmtDate(st.sStart)} – {fmtDate(st.sEnd)}
+                                  <ExtendedNote line={{ ...st, end: st.planned_end }} />
                                   {cmp && cmp.from && cmp.to && (
                                     <PlanCompare
                                       fromName={versionName(cmpFrom)}
@@ -1309,13 +1424,9 @@ export function LiaisonReportSnapshot({
                                 <td className="mt-tl-cell">
                                   <div className="mt-track-box" style={{ height: 34 }}>
                                     <div className="mt-track is-stage">
-                                      <div
-                                        className="mt-bar is-stage"
-                                        style={{ left: `${sLeft}%`, width: `${sWidth}%` }}
-                                        title={`${st.name}: ${fmtDate(st.sStart)} – ${fmtDate(st.sEnd)}`}
-                                      />
+                                      {sBar && <div className="mt-bar is-stage" style={sBar} title={`${st.name}: ${fmtDate(st.sStart)} – ${fmtDate(st.sEnd)}`} />}
                                     </div>
-                                    <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />
+                                    {todayShown && <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />}
                                   </div>
                                 </td>
                               </tr>
@@ -1363,6 +1474,12 @@ export function LiaisonReportSnapshot({
                         </div>
                         <div className="mt-m-meta" style={{ marginBottom: 0 }}>
                           <span>{a.user_name}</span>
+                          {barRange && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="mt-date-nowrap">Planned {fmtDate(barRange.start)} – {fmtDate(barRange.end)}</span>
+                            </>
+                          )}
                           {a.extended_due && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -1386,11 +1503,11 @@ export function LiaisonReportSnapshot({
               <table className="mt-table is-activity">
                 <thead>
                   <tr>
-                    <th>Date / SLA</th>
+                    <th>Activity date</th>
                     <th>Project</th>
                     <th style={{ minWidth: 210 }}>Milestone &amp; Stage</th>
                     <th>Status</th>
-                    <th style={{ minWidth: 130 }}>Timeline</th>
+                    <th>Planned dates</th>
                     <th>Owner</th>
                     <th style={{ minWidth: 150 }}>1st Half</th>
                     <th style={{ minWidth: 140 }}>2nd Half</th>
@@ -1417,19 +1534,10 @@ export function LiaisonReportSnapshot({
                     filteredActivities.map((a) => {
                       const barRange = activityRange(a);
                       const disp = activityStatus(a, snapshot.as_of);
-                      const bLeft = barRange
-                        ? Math.max(0, Math.min(99, (diffDays(bounds.min, barRange.start) / bounds.span) * 100))
-                        : 0;
-                      const bWidth = barRange
-                        ? Math.max(0.8, Math.min(100 - bLeft, ((diffDays(barRange.start, barRange.end) + 1) / bounds.span) * 100))
-                        : 0;
                       return (
                         <tr key={a.id}>
                           <td className="mt-date-nowrap">
                             <div style={{ fontWeight: 600 }}>{fmtDate(a.log_date)}</div>
-                            <div style={{ marginTop: 4 }}>
-                              <span className={`mt-pill mt-p-${normalizeStatusKey(a.sla_label)}`}>{a.sla_label}</span>
-                            </div>
                           </td>
                           <td style={{ fontWeight: 600 }}>{a.project_name}</td>
                           <td>
@@ -1446,21 +1554,8 @@ export function LiaisonReportSnapshot({
                             <StatusPill d={disp} />
                             {disp.lateDays > 0 && <div className="mt-late-note">{lateText(disp.lateDays)}</div>}
                           </td>
-                          <td className="mt-tl-cell">
-                            {barRange ? (
-                              <div className="mt-track-box" style={{ height: 34, minWidth: 110 }}>
-                                <div className={`mt-track ${a.stage_name ? "is-stage" : ""}`}>
-                                  <div
-                                    className={`mt-bar ${a.stage_name ? "is-stage" : disp.lateDays > 0 ? "is-late" : ""}`}
-                                    style={{ left: `${bLeft}%`, width: `${bWidth}%` }}
-                                    title={`${fmtDate(barRange.start)} – ${fmtDate(barRange.end)}`}
-                                  />
-                                </div>
-                                <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />
-                              </div>
-                            ) : (
-                              <span style={{ color: "var(--soft)" }}>—</span>
-                            )}
+                          <td className="mt-date-nowrap">
+                            {barRange ? `${fmtDate(barRange.start)} – ${fmtDate(barRange.end)}` : <span style={{ color: "var(--soft)" }}>—</span>}
                           </td>
                           <td style={{ color: "var(--soft)" }}>{a.user_name}</td>
                           <td><SessionCell kind={a.h1_kind} note={a.h1_note} /></td>
@@ -1478,17 +1573,7 @@ export function LiaisonReportSnapshot({
           )}
         </section>
 
-        {tab === "report" && cameFromTimeline && filteredActivities.length > 0 && (
-          <div style={{ marginTop: 14 }}>
-            <button
-              type="button"
-              className="mt-btn-outline"
-              onClick={backToTimeline}
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              Back to project timeline
-            </button>
-          </div>
+        </>
         )}
       </main>
     </div>

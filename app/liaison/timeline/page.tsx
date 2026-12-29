@@ -22,16 +22,18 @@ export default async function LiaisonTimelinePage({
   const canCreateTemplate = ctx.data.permissions.includes("LIAISON_PACK_CREATE") || ctx.data.permissions.includes("LIAISON_MANAGE");
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Timeline" description="Every milestone and its stages on a calendar." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
+      <PageHeader title="Timeline" description="One project's milestones and stages on a calendar." breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Timeline" }]} />
       <TimelineExplorer
         timelines={res.data.timelines}
+        projects={res.data.projects}
         calendar={res.data.calendar}
         canExport={canExport}
         canCreateTemplate={canCreateTemplate}
         initialFilters={{
           project: sp.project || "",
           owner: sp.owner || "",
-          scope: sp.scope === "open" ? "open" : "all",
+          showClosed: sp.closed === "1",
+          period: sp.period || "",
           view: sp.view === "stages" || sp.view === "tasks" ? sp.view : "milestones",
         }}
       />

@@ -95,14 +95,11 @@ const caseLink = (id: string, no: string) => (
   </Link>
 );
 
-function buildColumns(today: string, selfReturn: string) {
-  const qs = (base: string) =>
-    `${base}${base.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(selfReturn)}`;
-
+function buildColumns(today: string) {
   const daily: Col<LiaisonReports["daily_activities"][number]>[] = [
     {
       key: "date",
-      header: "Date",
+      header: "Activity date",
       value: (r) => fmtDate(r.log_date),
       filterValues: (r) => [fmtDate(r.log_date)],
       width: 13,
@@ -225,7 +222,7 @@ function buildColumns(today: string, selfReturn: string) {
         const endPassed = Boolean(r.case_end && r.case_end.slice(0, 10) < today && !isClosedCaseStatus(r.case_status));
         return (
           <Link
-            href={qs(`/liaison/timeline?project=${encodeURIComponent(r.project_id)}`)}
+            href={`/liaison/timeline?project=${encodeURIComponent(r.project_id)}`}
             onClick={(ev) => ev.stopPropagation()}
             className={`inline-flex flex-col gap-0.5 rounded-lg border px-2.5 py-1 text-[11px] transition-colors hover:border-primary ${
               endPassed
@@ -684,7 +681,7 @@ export function ReportsClient({
     }
   };
 
-  const allColsMap = useMemo(() => buildColumns(data.today, selfReturn), [data.today, selfReturn]);
+  const allColsMap = useMemo(() => buildColumns(data.today), [data.today]);
 
   // Apply saved column order & visibility for a given tab
   const orderedColsFor = (k: Key) => {
@@ -988,7 +985,7 @@ export function ReportsClient({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={`/liaison/timeline?returnTo=${encodeURIComponent(selfReturn)}`}
+            href={projectIds.length === 1 ? `/liaison/timeline?project=${encodeURIComponent(projectIds[0])}` : "/liaison/timeline"}
             className="inline-flex h-[var(--control-h,36px)] items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-button)] border border-primary/35 bg-surface px-3.5 text-[13.5px] font-medium text-accent-soft-text shadow-xs transition-colors hover:border-primary/65 hover:bg-accent-soft/65"
           >
             <GanttChart className="h-4 w-4" aria-hidden />
@@ -1331,7 +1328,7 @@ export function ReportsClient({
                   return <col key={x.key} style={{ width: `${w}px` }} />;
                 })}
               </colgroup>
-              <thead className="border-b border-border bg-sunken text-[12px] font-semibold text-subtle">
+              <thead className="border-b border-border bg-sunken text-[12px] font-bold text-heading">
                 <tr>
                   {visibleCols.map((x) => {
                     const defaultW = x.pxWidth ?? Math.max(115, (x.width || 18) * 7);

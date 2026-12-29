@@ -641,7 +641,7 @@ export function DailyTrackerClient({
                     <th className="px-3 py-2.5 whitespace-nowrap">1st Half</th>
                     <th className="px-3 py-2.5 whitespace-nowrap">2nd Half</th>
                     <th className="px-3 py-2.5 whitespace-nowrap">Full Day</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Date / SLA</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Activity date</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
@@ -744,9 +744,6 @@ export function DailyTrackerClient({
                           <div className="text-[12px] tabular-nums text-foreground">
                             {fmtDate(r.log_date)}
                           </div>
-                          <div className="mt-0.5">
-                            <SlaBadge label={r.sla_label} />
-                          </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right">
                           <div className="inline-flex items-center gap-1">
@@ -825,7 +822,6 @@ export function DailyTrackerClient({
                       </p>
                       <HalfDayLog notes={r.notes} first={r.first_half_log} second={r.second_half_log} />
                     </div>
-                    <SlaBadge label={r.sla_label} />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
@@ -1204,11 +1200,6 @@ function SlaTile({
       <p className="text-[11.5px] leading-snug text-muted">{hint}</p>
     </button>
   );
-}
-
-function SlaBadge({ label }: { label: string }) {
-  const variant = label === "On time" ? "success" : label === "Extended" ? "warning" : "danger";
-  return <AppBadge variant={variant}>{label === "Breached" ? "Late" : label}</AppBadge>;
 }
 
 /** Says when a log was sent for sign-off, signed off or sent back. */

@@ -23,6 +23,7 @@ import { addDaysYYYYMMDD, todayIST, formatTenantDate, toISTDateString } from "@/
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import { buildTracker, type StepKind } from "@/lib/liaison/tracker";
 import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
+import { timelineProjects, type TimelineProject } from "@/lib/liaison/timeline-view";
 import {
   diffDaysIso,
   effectiveMilestoneDays,
@@ -3803,6 +3804,8 @@ export interface CaseTimelineData {
   extension_count?: number | null;
   approval_status?: string | null;
   current_version_no?: number | null;
+  /** The India date the milestone was closed, when it was recorded. */
+  closed_on?: string | null;
   versions?: MilestoneVersionRow[];
   stages: { id: string; seq: number; name: string; responsible_party: string | null; /** The stage's own owner. */ owner_id?: string | null; owner_name?: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; original_end_date?: string | null; extended_days?: number | null; status: string; is_milestone: boolean; href?: string; /** Statuses of the stage's open and done tasks, for its colour. */ task_statuses?: string[] }[];
 }
@@ -4116,7 +4119,7 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
 }
 
 /** Everything for the Timeline page: every case this person can see with its stages, their open tasks, and the working calendar. */
-export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTimelineData[]; calendar: TimelineCalendar }>> {
+export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTimelineData[]; projects: TimelineProject[]; calendar: TimelineCalendar }>> {
   const ctx = await loadContext();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_TIMELINE_VIEW")) return fail("Your role cannot view the timeline.");
@@ -4134,6 +4137,9 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
   if (!tasksRes.success) return fail(tasksRes.error);
 
   let cases = await loadTimelines(casesRes.data);
+  // Open or closed is judged on every milestone of the project, not only on the ones this person owns.
+  const projectOfCase = casesRes.data.map((c) => ({ project_id: c.project_id, project_name: c.project_name, closed: isClosedCaseStatus(c.status) }));
+  const projectNames = new Map(projectOfCase.map((c) => [c.project_id, c.project_name]));
 
   // Role-based Timeline visibility:
   // - Standard user: milestones/stages where logged-in user is owner
@@ -4159,7 +4165,19 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
     }
   }
 
-  return ok({ timelines: [...cases, ...taskTimeline(tasksRes.data)], calendar: calendarOf(settings) });
+  // A project button for every project with a milestone to show. People who see everything also get projects without milestones yet.
+  if (isSuperOrMgmt) {
+    let pq = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).not("status", "in", '("Completed","Archived")');
+    if (ctx.projectIds) pq = pq.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
+    const { data } = await pq;
+    for (const p of data || []) if (!projectNames.has(String(p.id))) projectNames.set(String(p.id), String(p.name));
+  } else {
+    const mine = new Set(cases.map((c) => c.project_id));
+    for (const id of Array.from(projectNames.keys())) if (!mine.has(id)) projectNames.delete(id);
+  }
+  const projects = timelineProjects(Array.from(projectNames, ([id, name]) => ({ id, name })), projectOfCase);
+
+  return ok({ timelines: [...cases, ...taskTimeline(tasksRes.data)], projects, calendar: calendarOf(settings) });
 }
 
 function buildAnalytics(tasks: TaskListRow[], today: string): LiaisonAnalytics {
@@ -4283,7 +4301,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
             .order("seq")
             .range(from, to)
         ),
-        supabaseAdmin.from("liaison_cases").select("id, route, start_date, original_end_date, extended_days, extension_count, approval_status, current_version_no").in("id", part),
+        supabaseAdmin.from("liaison_cases").select("id, route, start_date, original_end_date, extended_days, extension_count, approval_status, current_version_no, closed_at").in("id", part),
         supabaseAdmin
           .from("liaison_milestone_versions")
           .select("id, case_id, version_no, start_date, end_date, target_date, stages_snapshot, reason, requested_days, approved_days, approved_by, approved_by_name, approved_at, created_at")
@@ -4298,6 +4316,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
   const stagesByCase = new Map<string, Record<string, unknown>[]>();
   const routes = new Map<string, string | null>();
   const starts = new Map<string, string | null>();
+  const closedOn = new Map<string, string | null>();
   const caseExt = new Map<string, { origEnd: string | null; extDays: number | null; extCount: number | null; approvalStatus: string; versionNo: number }>();
   const versionsByCase = new Map<string, MilestoneVersionRow[]>();
   const taskStatuses = new Map<string, string[]>();
@@ -4320,6 +4339,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     for (const r of extra.data || []) {
       routes.set(r.id as string, (r.route as string) || null);
       starts.set(r.id as string, (r.start_date as string) || null);
+      closedOn.set(r.id as string, istDay(r.closed_at as string | null));
       caseExt.set(r.id as string, {
         origEnd: (r.original_end_date as string) || null,
         extDays: r.extended_days != null ? Number(r.extended_days) : null,
@@ -4354,6 +4374,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
     extension_count: caseExt.get(c.id)?.extCount ?? null,
     approval_status: caseExt.get(c.id)?.approvalStatus || "APPROVED",
     current_version_no: caseExt.get(c.id)?.versionNo || 1,
+    closed_on: closedOn.get(c.id) || null,
     versions: versionsByCase.get(c.id) || [],
     stages: (stagesByCase.get(c.id) || [])
       .sort((a, b) => Number(a.seq) - Number(b.seq))

@@ -5,12 +5,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { BookmarkPlus, Check, FileSpreadsheet } from "lucide-react";
+import { BookmarkPlus, ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
 import { saveProjectAsPreDefinedTemplate, type CaseTimelineData } from "@/lib/actions/liaison";
 import type { MilestoneVersionRow } from "@/lib/liaison/milestone-versions";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { todayIST } from "@/lib/utils/date-utils";
-import { MultiPick, joinIds, pass, splitIds } from "@/components/ui/MultiPick";
+import { MultiPick, joinIds, splitIds } from "@/components/ui/MultiPick";
+import { daysAdded, extensionOf, finishedNote, inPeriod, periodFromParam, periodLabel, periodRange, periodToParam, shiftPeriod, type Period, type PeriodKind, type TimelineProject } from "@/lib/liaison/timeline-view";
 import { SERIES } from "@/components/ui/charts/chartTheme";
 import { statusFill } from "./statusColors";
 import { downloadWorkbook } from "./excel";
@@ -78,6 +79,10 @@ export interface GanttRow {
   /** Third column, when the chart has one: the person who answers for the row. */
   owner?: string | null;
   ownerHref?: string | null;
+  /** True when the name is the milestone's owner, shown because the stage has none of its own. */
+  ownerIsFallback?: boolean;
+  /** Under a finished line's name, such as "Completed on 05 Dec 2026". */
+  finished?: string | null;
   /** Fixed bar colour and its legend name, such as a status. Without it the bar takes its group's colour. */
   tone?: { label: string; color: string };
   closed?: boolean;
@@ -142,6 +147,7 @@ export function Gantt({
   ownerHead,
   summary,
   emptyText,
+  period = null,
 }: {
   rows: GanttRow[];
   calendar?: WorkCalendar;
@@ -151,6 +157,8 @@ export function Gantt({
   groupLegend?: boolean;
   summary?: React.ReactNode;
   emptyText: string;
+  /** Show only these days on the calendar; without it the calendar covers every row. */
+  period?: { from: string; to: string } | null;
 }) {
   const today = todayIST();
   const [picked, setPicked] = useState<Scale | "auto">("auto");
@@ -161,23 +169,29 @@ export function Gantt({
     // Joint parties (with "+" or "&") go last so single parties keep the first colours.
     const names = Array.from(new Set(rows.map((r) => (r.group || "Unassigned").trim())));
     names.sort((a, b) => Number(/[+&]/.test(a)) - Number(/[+&]/.test(b)));
-    return { first: dates[0], last: dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
-  }, [planned, rows]);
+    return { first: period?.from || dates[0], last: period?.to || dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
+  }, [planned, rows, period?.from, period?.to]);
 
   if (!planned.length || !first || !last) return <p className="text-[13.5px] text-muted">{emptyText}</p>;
 
   const auto = autoScale(first, last);
   const scale: Scale = picked === "auto" ? auto : picked;
   const cols = buildColumns(first, last, scale);
-  const W = COL[scale];
+  // One month or week has few columns, so they get wider and the chart keeps its size.
+  const W = period ? Math.max(COL[scale], Math.floor(680 / cols.length)) : COL[scale];
   const chartStart = cols[0].start;
-  /** Left edge, in px, of a date inside the chart. */
+  const chartEnd = cols[cols.length - 1].end;
+  const shown = (d: string) => d >= chartStart && d <= chartEnd;
+  /** Left edge, in px, of a date. A date outside the chart sits on its nearest edge. */
   const x = (d: string) => {
+    if (d < chartStart) return 0;
+    if (d > chartEnd) return cols.length * W;
     const i = Math.max(0, cols.findIndex((c) => d >= c.start && d <= c.end));
     const c = cols[i];
     return i * W + (diff(c.start, d) / c.days) * W;
   };
   const dayW = (d: string) => {
+    if (!shown(d)) return 0;
     const c = cols.find((k) => d >= k.start && d <= k.end);
     return c ? W / c.days : W;
   };
@@ -216,7 +230,7 @@ export function Gantt({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-subtle">
         <span>
-          <span className="text-muted">Period</span> {Math.max(0, diff(first, last))} {diff(first, last) === 1 ? "day" : "days"}, {shortY(first)} to {shortY(last)}
+          <span className="text-muted">Period</span> {period ? "" : `${Math.max(0, diff(first, last))} ${diff(first, last) === 1 ? "day" : "days"}, `}{shortY(first)} to {shortY(last)}
         </span>
         {summary}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
@@ -272,15 +286,15 @@ export function Gantt({
       <div className="max-h-[70vh] overflow-auto rounded-lg border border-border">
         <table className="min-w-max border-collapse text-sm">
           <thead className="sticky top-0 z-[3]">
-            <tr className="bg-sunken text-left text-xs text-muted">
-              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-0 z-[2] min-w-[78px] whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium">#</th>
-              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-[78px] z-[2] min-w-[160px] max-w-[190px] border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:min-w-[220px] sm:max-w-[260px]">{labelHead}</th>
-              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">{groupHead}</th>
-              {ownerHead && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">{ownerHead}</th>}
-              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">Dates</th>
-              <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2.5 py-2 font-medium sm:table-cell">Days</th>
+            <tr className="bg-sunken text-left text-xs text-heading">
+              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-0 z-[2] min-w-[78px] whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold">#</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="sticky left-[78px] z-[2] min-w-[160px] max-w-[190px] border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:min-w-[220px] sm:max-w-[260px]">{labelHead}</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">{groupHead}</th>
+              {ownerHead && <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">{ownerHead}</th>}
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden whitespace-nowrap border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">Dates</th>
+              <th rowSpan={scale === "day" ? 3 : 2} className="hidden border-b border-r border-border bg-sunken px-2.5 py-2 font-bold sm:table-cell">Days</th>
               {top.map((m, i) => (
-                <th key={`${m.label}-${i}`} colSpan={m.span} className="border-b border-r border-border bg-sunken px-1 py-1 text-center text-xs font-semibold text-heading">
+                <th key={`${m.label}-${i}`} colSpan={m.span} className="border-b border-r border-border bg-sunken px-1 py-1 text-center text-xs font-bold text-heading">
                   {m.span * W >= 40 ? m.label : ""}
                 </th>
               ))}
@@ -294,7 +308,7 @@ export function Gantt({
                   <th
                     key={c.start}
                     title={hol.length ? `${when} · Holiday${hol.length > 1 ? "s" : ""}: ${hol.map(holName).join(", ")}` : when}
-                    className={`relative border-b border-r border-border font-semibold ${now ? "bg-primary text-primary-foreground" : hol.length && scale === "day" ? "bg-warning-soft text-warning-text" : "bg-sunken text-heading"}`}
+                    className={`relative border-b border-r border-border font-bold ${now ? "bg-primary text-primary-foreground" : hol.length && scale === "day" ? "bg-warning-soft text-warning-text" : "bg-sunken text-heading"}`}
                     style={{ width: W, minWidth: W, maxWidth: W }}
                   >
                     {scale === "month" ? MONTHS[+c.start.slice(5, 7) - 1] : +c.start.slice(8, 10)}
@@ -338,16 +352,10 @@ export function Gantt({
                     )}
                   </td>
                   <td className="sticky left-[78px] z-[1] max-w-[190px] border-r border-border bg-surface px-2.5 py-2 sm:max-w-[260px]">
-                    <span className={`flex items-center gap-1.5 ${r.closed ? "text-subtle" : "text-foreground"}`}>
-                      {r.closed && <Check className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />}
-                      {name}
-                    </span>
+                    <span className={`block ${r.closed ? "text-muted line-through" : "text-foreground"}`}>{name}</span>
+                    {r.closed && r.finished && <span className="mt-0.5 block text-xs font-normal text-muted">{r.finished}</span>}
                     <span className="mt-0.5 block text-xs font-normal text-muted sm:hidden">{range(r.start, r.end)}</span>
-                    {(r.extendedDays ?? 0) > 0 && (
-                      <span className="mt-0.5 inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-warning-text">
-                        +{r.extendedDays}d ext
-                      </span>
-                    )}
+                    <Extension row={r} className="sm:hidden" />
                   </td>
                   <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 text-foreground sm:table-cell">
                     {r.groupHref ? (
@@ -365,16 +373,18 @@ export function Gantt({
                   {ownerHead && (
                     <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 text-foreground sm:table-cell">
                       {r.ownerHref && r.owner ? (
-                        <Link href={r.ownerHref} className="hover:text-primary hover:underline">
+                        <Link href={r.ownerHref} className={`hover:text-primary hover:underline ${r.ownerIsFallback ? "text-muted" : ""}`}>
                           {r.owner}
                         </Link>
                       ) : (
                         r.owner || "—"
                       )}
+                      {r.ownerIsFallback && r.owner && <span className="block text-[11px] text-muted">Milestone owner</span>}
                     </td>
                   )}
                   <td className="hidden whitespace-nowrap border-r border-border px-2.5 py-2 tabular-nums text-foreground sm:table-cell">
                     <div>{range(r.start, r.end)}</div>
+                    <Extension row={r} />
                     {r.actualEnd && r.end && r.actualEnd !== r.end && (
                       <div className="mt-0.5 text-[11px] font-normal text-muted">
                         Actual {shortY(r.actualEnd)}
@@ -391,8 +401,8 @@ export function Gantt({
                         <span key={c.start} className={`absolute inset-y-0 border-r border-border ${scale === "day" ? (holidays.has(c.start) || rowHol.has(c.start) ? "bg-warning-soft/70" : isWeeklyOff(c.start) ? "bg-sunken" : "") : holidaysIn(c).length || rowHolIn(c) ? "bg-warning-soft/40" : ""}`} style={{ left: i * W, width: W }} />
                       ))}
                       {todayX !== null && <span className="absolute inset-y-0 w-px bg-primary/70" style={{ left: todayX }} />}
-                      {r.marker && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
-                      {r.originalEnd && (r.extendedDays ?? 0) > 0 && (
+                      {r.marker && shown(r.marker) && <span className="absolute inset-y-1 w-0.5 rounded bg-heading/60" style={{ left: x(r.marker) + dayW(r.marker) / 2 }} title={`Target ${shortY(r.marker)}`} />}
+                      {r.originalEnd && shown(r.originalEnd) && (r.extendedDays ?? 0) > 0 && (
                         <span
                           className="absolute inset-y-0.5 w-0.5 bg-heading/70"
                           style={{ left: x(r.originalEnd) + dayW(r.originalEnd) }}
@@ -400,13 +410,19 @@ export function Gantt({
                         />
                       )}
                     </div>
+                    {/* Planned to end before this period, and still open or closed late: no bar here, so say when it was due. */}
+                    {r.end && r.end < chartStart && (
+                      <span className={`absolute left-1.5 top-1/2 -translate-y-1/2 whitespace-nowrap rounded bg-surface px-1.5 text-[11.5px] font-medium ${r.closed ? "text-muted" : "text-danger-text"}`}>
+                        Planned to end {shortY(r.end)}
+                      </span>
+                    )}
                     {r.start && r.end && right > left &&
                       (r.milestone && r.start === r.end ? (
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
                       ) : (
                         <>
                           <Bar left={left} width={right - left} color={color} late={!!r.late} closed={!!r.closed} progress={r.progress} title={(() => { const wd = workingDays(r.start, r.end); const extTxt = (r.extendedDays ?? 0) > 0 && r.originalEnd ? ` · Extended +${r.extendedDays}d (orig ${shortY(r.originalEnd)})` : ""; const actTxt = r.actualEnd && r.end && r.actualEnd !== r.end ? ` · Actual ${shortY(r.actualEnd)}${(r.slipDays ?? 0) > 0 ? ` (+${r.slipDays}d slip)` : ""}` : ""; return `${r.label}: ${shortY(r.start)} to ${shortY(r.end)} · ${wd} ${wd === 1 ? "working day" : "working days"}${extTxt}${actTxt}`; })()} href={r.href} />
-                          {r.originalEnd && (r.extendedDays ?? 0) > 0 && r.end > r.originalEnd && (() => {
+                          {r.originalEnd && (r.extendedDays ?? 0) > 0 && r.end > r.originalEnd && r.end >= chartStart && r.originalEnd < chartEnd && (() => {
                             const extStartX = x(r.originalEnd) + dayW(r.originalEnd);
                             const extW = Math.max(4, right - extStartX);
                             return (
@@ -447,7 +463,20 @@ function Bar({ left, width, color, late, closed, progress, title, href }: { left
   );
 }
 
-const closedStage = (s: string) => s === "Done" || s === "Skipped";
+/** The first end date of an extended line and the days added since. */
+function Extension({ row, className = "" }: { row: GanttRow; className?: string }) {
+  if (!row.originalEnd || !(Number(row.extendedDays) > 0)) return null;
+  return (
+    <div className={`mt-0.5 text-[11.5px] font-normal text-muted ${className}`}>
+      Original end {shortY(row.originalEnd)} <span className="font-semibold text-warning-text">{daysAdded(Number(row.extendedDays))}</span>
+    </div>
+  );
+}
+
+const closedStage = (s: string) => ["Done", "Skipped", "Completed", "Closed", "Dropped"].includes(s);
+
+/** Closed on the milestone itself, else when its last stage was finished. Null when neither was recorded. */
+const milestoneCompletedOn = (t: CaseTimelineData) => t.closed_on || (t.stages.map((s) => s.actual_end).filter(Boolean) as string[]).sort().pop() || null;
 
 /** Legend name and bar colour of a status, both as the status master has them. */
 const statusTag = (status?: string | null) => {
@@ -467,41 +496,80 @@ function stagesAtVersion(stages: TimelineStage[], saved: MilestoneVersionRow["st
 }
 
 /** Gantt of one case's stages: bars coloured by who is responsible, milestones as diamonds, days off shaded, today marked. */
-export function CaseTimeline({ data, calendar, showCaseLink = false }: { data: CaseTimelineData; calendar?: WorkCalendar; showCaseLink?: boolean }) {
+export function CaseTimeline({
+  data,
+  calendar,
+  showCaseLink = false,
+  hideClosed = false,
+  period = null,
+  backHref,
+}: {
+  data: CaseTimelineData;
+  calendar?: WorkCalendar;
+  showCaseLink?: boolean;
+  /** Leave finished stages out; the summary still counts them. */
+  hideClosed?: boolean;
+  period?: Period | null;
+  /** The Timeline address to come back to. With it, an owner opens the Activity Report for this project and that owner. */
+  backHref?: string;
+}) {
   const today = todayIST();
   const isTasks = data.id === "tasks";
   const doneCount = data.stages.filter((s) => closedStage(s.status)).length;
-  const rows: GanttRow[] = data.stages.map((s) => ({
+  const stages = data.stages.filter(
+    (s) => (!hideClosed || !closedStage(s.status)) && (!period || inPeriod({ start: s.planned_start, end: s.planned_end, closed: closedStage(s.status), completedOn: s.actual_end }, period, today))
+  );
+  const closedHidden = hideClosed ? doneCount : 0;
+  const ownerLink = (name: string | null) =>
+    backHref && name && data.project_id
+      ? `/liaison/reports?tab=daily&projectId=${encodeURIComponent(data.project_id)}&owner=${encodeURIComponent(name)}&returnTo=${encodeURIComponent(backHref)}`
+      : null;
+  const rows: GanttRow[] = stages.map((s) => {
+    const ext = extensionOf({ original: s.original_end_date, end: s.planned_end, days: s.extended_days });
+    const owner = s.owner_name || data.owner_name || null;
+    return {
     id: s.id,
     seq: s.seq,
     label: s.name,
     group: s.responsible_party,
     start: s.planned_start,
     end: s.planned_end,
-    originalEnd: s.original_end_date || null,
-    extendedDays: s.extended_days ?? null,
+    originalEnd: ext?.originalEnd || null,
+    extendedDays: ext?.days ?? null,
     milestone: s.is_milestone,
+    finished: closedStage(s.status) ? finishedNote(s.status, s.actual_end) : null,
     closed: closedStage(s.status),
     late: !closedStage(s.status) && !!s.planned_end && s.planned_end < today,
     // The bar shows the stage's own status, in its colour from the status master. Late work keeps it and gets a red outline.
     tone: statusTag(s.status),
-    owner: s.owner_name || null,
+    owner,
+    ownerHref: ownerLink(owner),
+    ownerIsFallback: !s.owner_name && !!data.owner_name,
     href: s.href,
-  }));
+    };
+  });
   // One milestone: its project's holidays, its region's included, are the chart's holidays.
   const cal = calendar && data.holidays ? { ...calendar, holidays: Array.from(new Set([...calendar.holidays, ...data.holidays])) } : calendar;
   return (
     <Gantt
       rows={rows}
       calendar={cal}
-      labelHead={isTasks ? "Task" : "Activity"}
+      period={period ? periodRange(period) : null}
+      labelHead={isTasks ? "Task" : "Stage"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
       ownerHead={isTasks ? undefined : "Owner"}
-      emptyText="No planned dates on this milestone yet. Stages get dates when a milestone is given planned dates."
+      emptyText={
+        stages.length || !data.stages.length
+          ? "No planned dates on this milestone yet. Stages get dates when a milestone is given planned dates."
+          : closedHidden === data.stages.length
+            ? "All stages of this milestone are closed. Turn on Show closed to see them."
+            : "No stage of this milestone falls in this period. Choose another period or All dates."
+      }
       summary={
         <>
           {data.route && <span><span className="text-muted">Route</span> {data.route}</span>}
           {!isTasks && <span><span className="text-muted">Progress</span> {doneCount} of {data.stages.length} stages</span>}
+          {closedHidden > 0 && <span className="text-muted">{closedHidden} closed {closedHidden === 1 ? "stage" : "stages"} hidden</span>}
           {data.target_date && !isTasks && <span><span className="text-muted">Target</span> {shortY(data.target_date)}</span>}
           {showCaseLink && !isTasks && (
             <Link href={`/liaison/cases/${data.id}`} className="font-medium text-primary hover:underline">Open milestone</Link>
@@ -518,11 +586,13 @@ export function CasesOverviewTimeline({
   calendar,
   readOnly = false,
   backHref = "/liaison/timeline",
+  period = null,
 }: {
   timelines: CaseTimelineData[];
   calendar?: WorkCalendar;
   readOnly?: boolean;
   backHref?: string;
+  period?: Period | null;
 }) {
   const today = todayIST();
   const backUrl = encodeURIComponent(backHref);
@@ -539,8 +609,9 @@ export function CasesOverviewTimeline({
       const slip = actualEnd && plannedEnd && actualEnd > plannedEnd ? diff(plannedEnd, actualEnd) : null;
       const done = t.stages.filter((s) => closedStage(s.status)).length;
       const late = !caseClosed && (t.stages.some((s) => !closedStage(s.status) && !!s.planned_end && s.planned_end < today) || (!!t.target_date && t.target_date < today));
-      const started = t.stages.some((s) => !/^not started$/i.test(s.status));
       const tone = statusTag(t.status);
+      const ext = extensionOf({ original: t.original_end_date, end: t.target_date, days: t.extended_days });
+      const completedOn = caseClosed ? milestoneCompletedOn(t) : null;
       const projParam = t.project_id ? `&projectId=${encodeURIComponent(t.project_id)}` : "";
       const caseParam = t.id ? `&caseId=${encodeURIComponent(t.id)}` : t.case_no ? `&q=${encodeURIComponent(t.case_no)}` : "";
       const ownerParam = t.owner_name ? `&owner=${encodeURIComponent(t.owner_name)}` : "";
@@ -555,7 +626,7 @@ export function CasesOverviewTimeline({
           : `/liaison/reports?tab=daily${caseParam}&returnTo=${backUrl}`,
         owner: t.owner_name || null,
         ownerHref: t.owner_name
-          ? `/liaison/reports?tab=daily${projParam}${ownerParam}${caseParam}&returnTo=${backUrl}`
+          ? `/liaison/reports?tab=daily${projParam}${ownerParam}&returnTo=${backUrl}`
           : null,
         holidays: t.holidays,
         tone,
@@ -564,8 +635,9 @@ export function CasesOverviewTimeline({
         end: plannedEnd,
         progress: t.stages.length ? done / t.stages.length : null,
         marker: t.target_date,
-        originalEnd: t.original_end_date || null,
-        extendedDays: t.extended_days ?? null,
+        originalEnd: ext?.originalEnd || null,
+        extendedDays: ext?.days ?? null,
+        finished: caseClosed ? finishedNote(t.status || "", completedOn) : null,
         actualEnd,
         slipDays: slip,
         closed: caseClosed,
@@ -581,6 +653,7 @@ export function CasesOverviewTimeline({
     <Gantt
       rows={rows}
       calendar={calendar}
+      period={period ? periodRange(period) : null}
       labelHead="Milestone"
       groupHead="Project"
       ownerHead="Owner"
@@ -646,10 +719,82 @@ export function CaseTimelinePanel({ timelines, calendar, title = "Timeline chart
   );
 }
 
+const chip = (on: boolean) =>
+  `inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-[13.5px] font-medium transition-colors sm:min-h-9 ${on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-foreground hover:bg-surface-hover"}`;
+
+/** Open projects as buttons; closed ones join them, marked, when Show closed is on. */
+function ProjectButtons({ projects, picked, showClosed, onPick, onShowClosed }: { projects: TimelineProject[]; picked: string; showClosed: boolean; onPick: (id: string) => void; onShowClosed: (on: boolean) => void }) {
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+      <div role="group" aria-label="Project" className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
+        {projects.filter((p) => showClosed || !p.closed).map((p) => (
+          <button key={p.id} type="button" aria-pressed={picked === p.id} onClick={() => onPick(p.id)} className={chip(picked === p.id)}>
+            {p.name}
+            {p.closed && <span className="text-[11.5px] font-normal opacity-80">Closed</span>}
+          </button>
+        ))}
+      </div>
+      <label className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 text-[13.5px] text-foreground sm:min-h-9">
+        <input type="checkbox" role="switch" className="h-4 w-4 accent-primary" checked={showClosed} onChange={(e) => onShowClosed(e.target.checked)} />
+        Show closed
+      </label>
+    </div>
+  );
+}
+
+function PeriodPicker({ period, today, onChange }: { period: Period; today: string; onChange: (p: Period) => void }) {
+  const kinds: { id: PeriodKind; label: string }[] = [{ id: "month", label: "Month" }, { id: "week", label: "Week" }, { id: "all", label: "All dates" }];
+  const step = "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-subtle hover:bg-surface-hover sm:h-9 sm:w-9";
+  const range = periodRange(period);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Period" className="inline-flex overflow-hidden rounded-md border border-border">
+        {kinds.map((k) => (
+          <button
+            key={k.id}
+            type="button"
+            aria-pressed={period.kind === k.id}
+            onClick={() => period.kind !== k.id && onChange({ kind: k.id, day: today })}
+            className={`min-h-10 cursor-pointer px-3 text-[13px] font-medium sm:min-h-9 ${period.kind === k.id ? "bg-primary text-primary-foreground" : "bg-surface text-subtle hover:bg-surface-hover"}`}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+      {range && (
+        <div className="flex items-center gap-2">
+          <button type="button" className={step} aria-label={`Previous ${period.kind}`} onClick={() => onChange(shiftPeriod(period, -1))}>
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+          </button>
+          <span className="min-w-[76px] text-center text-[13.5px] font-semibold tabular-nums text-heading" aria-live="polite">{periodLabel(period)}</span>
+          <button type="button" className={step} aria-label={`Next ${period.kind}`} onClick={() => onChange(shiftPeriod(period, 1))}>
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
+          {(today < range.from || today > range.to) && (
+            <button type="button" className="min-h-10 cursor-pointer px-1 text-[13px] font-medium text-primary hover:underline sm:min-h-9" onClick={() => onChange({ kind: period.kind, day: today })}>
+              This {period.kind}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NothingHere({ text, action }: { text: string; action: { label: string; run: () => void } | null }) {
+  return (
+    <div className="space-y-3 py-6 text-center">
+      <p className="text-[14px] text-subtle">{text}</p>
+      {action && <AppButton type="button" size="sm" variant="outline" onClick={action.run}>{action.label}</AppButton>}
+    </div>
+  );
+}
+
 /** Timeline page and Reports tab: one view switch (milestones, one milestone's stages, my tasks), then filters. */
 /** readOnly: a copy opened without a login (email report link): nothing links into the app. */
 export function TimelineExplorer({
   timelines,
+  projects,
   calendar,
   readOnly = false,
   canExport = false,
@@ -657,6 +802,7 @@ export function TimelineExplorer({
   initialFilters,
 }: {
   timelines: CaseTimelineData[];
+  projects: TimelineProject[];
   calendar?: WorkCalendar;
   readOnly?: boolean;
   canExport?: boolean;
@@ -664,57 +810,80 @@ export function TimelineExplorer({
   initialFilters?: {
     project?: string;
     owner?: string;
-    scope?: "open" | "all";
+    showClosed?: boolean;
+    period?: string;
     view?: "milestones" | "stages" | "tasks";
   };
 }) {
   const router = useRouter();
   const [view, setView] = useState<"milestones" | "stages" | "tasks">(initialFilters?.view || "milestones");
-  // Closed milestones show too (in green), so the chart tells the whole story; "In progress only" narrows it.
-  const [caseScope, setCaseScope] = useState<"open" | "all">(initialFilters?.scope === "open" ? "open" : "all");
-  // Links may name a project by its id or by its name; the filter works on names.
-  const [projectsPicked, setProjectsPicked] = useState<string[]>(() =>
-    splitIds(initialFilters?.project || "").map((p) => timelines.find((t) => t.project_id === p)?.project_name || p)
-  );
+  const today = todayIST();
+  // One project at a time; nothing is listed until it is picked. Links may name it by id or by name.
+  const [projectId, setProjectId] = useState<string>(() => {
+    const raw = initialFilters?.project || "";
+    const hit = (v: string) => projects.find((p) => p.id === v || p.name === v);
+    return (hit(raw) || splitIds(raw).map(hit).find(Boolean))?.id || "";
+  });
+  const project = projects.find((p) => p.id === projectId) || null;
+  const [showClosed, setShowClosed] = useState<boolean>(Boolean(initialFilters?.showClosed || project?.closed));
+  const [period, setPeriod] = useState<Period>(() => periodFromParam(initialFilters?.period, today));
   const [ownersPicked, setOwnersPicked] = useState<string[]>(() => splitIds(initialFilters?.owner || ""));
   const [versionPick, setVersionPick] = useState<string>("latest");
   const [comparePick, setComparePick] = useState<string>("none");
-  const project = joinIds(projectsPicked);
+  const [picked, setPicked] = useState("");
   const owner = joinIds(ownersPicked);
+  // The way back from the Activity Report: the project, its period and Show closed, never a milestone or an owner.
+  const periodParam = periodToParam(period, today);
+  const backHref = useMemo(() => {
+    const sp = new URLSearchParams();
+    if (projectId) sp.set("project", projectId);
+    if (periodParam) sp.set("period", periodParam);
+    if (showClosed) sp.set("closed", "1");
+    if (view !== "milestones") sp.set("view", view);
+    return sp.size ? `/liaison/timeline?${sp}` : "/liaison/timeline";
+  }, [projectId, periodParam, showClosed, view]);
 
   // Keep filters mirrored into the URL so Back to Timeline, browser Back, and refresh all restore exact state.
   useEffect(() => {
     if (readOnly || typeof window === "undefined") return;
     if (window.location.pathname !== "/liaison/timeline") return;
-    const sp = new URLSearchParams();
-    if (project) sp.set("project", project);
-    if (owner) sp.set("owner", owner);
-    if (caseScope !== "all") sp.set("scope", caseScope);
-    if (view !== "milestones") sp.set("view", view);
-    const qs = sp.toString();
-    const nextUrl = qs ? `/liaison/timeline?${qs}` : "/liaison/timeline";
+    const nextUrl = owner ? `${backHref}${backHref.includes("?") ? "&" : "?"}owner=${encodeURIComponent(owner)}` : backHref;
     if (window.location.pathname + window.location.search !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [project, owner, caseScope, view, readOnly]);
+  }, [backHref, owner, readOnly]);
   const cases = timelines.filter((t) => t.id !== "tasks");
   const tasks = timelines.find((t) => t.id === "tasks") || null;
-  const projects = Array.from(new Set(cases.map((t) => t.project_name))).sort();
-  const owners = Array.from(new Set(cases.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
-  const inScope = cases.filter(
-    (t) =>
-      (caseScope === "all" || (!isClosedCaseStatus(t.status))) &&
-      pass(projectsPicked, t.project_name) &&
-      (ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER))
-  );
+  const inProject = projectId ? cases.filter((t) => t.project_id === projectId) : [];
+  const owners = Array.from(new Set(inProject.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
+  const notClosed = inProject.filter((t) => showClosed || !isClosedCaseStatus(t.status));
+  const closedHidden = inProject.length - notClosed.length;
+  const byOwner = notClosed.filter((t) => ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER));
+  const inScope = byOwner.filter((t) => {
+    const starts = [t.start_date, ...t.stages.map((s) => s.planned_start)].filter(Boolean) as string[];
+    const ends = [t.target_date, ...t.stages.map((s) => s.planned_end)].filter(Boolean) as string[];
+    return inPeriod({ start: starts.sort()[0], end: ends.sort().pop(), closed: isClosedCaseStatus(t.status), completedOn: milestoneCompletedOn(t) }, period, today);
+  });
+  const pickProject = (id: string) => {
+    setProjectId(id);
+    setOwnersPicked([]);
+    setPicked("");
+    setVersionPick("latest");
+    setComparePick("none");
+  };
+  const toggleClosed = (on: boolean) => {
+    setShowClosed(on);
+    // A closed project has no button any more, so it can't stay picked.
+    if (!on && project?.closed) pickProject("");
+  };
   const availableVersionNos = useMemo(() => {
     const nums = new Set<number>([1]);
-    for (const c of cases) {
+    for (const c of cases.filter((t) => t.project_id === projectId)) {
       if (c.current_version_no) nums.add(c.current_version_no);
       for (const v of c.versions || []) nums.add(v.version_no);
     }
     return Array.from(nums).sort((a, b) => a - b);
-  }, [cases]);
+  }, [cases, projectId]);
   const versionedScope = useMemo(() => {
     if (versionPick === "latest") return inScope;
     const targetNo = Number(versionPick);
@@ -759,32 +928,20 @@ export function TimelineExplorer({
     });
   }, [inScope, comparePick, versionPick]);
   const withStages = versionedScope.filter((t) => t.stages.some((s) => s.planned_start && s.planned_end));
-  const [picked, setPicked] = useState("");
   const current = withStages.find((t) => t.id === picked) || withStages[0] || null;
   const fieldCls = "h-10 rounded-md border border-border bg-surface px-3 text-[16px] sm:h-9 sm:text-[13.5px]";
   const views: { id: "milestones" | "stages"; label: string; note: string }[] = [
     { id: "milestones", label: "Milestone timeline", note: `Every milestone as one bar, from its first planned start to its last planned or actual end.${readOnly ? "" : " Click a bar to open it."}` },
     { id: "stages", label: "Stage timeline", note: "One milestone's stages, phase by phase, with who is responsible." },
   ];
+  const stageCaseId = view === "stages" ? current?.id || "" : "";
   const activityReportHref = useMemo(() => {
-    const qs = new URLSearchParams();
-    qs.set("tab", "daily");
-    qs.set("returnTo", "/liaison/timeline");
-    if (projectsPicked.length === 1) {
-      const match = inScope.find((c) => c.project_name === projectsPicked[0]);
-      if (match?.project_id) qs.set("projectId", match.project_id);
-      else qs.set("q", projectsPicked[0]);
-    }
-    if (ownersPicked.length === 1 && ownersPicked[0] !== NO_OWNER) {
-      qs.set("owner", ownersPicked[0]);
-    }
-    if (view === "stages" && current?.id) {
-      qs.set("caseId", current.id);
-    } else if (inScope.length === 1) {
-      qs.set("caseId", inScope[0].id);
-    }
+    const qs = new URLSearchParams({ tab: "daily", returnTo: backHref });
+    if (projectId) qs.set("projectId", projectId);
+    if (ownersPicked.length === 1 && ownersPicked[0] !== NO_OWNER) qs.set("owner", ownersPicked[0]);
+    if (stageCaseId) qs.set("caseId", stageCaseId);
     return `/liaison/reports?${qs.toString()}`;
-  }, [projectsPicked, ownersPicked, view, current, inScope]);
+  }, [projectId, ownersPicked, stageCaseId, backHref]);
   const [exporting, setExporting] = useState(false);
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [tplSourceId, setTplSourceId] = useState("");
@@ -965,20 +1122,8 @@ export function TimelineExplorer({
             Activity Report
           </Link>
         </div>
-        {view !== "tasks" && (
+        {view !== "tasks" && project && (
           <div className="flex flex-wrap gap-2">
-            <select aria-label="Milestones" value={caseScope} onChange={(e) => setCaseScope(e.target.value as "open" | "all")} className={fieldCls}>
-              <option value="all">All milestones, closed too</option>
-              <option value="open">Milestones in progress</option>
-            </select>
-            <MultiPick
-              ariaLabel="Project"
-              allLabel="Any project"
-              noun="projects"
-              value={projectsPicked}
-              onChange={setProjectsPicked}
-              options={projects.map((p) => ({ id: p, label: p }))}
-            />
             <MultiPick
               ariaLabel="Milestone owner"
               allLabel="Any owner"
@@ -987,7 +1132,7 @@ export function TimelineExplorer({
               onChange={setOwnersPicked}
               options={[
                 ...owners.map((o) => ({ id: o, label: o })),
-                ...(cases.some((t) => !t.owner_name) ? [{ id: NO_OWNER, label: "No owner" }] : []),
+                ...(inProject.some((t) => !t.owner_name) ? [{ id: NO_OWNER, label: "No owner" }] : []),
               ]}
             />
             {view === "stages" && withStages.length > 0 && (
@@ -1030,6 +1175,12 @@ export function TimelineExplorer({
           </div>
         )}
       </div>
+      {view !== "tasks" && (
+        <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-xs">
+          <ProjectButtons projects={projects} picked={projectId} showClosed={showClosed} onPick={pickProject} onShowClosed={toggleClosed} />
+          {project && <PeriodPicker period={period} today={today} onChange={setPeriod} />}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[12.5px] text-muted">{views.find((v) => v.id === view)?.note} Days off follow Settings.{withoutVersion > 0 ? ` ${withoutVersion} ${withoutVersion === 1 ? "milestone has" : "milestones have"} no version ${versionPick}, so ${withoutVersion === 1 ? "its" : "their"} current dates show.` : ""}</p>
         {!readOnly && (
@@ -1171,29 +1322,37 @@ export function TimelineExplorer({
             </div>
           );
         })()}
-        {view === "milestones" &&
+        {view !== "tasks" && !project && (
+          <p className="py-6 text-center text-[14px] text-subtle">
+            {projects.some((p) => showClosed || !p.closed) ? "Choose a project above to see its timeline." : projects.length ? "Every project is closed. Turn on Show closed to see them." : "No projects to show yet."}
+          </p>
+        )}
+        {project && view === "milestones" && inProject.length > 0 && (
+          <p className="mb-3 text-[12.5px] text-subtle">
+            Showing {inScope.length} of {inProject.length} {inProject.length === 1 ? "milestone" : "milestones"} in {project.name}, {period.kind === "all" ? "all dates" : periodLabel(period)}
+            {closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}
+          </p>
+        )}
+        {project && view === "milestones" &&
           (versionedScope.length ? (
             <CasesOverviewTimeline
               timelines={versionedScope}
               calendar={calendar}
               readOnly={readOnly}
-              backHref={(() => {
-                const p = new URLSearchParams();
-                if (project) p.set("project", project);
-                if (owner) p.set("owner", owner);
-                if (caseScope !== "all") p.set("scope", caseScope);
-                if (view !== "milestones") p.set("view", view);
-                return p.toString() ? `/liaison/timeline?${p.toString()}` : "/liaison/timeline";
-              })()}
+              backHref={backHref}
+              period={period.kind === "all" ? null : period}
             />
           ) : (
-            <p className="text-[13.5px] text-muted">No milestones match these filters.</p>
+            <NothingHere
+              text={inProject.length === 0 ? "This project has no milestones yet." : byOwner.length ? `No milestones in ${periodLabel(period)}.` : notClosed.length ? "No milestones for this owner." : "Every milestone in this project is closed."}
+              action={byOwner.length > 0 && period.kind !== "all" ? { label: "Show all dates", run: () => setPeriod({ kind: "all", day: today }) } : inProject.length > 0 && !notClosed.length ? { label: "Show closed", run: () => setShowClosed(true) } : null}
+            />
           ))}
-        {view === "stages" &&
+        {project && view === "stages" &&
           (current ? (
-            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} />
+            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} hideClosed={!showClosed} period={period.kind === "all" ? null : period} backHref={readOnly ? undefined : backHref} />
           ) : (
-            <p className="text-[13.5px] text-muted">No milestone here has planned stages yet. Add stages with dates to see them phase by phase.</p>
+            <p className="text-[13.5px] text-muted">No milestone in this period has planned stages. Choose another period, or add stages with dates.</p>
           ))}
         {view === "tasks" && tasks && <CaseTimeline data={tasks} calendar={calendar} />}
       </section>
