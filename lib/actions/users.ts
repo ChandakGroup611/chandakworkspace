@@ -1087,13 +1087,15 @@ export async function inviteUserAction(
   // Check local SAML/SCIM directory FIRST so inviting an already-synced user preserves their
   // identity (id, microsoft_id, UPN, name, department) and enables SAML login immediately.
   const safeEmail = email.replace(/[,()]/g, "");
-  const { data: localDirUser } = await adminClient
+  const { data: localDirUser, error: localDirError } = await adminClient
     .from("user_master")
     .select("id, user_code, email, full_name, microsoft_id, user_principal_name, department_id, designation_id, manager_id, is_workspace_user, role_id")
     .or(`email.ilike.${safeEmail},user_principal_name.ilike.${safeEmail}`)
     .eq("is_deleted", false)
     .limit(1)
     .maybeSingle();
+
+  if (localDirError) return { success: false, error: "The directory could not be read. Try again." };
 
   // Role: someone already in the workspace follows the same rule as in Users. Someone new only needs a role within the inviter's own access.
   const alreadyIn = localDirUser && (localDirUser.is_workspace_user || localDirUser.id === authUser.id);
@@ -1181,6 +1183,8 @@ export async function inviteUserAction(
         if (!targetUserId) {
           return { success: false, error: `Invite failed: ${inviteError.message}` };
         }
+        const refused = roleId ? await whyRoleRefused({ id: authUser.id, isSuperAdmin: isCallerSuper }, targetUserId, roleId) : null;
+        if (refused) return { success: false, error: refused };
       } else {
         console.error("[Server Action] Invite error:", inviteError);
         return { success: false, error: `Invite failed: ${inviteError.message}` };
