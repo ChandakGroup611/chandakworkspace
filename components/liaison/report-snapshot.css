@@ -252,9 +252,24 @@
   box-shadow: var(--shadow);
   padding: 14px 18px;
   min-width: 0;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.mt-kpi-card:hover {
+  border-color: var(--gold);
+}
+
+.mt-kpi-card.is-selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), var(--shadow);
 }
 
 .mt-kpi-num {
@@ -275,13 +290,15 @@
 }
 
 .mt-kpi-label {
-  font-size: 12px;
-  font-weight: 500;
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--ink);
   line-height: 1.25;
 }
 
 .mt-kpi-detail {
+  display: block;
   font-size: 12px;
   color: var(--soft);
   font-weight: 400;
@@ -905,6 +922,13 @@
   font-size: 14px;
 }
 
+/* Keeps the page title to two lines beside the cards. */
+@media (min-width: 1200px) {
+  .mt-hero {
+    grid-template-columns: minmax(390px, 1fr) minmax(0, auto);
+  }
+}
+
 /* Responsive */
 @media (max-width: 767px) {
   .mt-container {
@@ -933,6 +957,10 @@
   }
   .mt-ms-panel {
     max-width: none;
+  }
+  /* The table is wider than the phone, so centred text would sit off screen. */
+  td.mt-empty {
+    text-align: left;
   }
 }
 

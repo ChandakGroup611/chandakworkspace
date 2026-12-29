@@ -8,6 +8,7 @@ import "./report-snapshot.css";
 type Tab = "timeline" | "report";
 type RangeKey = "7d" | "30d" | "all";
 type ThemeMode = "light" | "dark";
+type CardKey = "delayed" | "current" | "upcoming";
 type StatusKey = "ns" | "open" | "prog" | "rev" | "hold" | "late" | "done";
 
 const STATUS_META: { key: StatusKey; label: string }[] = [
@@ -21,6 +22,12 @@ const STATUS_META: { key: StatusKey; label: string }[] = [
 ];
 
 const STATUS_LABEL_BY_KEY = Object.fromEntries(STATUS_META.map((s) => [s.key, s.label])) as Record<StatusKey, string>;
+
+const CARD_LABEL: Record<CardKey, string> = {
+  delayed: "Delayed milestones",
+  current: "Current milestones",
+  upcoming: "Upcoming milestones",
+};
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -254,6 +261,8 @@ export function LiaisonReportSnapshot({
   const [selOwners, setSelOwners] = useState<string[]>([]);
   const [selStatuses, setSelStatuses] = useState<string[]>([]);
   const [selSessions, setSelSessions] = useState<string[]>([]);
+  const [selCard, setSelCard] = useState<CardKey | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [openFilter, setOpenFilter] = useState<string | null>(null);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [cameFromTimeline, setCameFromTimeline] = useState(false);
@@ -374,7 +383,7 @@ export function LiaisonReportSnapshot({
     const toBegin = enrichedTimelines
       .filter((t) => t.disp.iconKey !== "done" && t.start > ref)
       .sort((a, b) => a.start.localeCompare(b.start));
-    return { pastEnd, underWay, toBegin };
+    return { delayed: pastEnd, current: underWay, upcoming: toBegin };
   }, [enrichedTimelines, snapshot]);
 
   // Status counts dynamically follow active Project / Milestone / Owner filters (excluding status filter itself).
@@ -409,7 +418,9 @@ export function LiaisonReportSnapshot({
   const filteredTimelines = useMemo(() => {
     if (!snapshot) return [];
     const q = search.trim().toLowerCase();
+    const cardIds = selCard ? new Set(summary[selCard].map((t) => t.id)) : null;
     return enrichedTimelines.filter((t) => {
+      if (cardIds && !cardIds.has(t.id)) return false;
       if (selProjects.length > 0 && !selProjects.includes(t.project_name)) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
       if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) return false;
@@ -422,7 +433,7 @@ export function LiaisonReportSnapshot({
       }
       return true;
     });
-  }, [snapshot, enrichedTimelines, selProjects, selMilestones, selOwners, selStatuses, search]);
+  }, [snapshot, enrichedTimelines, selProjects, selMilestones, selOwners, selStatuses, search, selCard, summary]);
 
   const filteredActivities = useMemo<SnapshotDailyActivity[]>(() => {
     if (!snapshot) return [];
@@ -510,7 +521,25 @@ export function LiaisonReportSnapshot({
     setSelStatuses((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
   };
 
+  // A card lists exactly the milestones it counts, so it starts from clean filters. Pressing it again shows all.
+  const toggleCard = (k: CardKey) => {
+    const next = selCard === k ? null : k;
+    resetFilters();
+    setSelCard(next);
+    setCameFromTimeline(false);
+    setTab("timeline");
+    if (!next) return;
+    window.requestAnimationFrame(() => {
+      const el = listRef.current;
+      // On phones the list sits below the fold; bring it up so the press has a visible result.
+      if (!el || el.getBoundingClientRect().top < window.innerHeight * 0.75) return;
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    });
+  };
+
   const resetFilters = () => {
+    setSelCard(null);
     setSearch("");
     setReportRange("7d");
     setSelProjects([]);
@@ -522,6 +551,7 @@ export function LiaisonReportSnapshot({
   };
 
   const drillToActivity = (opts: { project?: string; milestone?: string; owner?: string; stageQuery?: string }) => {
+    setSelCard(null);
     setSelProjects(opts.project ? [opts.project] : []);
     setSelMilestones(opts.milestone ? [opts.milestone] : []);
     setSelOwners(opts.owner ? [opts.owner] : []);
@@ -543,6 +573,7 @@ export function LiaisonReportSnapshot({
 
   const activeTags = useMemo(() => {
     const list: { key: string; label: string; remove: () => void }[] = [];
+    if (selCard && tab === "timeline") list.push({ key: `c-${selCard}`, label: CARD_LABEL[selCard], remove: () => setSelCard(null) });
     for (const p of selProjects) list.push({ key: `p-${p}`, label: p, remove: () => setSelProjects((x) => x.filter((v) => v !== p)) });
     for (const m of selMilestones) list.push({ key: `m-${m}`, label: m, remove: () => setSelMilestones((x) => x.filter((v) => v !== m)) });
     for (const o of selOwners) list.push({ key: `o-${o}`, label: o, remove: () => setSelOwners((x) => x.filter((v) => v !== o)) });
@@ -559,7 +590,7 @@ export function LiaisonReportSnapshot({
       list.push({ key: `ss-${ss}`, label: sessMap[ss] || ss, remove: () => setSelSessions((x) => x.filter((v) => v !== ss)) });
     }
     return list;
-  }, [selProjects, selMilestones, selOwners, selStatuses, selSessions, activeStatuses]);
+  }, [selProjects, selMilestones, selOwners, selStatuses, selSessions, activeStatuses, selCard, tab]);
 
   if (!snapshot) {
     return (
@@ -580,6 +611,25 @@ export function LiaisonReportSnapshot({
       </div>
     );
   }
+
+  const more = (n: number) => (n > 1 ? ` +${n - 1} more` : "");
+  const { delayed, current, upcoming } = summary;
+  const cards: { key: CardKey; detail: string }[] = [
+    {
+      key: "delayed",
+      detail: delayed.length
+        ? `${delayed[0].case_no}, ${delayed[0].disp.lateDays} ${delayed[0].disp.lateDays === 1 ? "day" : "days"} late${more(delayed.length)}`
+        : "Nothing is late",
+    },
+    {
+      key: "current",
+      detail: current.length ? `${current[0].case_no}, due ${fmtDate(current[0].end)}${more(current.length)}` : "None planned for today",
+    },
+    {
+      key: "upcoming",
+      detail: upcoming.length ? `Next starts ${fmtDate(upcoming[0].start)}` : "None still to start",
+    },
+  ];
 
   return (
     <div className={`mt-root ${theme === "dark" ? "th-dark" : "th-light"}`}>
@@ -626,45 +676,27 @@ export function LiaisonReportSnapshot({
         <section className="mt-hero" aria-label="Overview">
           <div>
             <p className="mt-eyebrow">Chandak Workspace, Liaison Tracker</p>
-            <h1 className="mt-title">Milestone Tracker</h1>
+            <h1 className="mt-title">Project Milestone Tracker</h1>
             <div className="mt-underline" aria-hidden="true" />
           </div>
           <div className="mt-kpi-grid">
-            <div className="mt-kpi-card">
-              <div className={`mt-kpi-num ${summary.pastEnd.length > 0 ? "is-late" : ""}`}>
-                {summary.pastEnd.length}
-              </div>
-              <div className="mt-kpi-text">
-                <div className="mt-kpi-label">past its planned end</div>
-                <div className="mt-kpi-detail">
-                  {summary.pastEnd.length > 0
-                    ? `${summary.pastEnd[0].case_no}, by ${summary.pastEnd[0].disp.lateDays} days${summary.pastEnd.length > 1 ? ` +${summary.pastEnd.length - 1} more` : ""}`
-                    : "None past due"}
-                </div>
-              </div>
-            </div>
-            <div className="mt-kpi-card">
-              <div className="mt-kpi-num">{summary.underWay.length}</div>
-              <div className="mt-kpi-text">
-                <div className="mt-kpi-label">under way now</div>
-                <div className="mt-kpi-detail">
-                  {summary.underWay.length > 0
-                    ? `${summary.underWay[0].case_no}, due ${fmtDate(summary.underWay[0].end)}${summary.underWay.length > 1 ? ` +${summary.underWay.length - 1} more` : ""}`
-                    : "None active today"}
-                </div>
-              </div>
-            </div>
-            <div className="mt-kpi-card">
-              <div className="mt-kpi-num">{summary.toBegin.length}</div>
-              <div className="mt-kpi-text">
-                <div className="mt-kpi-label">still to begin</div>
-                <div className="mt-kpi-detail">
-                  {summary.toBegin.length > 0
-                    ? `next starts ${fmtDate(summary.toBegin[0].start)}${summary.toBegin.length > 1 ? ` +${summary.toBegin.length - 1} more` : ""}`
-                    : "All started"}
-                </div>
-              </div>
-            </div>
+            {cards.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                aria-pressed={selCard === c.key}
+                className={`mt-kpi-card ${selCard === c.key ? "is-selected" : ""}`}
+                onClick={() => toggleCard(c.key)}
+              >
+                <span className={`mt-kpi-num ${c.key === "delayed" && summary.delayed.length > 0 ? "is-late" : ""}`}>
+                  {summary[c.key].length}
+                </span>
+                <span className="mt-kpi-text">
+                  <span className="mt-kpi-label">{CARD_LABEL[c.key]}</span>
+                  <span className="mt-kpi-detail">{c.detail}</span>
+                </span>
+              </button>
+            ))}
           </div>
         </section>
 
@@ -688,7 +720,10 @@ export function LiaisonReportSnapshot({
               role="tab"
               aria-selected={tab === "report"}
               className={`mt-tab ${tab === "report" ? "is-active" : ""}`}
-              onClick={() => setTab("report")}
+              onClick={() => {
+                setSelCard(null);
+                setTab("report");
+              }}
             >
               Activity Report
             </button>
@@ -827,7 +862,7 @@ export function LiaisonReportSnapshot({
         </div>
 
         {/* 8. Count + legend */}
-        <div className="mt-count-legend">
+        <div ref={listRef} className="mt-count-legend">
           <span>
             {tab === "timeline"
               ? `Showing ${filteredTimelines.length} of ${enrichedTimelines.length} milestones, ${fmtDate(bounds.min)} – ${fmtDate(bounds.max)}`
@@ -1056,7 +1091,7 @@ export function LiaisonReportSnapshot({
                           }}
                         >
                           <ArrowLeft size={14} aria-hidden="true" />
-                          Back to timeline
+                          Back to project timeline
                         </button>
                       </td>
                     </tr>
@@ -1144,7 +1179,7 @@ export function LiaisonReportSnapshot({
               }}
             >
               <ArrowLeft size={14} aria-hidden="true" />
-              Back to timeline
+              Back to project timeline
             </button>
           </div>
         )}
