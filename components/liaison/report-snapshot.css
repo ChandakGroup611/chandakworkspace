@@ -958,6 +958,10 @@
   .mt-ms-panel {
     max-width: none;
   }
+  /* The table is wider than the phone, so centred text would sit off screen. */
+  td.mt-empty {
+    text-align: left;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
