@@ -13,7 +13,7 @@ export function periodReportDoc(r: PeriodReport, opt: { theme: ExportTheme; asOf
   const people = new Set(r.activities.map((a) => a.user_name).filter((n) => n && n !== "—")).size;
   const name = (l: ReportLine): ExportCell => [
     { text: l.name, bold: l.kind === "Milestone" },
-    { text: l.kind === "Milestone" ? "Milestone" : `Stage of ${l.milestone}`, small: true, color: th.soft },
+    { text: l.kind === "Milestone" ? ["Milestone", l.plan].filter(Boolean).join(", ") : `Stage of ${l.milestone}${l.plan ? ` (${l.plan})` : ""}`, small: true, color: th.soft },
   ];
   const plan = (l: ReportLine): ExportCell => [
     { text: `${d(l.start)} – ${d(l.end)}` },
@@ -61,7 +61,7 @@ export function periodReportDoc(r: PeriodReport, opt: { theme: ExportTheme; asOf
         note: opt.note,
         columns: [{ header: "Date", width: 12 }, line, { header: "Person", width: 16 }, { header: "Work done", width: 50 }],
         rows: r.activities.map((a) => ({
-          cells: [d(a.log_date), a.case_title ? [{ text: a.case_title, bold: true }, ...(a.stage_name ? [{ text: a.stage_name, small: true, color: th.soft }] : [])] : "—", a.user_name, activityText(a).map((text) => ({ text }))],
+          cells: [d(a.log_date), a.case_title ? [{ text: a.case_title, bold: true }, ...(a.plan ? [{ text: a.plan, small: true, color: th.soft }] : []), ...(a.stage_name ? [{ text: a.stage_name, small: true, color: th.soft }] : [])] : "—", a.user_name, activityText(a).map((text) => ({ text }))],
         })),
         empty: `No activity was logged this ${word}.`,
       },

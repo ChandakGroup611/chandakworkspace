@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPeriodReport, countText, emailedPeriod, finishedStatuses } from "../../lib/liaison/period-report";
+import { buildPeriodReport, countText, emailedPeriod, finishedStatuses, planLabel } from "../../lib/liaison/period-report";
 import { layoutDoc, wrapText, type Shape } from "../../lib/liaison/export/layout";
 import { APP_THEME, safeFileName, type ExportDoc } from "../../lib/liaison/export/doc";
 import type { SnapshotDailyActivity, SnapshotStage, SnapshotTimeline } from "../../lib/liaison/report-schedules";
@@ -107,4 +107,10 @@ test("a row longer than a page goes on over the next pages without losing words"
 test("file names are safe and keep Hindi letters", () => {
   assert.equal(safeFileName(["weekly-report", "Kanheri / Phase 2", "2026-12-28"]), "weekly-report-kanheri-phase-2-2026-12-28");
   assert.equal(safeFileName(["कन्हेरी"]), "कन्हेरी");
+});
+
+test("a draft milestone is reported and labelled", () => {
+  assert.deepEqual([null, "APPROVED", "DRAFT", "PENDING", "REJECTED"].map(planLabel), [null, null, "Draft plan", "Waiting for approval", "Plan not approved"]);
+  const r = buildPeriodReport({ ...base, period: week, timelines: [ms("d", { plan: planLabel("DRAFT"), start_date: "2026-12-01", target_date: "2026-12-27" })] });
+  assert.deepEqual(r.late.map((l) => [l.id, l.plan]), [["d", "Draft plan"]]);
 });
