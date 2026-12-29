@@ -931,6 +931,37 @@
   font-weight: 600;
 }
 
+/* Escalate: opens the app */
+.mt-esc {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 4px;
+  margin: 5px auto 0;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.mt-esc:hover { text-decoration: underline; }
+.mt-esc.is-open { color: var(--late); font-weight: 600; }
+.mt-esc.is-open svg { fill: currentColor; }
+
+.mt-esc-note {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--late);
+}
+
+@media (max-width: 1023px) {
+  .mt-esc { min-height: 40px; margin: 0 0 0 auto; }
+  .mt-esc-note { text-align: right; }
+}
+
 /* Project buttons and the period picker */
 .mt-projects {
   display: flex;

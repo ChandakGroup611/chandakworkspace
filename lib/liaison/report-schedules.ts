@@ -9,6 +9,8 @@ import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/comp
 import { computeDateSla, computeWorkloadBand, type SlaHealthLabel, type WorkloadBand } from "@/lib/liaison/constants";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getLiaisonMasterStatuses, type LiaisonActiveStatus } from "@/lib/liaison/masters";
+import { getOpenEscalationMarks } from "@/lib/liaison/escalations";
+import type { EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { splitActivitySessions } from "@/lib/liaison/session-notes";
 import { isCorporateEmailDomain } from "@/lib/email/recipient-policy";
 
@@ -1157,6 +1159,8 @@ export interface SnapshotStage {
   status: string;
   is_milestone: boolean;
   task_statuses: string[];
+  /** Levels asked for help and still open when the report was sent. Never who or why: the link needs no sign-in. */
+  escalated?: EscalationLevel[];
 }
 export interface SnapshotTimeline {
   id: string;
@@ -1173,6 +1177,7 @@ export interface SnapshotTimeline {
   original_end?: string | null;
   extended_days?: number;
   closed_on?: string | null;
+  escalated?: EscalationLevel[];
   stages: SnapshotStage[];
   /** Approved plans kept for this milestone (dates only), oldest first. Absent on links sent before 29 Dec 2026. */
   versions?: SnapshotVersion[];
@@ -1218,6 +1223,8 @@ export interface ReportSnapshot {
   activities_cut?: boolean;
   /** Milestones list rows, as the app's Milestones page shows them. */
   rows?: CaseRow[];
+  /** True when escalations are set up, so each open line can link to the app's Escalate form. */
+  can_escalate?: boolean;
   /** Active statuses from liaison_task_statuses master. */
   master_statuses?: LiaisonActiveStatus[];
   view?: LinkView;
@@ -1298,6 +1305,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
   const caseRows = await loadCaseRows(null, d.milestones.map((m) => m.id));
   const activities = await loadSnapshotDailyActivities(s, d.today);
   const versions = await loadSnapshotVersions(d.milestones.map((m) => m.id));
+  const escalations = await getOpenEscalationMarks(s.filters.project_ids.length ? s.filters.project_ids : null);
   const now = new Date();
   const snap: ReportSnapshot = {
     name: s.name,
@@ -1308,6 +1316,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
     activities_since: activities.since,
     activities_cut: activities.cut,
     projects: await reportProjectNames(s, d),
+    can_escalate: escalations.ready,
     as_of: d.today,
     created_at: now.toISOString(),
     expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
@@ -1327,6 +1336,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
       original_end: m.original_end,
       extended_days: m.extended_days,
       closed_on: m.closed_on,
+      escalated: escalations.marks[m.id],
       versions: versions.get(m.id) || [],
       stages: m.stages.map((x) => ({
         id: x.id,
@@ -1342,6 +1352,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
         status: x.status,
         is_milestone: x.is_milestone,
         task_statuses: x.task_statuses,
+        escalated: escalations.marks[x.id],
       })),
     })),
   };

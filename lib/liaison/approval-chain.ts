@@ -6,11 +6,13 @@ import type { WorkflowApproverType, WorkflowTriggerType } from "@/lib/liaison/co
 import { getRequesterManagerChain } from "@/lib/liaison/milestone-versions";
 
 /** Any one of these ticks lets a person approve this kind of request. */
-export const APPROVE_TICKS: Record<WorkflowTriggerType | "MILESTONE", LiaisonPermission[]> = {
+export const APPROVE_TICKS: Record<WorkflowTriggerType | "MILESTONE" | "ESCALATION", LiaisonPermission[]> = {
   MILESTONE: ["LIAISON_APPROVE", "LIAISON_STAGE_APPROVE"],
   DUE_DATE_EXTENSION: ["LIAISON_EXTENSION_APPROVE"],
   DAILY_SIGNOFF: ["LIAISON_DAILY_TRACKER_APPROVE"],
   TASK_COMPLETION: ["LIAISON_TASK_APPROVE"],
+  // Answering a call for help approves nothing, so the Approvals page is enough.
+  ESCALATION: ["LIAISON_APPROVALS_VIEW"],
 };
 
 /** An approver needs the tick for this kind of request and the Approvals page it is decided on. */
