@@ -138,6 +138,19 @@ export function formatSessionNotes(input: ParsedSessionNotes): {
   };
 }
 
+export const LEAVE_SESSION_TEXT = {
+  h1: "1st Half Leave",
+  h2: "2nd Half Leave",
+  fd: "Full Day Leave",
+} as const;
+
+export function isLeaveSession(cat?: string | null, note?: string | null): boolean {
+  const c = String(cat || "").trim().toLowerCase();
+  const n = String(note || "").trim().toLowerCase();
+  if (c === "leave") return true;
+  return n === "1st half leave" || n === "2nd half leave" || n === "full day leave";
+}
+
 /**
  * Display helper for compact cell text: returns clean "Category: note" or "—".
  */

@@ -19,6 +19,8 @@ export interface PackMilestoneDraft {
   title: string;
   liaison_type_id: string | null;
   priority: string;
+  /** True when the milestone is flagged as a Core Milestone (similar to IMP). */
+  is_core?: boolean;
   owner_id: string | null;
   default_owner_id: string | null;
   duration_days: number;

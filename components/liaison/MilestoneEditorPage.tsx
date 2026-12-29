@@ -59,7 +59,7 @@ type StageDraft = {
   locked: boolean;
   dates_locked: boolean;
 };
-type Draft = { title: string; description: string; project_id: string; sub_project_id: string; parent_case_id: string; parent_case_ids: string[]; liaison_type_id: string; owner_id: string; priority: string; start_date: string; end_date: string; stages: StageDraft[] };
+type Draft = { title: string; description: string; project_id: string; sub_project_id: string; parent_case_id: string; parent_case_ids: string[]; liaison_type_id: string; owner_id: string; priority: string; is_core: boolean; start_date: string; end_date: string; stages: StageDraft[] };
 
 let keySeed = 0;
 const newKey = () => `n${Date.now().toString(36)}${(keySeed++).toString(36)}`;
@@ -91,7 +91,7 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
       : projects.length === 1
         ? projects[0].id
         : "";
-  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", parent_case_id: "", parent_case_ids: [], liaison_type_id: "", owner_id: me, priority: "Medium", start_date: todayIST(), end_date: "", stages: [] };
+  if (!m) return { title: "", description: "", project_id: defaultProject, sub_project_id: "", parent_case_id: "", parent_case_ids: [], liaison_type_id: "", owner_id: me, priority: "Medium", is_core: false, start_date: todayIST(), end_date: "", stages: [] };
   const initialParentIds = Array.isArray(m.parent_case_ids) && m.parent_case_ids.length
     ? m.parent_case_ids.map(String)
     : m.parent_case_id
@@ -107,6 +107,7 @@ function toDraft(m: MilestoneDetail | null, me: string, projects: Opt[], initial
     liaison_type_id: s(m.liaison_type_id),
     owner_id: s(m.owner_id),
     priority: m.priority,
+    is_core: Boolean(m.is_core),
     start_date: s(m.start_date),
     end_date: s(m.end_date),
     stages: m.stages.map((x) => {
@@ -561,6 +562,7 @@ export function MilestoneEditorPage({
         liaison_type_id: d.liaison_type_id || null,
         owner_id: d.owner_id || null,
         priority: d.priority,
+        is_core: Boolean(d.is_core),
         start_date: d.start_date,
         end_date: d.end_date,
         reason,
@@ -1137,6 +1139,14 @@ export function MilestoneEditorPage({
                     ))}
                   </select>
                 </Field>
+              </div>
+              <div className="sm:col-span-2">
+                <Toggle
+                  checked={d.is_core}
+                  onChange={(v) => setD((p) => ({ ...p, is_core: v }))}
+                  label="Core Milestone"
+                  hint="Captured in predefined templates and shown under Core milestones on the Mail Dashboard."
+                />
               </div>
               {canMoveDates && milestone && (
                 <div className="space-y-2 rounded-lg border border-border bg-sunken/50 px-3 py-2.5 text-[12.5px] sm:col-span-2">

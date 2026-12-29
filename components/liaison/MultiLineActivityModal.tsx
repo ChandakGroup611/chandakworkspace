@@ -23,7 +23,7 @@ import {
 } from "@/lib/actions/liaison-daily";
 import { CASE_STATUSES, STAGE_STATUSES } from "@/lib/liaison/constants";
 import { listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
-import { parseSessionNotes } from "@/lib/liaison/session-notes";
+import { isLeaveSession, LEAVE_SESSION_TEXT, parseSessionNotes } from "@/lib/liaison/session-notes";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 
 const CATEGORIES = [
@@ -32,6 +32,7 @@ const CATEGORIES = [
   "Email / letter",
   "Internal meeting",
   "Document submission",
+  "Leave",
   "Other",
 ] as const;
 
@@ -731,9 +732,12 @@ export function MultiLineActivityModal({
                   "h-9 w-full rounded-md border bg-surface px-2.5 text-[13px] text-foreground focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed";
 
                 // Pure Note-text freeze rule (identical in Create and Edit)
-                const has1 = Boolean(l.first_half.trim());
-                const has2 = Boolean(l.second_half.trim());
-                const has3 = Boolean(l.full_day.trim());
+                const isLeave1 = isLeaveSession(l.first_half_category, l.first_half);
+                const isLeave2 = isLeaveSession(l.second_half_category, l.second_half);
+                const isLeave3 = isLeaveSession(l.full_day_category, l.full_day);
+                const has1 = isLeave1 || Boolean(l.first_half.trim());
+                const has2 = isLeave2 || Boolean(l.second_half.trim());
+                const has3 = isLeave3 || Boolean(l.full_day.trim());
                 const hasHalf = has1 || has2;
                 const hasConflict = hasHalf && has3;
                 const freezeFull = !isView && !hasConflict && hasHalf;
@@ -913,12 +917,14 @@ export function MultiLineActivityModal({
                       </div>
                     )}
 
-                    {/* 3 Independent Session Blocks — pure Note-text freeze rule */}
+                    {/* 3 Independent Session Blocks — pure Note-text freeze rule + Leave toggle */}
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       <div
                         className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
                           freezeHalf
                             ? "border-border bg-sunken opacity-50"
+                            : isLeave1
+                            ? "border-warning-border bg-warning-soft/40"
                             : le.session || le.cat1
                             ? "border-danger bg-surface"
                             : has1
@@ -932,6 +938,8 @@ export function MultiLineActivityModal({
                             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                               freezeHalf
                                 ? "border border-warning-border bg-warning-soft text-warning-text"
+                                : isLeave1
+                                ? "border border-warning-border bg-warning-soft text-warning-text"
                                 : hasConflict
                                 ? "bg-danger-soft text-danger-text"
                                 : has1
@@ -939,9 +947,25 @@ export function MultiLineActivityModal({
                                 : "bg-sunken text-muted"
                             }`}
                           >
-                            {freezeHalf ? "Frozen" : hasConflict ? "Conflict" : has1 ? "Active" : "Open"}
+                            {freezeHalf ? "Frozen" : isLeave1 ? "Leave" : hasConflict ? "Conflict" : has1 ? "Active" : "Open"}
                           </span>
                         </div>
+                        <label className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-[12px] font-semibold ${isLeave1 ? "border-warning-border bg-warning-soft text-warning-text" : "border-border bg-sunken/50 text-foreground"} ${isView || freezeHalf ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-primary"
+                            checked={isLeave1}
+                            disabled={isView || freezeHalf}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                updateLine(l.uid, { first_half_category: "Leave", first_half: LEAVE_SESSION_TEXT.h1 });
+                              } else {
+                                updateLine(l.uid, { first_half_category: "", first_half: "" });
+                              }
+                            }}
+                          />
+                          <span>On leave (1st Half)</span>
+                        </label>
                         <div>
                           <label htmlFor={`al-c1-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
                             1st Half Category
@@ -949,7 +973,7 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-c1-${l.uid}`}
                             value={l.first_half_category}
-                            disabled={isView || freezeHalf}
+                            disabled={isView || freezeHalf || isLeave1}
                             onChange={(e) => updateLine(l.uid, { first_half_category: e.target.value })}
                             className={`${fieldBase} ${le.cat1 ? "border-danger" : "border-border focus:border-primary"}`}
                           >
@@ -970,9 +994,10 @@ export function MultiLineActivityModal({
                             rows={2}
                             value={l.first_half}
                             disabled={isView || freezeHalf}
-                            onChange={(e) => updateLine(l.uid, { first_half: e.target.value })}
+                            readOnly={isLeave1}
+                            onChange={(e) => { if (!isLeave1) updateLine(l.uid, { first_half: e.target.value }); }}
                             placeholder={isView ? "—" : "Morning activity"}
-                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed"
+                            className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave1 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
                       </div>
@@ -981,6 +1006,8 @@ export function MultiLineActivityModal({
                         className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
                           freezeHalf
                             ? "border-border bg-sunken opacity-50"
+                            : isLeave2
+                            ? "border-warning-border bg-warning-soft/40"
                             : le.session || le.cat2
                             ? "border-danger bg-surface"
                             : has2
@@ -994,6 +1021,8 @@ export function MultiLineActivityModal({
                             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                               freezeHalf
                                 ? "border border-warning-border bg-warning-soft text-warning-text"
+                                : isLeave2
+                                ? "border border-warning-border bg-warning-soft text-warning-text"
                                 : hasConflict
                                 ? "bg-danger-soft text-danger-text"
                                 : has2
@@ -1001,9 +1030,25 @@ export function MultiLineActivityModal({
                                 : "bg-sunken text-muted"
                             }`}
                           >
-                            {freezeHalf ? "Frozen" : hasConflict ? "Conflict" : has2 ? "Active" : "Open"}
+                            {freezeHalf ? "Frozen" : isLeave2 ? "Leave" : hasConflict ? "Conflict" : has2 ? "Active" : "Open"}
                           </span>
                         </div>
+                        <label className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-[12px] font-semibold ${isLeave2 ? "border-warning-border bg-warning-soft text-warning-text" : "border-border bg-sunken/50 text-foreground"} ${isView || freezeHalf ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-primary"
+                            checked={isLeave2}
+                            disabled={isView || freezeHalf}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                updateLine(l.uid, { second_half_category: "Leave", second_half: LEAVE_SESSION_TEXT.h2 });
+                              } else {
+                                updateLine(l.uid, { second_half_category: "", second_half: "" });
+                              }
+                            }}
+                          />
+                          <span>On leave (2nd Half)</span>
+                        </label>
                         <div>
                           <label htmlFor={`al-c2-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
                             2nd Half Category
@@ -1011,7 +1056,7 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-c2-${l.uid}`}
                             value={l.second_half_category}
-                            disabled={isView || freezeHalf}
+                            disabled={isView || freezeHalf || isLeave2}
                             onChange={(e) => updateLine(l.uid, { second_half_category: e.target.value })}
                             className={`${fieldBase} ${le.cat2 ? "border-danger" : "border-border focus:border-primary"}`}
                           >
@@ -1032,9 +1077,10 @@ export function MultiLineActivityModal({
                             rows={2}
                             value={l.second_half}
                             disabled={isView || freezeHalf}
-                            onChange={(e) => updateLine(l.uid, { second_half: e.target.value })}
+                            readOnly={isLeave2}
+                            onChange={(e) => { if (!isLeave2) updateLine(l.uid, { second_half: e.target.value }); }}
                             placeholder={isView ? "—" : "Afternoon activity"}
-                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed"
+                            className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave2 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
                       </div>
@@ -1043,6 +1089,8 @@ export function MultiLineActivityModal({
                         className={`space-y-2 rounded-lg border p-2.5 transition-opacity ${
                           freezeFull
                             ? "border-border bg-sunken opacity-50"
+                            : isLeave3
+                            ? "border-warning-border bg-warning-soft/40"
                             : le.session || le.cat3
                             ? "border-danger bg-surface"
                             : has3
@@ -1056,6 +1104,8 @@ export function MultiLineActivityModal({
                             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                               freezeFull
                                 ? "border border-warning-border bg-warning-soft text-warning-text"
+                                : isLeave3
+                                ? "border border-warning-border bg-warning-soft text-warning-text"
                                 : hasConflict
                                 ? "bg-danger-soft text-danger-text"
                                 : has3
@@ -1063,9 +1113,25 @@ export function MultiLineActivityModal({
                                 : "bg-sunken text-muted"
                             }`}
                           >
-                            {freezeFull ? "Frozen" : hasConflict ? "Conflict" : has3 ? "Active" : "Open"}
+                            {freezeFull ? "Frozen" : isLeave3 ? "Leave" : hasConflict ? "Conflict" : has3 ? "Active" : "Open"}
                           </span>
                         </div>
+                        <label className={`flex items-center gap-2 rounded-md border px-2 py-1.5 text-[12px] font-semibold ${isLeave3 ? "border-warning-border bg-warning-soft text-warning-text" : "border-border bg-sunken/50 text-foreground"} ${isView || freezeFull ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-primary"
+                            checked={isLeave3}
+                            disabled={isView || freezeFull}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                updateLine(l.uid, { full_day_category: "Leave", full_day: LEAVE_SESSION_TEXT.fd });
+                              } else {
+                                updateLine(l.uid, { full_day_category: "", full_day: "" });
+                              }
+                            }}
+                          />
+                          <span>On leave (Full Day)</span>
+                        </label>
                         <div>
                           <label htmlFor={`al-c3-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
                             Full Day Category
@@ -1073,7 +1139,7 @@ export function MultiLineActivityModal({
                           <select
                             id={`al-c3-${l.uid}`}
                             value={l.full_day_category}
-                            disabled={isView || freezeFull}
+                            disabled={isView || freezeFull || isLeave3}
                             onChange={(e) => updateLine(l.uid, { full_day_category: e.target.value })}
                             className={`${fieldBase} ${le.cat3 ? "border-danger" : "border-border focus:border-primary"}`}
                           >
@@ -1094,9 +1160,10 @@ export function MultiLineActivityModal({
                             rows={2}
                             value={l.full_day}
                             disabled={isView || freezeFull}
-                            onChange={(e) => updateLine(l.uid, { full_day: e.target.value })}
+                            readOnly={isLeave3}
+                            onChange={(e) => { if (!isLeave3) updateLine(l.uid, { full_day: e.target.value }); }}
                             placeholder={isView ? "—" : "Full day activity"}
-                            className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed"
+                            className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave3 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
                       </div>

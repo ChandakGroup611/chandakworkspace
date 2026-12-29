@@ -16,6 +16,7 @@ import {
   saveQuickActivityBatchUpdates,
   type OpenActivityForQuickUpdate,
 } from "@/lib/actions/liaison-daily";
+import { isLeaveSession, LEAVE_SESSION_TEXT } from "@/lib/liaison/session-notes";
 
 const STATUS_OPTS = [
   "Not started",
@@ -204,9 +205,12 @@ export function ActivityQuickUpdateModal({
                     </div>
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                         {(() => {
-                          const has1 = Boolean(r.first_half.trim());
-                          const has2 = Boolean(r.second_half.trim());
-                          const has3 = Boolean(r.full_day.trim());
+                          const isLeave1 = isLeaveSession(null, r.first_half);
+                          const isLeave2 = isLeaveSession(null, r.second_half);
+                          const isLeave3 = isLeaveSession(null, r.full_day);
+                          const has1 = isLeave1 || Boolean(r.first_half.trim());
+                          const has2 = isLeave2 || Boolean(r.second_half.trim());
+                          const has3 = isLeave3 || Boolean(r.full_day.trim());
                           const hasHalf = has1 || has2;
                           const freezeFull = hasHalf && !has3;
                           const freezeHalf = has3 && !hasHalf;
@@ -217,15 +221,26 @@ export function ActivityQuickUpdateModal({
                                   <span>1st Half</span>
                                   {freezeHalf && <span className="text-[10px] font-semibold text-warning-text">Frozen</span>}
                                 </label>
+                                <label className={`mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold ${isLeave1 ? "text-warning-text" : "text-muted"} ${freezeHalf ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                  <input
+                                    type="checkbox"
+                                    className="h-3.5 w-3.5 accent-primary"
+                                    checked={isLeave1}
+                                    disabled={freezeHalf}
+                                    onChange={(e) => updateRow(r.id, { first_half: e.target.checked ? LEAVE_SESSION_TEXT.h1 : "" })}
+                                  />
+                                  <span>Leave</span>
+                                </label>
                                 <textarea
                                   id={`qu-h1-${r.id}`}
                                   rows={2}
                                   disabled={freezeHalf}
+                                  readOnly={isLeave1}
                                   value={r.first_half}
-                                  onChange={(e) => updateRow(r.id, { first_half: e.target.value })}
+                                  onChange={(e) => { if (!isLeave1) updateRow(r.id, { first_half: e.target.value }); }}
                                   placeholder="Morning update"
-                                  className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
-                                    r.error ? "border-danger" : "border-border focus:border-primary"
+                                  className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
+                                    isLeave1 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : r.error ? "border-danger bg-surface" : "border-border bg-surface focus:border-primary"
                                   }`}
                                 />
                               </div>
@@ -234,15 +249,26 @@ export function ActivityQuickUpdateModal({
                                   <span>2nd Half</span>
                                   {freezeHalf && <span className="text-[10px] font-semibold text-warning-text">Frozen</span>}
                                 </label>
+                                <label className={`mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold ${isLeave2 ? "text-warning-text" : "text-muted"} ${freezeHalf ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                  <input
+                                    type="checkbox"
+                                    className="h-3.5 w-3.5 accent-primary"
+                                    checked={isLeave2}
+                                    disabled={freezeHalf}
+                                    onChange={(e) => updateRow(r.id, { second_half: e.target.checked ? LEAVE_SESSION_TEXT.h2 : "" })}
+                                  />
+                                  <span>Leave</span>
+                                </label>
                                 <textarea
                                   id={`qu-h2-${r.id}`}
                                   rows={2}
                                   disabled={freezeHalf}
+                                  readOnly={isLeave2}
                                   value={r.second_half}
-                                  onChange={(e) => updateRow(r.id, { second_half: e.target.value })}
+                                  onChange={(e) => { if (!isLeave2) updateRow(r.id, { second_half: e.target.value }); }}
                                   placeholder="Afternoon update"
-                                  className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
-                                    r.error ? "border-danger" : "border-border focus:border-primary"
+                                  className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
+                                    isLeave2 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : r.error ? "border-danger bg-surface" : "border-border bg-surface focus:border-primary"
                                   }`}
                                 />
                               </div>
@@ -251,15 +277,26 @@ export function ActivityQuickUpdateModal({
                                   <span>Full Day</span>
                                   {freezeFull && <span className="text-[10px] font-semibold text-warning-text">Frozen</span>}
                                 </label>
+                                <label className={`mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold ${isLeave3 ? "text-warning-text" : "text-muted"} ${freezeFull ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                  <input
+                                    type="checkbox"
+                                    className="h-3.5 w-3.5 accent-primary"
+                                    checked={isLeave3}
+                                    disabled={freezeFull}
+                                    onChange={(e) => updateRow(r.id, { full_day: e.target.checked ? LEAVE_SESSION_TEXT.fd : "" })}
+                                  />
+                                  <span>Leave</span>
+                                </label>
                                 <textarea
                                   id={`qu-fd-${r.id}`}
                                   rows={2}
                                   disabled={freezeFull}
+                                  readOnly={isLeave3}
                                   value={r.full_day}
-                                  onChange={(e) => updateRow(r.id, { full_day: e.target.value })}
+                                  onChange={(e) => { if (!isLeave3) updateRow(r.id, { full_day: e.target.value }); }}
                                   placeholder="Full day update"
-                                  className={`w-full rounded-md border bg-surface px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
-                                    r.error ? "border-danger" : "border-border focus:border-primary"
+                                  className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${
+                                    isLeave3 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : r.error ? "border-danger bg-surface" : "border-border bg-surface focus:border-primary"
                                   }`}
                                 />
                               </div>

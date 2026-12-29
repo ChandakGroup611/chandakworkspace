@@ -229,6 +229,7 @@ export interface ReportData {
     project_id: string;
     owner: string;
     status: string;
+    is_core?: boolean;
     route: string | null;
     start_date: string | null;
     target_date: string | null;
@@ -363,6 +364,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
       project_id: String(c.project_id),
       owner: nameOf.get(String(c.owner_id)) || "—",
       status: String(c.status),
+      is_core: Boolean(c.is_core),
       route: (c.route as string) || null,
       start_date: (c.start_date as string) || null,
       target_date: (c.target_date as string) || (c.end_date as string) || null,
@@ -1124,6 +1126,7 @@ export interface SnapshotStage {
   id: string;
   seq: number;
   name: string;
+  owner_name?: string | null;
   responsible_party: string | null;
   planned_start: string | null;
   planned_end: string | null;
@@ -1140,6 +1143,7 @@ export interface SnapshotTimeline {
   owner_name: string | null;
   holidays: string[];
   status: string;
+  is_core?: boolean;
   route: string | null;
   start_date: string | null;
   target_date: string | null;
@@ -1271,6 +1275,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
       owner_name: m.owner === "—" ? null : m.owner,
       holidays: holidaysFor(m.project_id),
       status: m.status,
+      is_core: Boolean(m.is_core),
       route: m.route,
       start_date: m.start_date,
       target_date: m.target_date,
@@ -1279,6 +1284,7 @@ async function saveSnapshot(s: ReportSchedule, d: ReportData, days: number): Pro
         id: x.id,
         seq: x.seq,
         name: x.name,
+        owner_name: x.owner && x.owner !== "—" ? x.owner : null,
         responsible_party: x.responsible_party,
         planned_start: x.start,
         planned_end: x.end,

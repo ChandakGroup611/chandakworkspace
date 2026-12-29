@@ -1897,6 +1897,7 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
       start_date: start,
       target_date: lastEnd,
       priority,
+      is_core: isCore,
       approval_status: "DRAFT",
       current_version_no: 1,
       created_by: ctx.userId,
@@ -6113,6 +6114,7 @@ export interface MilestoneInput {
   liaison_type_id?: string | null;
   owner_id?: string | null;
   priority?: string;
+  is_core?: boolean;
   start_date?: string | null;
   /** When the milestone must be achieved by. Every stage is due on or before it. */
   end_date?: string | null;
@@ -6164,6 +6166,7 @@ export interface MilestoneDetail {
   liaison_type_id: string | null;
   owner_id: string | null;
   priority: string;
+  is_core?: boolean;
   start_date: string | null;
   end_date: string | null;
   target_date: string | null;
@@ -6245,6 +6248,7 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     liaison_type_id: c.liaison_type_id,
     owner_id: c.owner_id,
     priority: c.priority,
+    is_core: Boolean((c as Record<string, unknown>).is_core),
     start_date: c.start_date,
     end_date: c.end_date || c.target_date || null,
     target_date: c.target_date,
@@ -6392,6 +6396,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     projectId = input.project_id;
   }
   const priority = (PRIORITIES as readonly string[]).includes(String(input.priority)) ? String(input.priority) : "Medium";
+  const isCore = input.is_core !== undefined ? Boolean(input.is_core) : Boolean(existing?.is_core);
   const start = input.start_date && DAY_RE.test(input.start_date) ? input.start_date : existing?.start_date || todayIST();
   if (input.sub_project_id) {
     const { data } = await supabaseAdmin.from("liaison_sub_projects").select("project_id").eq("id", input.sub_project_id).maybeSingle();
@@ -6671,6 +6676,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       original_start_date: start,
       original_end_date: endDate,
       priority,
+      is_core: isCore,
       approval_status: "DRAFT",
       current_version_no: 1,
       created_by: ctx.userId,
@@ -6713,10 +6719,11 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       liaison_type_id: nullIfBlank(input.liaison_type_id),
       owner_id: ownerId || existing.owner_id,
       priority,
+      is_core: isCore,
       start_date: boundaryAutoApproved ? effectiveStart : existing.start_date || start,
       end_date: boundaryAutoApproved ? effectiveEnd : savedEnd || endDate,
     };
-    const labels: Record<string, string> = { title: "Name", description: "Description", project_id: "Project", sub_project_id: "Sub-project", parent_case_id: "Parent milestone", liaison_type_id: "Liaison type", owner_id: "Owner", priority: "Priority", start_date: "Start date", end_date: "End date" };
+    const labels: Record<string, string> = { title: "Name", description: "Description", project_id: "Project", sub_project_id: "Sub-project", parent_case_id: "Parent milestone", liaison_type_id: "Liaison type", owner_id: "Owner", priority: "Priority", is_core: "Core milestone", start_date: "Start date", end_date: "End date" };
     for (const k of Object.keys(next)) if (!sameValue(next[k], k === "end_date" ? savedEnd : existing[k])) patch[k] = next[k];
     if (patch.end_date && !existing.original_end_date) patch.original_end_date = savedEnd || endDate;
     if (Object.keys(patch).length) {
@@ -7778,6 +7785,7 @@ export async function saveProjectAsPreDefinedTemplate(
       title: String(c.title || `Milestone ${idx + 1}`),
       liaison_type_id: c.liaison_type_id ? String(c.liaison_type_id) : null,
       priority: String(c.priority || "Medium"),
+      is_core: Boolean(c.is_core),
       owner_id: c.owner_id ? String(c.owner_id) : null,
       default_owner_id: c.owner_id ? String(c.owner_id) : null,
       duration_days: effectiveMilestoneDays({ duration_days: fallbackDays, stages: stList }),
@@ -7906,6 +7914,7 @@ export async function applyProjectPackTemplate(input: {
         status: defaultStatus,
         approval_status: "DRAFT",
         priority: m.priority || defaultPriority,
+        is_core: Boolean(m.is_core),
         created_by: ctx.userId,
       })
       .select("id")

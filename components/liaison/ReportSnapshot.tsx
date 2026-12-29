@@ -8,7 +8,7 @@ import "./report-snapshot.css";
 type Tab = "timeline" | "report";
 type RangeKey = "7d" | "30d" | "all";
 type ThemeMode = "light" | "dark";
-type CardKey = "delayed" | "current" | "upcoming";
+type CardKey = "delayed" | "current" | "upcoming" | "core";
 type StatusKey = "ns" | "open" | "prog" | "rev" | "hold" | "late" | "done";
 
 const STATUS_META: { key: StatusKey; label: string }[] = [
@@ -27,6 +27,7 @@ const CARD_LABEL: Record<CardKey, string> = {
   delayed: "Delayed milestones",
   current: "Current milestones",
   upcoming: "Upcoming milestones",
+  core: "Core milestones",
 };
 
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -240,22 +241,6 @@ function SessionCell({ kind, note }: { kind: string | null; note: string | null 
   );
 }
 
-/** Only the number opens the app: its edit page, in a new tab, where sign-in and the person's own rights apply. */
-function MilestoneNo({ id, no }: { id?: string; no: string }) {
-  if (!id) return <span className="mt-code">{no}</span>;
-  return (
-    <a
-      className="mt-code mt-code-link"
-      href={`/liaison/milestones/${encodeURIComponent(id)}/edit`}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={`Open ${no} to edit (sign-in needed)`}
-    >
-      {no}
-    </a>
-  );
-}
-
 function PlanCompare({ fromName, toName, from, to, showTo, stagesChanged }: { fromName: string; toName: string; from: Plan | null; to: Plan | null; showTo: boolean; stagesChanged?: boolean }) {
   const line = (name: string, p: Plan | null) => (
     <div className="mt-cmp-line">{p ? `${name}: ${fmtDate(p.start)} – ${fmtDate(p.end)}` : `Not in ${name.toLowerCase()}`}</div>
@@ -338,20 +323,25 @@ export function LiaisonReportSnapshot({
     if (!snapshot) return [];
     const map = new Map<string, string>();
     for (const t of snapshot.timelines) {
-      if (t.case_no) map.set(t.case_no, t.title ? `${t.case_no} · ${t.title}` : t.case_no);
+      if (t.case_no) map.set(t.case_no, t.title || t.case_no);
     }
     for (const a of snapshot.daily_activities || []) {
-      if (a.case_no && !map.has(a.case_no)) map.set(a.case_no, a.case_title ? `${a.case_no} · ${a.case_title}` : a.case_no);
+      if (a.case_no && !map.has(a.case_no)) map.set(a.case_no, a.case_title || a.case_no);
     }
     return Array.from(map.entries())
       .map(([value, label]) => ({ value, label }))
-      .sort((a, b) => a.value.localeCompare(b.value));
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [snapshot]);
 
   const owners = useMemo(() => {
     if (!snapshot) return [];
     const set = new Set<string>();
-    for (const t of snapshot.timelines) if (t.owner_name) set.add(t.owner_name);
+    for (const t of snapshot.timelines) {
+      if (t.owner_name) set.add(t.owner_name);
+      for (const st of t.stages) {
+        if (st.owner_name) set.add(st.owner_name);
+      }
+    }
     for (const a of snapshot.daily_activities || []) if (a.user_name && a.user_name !== "—") set.add(a.user_name);
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [snapshot]);
@@ -477,7 +467,10 @@ export function LiaisonReportSnapshot({
     const toBegin = enrichedTimelines
       .filter((t) => t.disp.iconKey !== "done" && t.start > ref)
       .sort((a, b) => a.start.localeCompare(b.start));
-    return { delayed: pastEnd, current: underWay, upcoming: toBegin };
+    const core = enrichedTimelines
+      .filter((t) => Boolean(t.is_core))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    return { delayed: pastEnd, current: underWay, upcoming: toBegin, core };
   }, [enrichedTimelines, snapshot]);
 
   // Status counts dynamically follow active Project / Milestone / Owner filters (excluding status filter itself).
@@ -488,7 +481,7 @@ export function LiaisonReportSnapshot({
       for (const t of enrichedTimelines) {
         if (selProjects.length > 0 && !selProjects.includes(t.project_name)) continue;
         if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) continue;
-        if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) continue;
+        if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "") && !t.stages.some((st) => selOwners.includes(st.owner_name || ""))) continue;
         counts[t.disp.key] = (counts[t.disp.key] || 0) + 1;
         for (const st of t.stages) {
           if (st.disp.iconKey === "ns") {
@@ -518,12 +511,12 @@ export function LiaisonReportSnapshot({
       if (comparison && cmpChangedOnly && !comparison.get(t.id)?.changed) return false;
       if (selProjects.length > 0 && !selProjects.includes(t.project_name)) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
-      if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "")) return false;
+      if (selOwners.length > 0 && !selOwners.includes(t.owner_name || "") && !t.stages.some((st) => selOwners.includes(st.owner_name || ""))) return false;
       if (selStatuses.length > 0 && !selStatuses.includes(t.disp.key) && !t.stages.some((st) => selStatuses.includes(st.disp.key))) {
         return false;
       }
       if (q) {
-        const hay = `${t.project_name} ${t.case_no} ${t.title} ${t.owner_name || ""} ${t.stages.map((x) => x.name).join(" ")}`.toLowerCase();
+        const hay = `${t.project_name} ${t.case_no} ${t.title} ${t.owner_name || ""} ${t.stages.map((x) => `${x.name} ${x.owner_name || ""}`).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -558,8 +551,6 @@ export function LiaisonReportSnapshot({
       return true;
     });
   }, [snapshot, reportRange, selProjects, selMilestones, selOwners, selStatuses, selSessions, search]);
-
-  const caseIdByNo = useMemo(() => new Map(enrichedTimelines.map((t) => [t.case_no, t.id])), [enrichedTimelines]);
 
   const bounds = useMemo(() => {
     const fallback = snapshot?.as_of || "2026-12-01";
@@ -701,21 +692,25 @@ export function LiaisonReportSnapshot({
   }
 
   const more = (n: number) => (n > 1 ? ` +${n - 1} more` : "");
-  const { delayed, current, upcoming } = summary;
+  const { delayed, current, upcoming, core } = summary;
   const cards: { key: CardKey; detail: string }[] = [
     {
       key: "delayed",
       detail: delayed.length
-        ? `${delayed[0].case_no}, ${delayed[0].disp.lateDays} ${delayed[0].disp.lateDays === 1 ? "day" : "days"} late${more(delayed.length)}`
+        ? `${delayed[0].title}, ${delayed[0].disp.lateDays} ${delayed[0].disp.lateDays === 1 ? "day" : "days"} late${more(delayed.length)}`
         : "Nothing is late",
     },
     {
       key: "current",
-      detail: current.length ? `${current[0].case_no}, due ${fmtDate(current[0].end)}${more(current.length)}` : "None planned for today",
+      detail: current.length ? `${current[0].title}, due ${fmtDate(current[0].end)}${more(current.length)}` : "None planned for today",
     },
     {
       key: "upcoming",
       detail: upcoming.length ? `Next starts ${fmtDate(upcoming[0].start)}` : "None still to start",
+    },
+    {
+      key: "core",
+      detail: core.length ? `${core[0].title}${more(core.length)}` : "No core milestones",
     },
   ];
 
@@ -1020,7 +1015,6 @@ export function LiaisonReportSnapshot({
                       <div key={`m-${t.id}`} className="mt-m-card">
                         <div className="mt-m-top">
                           <div style={{ minWidth: 0 }}>
-                            <MilestoneNo id={t.id} no={t.case_no} />
                             <div>
                               <button
                                 type="button"
@@ -1076,14 +1070,23 @@ export function LiaisonReportSnapshot({
                               <div className="mt-m-stages">
                                 {t.stages.map((st) => (
                                   <div key={`ms-${st.id}`} className="mt-m-stage-row">
-                                    <button
-                                      type="button"
-                                      className="mt-row-link"
-                                      style={{ fontWeight: 500, minWidth: 0 }}
-                                      onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
-                                    >
-                                      {st.seq}. {st.name}
-                                    </button>
+                                    <div style={{ minWidth: 0 }}>
+                                      <button
+                                        type="button"
+                                        className="mt-row-link"
+                                        style={{ fontWeight: 500, minWidth: 0, textAlign: "left" }}
+                                        onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
+                                      >
+                                        {st.name}
+                                      </button>
+                                      {st.owner_name && (
+                                        <div style={{ fontSize: 11.5, color: "var(--soft)", marginTop: 2 }}>
+                                          <button type="button" className="mt-row-link" onClick={() => drillToActivity({ owner: st.owner_name || "" })}>
+                                            {st.owner_name}
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
                                     <span className={`mt-pill mt-p-${st.disp.iconKey}`} style={{ flexShrink: 0 }}>
                                       <StatusIcon k={st.disp.iconKey} />
                                       {st.disp.label}
@@ -1169,7 +1172,6 @@ export function LiaisonReportSnapshot({
                                   <span style={{ width: 28, flexShrink: 0 }} aria-hidden="true" />
                                 )}
                                 <div style={{ minWidth: 0 }}>
-                                  <div><MilestoneNo id={t.id} no={t.case_no} /></div>
                                   <button
                                     type="button"
                                     className="mt-row-link mt-name"
@@ -1254,11 +1256,31 @@ export function LiaisonReportSnapshot({
                                     style={{ fontWeight: 500, fontSize: 13 }}
                                     onClick={() => drillToActivity({ project: t.project_name, milestone: t.case_no, stageQuery: st.name })}
                                   >
-                                    {st.seq}. {st.name}
+                                    {st.name}
                                   </button>
                                 </td>
-                                <td style={{ color: "var(--soft)" }}>—</td>
-                                <td style={{ color: "var(--soft)" }}>{st.responsible_party || "—"}</td>
+                                <td style={{ color: "var(--soft)" }}>
+                                  <button
+                                    type="button"
+                                    className="mt-row-link"
+                                    onClick={() => drillToActivity({ project: t.project_name })}
+                                  >
+                                    {t.project_name}
+                                  </button>
+                                </td>
+                                <td>
+                                  {st.owner_name ? (
+                                    <button
+                                      type="button"
+                                      className="mt-row-link"
+                                      onClick={() => drillToActivity({ owner: st.owner_name || "" })}
+                                    >
+                                      {st.owner_name}
+                                    </button>
+                                  ) : (
+                                    <span style={{ color: "var(--soft)" }}>{st.responsible_party || "—"}</span>
+                                  )}
+                                </td>
                                 <td className="mt-date-nowrap" style={{ color: "var(--soft)" }}>
                                   {fmtDate(st.sStart)} – {fmtDate(st.sEnd)}
                                   {cmp && cmp.from && cmp.to && (
@@ -1328,7 +1350,7 @@ export function LiaisonReportSnapshot({
                               {fmtDate(a.log_date)} · {a.project_name}
                             </div>
                             <div className="mt-name" style={{ marginTop: 2 }}>
-                              {a.case_no ? `${a.case_no} · ` : ""}{a.case_title || "—"}
+                              {a.case_title || "—"}
                             </div>
                             {a.stage_name && <div className="mt-stage-meta">{a.stage_name}</div>}
                           </div>
@@ -1412,15 +1434,8 @@ export function LiaisonReportSnapshot({
                           </td>
                           <td style={{ fontWeight: 600 }}>{a.project_name}</td>
                           <td>
-                            {a.case_no || a.case_title ? (
-                              <div>
-                                {a.case_no && (
-                                  <span style={{ marginRight: 6 }}>
-                                    <MilestoneNo id={caseIdByNo.get(a.case_no)} no={a.case_no} />
-                                  </span>
-                                )}
-                                <span style={{ fontWeight: 600 }}>{a.case_title}</span>
-                              </div>
+                            {a.case_title ? (
+                              <div style={{ fontWeight: 600 }}>{a.case_title}</div>
                             ) : (
                               <span style={{ color: "var(--soft)" }}>—</span>
                             )}
