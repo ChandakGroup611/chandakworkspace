@@ -364,7 +364,7 @@ const liaisonManifest: ModuleManifest = {
     },
   ],
   defaultPolicies: {
-    STANDARD: ["LIAISON_VIEW", ...PAGES, "LIAISON_DAILY_TRACKER_VIEW"],
+    STANDARD: ["LIAISON_VIEW", ...PAGES, "LIAISON_DAILY_TRACKER_VIEW", "LIAISON_DAILY_TRACKER_CREATE"],
     LIAISON_EXECUTIVE: [
       "LIAISON_VIEW",
       ...PAGES,

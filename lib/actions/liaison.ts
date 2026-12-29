@@ -40,6 +40,7 @@ import {
   getLiaisonMasterPriorities,
   getLiaisonMasterStatuses,
   isValidLiaisonMasterStatus,
+  getActivityExtras,
 } from "@/lib/liaison/masters";
 import { parseSessionNotes, formatSessionCell } from "@/lib/liaison/session-notes";
 import { loadParents, unlinkParent, type LatestParent } from "@/lib/liaison/parents";
@@ -4990,6 +4991,8 @@ export interface LiaisonReports {
     second_half_log: string | null;
     due_date: string | null;
     can_edit: boolean;
+    authority_person: string;
+    internal_departments: string[];
   }[];
   stages: { case_id: string; case_no: string; case_title: string; project_name: string; seq: number; name: string; responsible_party: string | null; status: string; planned_start: string | null; planned_end: string | null; actual_end: string | null; delay_days: number | null; original_start_date: string | null; original_end_date: string | null; extended_start_date: string | null; extended_end_date: string | null; extended_days: number; extension_count: number; last_extended_at: string | null; last_extended_by_name: string | null }[];
   letters: { case_id: string; case_no: string; direction: string; ref_no: string | null; letter_date: string; subject: string; party: string | null; reply_due: string | null; status: string; days_overdue: number | null }[];
@@ -5108,6 +5111,7 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
   }
   const canEditDailyAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const canEditDaily = hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT");
+  const extras = await getActivityExtras((dailyLogs.data || []).map((l: any) => String(l.id)));
   const daily_activities: LiaisonReports["daily_activities"] = (dailyLogs.data || []).map((l: any) => {
     const parsed = parseSessionNotes(
       l.notes,
@@ -5172,6 +5176,8 @@ export async function getLiaisonReports(): Promise<Result<LiaisonReports>> {
       second_half_log: l.second_half_log ? String(l.second_half_log) : null,
       due_date: l.due_date ? String(l.due_date) : null,
       can_edit: canEditDaily && (canEditDailyAny || isOwner),
+      authority_person: extras.get(String(l.id))?.authority_person || "",
+      internal_departments: extras.get(String(l.id))?.internal_departments || [],
     };
   });
   return ok({

@@ -314,6 +314,22 @@ function buildColumns(today: string) {
       pxWidth: 220,
     },
     {
+      key: "authority_person",
+      header: "Authority person",
+      value: (r) => r.authority_person || "—",
+      filterValues: (r) => [r.authority_person || "—"],
+      width: 24,
+      pxWidth: 150,
+    },
+    {
+      key: "departments",
+      header: "Internal departments",
+      value: (r) => r.internal_departments.join(", ") || "—",
+      filterValues: (r) => (r.internal_departments.length ? r.internal_departments : ["—"]),
+      width: 24,
+      pxWidth: 160,
+    },
+    {
       key: "ext_info",
       header: "Original / Extended due",
       value: (r) => {
