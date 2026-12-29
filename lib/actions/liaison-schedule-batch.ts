@@ -19,6 +19,7 @@ import {
   batchParentIds,
   isClosedMilestoneStatus,
   isClosedStageStatus,
+  parentRuleError,
   planMilestoneDateChange,
   type BatchMilestoneItem,
   type BatchStageItem,
@@ -195,6 +196,7 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
     (c) => String((c as Record<string, unknown>).approval_status || "").toUpperCase() === "APPROVED"
   );
   let prevId: string | null = null;
+  const inProject = new Set(caseIds);
   const items: BatchMilestoneItem[] = caseRows.map((c) => {
     const vNo = Number((c as Record<string, unknown>).current_version_no || 1);
     if (vNo > currentVersionNo) currentVersionNo = vNo;
@@ -203,6 +205,8 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
     const days = end >= start ? Math.max(0, diffIsoDays(start, end)) : 0;
     const ownerId = c.owner_id ? String(c.owner_id) : null;
     const ownerName = ownerId ? peopleMap.get(ownerId) || "Unassigned" : "Unassigned";
+    // A parent that was deleted, or is in another project, no longer sets dates.
+    const parentIds = batchParentIds({ parent_case_id: c.parent_case_id ?? null, parent_case_ids: c.parent_case_ids ?? undefined }).map(String).filter((id) => inProject.has(id));
     const row: BatchMilestoneItem = {
       id: String(c.id),
       case_no: String(c.case_no),
@@ -211,12 +215,8 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
       owner_id: ownerId,
       owner_name: ownerName,
       dep_id: prevId,
-      parent_case_id: c.parent_case_id ? String(c.parent_case_id) : null,
-      parent_case_ids: Array.isArray((c as Record<string, unknown>).parent_case_ids) && ((c as Record<string, unknown>).parent_case_ids as unknown[]).length
-        ? ((c as Record<string, unknown>).parent_case_ids as unknown[]).map(String)
-        : c.parent_case_id
-          ? [String(c.parent_case_id)]
-          : [],
+      parent_case_id: parentIds[0] || null,
+      parent_case_ids: parentIds,
       base_start: start,
       base_end: end,
       base_days: days,
@@ -272,6 +272,8 @@ export async function submitProjectScheduleBatch(input: {
   // Recompute server-side to guarantee date integrity & strict closed exclusion
   const computed = computeCascadeChain(input.items, input.baseStartDate);
   if (computed.openImpactedCount === 0) return fail("No open milestones or stages were changed.");
+  const ruleError = parentRuleError(computed.chain);
+  if (ruleError) return fail(ruleError);
 
   const trig = computed.chain.find((x) => x.id === input.triggerCaseId) || computed.chain.find((x) => !x.closed);
   if (!trig) return fail("Trigger milestone not found.");
@@ -880,7 +882,6 @@ export async function saveProjectScheduleDraft(input: {
   if (!canEdit && !ctx.canManage) return fail("You do not have permission to edit this schedule.");
 
   const computed = computeCascadeChain(input.items, input.baseStartDate);
-  const byId = new Map(computed.chain.map((x) => [x.id, x]));
 
   // Validate parent floor and start <= end before writing anything
   for (const item of computed.chain) {
@@ -888,22 +889,9 @@ export async function saveProjectScheduleDraft(input: {
     if (item.end < item.start) {
       return fail(`${item.case_no}: due date cannot be before start date.`);
     }
-    const pIds = Array.isArray(item.parent_case_ids) && item.parent_case_ids.length
-      ? item.parent_case_ids
-      : item.parent_case_id
-        ? [item.parent_case_id]
-        : [];
-    if (pIds.length) {
-      let latest: { case_no: string; end: string } | null = null;
-      for (const pid of pIds) {
-        const p = byId.get(pid);
-        if (p?.end && (!latest || p.end > latest.end)) latest = { case_no: p.case_no, end: p.end };
-      }
-      if (latest && item.start < latest.end) {
-        return fail(`${item.case_no} cannot start before latest parent ${latest.case_no} ends (${formatTenantDate(latest.end)}).`);
-      }
-    }
   }
+  const ruleError = parentRuleError(computed.chain);
+  if (ruleError) return fail(ruleError);
 
   const nowIso = new Date().toISOString();
   let savedCount = 0;

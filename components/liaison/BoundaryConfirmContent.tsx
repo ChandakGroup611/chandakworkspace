@@ -135,11 +135,13 @@ export function buildParentFloorAlertOptions(input: {
   stageDate?: string | null;
   parentLabel: string;
   parentEnd: string;
+  /** First day allowed: the day after the parent ends. */
+  minStart: string;
 }): ConfirmOptions {
   return {
     tone: "danger",
     widthClass: "max-w-lg",
-    title: "Stage date cannot be before Parent milestone end date",
+    title: "This stage starts too early",
     confirmLabel: "OK, revert date",
     hideCancel: true,
     content: (
@@ -147,8 +149,8 @@ export function buildParentFloorAlertOptions(input: {
         <div className="rounded-lg border border-danger-border bg-danger-soft/60 p-3 space-y-1.5">
           <p className="leading-snug">
             <span className="font-semibold text-danger-text">{input.stageLabel}</span>{" "}
-            date (<span className="font-semibold tabular-nums text-heading">{fmtDate(input.stageDate)}</span>) is earlier than its{" "}
-            <span className="font-semibold text-heading">Parent milestone</span> end date.
+            date (<span className="font-semibold tabular-nums text-heading">{fmtDate(input.stageDate)}</span>) is before{" "}
+            <span className="font-semibold tabular-nums text-heading">{fmtDate(input.minStart)}</span>, the first day after its parent milestone.
           </p>
         </div>
 
@@ -165,7 +167,7 @@ export function buildParentFloorAlertOptions(input: {
           </div>
           <p className="text-[12.5px] leading-relaxed text-subtle">
             Parent milestone dates always take precedence. Sub-milestones and their stages can start only on or after{" "}
-            <strong className="text-heading">{fmtDate(input.parentEnd)}</strong>. Update the Parent milestone&apos;s end date first if an earlier start is needed.
+            <strong className="text-heading">{fmtDate(input.minStart)}</strong>. Update the Parent milestone&apos;s end date first if an earlier start is needed.
           </p>
         </div>
       </div>

@@ -15,6 +15,7 @@ import {
 } from "@/lib/actions/liaison-schedule-batch";
 import {
   computeCascadeChain,
+  earliestStart,
   diffIsoDays,
   fmtShortDate,
   relinkBatchItems,
@@ -413,7 +414,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                           <AppBadge variant="neutral">↳ Sub-milestone</AppBadge>
                         )}
                         <AppBadge variant="neutral">
-                          {depIdx >= 0 ? `↗ After #${depIdx + 1}` : "Start"}
+                          {depIdx >= 0 ? `↗ After #${depIdx + 1}` : "No parent"}
                         </AppBadge>
                         {r.closed && (
                           <AppBadge variant="neutral">
@@ -481,7 +482,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                             const pe = computed.chain.find((p) => p.id === pid)?.end || undefined;
                             return pe && (!maxEnd || pe > maxEnd) ? pe : maxEnd;
                           }, undefined);
-                          const beforeParent = Boolean(parentEnd && r.start && r.start < parentEnd);
+                          const beforeParent = Boolean(parentEnd && r.start && r.start < earliestStart(parentEnd, r.base_start));
                           return (
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">

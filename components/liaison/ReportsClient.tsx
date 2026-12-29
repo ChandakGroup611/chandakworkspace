@@ -29,6 +29,7 @@ import type { LiaisonReports } from "@/lib/actions/liaison";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
 import { StatusBadge, fmtDate } from "./bits";
+import { statusBadgeStyle } from "@/components/liaison/statusColors";
 import { downloadWorkbook, type SheetSpec } from "./excel";
 import { MultiLineActivityModal, type ActivityModalRecord } from "./MultiLineActivityModal";
 
@@ -67,23 +68,6 @@ interface ColPref {
 const FILTER_STORAGE_KEY = "liaison_reports_daily_filter_v1";
 const COL_STORAGE_PREFIX = "liaison_reports_cols_v1_";
 const COL_WIDTHS_PREFIX = "liaison_reports_col_widths_v1_";
-
-function statusToneClass(status?: string | null): string {
-  const s = String(status || "").toLowerCase();
-  if (s.includes("complet") || s.includes("closed") || s.includes("approv") || s.includes("done")) {
-    return "bg-success-soft text-success-text border-success-border";
-  }
-  if (s.includes("delay") || s.includes("overdue") || s.includes("reject") || s.includes("breach")) {
-    return "bg-danger-soft text-danger-text border-danger-border";
-  }
-  if (s.includes("hold") || s.includes("wait") || s.includes("pending")) {
-    return "bg-warning-soft text-warning-text border-warning-border";
-  }
-  if (s.includes("progress") || s.includes("active") || s.includes("review")) {
-    return "bg-info-soft text-info-text border-info-border";
-  }
-  return "bg-sunken text-subtle border-border";
-}
 
 function addDaysIso(iso: string, delta: number): string {
   const dt = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
@@ -158,9 +142,7 @@ function buildColumns(today: string, selfReturn: string) {
                 </div>
                 {r.case_status && (
                   <span
-                    className={`mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(
-                      r.case_status
-                    )}`}
+                    className="mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold" style={statusBadgeStyle(r.case_status)}
                   >
                     {r.case_status}
                   </span>
@@ -175,9 +157,7 @@ function buildColumns(today: string, selfReturn: string) {
                 </div>
                 {r.stage_status && (
                   <span
-                    className={`mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(
-                      r.stage_status
-                    )}`}
+                    className="mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold" style={statusBadgeStyle(r.stage_status)}
                   >
                     {r.stage_status}
                   </span>
@@ -210,12 +190,12 @@ function buildColumns(today: string, selfReturn: string) {
         r.case_id || r.stage_id ? (
           <div className="flex flex-col items-start gap-1">
             {r.case_id && r.case_status && (
-              <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(r.case_status)}`}>
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold" style={statusBadgeStyle(r.case_status)}>
                 Milestone: {r.case_status}
               </span>
             )}
             {r.stage_id && r.stage_status && (
-              <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusToneClass(r.stage_status)}`}>
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-semibold" style={statusBadgeStyle(r.stage_status)}>
                 Stage: {r.stage_status}
               </span>
             )}

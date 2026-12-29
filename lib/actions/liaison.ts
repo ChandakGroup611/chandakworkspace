@@ -41,6 +41,8 @@ import {
   isValidLiaisonMasterStatus,
 } from "@/lib/liaison/masters";
 import { parseSessionNotes, formatSessionCell } from "@/lib/liaison/session-notes";
+import { loadParents, unlinkParent, type LatestParent } from "@/lib/liaison/parents";
+import { earliestStart } from "@/lib/liaison/schedule-batch";
 import { processStageBoundaryGovernance } from "@/lib/liaison/extension-workflow";
 import {
   findOpenStageDependencies,
@@ -1732,13 +1734,13 @@ export interface CaseInput {
   priority?: string;
 }
 
-/** Rule 2 helper: validates one or more parent Milestone links (same project, acyclic DAG) and enforces SubMilestone.startDate >= MAX(Parent.endDate). */
+/** Rule 2 helper: validates one or more parent Milestone links (same project, acyclic DAG) and enforces that the sub-milestone starts after its latest parent ends (earliestStart). */
 async function validateParentMilestoneLink(
   projectId: string,
   parentCaseInput: string | string[] | null | undefined,
   childStartDate: string | null | undefined,
   selfCaseId?: string
-): Promise<{ error?: string; parent?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null }; normalizedIds?: string[] }> {
+): Promise<{ error?: string; parent?: LatestParent; normalizedIds?: string[] }> {
   const rawList = Array.isArray(parentCaseInput)
     ? parentCaseInput
     : parentCaseInput
@@ -1770,11 +1772,19 @@ async function validateParentMilestoneLink(
     return node?.parent_case_id ? [String(node.parent_case_id)] : [];
   };
 
-  let latestParent: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | undefined;
+  let latestParent: LatestParent | undefined;
+  const self = selfCaseId ? (byId.get(selfCaseId) as Record<string, any> | undefined) : undefined;
+  const savedParents = new Set(getParentsOf(self));
+  const liveIds: string[] = [];
 
   for (const pid of parentIds) {
     const parent = byId.get(pid) as Record<string, any> | undefined;
-    if (!parent) return { error: "One of the selected parent milestones was not found in this project." };
+    if (!parent) {
+      // A saved parent that has been deleted since is dropped; it must not block the milestone.
+      if (savedParents.has(pid)) continue;
+      return { error: "One of the selected parent milestones was not found in this project." };
+    }
+    liveIds.push(pid);
 
     if (selfCaseId) {
       const stack: string[] = [pid];
@@ -1796,36 +1806,34 @@ async function validateParentMilestoneLink(
         title: String(parent.title),
         start_date: parent.start_date ? String(parent.start_date) : null,
         end_date: parentEnd,
+        min_start: earliestStart(parentEnd, self?.start_date),
       };
     }
   }
 
-  if (latestParent?.end_date && childStartDate && childStartDate < latestParent.end_date) {
+  if (latestParent?.min_start && childStartDate && childStartDate < latestParent.min_start) {
     return {
-      error: `Sub-milestone start date (${formatTenantDate(childStartDate)}) must be on or after the latest parent milestone end date (${latestParent.case_no}: ${formatTenantDate(latestParent.end_date)}).`,
+      error: `The start date must be on or after ${formatTenantDate(latestParent.min_start)}, because parent milestone ${latestParent.case_no} ends on ${formatTenantDate(latestParent.end_date)}.`,
     };
   }
   return {
     parent: latestParent,
-    normalizedIds: parentIds,
+    normalizedIds: liveIds,
   };
 }
 
-/** Enforces parent milestone floor on Sub-milestone child stages: no stage can start/end before Parent.end_date. */
+/** A stage follows the same rule as its milestone: it can't start or end before the day the milestone may start. */
 function checkStageAgainstParentFloor(
-  parent: { case_no: string; end_date: string | null } | undefined,
+  parent: LatestParent | null | undefined,
   stageLabel: string,
   plannedStart: string | null | undefined,
   plannedEnd: string | null | undefined
 ): string | null {
-  const pEnd = parent?.end_date;
-  if (!pEnd) return null;
-  if (plannedStart && plannedStart < pEnd) {
-    return `${stageLabel}: start date (${formatTenantDate(plannedStart)}) cannot be before Parent milestone ${parent.case_no}'s end date (${formatTenantDate(pEnd)}).`;
-  }
-  if (plannedEnd && plannedEnd < pEnd) {
-    return `${stageLabel}: due date (${formatTenantDate(plannedEnd)}) cannot be before Parent milestone ${parent.case_no}'s end date (${formatTenantDate(pEnd)}).`;
-  }
+  const min = parent?.min_start;
+  if (!min) return null;
+  const because = `, because parent milestone ${parent.case_no} ends on ${formatTenantDate(parent.end_date)}.`;
+  if (plannedStart && plannedStart < min) return `${stageLabel}: the start date must be on or after ${formatTenantDate(min)}${because}`;
+  if (plannedEnd && plannedEnd < min) return `${stageLabel}: the due date must be on or after ${formatTenantDate(min)}${because}`;
   return null;
 }
 
@@ -2224,7 +2232,8 @@ export interface CaseDetail {
   master_priorities: string[];
   approval_mandatory: boolean;
   has_template: boolean;
-  parent_case?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | null;
+  /** The parent that ends last: it sets the minimum start date. */
+  parent_case?: LatestParent | null;
   extension_policy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
 }
 
@@ -2252,23 +2261,7 @@ export async function getLiaisonCase(id: string): Promise<Result<CaseDetail>> {
     readSettings(),
     getLiaisonExtensionPolicyInfo(c.project_id),
   ]);
-  let parentCaseInfo: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | null = null;
-  if ((c as any).parent_case_id) {
-    const { data: pc } = await supabaseAdmin
-      .from("liaison_cases")
-      .select("id, case_no, title, start_date, end_date, target_date")
-      .eq("id", (c as any).parent_case_id)
-      .maybeSingle();
-    if (pc) {
-      parentCaseInfo = {
-        id: String(pc.id),
-        case_no: String(pc.case_no),
-        title: String(pc.title),
-        start_date: pc.start_date ? String(pc.start_date) : null,
-        end_date: (pc.end_date || pc.target_date || null) as string | null,
-      };
-    }
-  }
+  const parentCaseInfo = (await loadParents(c)).latest;
   const extActorIds = Array.from(
     new Set(
       [c.last_extended_by, ...(stages.data || []).flatMap((s: any) => [s?.last_extended_by, s?.owner_id, s?.approver_id])].filter(Boolean)
@@ -2370,6 +2363,7 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
   const audit: AuditInput[] = [];
   const base = { entity_type: "stage", entity_id: stageId, case_id: s.case_id as string };
   const label = `Stage ${s.seq}: ${s.name}`;
+  let finished = false;
 
   if (patch.approve) {
     if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_APPROVE", { project_id: kase.project_id }))) {
@@ -2383,12 +2377,14 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
   if (patch.status !== undefined && patch.status !== s.status) {
     if (!(await isValidLiaisonMasterStatus(patch.status))) return fail("Choose an active stage status from Masters.");
     if (!(await canLiaison(ctx.userId, "LIAISON_STAGE_UPDATE", { project_id: kase.project_id }))) return fail("Your role cannot update stages.");
-    if (patch.status === "Done" && needsApproval && !s.approved_at && !patch.approve) return fail("This stage needs approval before it can be marked done.");
-    if (patch.status === "In progress" || patch.status === "Done" || patch.status === "Waiting on authority") {
+    const doneNames = (await getLiaisonMasterStatuses()).filter((m) => m.category === "Done").map((m) => m.name);
+    const isDone = (name: unknown) => name === "Done" || doneNames.includes(String(name));
+    if (isDone(patch.status) && needsApproval && !s.approved_at && !patch.approve) return fail("This stage needs approval before it can be marked done.");
+    if (patch.status === "In progress" || isDone(patch.status) || patch.status === "Waiting on authority") {
       const waiting = await openDependencies(s.depends_on_stage_ids);
       if (waiting.length) return fail(`${OUT_OF_ORDER} Stage ${s.seq} waits for ${waiting.map((w) => `stage ${w.seq}. ${w.name}`).join(", ")}. Finish ${waiting.length === 1 ? "it" : "them"} first, or mark ${waiting.length === 1 ? "it" : "them"} skipped.`);
     }
-    const reopening = (s.status === "Done" || s.status === "Skipped") && patch.status !== "Done" && patch.status !== "Skipped";
+    const reopening = (isDone(s.status) || s.status === "Skipped") && !isDone(patch.status) && patch.status !== "Skipped";
     if (reopening) {
       const { data: dependents } = await supabaseAdmin
         .from("liaison_case_stages")
@@ -2403,7 +2399,8 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
     }
     update.status = patch.status;
     if (patch.status === "In progress" && !s.actual_start) update.actual_start = todayIST();
-    if (patch.status === "Done") {
+    if (isDone(patch.status)) {
+      finished = true;
       if (!s.actual_start) update.actual_start = todayIST();
       update.actual_end = s.actual_end || todayIST();
     } else update.actual_end = null;
@@ -2419,7 +2416,7 @@ export async function updateLiaisonStage(stageId: string, patch: { status?: stri
   const { error } = await supabaseAdmin.from("liaison_case_stages").update(update).eq("id", stageId);
   if (error) return fail(error.message);
   await writeAudit(ctx, audit);
-  if (update.status === "Done" || update.status === "Skipped") await rescheduleDependents(ctx, s.case_id as string);
+  if (finished || update.status === "Skipped") await rescheduleDependents(ctx, s.case_id as string);
   revalidatePath(`/liaison/cases/${s.case_id}`);
   return ok({ id: stageId });
 }
@@ -2611,7 +2608,7 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
   const [{ data: kase }, { data: existingStages }] = await Promise.all([
     supabaseAdmin
       .from("liaison_cases")
-      .select("id, case_no, title, project_id, sub_project_id, parent_case_id, owner_id, priority, start_date, end_date, target_date, original_start_date, original_end_date")
+      .select("id, case_no, title, project_id, sub_project_id, parent_case_id, parent_case_ids, owner_id, priority, start_date, end_date, target_date, original_start_date, original_end_date")
       .eq("id", caseId)
       .maybeSingle(),
     supabaseAdmin
@@ -2653,17 +2650,8 @@ export async function addLiaisonStage(caseId: string, input: StageInput): Promis
 
   const requestedStart = (v.planned_start as string | null) || null;
   const requestedEnd = (v.planned_end as string | null) || null;
-  if ((kase as Record<string, unknown>).parent_case_id) {
-    const pCheck = await validateParentMilestoneLink(
-      String(kase.project_id),
-      String((kase as Record<string, unknown>).parent_case_id),
-      undefined,
-      caseId
-    );
-    if (pCheck.error) return fail(pCheck.error);
-    const floorErr = checkStageAgainstParentFloor(pCheck.parent, String(v.name || "New stage"), requestedStart, requestedEnd);
-    if (floorErr) return fail(floorErr);
-  }
+  const floorErr = checkStageAgainstParentFloor((await loadParents(kase)).latest, String(v.name || "New stage"), requestedStart, requestedEnd);
+  if (floorErr) return fail(floorErr);
   const boundary = evaluateMilestoneBoundary(kaseStart, kaseEnd, [
     { planned_start: requestedStart, planned_end: requestedEnd, status: "Not started" },
   ]);
@@ -2820,7 +2808,7 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
   const [{ data: kase }, { data: allStages }] = await Promise.all([
     supabaseAdmin
       .from("liaison_cases")
-      .select("id, case_no, title, project_id, parent_case_id, start_date, end_date, target_date, original_start_date, original_end_date")
+      .select("id, case_no, title, project_id, parent_case_id, parent_case_ids, start_date, end_date, target_date, original_start_date, original_end_date")
       .eq("id", s.case_id)
       .maybeSingle(),
     supabaseAdmin
@@ -2869,16 +2857,9 @@ export async function editLiaisonStage(stageId: string, input: StageInput, reaso
 
   const kaseStart = kase.start_date ? String(kase.start_date) : null;
   const kaseEnd = (kase.end_date || kase.target_date || null) as string | null;
-  if ((kase as Record<string, unknown>).parent_case_id) {
-    const pCheck = await validateParentMilestoneLink(
-      String(kase.project_id),
-      String((kase as Record<string, unknown>).parent_case_id),
-      undefined,
-      String(s.case_id)
-    );
-    if (pCheck.error) return fail(pCheck.error);
+  if (changed.includes("planned_start") || changed.includes("planned_end")) {
     const floorErr = checkStageAgainstParentFloor(
-      pCheck.parent,
+      (await loadParents(kase)).latest,
       `Stage ${s.seq}`,
       merged.planned_start ? String(merged.planned_start) : null,
       merged.planned_end ? String(merged.planned_end) : null
@@ -3823,7 +3804,7 @@ export interface CaseTimelineData {
   approval_status?: string | null;
   current_version_no?: number | null;
   versions?: MilestoneVersionRow[];
-  stages: { id: string; seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; original_end_date?: string | null; extended_days?: number | null; status: string; is_milestone: boolean; href?: string; /** Statuses of the stage's open and done tasks, for its colour. */ task_statuses?: string[] }[];
+  stages: { id: string; seq: number; name: string; responsible_party: string | null; /** The stage's own owner. */ owner_id?: string | null; owner_name?: string | null; planned_start: string | null; planned_end: string | null; actual_end: string | null; original_end_date?: string | null; extended_days?: number | null; status: string; is_milestone: boolean; href?: string; /** Statuses of the stage's open and done tasks, for its colour. */ task_statuses?: string[] }[];
 }
 
 const istDay = (ts: string | null | undefined) => (ts ? toISTDateString(ts) || ts.slice(0, 10) : null);
@@ -4168,7 +4149,7 @@ export async function getLiaisonTimeline(): Promise<Result<{ timelines: CaseTime
         .map((c) => {
           const ownsCase = Boolean(c.owner_id && allowedOwners.has(c.owner_id));
           const matchingStages = c.stages.filter((s) =>
-            Boolean((s as { owner_id?: string | null }).owner_id && allowedOwners.has(String((s as { owner_id?: string | null }).owner_id)))
+            Boolean(s.owner_id && allowedOwners.has(s.owner_id))
           );
           if (ownsCase) return c;
           if (matchingStages.length > 0) return { ...c, stages: matchingStages };
@@ -4348,7 +4329,7 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
       });
     }
   }
-  // Responsibility on the chart: the stage's responsible party, else its owner's name.
+  // Names of the stages' owners.
   const ownerIds = Array.from(new Set(Array.from(stagesByCase.values()).flat().map((r) => r.owner_id).filter(Boolean).map(String)));
   const ownerName = new Map<string, string>();
   if (ownerIds.length) {
@@ -4380,7 +4361,9 @@ async function loadTimelines(cases: CaseRow[]): Promise<CaseTimelineData[]> {
         id: String(st.id),
         seq: Number(st.seq),
         name: String(st.name),
-        responsible_party: (st.responsible_party as string) || (st.owner_id ? ownerName.get(String(st.owner_id)) || null : null),
+        responsible_party: (st.responsible_party as string) || null,
+        owner_id: (st.owner_id as string) || null,
+        owner_name: st.owner_id ? ownerName.get(String(st.owner_id)) || null : null,
         planned_start: (st.planned_start as string) || null,
         planned_end: (st.planned_end as string) || null,
         actual_end: (st.actual_end as string) || null,
@@ -5508,7 +5491,7 @@ export async function purgeRecycleItems(items: BinItem[], reason: string): Promi
       }
       if (!error) {
         // Unlink child sub-milestones pointing to this milestone and clean soft-deleted children
-        await supabaseAdmin.from("liaison_cases").update({ parent_case_id: null }).eq("parent_case_id", item.id);
+        await unlinkParent(item.id);
         await supabaseAdmin.from("liaison_daily_work_logs").delete().eq("case_id", item.id).eq("is_deleted", true);
         await supabaseAdmin.from("liaison_daily_work_logs").update({ case_id: null }).eq("case_id", item.id);
         await supabaseAdmin.from("liaison_milestone_versions").delete().eq("case_id", item.id);
@@ -6161,7 +6144,8 @@ export interface MilestoneDetail {
   sub_project_id: string | null;
   parent_case_id: string | null;
   parent_case_ids?: string[];
-  parent_case?: { id: string; case_no: string; title: string; start_date: string | null; end_date: string | null } | null;
+  /** The parent that ends last: it sets the minimum start date. */
+  parent_case?: LatestParent | null;
   liaison_type_id: string | null;
   owner_id: string | null;
   priority: string;
@@ -6204,23 +6188,7 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     supabaseAdmin.from("liaison_case_documents").select("id, stage_id, name, status").eq("case_id", id).eq("is_deleted", false).order("created_at"),
     getLiaisonExtensionPolicyInfo(c.project_id),
   ]);
-  let parentCase: MilestoneDetail["parent_case"] = null;
-  if ((c as any).parent_case_id) {
-    const { data: pc } = await supabaseAdmin
-      .from("liaison_cases")
-      .select("id, case_no, title, start_date, end_date, target_date")
-      .eq("id", (c as any).parent_case_id)
-      .maybeSingle();
-    if (pc) {
-      parentCase = {
-        id: String(pc.id),
-        case_no: String(pc.case_no),
-        title: String(pc.title),
-        start_date: pc.start_date ? String(pc.start_date) : null,
-        end_date: (pc.end_date || pc.target_date || null) as string | null,
-      };
-    }
-  }
+  const parents = await loadParents(c);
   const rows = (stages || []) as StageRow[];
   const docIds = (docs || []).map((d) => String(d.id));
   const { data: files } = docIds.length ? await supabaseAdmin.from("liaison_files").select("id, entity_id, file_name").eq("entity_type", "documents").in("entity_id", docIds).eq("is_deleted", false).order("created_at") : { data: [] as { id: string; entity_id: string; file_name: string }[] };
@@ -6237,13 +6205,9 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     description: c.description ?? null,
     project_id: c.project_id,
     sub_project_id: c.sub_project_id,
-    parent_case_id: (c as any).parent_case_id ? String((c as any).parent_case_id) : null,
-    parent_case_ids: Array.isArray((c as any).parent_case_ids) && (c as any).parent_case_ids.length
-      ? (c as any).parent_case_ids.map(String)
-      : (c as any).parent_case_id
-        ? [String((c as any).parent_case_id)]
-        : [],
-    parent_case: parentCase,
+    parent_case_id: parents.ids[0] || null,
+    parent_case_ids: parents.ids,
+    parent_case: parents.latest,
     liaison_type_id: c.liaison_type_id,
     owner_id: c.owner_id,
     priority: c.priority,
@@ -6546,8 +6510,12 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     const resolvedStart = ps || String(start);
     if (end < resolvedStart) return fail(`Stage ${n}: the due date cannot be before its start date.`);
 
-    const parentFloorErr = checkStageAgainstParentFloor(parentCheck.parent, `Stage ${n}`, resolvedStart, end);
-    if (parentFloorErr) return fail(parentFloorErr);
+    // Dates that are already saved and stay as they are don't block saving other changes.
+    const before = st.id ? saved.get(String(st.id)) : undefined;
+    if (!before || before.planned_start !== resolvedStart || before.planned_end !== end) {
+      const parentFloorErr = checkStageAgainstParentFloor(parentCheck.parent, `Stage ${n}`, resolvedStart, end);
+      if (parentFloorErr) return fail(parentFloorErr);
+    }
 
     const boundary = evaluateMilestoneBoundary(start, endDate, [{ planned_start: resolvedStart, planned_end: end, status: "Not started" }]);
     if ((boundary.exceedsStart || boundary.exceedsEnd) && !input.confirm_boundary_extension) {
@@ -6622,7 +6590,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     if (env.end_date) effectiveEnd = env.end_date;
     // Check Sub-Milestone constraint after start shrinkage/shift
     if (effectiveStart !== start) {
-      const recheckParent = await validateParentMilestoneLink(projectId, input.parent_case_id, effectiveStart, id);
+      const recheckParent = await validateParentMilestoneLink(projectId, requestedParents, effectiveStart, id);
       if (recheckParent.error) return fail(recheckParent.error);
     }
   } else {

@@ -9,6 +9,8 @@ import { readExtendedSettingsRaw } from "@/lib/actions/liaison-daily";
 import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { getApprovalLevels, milestoneApprovers } from "@/lib/liaison/approval-chain";
 import { isLiaisonAdminOrManagement } from "@/lib/liaison/milestone-versions";
+import { isClosedCaseStatus } from "@/lib/liaison/constants";
+import { weeklyDrift, type VersionEnd } from "@/lib/liaison/drift-trend";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -289,7 +291,7 @@ export async function getLiaisonCommandCenterData(
   // Build scoped active Liaison users map (strict Universal User Scope)
   const eligibleUserIds = new Set<string>();
   const milestoneApprover = await milestoneApprovers(
-    cases.filter((m) => !["Closed", "Dropped", "Completed"].includes(String(m.status || "")) && String(m.approval_status || "").toUpperCase() === "PENDING")
+    cases.filter((m) => !isClosedCaseStatus(m.status) && String(m.approval_status || "").toUpperCase() === "PENDING")
   );
   for (const id of [myLevels.l1.id, myLevels.l2.id, ...milestoneApprover.values()]) if (id) eligibleUserIds.add(id);
   for (const ar of accessRowsRes.data || []) {
@@ -336,7 +338,7 @@ export async function getLiaisonCommandCenterData(
   }
 
   // Case KPIs
-  const isClosed = (s: unknown) => ["Closed", "Dropped", "Completed"].includes(String(s || ""));
+  const isClosed = isClosedCaseStatus;
   const openCases = cases.filter((c) => !isClosed(c.status));
   const subMilestones = openCases.filter((c) => Boolean(c.parent_case_id)).length;
   const pendingNewMilestones = openCases.filter((c) => String(c.approval_status || "").toUpperCase() === "PENDING");
@@ -412,11 +414,16 @@ export async function getLiaisonCommandCenterData(
   }
 
   // 6-week drift trend
-  const driftTrend: CommandCenterData["driftTrend"] = [5, 4, 3, 2, 1, 0].map((w) => {
-    const label = w === 0 ? "Now" : `W-${w}`;
-    const d = w === 0 ? maxDriftDays : 0;
-    return { label, days: d, isCurrent: w === 0 };
-  });
+  const versionRows: VersionEnd[] = [];
+  const openIds = openCases.map((c) => String(c.id));
+  for (let i = 0; i < openIds.length; i += 150) {
+    const { data } = await supabaseAdmin
+      .from("liaison_milestone_versions")
+      .select("case_id, version_no, end_date, target_date, approved_at, created_at")
+      .in("case_id", openIds.slice(i, i + 150));
+    versionRows.push(...((data || []) as VersionEnd[]));
+  }
+  const driftTrend = weeklyDrift(versionRows, today, maxDriftDays);
 
   // Status breakdown
   const statusTotal = Math.max(1, cases.length);

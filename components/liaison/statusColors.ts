@@ -1,7 +1,11 @@
+import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
+
 /*
- * One colour per status across Liaison: timeline bars, status badges and the stage tracker.
- * The colours are fixed tokens in app/styles/themes.css (--status-*), the same in every theme,
- * so a status always reads the same and no two states share a colour.
+ * One colour per status across Liaison: timeline bars and status badges.
+ * The colour comes from the status master (Masters > Statuses): the Liaison layout writes one set of
+ * CSS variables per status (statusMasterCss), and statusFill / statusBadgeStyle read them by name.
+ * A word that isn't in the master (registers, approvals, old statuses) falls back to the fixed
+ * tokens in app/styles/themes.css (--status-*).
  */
 
 export type StatusTone = "not-started" | "in-progress" | "waiting" | "on-hold" | "behind" | "closed" | "dropped";
@@ -55,14 +59,48 @@ const BY_STATUS: Record<string, StatusTone> = {
   Refunded: "dropped",
 };
 
+const BY_LOWER = new Map(Object.entries(BY_STATUS).map(([k, v]) => [k.toLowerCase(), v]));
+
 export function statusTone(status: string): StatusTone {
-  return BY_STATUS[status] || "not-started";
+  return BY_LOWER.get(String(status || "").trim().toLowerCase()) || "not-started";
 }
+
+/** The status name as a CSS variable part: letters, numbers and dashes only. */
+const statusSlug = (status: string) =>
+  String(status || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/** CSS variables for every status in the master, in the colour picked for it there. */
+export function statusMasterCss(statuses: { name: string; color: string }[]): string {
+  const vars = statuses.flatMap((s) => {
+    const slug = statusSlug(s.name);
+    const hex = MASTER_COLOR_HEX[s.color as MasterColorKey];
+    if (!slug || !hex) return [];
+    return [
+      `--lst-${slug}:${hex}`,
+      `--lst-${slug}-soft:color-mix(in srgb, ${hex} 12%, var(--bg-surface))`,
+      `--lst-${slug}-border:color-mix(in srgb, ${hex} 40%, transparent)`,
+      `--lst-${slug}-text:color-mix(in srgb, ${hex} 78%, var(--text-primary))`,
+    ];
+  });
+  return vars.length ? `:root{${vars.join(";")}}` : "";
+}
+
+function statusVar(status: string, part: "" | "-soft" | "-border" | "-text"): string {
+  const slug = statusSlug(status);
+  const fixed = `var(--status-${statusTone(status)}${part})`;
+  return slug ? `var(--lst-${slug}${part}, ${fixed})` : fixed;
+}
+
+/** Solid colour of a status, for timeline bars. */
+export const statusFill = (status: string) => statusVar(status, "");
 
 /** Badge look (soft fill, border, text) for a status, as inline style. */
 export function statusBadgeStyle(status: string): { color: string; backgroundColor: string; borderColor: string } {
-  const t = statusTone(status);
-  return { color: `var(--status-${t}-text)`, backgroundColor: `var(--status-${t}-soft)`, borderColor: `var(--status-${t}-border)` };
+  return { color: statusVar(status, "-text"), backgroundColor: statusVar(status, "-soft"), borderColor: statusVar(status, "-border") };
 }
 
 /** Priority badge look: High red, Medium orange, Low teal, the same in every theme. */

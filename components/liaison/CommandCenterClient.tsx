@@ -203,7 +203,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
           </div>
         </Link>
 
-        <Link href="/liaison/milestones?status=behind" className={`rounded-xl border p-3.5 shadow-xs transition-colors ${kpis.behindPlan > 0 ? "border-danger-border bg-danger-soft/60" : "border-border bg-surface hover:bg-surface-hover"}`}>
+        <Link href="/liaison/milestones?behind=1" className={`rounded-xl border p-3.5 shadow-xs transition-colors ${kpis.behindPlan > 0 ? "border-danger-border bg-danger-soft/60" : "border-border bg-surface hover:bg-surface-hover"}`}>
           <div className="flex items-center justify-between gap-2">
             <span className={`text-[12px] font-medium ${kpis.behindPlan > 0 ? "text-danger-text" : "text-subtle"}`}>Behind plan</span>
             <AppBadge variant={kpis.behindPlan > 0 ? "danger" : "success"}>SLA</AppBadge>
