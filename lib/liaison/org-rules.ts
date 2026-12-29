@@ -10,8 +10,16 @@ export interface OrgViewer {
   isSuperAdmin: boolean;
 }
 
-/** The Super Admin sees everyone. Anyone else sees the managers above them and their own team. */
-export const canSeeEveryone = (v: OrgViewer) => v.isSuperAdmin;
+export type OrgSide = "team" | "above" | "other";
+
+/**
+ * Everyone who can open the page sees the whole structure with names and designations (owner, 29 Dec
+ * 2026). Work numbers and details cover only the viewer's own projects. Outside their own team they
+ * also need the Timeline, which lists the same milestones.
+ */
+export const canSeeWork = (v: OrgViewer, side: OrgSide, canOpenTimeline: boolean) => v.isSuperAdmin || side === "team" || canOpenTimeline;
+/** "What they do" is shown for the viewer's reporting line, and to the Super Admin for everyone. */
+export const canSeeDescription = (v: OrgViewer, side: OrgSide) => v.isSuperAdmin || side !== "other";
 /** Only the Super Admin changes who someone reports to. */
 export const canChangeManagers = (v: OrgViewer) => v.isSuperAdmin;
 /** Only the Super Admin opens the page the way someone else sees it. Nothing can be saved from there. */
@@ -44,14 +52,15 @@ export interface OrgPerson {
   managerId: string | null;
   /** The saved manager, even one who has left. Sent to the Super Admin only. */
   savedManagerId: string | null;
-  /** "team": the viewer, or in their team. "above": a manager over the viewer, without any numbers. */
-  side: "team" | "above";
+  /** "team": the viewer, or in their team. "above": a manager over the viewer. "other": everyone else. */
+  side: OrgSide;
   /** False for a manager who is shown only so that the line is not broken. */
   hasAccess: boolean;
-  /** Open milestone stages, and how many are past their due date. Empty for managers above the viewer. */
-  open: number | null;
+  /** Open milestones and stages they own, and how many are past their end date. Empty when the viewer may not see them. */
+  milestones: number | null;
+  stages: number | null;
   late: number | null;
-  /** The open stage that is due first. */
+  /** The open milestone or stage that is due first. */
   current: { name: string; milestone: string } | null;
 }
 
@@ -124,35 +133,32 @@ export function buildTree<T extends { id: string; managerId: string | null }>(pe
   return { byId, reports, teamSize: (id) => size.get(id) || 0, teamIds, chain, tops };
 }
 
-/** Applies the viewing rule: only these people, and only these facts about them, may leave the server. */
+/** Applies the viewing rule: only these facts about each person may leave the server. */
 export function visiblePeople(viewer: OrgViewer, rows: OrgRow[]): OrgPerson[] {
   const managers = currentManagers(rows);
   const all = rows.filter((r) => r.active).map((r) => ({ row: r, id: r.id, managerId: managers.get(r.id) ?? null }));
-  const everyone = canSeeEveryone(viewer);
-  let team: Set<string> | null = null;
-  let above = new Set<string>();
-  if (!everyone) {
-    const tree = buildTree(all);
-    if (!tree.byId.has(viewer.id)) return [];
-    team = new Set([viewer.id, ...tree.teamIds(viewer.id)]);
-    above = new Set(tree.chain(viewer.id).map((p) => p.id).filter((id) => id !== viewer.id));
-  }
-  return all
-    .filter((p) => everyone || team!.has(p.id) || above.has(p.id))
-    .map(({ row, id, managerId }) => ({
+  const tree = buildTree(all);
+  if (!viewer.isSuperAdmin && !tree.byId.has(viewer.id)) return [];
+  const team = new Set([viewer.id, ...tree.teamIds(viewer.id)]);
+  const above = new Set(tree.chain(viewer.id).map((p) => p.id));
+  return all.map(({ row, id, managerId }) => {
+    const side: OrgSide = team.has(id) ? "team" : above.has(id) ? "above" : "other";
+    return {
       id,
       name: row.name,
       title: row.title,
-      description: row.description,
+      description: canSeeDescription(viewer, side) ? row.description : null,
       photo: row.photo,
       managerId,
-      savedManagerId: everyone ? row.managerId : null,
-      side: above.has(id) ? "above" : "team",
+      savedManagerId: viewer.isSuperAdmin ? row.managerId : null,
+      side,
       hasAccess: row.hasAccess,
-      open: null,
+      milestones: null,
+      stages: null,
       late: null,
       current: null,
-    }));
+    };
+  });
 }
 
 /** A person can't report to themselves or to anyone in their own team. The database checks this again. */

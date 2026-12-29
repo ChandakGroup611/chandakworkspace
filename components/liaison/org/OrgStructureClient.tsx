@@ -1,18 +1,17 @@
 "use client";
 
-import React, { useCallback, useMemo, useState, useTransition } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Eye, Minus, Plus } from "lucide-react";
 import { saveLiaisonDescription, setLiaisonManager, undoLiaisonManagerChange, type OrgStructure } from "@/lib/actions/liaison-org";
-import { buildTree, canSeeEveryone, makesLoop } from "@/lib/liaison/org-rules";
-import { teamLayout, wholeLayout, type CardMode } from "@/lib/liaison/org-layout";
+import { buildTree, canSeeDescription, makesLoop, type OrgPerson } from "@/lib/liaison/org-rules";
+import { teamLayout, wholeLayout, type CardMode, type Room } from "@/lib/liaison/org-layout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AppTabs } from "@/components/ui/AppTabs";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { SidePeekDrawer } from "@/components/ui/SidePeekDrawer";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
@@ -28,17 +27,16 @@ const PATH = "/liaison/org-structure";
 
 type View = "team" | "whole" | "list";
 const VIEWS: { id: View; label: string }[] = [
-  { id: "team", label: "Team by team" },
   { id: "whole", label: "Whole structure" },
+  { id: "team", label: "Team by team" },
   { id: "list", label: "List" },
 ];
 const MODES: { id: CardMode; label: string }[] = [
+  { id: "names", label: "Name and designation" },
   { id: "what", label: "What they do" },
   { id: "work", label: "Current work" },
-  { id: "names", label: "Names only" },
 ];
-/** Up to this many people, every team starts open in the whole structure. */
-const OPEN_ALL_UP_TO = 60;
+type Scope = "all" | "mine";
 const NO_MANAGER_SHOWN = 40;
 const LINK = "min-h-10 rounded-md px-1.5 text-[13.5px] font-semibold text-accent-soft-text hover:underline focus-visible:outline-2 focus-visible:outline-ring";
 
@@ -84,32 +82,49 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   }
 
   const tree = useMemo(() => buildTree(people), [people]);
-  const main = tree.tops[0];
+  const myTeam = useMemo(() => people.filter((p) => p.side === "team"), [people]);
+  const [scope, setScope] = useState<Scope>("all");
+  const shown = scope === "mine" ? myTeam : people;
+  /** The part of the structure on the page. Reporting lines and the person's details always use all of it. */
+  const part = useMemo(() => (scope === "mine" ? buildTree(myTeam) : tree), [scope, myTeam, tree]);
+  const main = part.tops[0];
 
-  const [view, setView] = useState<View>("team");
+  const [view, setView] = useState<View>("whole");
   const [pickedMode, setMode] = useState<CardMode | null>(null);
-  const mode = pickedMode ?? (view === "whole" ? "names" : "what");
+  const mode = pickedMode ?? "names";
   const [pickedId, setPickedId] = useState(viewer.id);
   const [pickedTop, setPickedTop] = useState(() => {
     const me = tree.byId.get(viewer.id);
     return me && !tree.reports(me.id).length && me.managerId ? me.managerId : viewer.id;
   });
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(people.length <= OPEN_ALL_UP_TO ? people.map((p) => p.id) : tree.chain(viewer.id).map((p) => p.id)));
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(people.map((p) => p.id)));
   const [zoom, setZoom] = useState<number | null>(null);
   const [scale, setScale] = useState(1);
   const [panelOpen, setPanelOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const wide = useMediaQuery("(min-width: 1280px)", true);
   const phone = useMediaQuery("(max-width: 767px)", false);
 
   // Someone may have left since they were picked
   const selected = tree.byId.get(pickedId) || tree.byId.get(viewer.id) || main;
-  const top = tree.byId.get(pickedTop) || main;
-  const chain = tree.chain(top.id);
+  const top = part.byId.get(pickedTop) || main;
+  const chain = part.chain(top.id);
+  // Everyone at the top who leads a team gets their own chart, side by side; the rest are listed under "No manager set"
+  const wholeTops = useMemo(() => {
+    const leads = part.tops.filter((p) => part.teamSize(p.id));
+    return (leads.length ? leads : part.tops.slice(0, 1)).map((p) => p.id);
+  }, [part]);
+
+  // The details open below the chart, so bring them into view
+  const details = useRef<HTMLElement>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked) details.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [asked]);
 
   const select = useCallback((id: string) => {
     setPickedId(id);
     setPanelOpen(true);
+    setAsked((n) => n + 1);
   }, []);
   /** Opens the team the person is in (or leads), and selects them. */
   const goTo = useCallback(
@@ -117,6 +132,7 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
       const p = tree.byId.get(id);
       if (!p) return;
       select(id);
+      if (p.side !== "team") setScope("all");
       setPickedTop(tree.reports(id).length || !p.managerId ? id : p.managerId);
       setOpen((was) => new Set([...was, ...tree.chain(id).map((x) => x.id)]));
       setZoom(null);
@@ -138,12 +154,11 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
     });
   }, []);
 
-  const wholeTop = chain[0];
-  const layout = useMemo(() => {
-    if (view === "team") return teamLayout(top.id, tree.reports(top.id).map((p) => p.id), mode);
-    if (view === "whole") return wholeLayout(wholeTop.id, tree.reports, (id) => open.has(id), mode);
-    return null;
-  }, [view, top.id, wholeTop.id, tree, open, mode]);
+  const layoutFor = useCallback(
+    (room: Room) => (view === "team" ? teamLayout(top.id, part.reports(top.id).map((p) => p.id), mode) : wholeLayout(wholeTops, part.reports, (id) => open.has(id), mode, room)),
+    [view, top.id, wholeTops, part, open, mode]
+  );
+  const describes = useCallback((p: OrgPerson) => canSeeDescription(viewer, p.side), [viewer]);
 
   /** One save at a time, so two quick changes cannot land in the wrong order. */
   const save = async (work: () => Promise<{ success: boolean; error?: string }>, fallback: string): Promise<string | null> => {
@@ -195,11 +210,11 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   };
 
   const panel = (
-    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={tree} viewer={viewer} meId={meId} readOnly={viewingAs} canOpenTimeline={data.canOpenTimeline} saving={saving} onSelect={goTo} onChangeManager={changeManager} onSaveDescription={saveDescription} />
+    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={tree} viewer={viewer} meId={meId} readOnly={viewingAs} someProjects={data.someProjects} saving={saving} onClose={phone ? undefined : () => setPanelOpen(false)} onSelect={goTo} onChangeManager={changeManager} onSaveDescription={saveDescription} />
   );
-  const list = { tree, meId, selectedId: selected.id, onSelect: select };
+  const list = { tree: part, meId, selectedId: panelOpen ? selected.id : "", onSelect: select };
   const without = tree.tops.slice(1);
-  const step = (by: number) => setZoom(Math.min(1.6, Math.max(0.2, Math.round((scale + by) * 10) / 10)));
+  const step = (by: number) => setZoom(Math.min(1.6, Math.max(0.1, Math.round((scale + by) * 10) / 10)));
   const zoomButton = "inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2 text-[13px] font-medium text-subtle hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
 
   return (
@@ -232,8 +247,20 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
         </div>
       )}
 
-      {!phone && (
-        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+        <AppTabs
+          variant="segmented"
+          aria-label="People shown"
+          items={[{ id: "all", label: "Everyone" }, { id: "mine", label: "My team", disabled: myTeam.length < 2 }]}
+          value={scope}
+          onValueChange={(v) => {
+            setScope(v as Scope);
+            setZoom(null);
+            // My team opens at the viewer, and Everyone at the top
+            setPickedTop(v === "mine" ? viewer.id : tree.tops[0].id);
+          }}
+        />
+        {!phone && <>
           <AppTabs variant="segmented" aria-label="View" items={VIEWS} value={view} onValueChange={(v) => { setView(v as View); setZoom(null); }} />
           {view !== "list" && (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 lg:ml-auto">
@@ -249,11 +276,10 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
               </div>
             </div>
           )}
-        </div>
-      )}
+        </>}
+      </div>
 
-      <div className={cn("grid items-start gap-4", wide && "grid-cols-[minmax(0,1fr)_300px]")}>
-        <div className="min-w-0">
+      <div className="min-w-0">
           {phone || view === "team" ? (
             <nav aria-label="Path to this team" className="mb-2 flex flex-wrap items-center gap-x-1 text-[13.5px]">
               {chain.map((p, i) =>
@@ -266,29 +292,31 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
                   <strong key={p.id} aria-current="page" className="inline-flex min-h-10 items-center px-1.5 font-semibold text-heading">{p.name}</strong>
                 )
               )}
-              {top.side === "team" && <span className="ml-2 text-[12.5px] text-muted">{plural(tree.reports(top.id).length, "direct report")}, {tree.teamSize(top.id)} in the whole team</span>}
+              <span className="ml-2 text-[12.5px] text-muted">{plural(part.reports(top.id).length, "direct report")}, {part.teamSize(top.id)} in the whole team</span>
             </nav>
           ) : view === "whole" ? (
             <div className="mb-2 flex flex-wrap items-center gap-x-3">
               <button type="button" className={LINK} onClick={() => { setOpen(new Set(people.map((p) => p.id))); setZoom(null); }}>Open all teams</button>
               <button type="button" className={LINK} onClick={() => { setOpen(new Set()); setZoom(null); }}>Close all teams</button>
-              {wholeTop.id !== main.id && (
-                <span className="text-[12.5px] text-muted">Showing {wholeTop.name}&apos;s team. <button type="button" className={LINK} onClick={() => goTo(main.id)}>Show {main.name}&apos;s</button></span>
-              )}
+              <span className="text-[12.5px] text-muted">{plural(shown.length, "person", "people")}. Select a card to see their milestones, stages and activities.</span>
             </div>
           ) : (
-            <p className="mb-2 flex min-h-10 items-center text-[12.5px] text-muted">{people.length === 1 ? "1 person" : `${people.length} people`}</p>
+            <p className="mb-2 flex min-h-10 items-center text-[12.5px] text-muted">{plural(shown.length, "person", "people")}</p>
           )}
 
           {phone ? (
             <OrgPhoneList {...list} topId={top.id} onOpenTeam={openTeam} />
-          ) : layout ? (
-            <OrgChart {...list} layout={layout} mode={mode} zoom={zoom} onScale={setScale} onOpenTeam={view === "team" ? openTeam : undefined} onToggle={view === "whole" ? toggle : undefined} isOpen={(id) => open.has(id)} />
+          ) : view !== "list" ? (
+            <OrgChart {...list} layoutFor={layoutFor} onePage={view === "whole"} describes={describes} mode={mode} zoom={zoom} onScale={setScale} onOpenTeam={view === "team" ? openTeam : undefined} onToggle={view === "whole" ? toggle : undefined} isOpen={(id) => open.has(id)} />
           ) : (
-            <OrgTable {...list} people={people} />
+            <OrgTable {...list} people={shown} />
           )}
 
-          {canSeeEveryone(viewer) && (
+          {!phone && panelOpen && (
+            <section ref={details} aria-label={`About ${selected.name}`} className="mt-4 scroll-mb-4 rounded-[14px] border border-border bg-surface p-4 shadow-sm">{panel}</section>
+          )}
+
+          {scope === "all" && (without.length > 0 || viewer.isSuperAdmin) && (
             <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-border bg-surface px-4 py-3">
               <h2 id="org-no-manager" className="text-[14px] font-semibold text-heading">No manager set</h2>
               {without.length ? (
@@ -296,7 +324,7 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
                   <div className="flex min-w-0 flex-wrap gap-1.5">
                     {without.slice(0, NO_MANAGER_SHOWN).map((p) => <PersonChip key={p.id} person={p} onSelect={goTo} note={tree.teamSize(p.id) ? `team of ${tree.teamSize(p.id)}` : undefined} />)}
                   </div>
-                  {!viewingAs && <p className="text-[12.5px] text-muted">Select a person to choose their manager.</p>}
+                  {viewer.isSuperAdmin && !viewingAs && <p className="text-[12.5px] text-muted">Select a person to choose their manager.</p>}
                   {without.length > NO_MANAGER_SHOWN && <p className="text-[12.5px] text-muted">And {without.length - NO_MANAGER_SHOWN} more. Use the search to find them.</p>}
                 </>
               ) : (
@@ -304,13 +332,9 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
               )}
             </section>
           )}
-        </div>
-
-        {wide && <aside aria-label="Selected person" className="sticky top-3 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-[14px] border border-border bg-surface p-4 shadow-sm">{panel}</aside>}
       </div>
 
       {phone && <BottomSheet open={panelOpen} onOpenChange={setPanelOpen} title="Details"><div className={s.root}>{panel}</div></BottomSheet>}
-      {!phone && !wide && <SidePeekDrawer isOpen={panelOpen} onClose={() => setPanelOpen(false)} title="Details" width="sm"><div className={cn(s.root, "p-4")}>{panel}</div></SidePeekDrawer>}
     </div>
   );
 }

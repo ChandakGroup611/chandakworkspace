@@ -27,6 +27,11 @@
 .canvas {
   background: var(--bg-surface) radial-gradient(var(--border-subtle) 1px, transparent 1px) 0 0 / 22px 22px;
 }
+/* The whole chart on one page: the screen's height without the header and the controls above it */
+.onePage {
+  display: flex;
+  height: clamp(360px, calc(100dvh - 330px), 1000px);
+}
 .wire {
   fill: none;
   stroke: var(--wire);

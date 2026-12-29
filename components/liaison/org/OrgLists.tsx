@@ -3,7 +3,7 @@
 import React from "react";
 import type { OrgPerson } from "@/lib/liaison/org-rules";
 import { cn } from "@/lib/utils";
-import { LateBadge, NO_DESCRIPTION, PersonAvatar, YouTag, teamText, type Tree } from "./parts";
+import { LateBadge, NO_TITLE, PersonAvatar, YouTag, seesWork, teamText, type Tree } from "./parts";
 
 interface ListProps {
   tree: Tree;
@@ -14,7 +14,7 @@ interface ListProps {
 
 /** View 3: everyone in one table. The header stays in place while the rows scroll. */
 export function OrgTable({ people, tree, meId, selectedId, onSelect }: ListProps & { people: OrgPerson[] }) {
-  const th = "sticky top-0 z-[1] bg-surface-hover px-3 py-2.5 text-[12.5px] font-semibold text-subtle";
+  const th = "sticky top-0 z-[1] bg-surface-hover px-3 py-2.5 text-[12.5px] font-bold text-heading";
   const num = "px-3 py-2 text-right tabular-nums";
   return (
     <div className="max-h-[70vh] overflow-auto rounded-[14px] border border-border bg-surface" data-org-table>
@@ -24,14 +24,15 @@ export function OrgTable({ people, tree, meId, selectedId, onSelect }: ListProps
             <th scope="col" className={cn(th, "text-left")}>Person</th>
             <th scope="col" className={cn(th, "text-left")}>Reports to</th>
             <th scope="col" className={cn(th, "text-right")}>Team size</th>
-            <th scope="col" className={cn(th, "text-right")}>Tasks</th>
-            <th scope="col" className={cn(th, "text-right")}>Late tasks</th>
+            <th scope="col" className={cn(th, "text-right")}>Open milestones</th>
+            <th scope="col" className={cn(th, "text-right")}>Open stages</th>
+            <th scope="col" className={cn(th, "text-right")}>Late</th>
           </tr>
         </thead>
         <tbody>
           {people.map((p) => {
             const manager = p.managerId ? tree.byId.get(p.managerId) : null;
-            const mine = p.side === "team";
+            const work = seesWork(p);
             return (
               <tr key={p.id} className={cn("border-t border-border", p.id === selectedId ? "bg-accent-soft" : "hover:bg-surface-hover")}>
                 <td className="px-3 py-1.5">
@@ -40,14 +41,15 @@ export function OrgTable({ people, tree, meId, selectedId, onSelect }: ListProps
                     <span className="min-w-0">
                       <span className="font-semibold text-heading">{p.name}</span>
                       {p.id === meId && <YouTag />}
-                      <span className="block text-[12.5px] text-muted">{p.description || NO_DESCRIPTION}</span>
+                      <span className="block text-[12.5px] text-muted">{p.title || NO_TITLE}</span>
                     </span>
                   </button>
                 </td>
                 <td className="px-3 py-2">{manager?.name || "—"}</td>
-                <td className={num}>{mine ? tree.teamSize(p.id) : "—"}</td>
-                <td className={num}>{mine ? p.open : "—"}</td>
-                <td className={num}>{mine ? p.late ? <LateBadge count={p.late} /> : 0 : "—"}</td>
+                <td className={num}>{tree.teamSize(p.id)}</td>
+                <td className={num}>{work ? p.milestones : "—"}</td>
+                <td className={num}>{work ? p.stages : "—"}</td>
+                <td className={num}>{work ? p.late ? <LateBadge count={p.late} /> : 0 : "—"}</td>
               </tr>
             );
           })}
@@ -68,7 +70,7 @@ export function OrgPhoneList({ topId, tree, meId, selectedId, onSelect, onOpenTe
         <PersonAvatar person={p} size={40} />
         <span className="min-w-0">
           <span className="block truncate text-[14.5px] font-semibold text-heading">{p.name}{p.id === meId && <YouTag />}</span>
-          <span className="block text-[12.5px] text-muted [overflow-wrap:anywhere]">{p.description || NO_DESCRIPTION}</span>
+          <span className="block text-[12.5px] text-muted [overflow-wrap:anywhere]">{p.title || NO_TITLE}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[12.5px] text-muted">{teamText(p, tree)}<LateBadge count={p.late} /></span>
         </span>
       </button>

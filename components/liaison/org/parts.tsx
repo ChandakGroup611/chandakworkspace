@@ -8,21 +8,33 @@ import s from "./org.module.css";
 
 export type Tree = OrgTree<OrgPerson>;
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 export const NO_DESCRIPTION = "No description yet";
 
-export function teamText(p: OrgPerson, tree: Tree): string {
-  if (p.side === "above") return "In your reporting line";
-  const n = tree.teamSize(p.id);
-  return n ? `Team of ${n}` : p.title || "No team";
+export const NO_TITLE = "No designation";
+
+export const teamText = (p: OrgPerson, tree: Tree) => (tree.teamSize(p.id) ? `Team of ${tree.teamSize(p.id)}` : "No team");
+
+export interface Work {
+  milestones: number;
+  stages: number;
+  late: number;
 }
 
-/** Open tasks of a person and everyone below them. A stage has one owner, so none is counted twice. */
-export function teamWork(p: OrgPerson, tree: Tree): { open: number; late: number } {
-  return [p, ...tree.teamIds(p.id).map((id) => tree.byId.get(id)!)].reduce((sum, x) => ({ open: sum.open + (x.open || 0), late: sum.late + (x.late || 0) }), { open: 0, late: 0 });
+/** Open work of a person and everyone below them. Each milestone and stage has one owner, so none is counted twice. */
+export function teamWork(p: OrgPerson, tree: Tree): Work {
+  return [p, ...tree.teamIds(p.id).map((id) => tree.byId.get(id)!)].reduce(
+    (sum, x) => ({ milestones: sum.milestones + (x.milestones || 0), stages: sum.stages + (x.stages || 0), late: sum.late + (x.late || 0) }),
+    { milestones: 0, stages: 0, late: 0 }
+  );
 }
 
-export const tasksText = (n: number | null) => (n ? plural(n, "task") : "No tasks");
+/** Null means the viewer may not see this person's work. */
+export const seesWork = (p: OrgPerson) => p.milestones !== null;
+
+export function workText(w: { milestones: number | null; stages: number | null }): string {
+  return [w.milestones && plural(w.milestones, "milestone"), w.stages && plural(w.stages, "stage")].filter(Boolean).join(", ") || "No open work";
+}
 
 /** The same colour for a person everywhere, from their id, so a new name does not change it. */
 function colourOf(id: string): string {
