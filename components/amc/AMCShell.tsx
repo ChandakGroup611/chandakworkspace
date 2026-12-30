@@ -111,18 +111,11 @@ export function AMCShell({
           <div className="flex flex-wrap items-center gap-2">
             {actions}
             {showNew && canCreate && (
-              <>
-                <Link href="/amc/contracts/new">
-                  <AppButton variant="outline" size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} className="h-9 text-xs font-medium">
-                    New AMC contract
-                  </AppButton>
-                </Link>
-                <Link href="/amc/subscriptions/new">
-                  <AppButton variant="primary" size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} className="h-9 text-xs font-semibold">
-                    New subscription
-                  </AppButton>
-                </Link>
-              </>
+              <Link href="/amc/contracts/new">
+                <AppButton variant="primary" size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />} className="h-9 text-xs font-semibold">
+                  New agreement
+                </AppButton>
+              </Link>
             )}
           </div>
         }
