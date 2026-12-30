@@ -42,7 +42,6 @@ const ALL = [
   "LIAISON_DAILY_TRACKER_DELETE",
   "LIAISON_DAILY_TRACKER_APPROVE",
   "LIAISON_EXTENSION_APPROVE",
-  "LIAISON_PERFORMANCE_VIEW",
   // Case registers
   "LIAISON_LETTER_CREATE",
   "LIAISON_LETTER_EDIT",
@@ -142,14 +141,13 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_TASK_DELETE", name: "Delete tasks", category: "DELETE", description: "Archive a task with a reason", isSensitive: true },
     { code: "LIAISON_TASK_APPROVE", name: "Approve tasks", category: "APPROVE", description: "Approve or reject tasks awaiting reviewer sign-off", isSensitive: true },
 
-    // Daily tracker, extensions & user performance
+    // Daily tracker & extensions
     { code: "LIAISON_DAILY_TRACKER_VIEW", name: "View daily work tracker", category: "VIEW" },
     { code: "LIAISON_DAILY_TRACKER_CREATE", name: "Log daily work and sub-tasks", category: "CREATE" },
     { code: "LIAISON_DAILY_TRACKER_EDIT", name: "Edit daily work logs", category: "EDIT" },
     { code: "LIAISON_DAILY_TRACKER_DELETE", name: "Delete daily work logs", category: "DELETE", isSensitive: true },
     { code: "LIAISON_DAILY_TRACKER_APPROVE", name: "Approve daily work sheets", category: "APPROVE", isSensitive: true },
     { code: "LIAISON_EXTENSION_APPROVE", name: "Approve due date extension requests", category: "APPROVE", isSensitive: true },
-    { code: "LIAISON_PERFORMANCE_VIEW", name: "View user performance and workload", category: "VIEW" },
 
     // Letters register
     { code: "LIAISON_LETTER_CREATE", name: "Add letters", category: "CREATE" },
@@ -262,15 +260,6 @@ const liaisonManifest: ModuleManifest = {
             view: ["LIAISON_PACK_VIEW"],
             create: ["LIAISON_PACK_CREATE"],
             delete: ["LIAISON_PACK_DELETE"],
-          },
-        },
-        {
-          code: "LIAISON_PERFORMANCE",
-          name: "Performance",
-          description: "Everyone's scores and daily timeline, in the person's projects",
-          routePath: "/liaison/performance",
-          actions: {
-            view: ["LIAISON_PERFORMANCE_VIEW"],
           },
         },
         {
@@ -393,7 +382,6 @@ const liaisonManifest: ModuleManifest = {
       "LIAISON_DAILY_TRACKER_DELETE",
       "LIAISON_DAILY_TRACKER_APPROVE",
       "LIAISON_EXTENSION_APPROVE",
-      "LIAISON_PERFORMANCE_VIEW",
       "LIAISON_CASE_CREATE",
       "LIAISON_CASE_EDIT",
       "LIAISON_APPROVE",

@@ -28,7 +28,6 @@ import {
   BarChart3,
   GanttChart,
   CalendarCheck2,
-  TrendingUp,
   Network,
   ClipboardList,
 } from "lucide-react";
@@ -391,7 +390,6 @@ const liaisonNavGroups: NavGroup[] = [
       { label: "Approvals", href: "/liaison/approvals", icon: ShieldCheck, permission: "LIAISON_APPROVALS_VIEW" },
       { label: "Timeline", href: "/liaison/timeline", icon: GanttChart, permission: "LIAISON_TIMELINE_VIEW" },
       { label: "Pre Defined Templates", href: "/liaison/pre-defined-templates", icon: Layers, permission: "LIAISON_PACK_VIEW" },
-      { label: "Performance", href: "/liaison/performance", icon: TrendingUp, permission: "LIAISON_PERFORMANCE_VIEW" },
       { label: "Org structure", href: "/liaison/org-structure", icon: Network, permission: "LIAISON_ORG_VIEW" },
       { label: "Activity Report", href: "/liaison/reports", icon: BarChart3, permission: "LIAISON_REPORT_VIEW" },
     ],

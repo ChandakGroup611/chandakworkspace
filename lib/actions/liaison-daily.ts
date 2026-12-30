@@ -2,8 +2,7 @@
 
 /**
  * Liaison Tracker: Daily Work Tracker, Sub-tasks, Global Status & Priority Masters,
- * Approval Workflows, Approval-Gated Due Date Extensions, Extended Settings &
- * Start-to-Due User Performance Scorecard.
+ * Approval Workflows, Approval-Gated Due Date Extensions & Extended Settings.
  *
  * Strictly scoped to LIAISON (zero shared tables/code/scope with TASK_WORKFLOW).
  * Existing Milestones & Timeline stay completely untouched; Daily Tracker links to them by ID.
@@ -15,14 +14,13 @@ import { getSessionUser } from "@/lib/permissions/authorize";
 import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { canLiaison, type LiaisonPermission } from "@/lib/permissions/modules/liaison";
-import { addDaysYYYYMMDD, formatTenantDate, todayIST } from "@/lib/utils/date-utils";
+import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { computeDateExtensionPayload } from "@/lib/utils/date-extension";
 import { snapshotMilestoneVersion } from "@/lib/liaison/milestone-versions";
 import {
   DEFAULT_EXTENDED_SETTINGS,
   TASK_TYPES,
   computeDateSla,
-  computeWorkloadBand,
   diffCalendarDays,
   type LiaisonActivityCategory,
   type LiaisonApprovalRequest,
@@ -34,7 +32,6 @@ import {
   type LiaisonTaskStatusMaster,
   type MasterColorKey,
   type StatusCategory,
-  type UserPerformanceRow,
   type WorkflowApproverType,
   type WorkflowTriggerType,
 } from "@/lib/liaison/constants";
@@ -48,10 +45,9 @@ import {
   syncLiaisonStageScheduleFromTaskExtension,
   syncLiaisonStageStatusFromTask,
 } from "@/lib/liaison/stage-sync";
-import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { stepsForTier } from "@/lib/liaison/approval-levels";
 import { addL2Step, assignStepApprovers, L2_STEP, type ApprovalStep } from "@/lib/liaison/approval-chain";
-import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-scope";
+import { liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
 import { formatSessionNotes, parseSessionNotes, renameSessionCategory } from "@/lib/liaison/session-notes";
@@ -90,7 +86,6 @@ const DAILY_PERMS: LiaisonPermission[] = [
   "LIAISON_DAILY_TRACKER_DELETE",
   "LIAISON_DAILY_TRACKER_APPROVE",
   "LIAISON_EXTENSION_APPROVE",
-  "LIAISON_PERFORMANCE_VIEW",
   "LIAISON_TASK_CREATE",
   "LIAISON_TASK_EDIT",
   "LIAISON_TASK_APPROVE",
@@ -179,11 +174,6 @@ async function notifyDaily(
   }
 }
 
-/** "a,b" → ["a","b"]: list filters arrive as a comma list in the URL (21 Dec 2026). */
-function splitList(v?: string | null): string[] {
-  return v ? v.split(",").map((x) => x.trim()).filter(Boolean) : [];
-}
-
 export async function readExtendedSettingsRaw(): Promise<LiaisonExtendedSettings> {
   const { data } = await supabaseAdmin
     .from("core_module_settings")
@@ -201,7 +191,6 @@ export async function readExtendedSettingsRaw(): Promise<LiaisonExtendedSettings
     follow_custom_workflow: raw.follow_custom_workflow ?? DEFAULT_EXTENDED_SETTINGS.follow_custom_workflow,
     follow_custom_workflow_for_all_days: raw.follow_custom_workflow_for_all_days ?? DEFAULT_EXTENDED_SETTINGS.follow_custom_workflow_for_all_days,
     require_daily_signoff: raw.require_daily_signoff ?? DEFAULT_EXTENDED_SETTINGS.require_daily_signoff,
-    user_capacity: Math.max(1, Math.min(25, Number(raw.user_capacity || DEFAULT_EXTENDED_SETTINGS.user_capacity))),
     exclude_off_days_from_sla: raw.exclude_off_days_from_sla ?? DEFAULT_EXTENDED_SETTINGS.exclude_off_days_from_sla,
     lock_baseline_dates: raw.lock_baseline_dates ?? DEFAULT_EXTENDED_SETTINGS.lock_baseline_dates,
     daily_reminder: raw.daily_reminder ?? DEFAULT_EXTENDED_SETTINGS.daily_reminder,
@@ -246,8 +235,6 @@ export async function saveLiaisonExtendedSettings(
         : cur.follow_custom_workflow_for_all_days,
     require_daily_signoff:
       patch.require_daily_signoff !== undefined ? Boolean(patch.require_daily_signoff) : cur.require_daily_signoff,
-    user_capacity:
-      patch.user_capacity !== undefined ? Math.max(1, Math.min(25, Math.round(Number(patch.user_capacity) || 4))) : cur.user_capacity,
     exclude_off_days_from_sla:
       patch.exclude_off_days_from_sla !== undefined ? Boolean(patch.exclude_off_days_from_sla) : cur.exclude_off_days_from_sla,
     lock_baseline_dates:
@@ -266,7 +253,6 @@ export async function saveLiaisonExtendedSettings(
   if (error) return fail(error.message);
 
   revalidatePath("/liaison/settings");
-  revalidatePath("/liaison/performance");
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   return ok(next);
@@ -1222,7 +1208,6 @@ export async function createDailyActivity(input: {
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
-  revalidatePath("/liaison/performance");
   revalidatePath("/liaison");
   return ok({ task_id: task.id, task_no: Number(task.task_no), log_id: logRow.id });
 }
@@ -2557,397 +2542,9 @@ export async function decideWorkflowApprovalRequest(
   revalidatePath("/liaison/approvals");
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
-  revalidatePath("/liaison/performance");
   revalidatePath("/approvals");
   revalidatePath("/approvals/extensions");
   return ok({ status: "Approved" });
-}
-
-/* ------------------------------------------------------------------ */
-/* User Performance Scorecard + Workload Justification                 */
-/* ------------------------------------------------------------------ */
-
-export type PerformanceRange = "week" | "month" | "quarter" | "this_month" | "custom";
-
-/** Reads every page of a query (the database returns at most 1,000 rows per request). */
-async function allPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await page(from, from + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data || []));
-    if (!data || data.length < 1000) return out;
-  }
-}
-
-/** India calendar day of a timestamp ("2026-12-20T20:10:00Z" → "2026-12-21"). */
-function istDayOf(ts: unknown): string | null {
-  if (!ts) return null;
-  const d = new Date(String(ts));
-  if (Number.isNaN(d.getTime())) return String(ts).slice(0, 10);
-  return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
-}
-
-/**
- * Liaison tasks were removed (28 Dec 2026): performance counts each person's milestone stages instead
- * (stage owner, else the milestone owner; planned dates; "Done" category from the status master).
- * Rows carry the same fields the task-based figures read.
- */
-const LIAISON_TASKS_ENABLED_PERF = false;
-async function stagesAsPerformanceRows(projIn: string[]): Promise<Record<string, unknown>[]> {
-  const { data: cases, error } = await supabaseAdmin
-    .from("liaison_cases")
-    .select("id, case_no, project_id, sub_project_id, owner_id, priority, project:liaison_projects(name), sub_project:liaison_sub_projects(name)")
-    .eq("is_deleted", false)
-    .in("project_id", projIn);
-  if (error) throw new Error(error.message);
-  const byId = new Map((cases || []).map((c) => [String(c.id), c]));
-  if (!byId.size) return [];
-  const [{ data: stages, error: sErr }, { data: masters }] = await Promise.all([
-    supabaseAdmin
-      .from("liaison_case_stages")
-      .select("id, case_id, seq, name, status, owner_id, planned_start, planned_end, original_end_date, extended_days, extension_count, actual_end, updated_at, plan_status")
-      .in("case_id", Array.from(byId.keys())),
-    supabaseAdmin.from("liaison_task_statuses").select("name, category").eq("is_deleted", false),
-  ]);
-  if (sErr) throw new Error(sErr.message);
-  const doneNames = new Set(["done", "skipped", ...(masters || []).filter((m) => m.category === "Done").map((m) => String(m.name).toLowerCase())]);
-  const out: Record<string, unknown>[] = [];
-  for (const st of stages || []) {
-    const c = byId.get(String(st.case_id));
-    if (!c || !st.planned_end) continue;
-    const done = doneNames.has(String(st.status || "").toLowerCase());
-    out.push({
-      id: st.id,
-      task_no: st.seq,
-      title: `${c.case_no} · ${st.name}`,
-      status: done ? "Done" : st.status || "Not Started",
-      priority: c.priority || "Medium",
-      project_id: c.project_id,
-      sub_project_id: c.sub_project_id,
-      case_id: c.id,
-      owner_id: st.owner_id || c.owner_id,
-      start_date: st.planned_start,
-      due_date: st.planned_end,
-      original_end_date: st.original_end_date,
-      extended_days: st.extended_days,
-      extension_count: st.extension_count,
-      completed_at: done ? st.actual_end || st.updated_at : null,
-      approval_status: st.plan_status === "Pending" ? "Pending" : null,
-      parent_task_id: null,
-      project: c.project,
-      sub_project: c.sub_project,
-      kase: { case_no: c.case_no },
-    });
-  }
-  return out;
-}
-
-export async function getLiaisonUserPerformance(filters?: {
-  projectId?: string;
-  userId?: string;
-  range?: PerformanceRange;
-  /** India dates for range "custom". */
-  from?: string;
-  to?: string;
-}): Promise<
-  Result<{
-    today: string;
-    fromDate: string;
-    toDate: string;
-    /** Working days in the period (weekly offs and holidays from Settings left out). */
-    workingDays: number;
-    capacity: number;
-    projects: { id: string; name: string }[];
-    people: { id: string; name: string }[];
-    rows: UserPerformanceRow[];
-  }>
-> {
-  const ctx = await loadDailyCtx();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW")) {
-    return fail("Your role cannot view performance.");
-  }
-
-  const today = todayIST();
-  let fromDate: string;
-  let toDate = today;
-  if (filters?.range === "custom" && filters.from && DATE_RE.test(filters.from)) {
-    fromDate = filters.from <= today ? filters.from : today;
-    toDate = filters.to && DATE_RE.test(filters.to) && filters.to >= fromDate && filters.to <= today ? filters.to : today;
-  } else if (filters?.range === "this_month") {
-    fromDate = `${today.slice(0, 7)}-01`;
-  } else {
-    const rangeDays = filters?.range === "quarter" ? 90 : filters?.range === "week" ? 7 : 30;
-    fromDate = addDaysYYYYMMDD(today, -(rangeDays - 1)) || today;
-  }
-
-  let projQ = supabaseAdmin.from("liaison_projects").select("id, name").eq("is_deleted", false).order("name");
-  if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
-
-  const [extSettings, scopedUsers, { data: projRows }, { data: calRow }] = await Promise.all([
-    readExtendedSettingsRaw(),
-    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
-    projQ,
-    supabaseAdmin.from("liaison_settings").select("weekly_off, holidays").eq("id", 1).maybeSingle(),
-  ]);
-
-  // Working days in the period, from the calendar in Settings (Sunday off when nothing is set).
-  const weeklyOff = new Set(((calRow?.weekly_off as number[] | null) ?? [0]).map(Number));
-  const holidays = new Set(((calRow?.holidays as string[] | null) ?? []).map(String));
-  let workingDays = 0;
-  for (let d = fromDate; d <= toDate; d = addDaysYYYYMMDD(d, 1) || "9999-12-31") {
-    if (!weeklyOff.has(new Date(`${d}T12:00:00Z`).getUTCDay()) && !holidays.has(d)) workingDays += 1;
-  }
-  workingDays = Math.max(1, workingDays);
-
-  const projects = (projRows || []) as { id: string; name: string }[];
-  // project and person filters can hold several ids (comma list from the URL)
-  const pickProjects = splitList(filters?.projectId).filter((id) => inScope(ctx, id));
-  const pickUsers = splitList(filters?.userId);
-  const visibleProjectIds = pickProjects.length ? pickProjects : projects.map((p) => p.id);
-  const none = ["00000000-0000-0000-0000-000000000000"];
-
-  const projIn = visibleProjectIds.length ? visibleProjectIds : none;
-  let tasks: Record<string, unknown>[];
-  let dailyLogs: { user_id: string; log_date: string }[];
-  let rejections: { requester_id: string }[];
-  try {
-    [tasks, dailyLogs, rejections] = await Promise.all([
-      !LIAISON_TASKS_ENABLED_PERF ? stagesAsPerformanceRows(projIn) : allPages<Record<string, unknown>>((a, b) =>
-        supabaseAdmin
-          .from("liaison_tasks")
-          .select(
-            "id, task_no, title, status, priority, project_id, sub_project_id, case_id, owner_id, start_date, due_date, original_end_date, extended_days, extension_count, completed_at, approval_status, parent_task_id, project:liaison_projects(name), sub_project:liaison_sub_projects(name), kase:liaison_cases(case_no)"
-          )
-          .eq("is_deleted", false)
-          .is("parent_task_id", null)
-          .in("project_id", projIn)
-          .order("id")
-          .range(a, b)
-      ),
-      allPages<{ user_id: string; log_date: string }>((a, b) =>
-        supabaseAdmin
-          .from("liaison_daily_work_logs")
-          .select("user_id, log_date")
-          .eq("is_deleted", false)
-          .gte("log_date", fromDate)
-          .lte("log_date", toDate)
-          .in("project_id", projIn)
-          .order("id")
-          .range(a, b)
-      ),
-      // Only rejections in these projects and this period count against "approved first time".
-      allPages<{ requester_id: string }>((a, b) =>
-        supabaseAdmin
-          .from("liaison_approval_requests")
-          .select("requester_id")
-          .eq("status", "Rejected")
-          .in("project_id", projIn)
-          .gte("created_at", `${fromDate}T00:00:00+05:30`)
-          .lte("created_at", `${toDate}T23:59:59+05:30`)
-          .order("id")
-          .range(a, b)
-      ),
-    ]);
-  } catch (e) {
-    return fail(e instanceof Error ? e.message : "Could not read performance data.");
-  }
-
-  const weekEnd = addDaysYYYYMMDD(today, 7) || today;
-  const capacity = extSettings.user_capacity;
-  const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
-
-  const rejectedByUser = new Map<string, number>();
-  for (const r of rejections) {
-    rejectedByUser.set(String(r.requester_id), (rejectedByUser.get(String(r.requester_id)) || 0) + 1);
-  }
-
-  const logDatesByUser = new Map<string, Set<string>>();
-  for (const dl of dailyLogs) {
-    const uid = String(dl.user_id);
-    if (!logDatesByUser.has(uid)) logDatesByUser.set(uid, new Set());
-    logDatesByUser.get(uid)!.add(String(dl.log_date));
-  }
-
-  const eligibleUsers = scopedUsers.filter((u) => {
-    if (pickUsers.length && !pickUsers.includes(u.id)) return false;
-    return !pickProjects.length || coversLiaisonProject(u.scope, pickProjects);
-  });
-
-  const rows: UserPerformanceRow[] = [];
-  for (const u of eligibleUsers) {
-    const userTasks = tasks.filter((t) => String(t.owner_id) === u.id);
-    const activeTasks = userTasks.filter((t) => String(t.status) !== "Done");
-    const closedTasks = userTasks.filter((t) => {
-      if (String(t.status) !== "Done") return false;
-      const compDate = istDayOf(t.completed_at) || String(t.due_date);
-      return compDate >= fromDate && compDate <= toDate;
-    });
-
-    if (!userTasks.length && (u.role_code === "STANDARD" || !pickUsers.includes(u.id))) {
-      if (!activeTasks.length && !closedTasks.length) continue;
-    }
-
-    const highCount = activeTasks.filter((t) => String(t.priority) === "High").length;
-    const overdueCount = activeTasks.filter((t) => String(t.due_date) < today).length;
-    const dueWeekCount = activeTasks.filter((t) => String(t.due_date) >= today && String(t.due_date) <= weekEnd).length;
-    const workload = computeWorkloadBand(activeTasks.length, overdueCount, capacity);
-
-    let origOnTime = 0;
-    let apprOnTime = 0;
-    let sumTat = 0;
-    let sumSla = 0;
-    let extCount = 0;
-    let extDays = 0;
-    const projectMap = new Map<
-      string,
-      { name: string; closed: number; orig: number; ext: number; breached: number; tat: number; sla: number }
-    >();
-    const projectNames = new Set<string>();
-
-    for (const t of userTasks) {
-      const pn = one(t.project as { name?: string } | null)?.name;
-      if (pn) projectNames.add(pn);
-    }
-
-    for (const t of closedTasks) {
-      const pid = String(t.project_id);
-      const pn = one(t.project as { name?: string } | null)?.name || "—";
-      const start = String(t.start_date || t.due_date);
-      const due = String(t.due_date);
-      const origEnd = t.original_end_date ? String(t.original_end_date) : due;
-      const comp = istDayOf(t.completed_at) || due;
-      const eCount = Number(t.extension_count || 0);
-      const eDays = Number(t.extended_days || 0);
-
-      const sla = computeDateSla({
-        startDate: start,
-        dueDate: due,
-        originalEndDate: origEnd,
-        extendedDays: eDays,
-        completedDate: comp,
-        isDone: true,
-        today,
-      });
-      if (sla.label === "On time") origOnTime += 1;
-      if (sla.label !== "Breached") apprOnTime += 1;
-      sumTat += sla.tatDays;
-      sumSla += sla.planDays;
-      extCount += eCount;
-      extDays += eDays;
-
-      const cur = projectMap.get(pid) || { name: pn, closed: 0, orig: 0, ext: 0, breached: 0, tat: 0, sla: 0 };
-      cur.closed += 1;
-      if (sla.label === "On time") cur.orig += 1;
-      else if (sla.label === "Extended") cur.ext += 1;
-      else cur.breached += 1;
-      cur.tat += sla.tatDays;
-      cur.sla += sla.planDays;
-      projectMap.set(pid, cur);
-    }
-
-    const totalClosed = closedTasks.length;
-    const origSlaPct = totalClosed ? Math.round((origOnTime / totalClosed) * 100) : 0;
-    const approvedSlaPct = totalClosed ? Math.round((apprOnTime / totalClosed) * 100) : 0;
-    const avgTat = totalClosed ? Number((sumTat / totalClosed).toFixed(1)) : 0;
-    const avgSla = totalClosed ? Number((sumSla / totalClosed).toFixed(1)) : 0;
-    const rejCount = rejectedByUser.get(u.id) || 0;
-    const firstPassPct = totalClosed + rejCount > 0 ? Math.round((totalClosed / (totalClosed + rejCount)) * 100) : 0;
-    const loggedDays = logDatesByUser.get(u.id)?.size || 0;
-    const dailyLogPct = Math.min(100, Math.round((loggedDays / workingDays) * 100));
-
-    const band: UserPerformanceRow["band"] =
-      totalClosed === 0
-        ? "No data"
-        : approvedSlaPct >= 90 && origSlaPct >= 80
-        ? "Exceeds"
-        : approvedSlaPct >= 70
-        ? "On track"
-        : "Needs attention";
-
-    const roleLabelMap: Record<string, string> = {
-      LIAISON_ADMIN: "Liaison admin",
-      LIAISON_MANAGEMENT: "Management",
-      LIAISON_MANAGER: "Liaison manager",
-      LIAISON_USER: "Officer",
-      LIAISON_EXECUTION: "Execution officer",
-      LIAISON_VIEWER: "Viewer",
-      SUPER_ADMIN: "Super admin",
-      ADMIN: "Admin",
-      MANAGEMENT: "Management",
-      STANDARD: "Standard user",
-    };
-    const rawRole = String(u.role_code || "").trim();
-    const roleLabel =
-      roleLabelMap[rawRole] ||
-      (rawRole ? rawRole.toLowerCase().replace(/^liaison_/, "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Liaison user");
-
-    rows.push({
-      user_id: u.id,
-      user_name: u.full_name,
-      role_name: roleLabel,
-      projects_label: Array.from(projectNames).join(", ") || "—",
-      active_count: activeTasks.length,
-      capacity,
-      high_count: highCount,
-      overdue_count: overdueCount,
-      due_week_count: dueWeekCount,
-      workload,
-      completed: totalClosed,
-      orig_sla_pct: origSlaPct,
-      approved_sla_pct: approvedSlaPct,
-      avg_tat: avgTat,
-      avg_sla: avgSla,
-      ext_count: extCount,
-      ext_days: extDays,
-      first_pass_pct: firstPassPct,
-      daily_log_pct: dailyLogPct,
-      orig_on_time: origOnTime,
-      appr_on_time: apprOnTime,
-      sum_tat: sumTat,
-      sum_sla: sumSla,
-      rejected_count: rejCount,
-      logged_days: loggedDays,
-      band,
-      active_tasks: activeTasks.map((at) => ({
-        id: String(at.id),
-        code: LIAISON_TASKS_ENABLED_PERF ? `T-${at.task_no}` : `Stage ${at.task_no}`,
-        title: String(at.title),
-        project_name: one(at.project as { name?: string } | null)?.name || "—",
-        sub_project_name: one(at.sub_project as { name?: string } | null)?.name || null,
-        case_no: one(at.kase as { case_no?: string } | null)?.case_no || null,
-        priority: String(at.priority),
-        due_date: String(at.due_date),
-        status: String(at.status),
-      })),
-      breakdown: Array.from(projectMap.entries()).map(([pid, v]) => ({
-        project_id: pid,
-        project_name: v.name,
-        closed: v.closed,
-        orig_on_time: v.orig,
-        extended: v.ext,
-        breached: v.breached,
-        avg_tat: v.closed ? Number((v.tat / v.closed).toFixed(1)) : 0,
-        avg_sla: v.closed ? Number((v.sla / v.closed).toFixed(1)) : 0,
-      })),
-    });
-  }
-
-  return ok({
-    today,
-    fromDate,
-    toDate,
-    workingDays,
-    capacity,
-    projects,
-    // People who can work in the chosen project, for the Person filter.
-    people: scopedUsers
-      .filter((u) => !pickProjects.length || coversLiaisonProject(u.scope, pickProjects))
-      .map((u) => ({ id: u.id, name: u.full_name }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-    rows: rows.sort((a, b) => b.active_count - a.active_count || b.completed - a.completed),
-  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -3363,7 +2960,6 @@ export async function quickLogOpenTasksBatch(
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
-  revalidatePath("/liaison/performance");
   revalidatePath("/liaison");
   if (!logged && skipped.length) return fail(skipped.join(" "));
   return ok({ logged, skipped });
@@ -3515,7 +3111,6 @@ export async function updateDailyWorkHalfLogs(
   const { error } = await supabaseAdmin.from("liaison_daily_work_logs").update(patch).eq("id", rowId);
   if (error) return fail(error.message);
   revalidatePath("/liaison/daily-tracker");
-  revalidatePath("/liaison/performance");
   return ok({ id: rowId });
 }
 
@@ -3647,7 +3242,6 @@ export async function updateDailyActivity(
 
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/tasks");
-  revalidatePath("/liaison/performance");
   return ok({ id: rowId });
 }
 
@@ -3684,169 +3278,7 @@ export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: s
   if (error) return fail(error.message);
 
   revalidatePath("/liaison/daily-tracker");
-  revalidatePath("/liaison/performance");
   return ok({ id: rowId });
-}
-
-export async function getLiaisonPerformanceTimeline(filters?: {
-  range?: "7d" | "30d" | "90d" | "this_month" | "custom";
-  from?: string;
-  to?: string;
-  month?: string;
-  projectId?: string;
-  userId?: string;
-}): Promise<
-  Result<{
-    range: "7d" | "30d" | "90d" | "this_month" | "custom";
-    month: string;
-    fromDate: string;
-    toDate: string;
-    days: string[];
-    logs: import("@/lib/liaison/constants").LiaisonPerformanceTimelineLog[];
-  }>
-> {
-  const ctx = await loadDailyCtx();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW")) {
-    return fail("Your role cannot view performance.");
-  }
-
-  const today = todayIST();
-  const isIsoDate = (v?: string) => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
-  const addDays = (iso: string, delta: number) => {
-    const dt = new Date(`${iso}T00:00:00Z`);
-    dt.setUTCDate(dt.getUTCDate() + delta);
-    return dt.toISOString().slice(0, 10);
-  };
-
-  const rawMonth = String(filters?.month || "").trim();
-  const validRange =
-    filters?.range === "7d" ||
-    filters?.range === "30d" ||
-    filters?.range === "90d" ||
-    filters?.range === "this_month" ||
-    filters?.range === "custom"
-      ? filters.range
-      : /^\d{4}-\d{2}$/.test(rawMonth)
-      ? "this_month"
-      : "7d";
-
-  let fromDate: string;
-  let toDate: string;
-  const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : today.slice(0, 7);
-
-  if (validRange === "custom" && isIsoDate(filters?.from) && isIsoDate(filters?.to)) {
-    const a = filters!.from as string;
-    const b = filters!.to as string;
-    fromDate = a <= b ? a : b;
-    toDate = a <= b ? b : a;
-  } else if (validRange === "this_month") {
-    const [yr, mo] = month.split("-").map(Number);
-    const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-    fromDate = `${month}-01`;
-    toDate = `${month}-${String(lastDay).padStart(2, "0")}`;
-  } else if (validRange === "90d") {
-    fromDate = addDays(today, -89);
-    toDate = today;
-  } else if (validRange === "30d") {
-    fromDate = addDays(today, -29);
-    toDate = today;
-  } else {
-    fromDate = addDays(today, -6);
-    toDate = today;
-  }
-
-  const days: string[] = [];
-  let cursor = fromDate;
-  while (cursor <= toDate && days.length < 366) {
-    days.push(cursor);
-    cursor = addDays(cursor, 1);
-  }
-
-  let q = supabaseAdmin
-    .from("liaison_daily_work_logs")
-    .select(
-      "id, log_date, user_id, project_id, sub_project_id, case_id, stage_id, task_id, activity_title, activity_type, status, notes, first_half_log, second_half_log, created_at"
-    )
-    .gte("log_date", fromDate)
-    .lte("log_date", toDate)
-    .eq("is_deleted", false)
-    .order("log_date", { ascending: true })
-    .order("created_at", { ascending: true })
-    .limit(2000);
-
-  if (ctx.projectIds) {
-    q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
-  }
-  const pickProjects = splitList(filters?.projectId);
-  const pickUsers = splitList(filters?.userId);
-  if (pickProjects.length) q = q.in("project_id", pickProjects);
-  if (pickUsers.length) q = q.in("user_id", pickUsers);
-
-  const { data: rawLogs, error } = await q;
-  if (error) return fail(error.message);
-  const rows = rawLogs || [];
-
-  const projIds = Array.from(new Set(rows.map((r) => String(r.project_id)).filter(Boolean)));
-  const subProjIds = Array.from(new Set(rows.map((r) => r.sub_project_id).filter(Boolean) as string[]));
-  const caseIds = Array.from(new Set(rows.map((r) => r.case_id).filter(Boolean) as string[]));
-  const stageIds = Array.from(new Set(rows.map((r) => r.stage_id).filter(Boolean) as string[]));
-  const taskIds = Array.from(new Set(rows.map((r) => r.task_id).filter(Boolean) as string[]));
-
-  const [scopedUsers, pRes, spRes, cRes, sgRes, tRes] = await Promise.all([
-    getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
-    projIds.length
-      ? supabaseAdmin.from("liaison_projects").select("id, name").in("id", projIds)
-      : Promise.resolve({ data: [] as any[] }),
-    subProjIds.length
-      ? supabaseAdmin.from("liaison_sub_projects").select("id, name").in("id", subProjIds)
-      : Promise.resolve({ data: [] as any[] }),
-    caseIds.length
-      ? supabaseAdmin.from("liaison_cases").select("id, case_no").in("id", caseIds)
-      : Promise.resolve({ data: [] as any[] }),
-    stageIds.length
-      ? supabaseAdmin.from("liaison_case_stages").select("id, seq, name").in("id", stageIds)
-      : Promise.resolve({ data: [] as any[] }),
-    taskIds.length
-      ? supabaseAdmin.from("liaison_tasks").select("id, task_no").in("id", taskIds)
-      : Promise.resolve({ data: [] as any[] }),
-  ]);
-
-  const origins = await loadTaskOrigins(taskIds, new Map(rows.filter((r) => r.task_id).map((r) => [String(r.task_id), r.stage_id ? String(r.stage_id) : null])));
-  const userMap = new Map(scopedUsers.map((u) => [String(u.id), String(u.full_name || "Officer")]));
-  const projMap = new Map((pRes.data || []).map((p: any) => [String(p.id), String(p.name || "—")]));
-  const subProjMap = new Map((spRes.data || []).map((s: any) => [String(s.id), String(s.name)]));
-  const caseMap = new Map((cRes.data || []).map((c: any) => [String(c.id), String(c.case_no)]));
-  const stageMap = new Map((sgRes.data || []).map((g: any) => [String(g.id), { seq: g.seq, name: g.name }]));
-  const taskNoMap = new Map((tRes.data || []).map((t: any) => [String(t.id), Number(t.task_no)]));
-
-  const logs = rows.map((r: any) => {
-    const sg = r.stage_id ? stageMap.get(String(r.stage_id)) : undefined;
-    return {
-      id: String(r.id),
-      origin: r.task_id ? origins.get(String(r.task_id)) || "task" : "none",
-      log_date: String(r.log_date),
-      user_id: String(r.user_id),
-      user_name: userMap.get(String(r.user_id)) || "Officer",
-      project_id: String(r.project_id),
-      project_name: projMap.get(String(r.project_id)) || "—",
-      sub_project_name: r.sub_project_id ? subProjMap.get(String(r.sub_project_id)) || null : null,
-      case_id: r.case_id ? String(r.case_id) : null,
-      case_no: r.case_id ? caseMap.get(String(r.case_id)) || null : null,
-      stage_seq: sg?.seq !== undefined ? Number(sg.seq) : null,
-      stage_name: sg?.name ? String(sg.name) : null,
-      task_id: r.task_id ? String(r.task_id) : null,
-      task_no: r.task_id ? taskNoMap.get(String(r.task_id)) ?? null : null,
-      activity_title: String(r.activity_title || "Untitled activity"),
-      activity_type: String(r.activity_type || "Other"),
-      status: String(r.status || "Open"),
-      notes: r.notes ? String(r.notes) : null,
-      first_half_log: r.first_half_log ? String(r.first_half_log) : null,
-      second_half_log: r.second_half_log ? String(r.second_half_log) : null,
-    };
-  });
-
-  return ok({ range: validRange, month, fromDate, toDate, days, logs });
 }
 
 /* ------------------------------------------------------------------ */
@@ -4460,7 +3892,6 @@ export async function updateDailyActivityStructured(
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
-  revalidatePath("/liaison/performance");
   revalidatePath("/liaison/reports");
   return ok({ id: rowId, status_notes: sync.notes });
 }
@@ -4651,7 +4082,6 @@ export async function saveMultiLineActivities(input: {
   revalidatePath("/liaison/daily-tracker");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/timeline");
-  revalidatePath("/liaison/performance");
   revalidatePath("/liaison/reports");
   return ok({ saved: rowsToInsert.length, status_notes: sync.notes });
 }
@@ -4685,7 +4115,7 @@ export async function getOpenActivitiesForQuickUpdate(): Promise<Result<OpenActi
   if (ctx.projectIds) {
     q = q.in("project_id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
   }
-  if (!hasPerm(ctx, "LIAISON_MANAGE") && !hasPerm(ctx, "LIAISON_PERFORMANCE_VIEW")) {
+  if (!hasPerm(ctx, "LIAISON_MANAGE") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE")) {
     q = q.eq("user_id", ctx.userId);
   }
 
@@ -4840,7 +4270,6 @@ export async function saveQuickActivityBatchUpdates(
   const sync = await syncActivityStatuses(statusChanges);
 
   revalidatePath("/liaison/daily-tracker");
-  revalidatePath("/liaison/performance");
   revalidatePath("/liaison/milestones");
   revalidatePath("/liaison/reports");
   return ok({ saved, failed, status_notes: sync.notes });

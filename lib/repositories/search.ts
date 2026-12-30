@@ -110,7 +110,6 @@ const MODULE_PAGES: Record<string, ModulePageDef[]> = {
     { id: "pg-lia-home", title: "Liaison tracker home", code: "PAGE", url: "/liaison", keywords: "liaison dashboard tracker overview", permission: "LIAISON_DASHBOARD_VIEW" },
     { id: "pg-lia-mil", title: "Liaison milestones & cases", code: "PAGE", url: "/liaison/milestones", keywords: "milestones cases stages routes", permission: "LIAISON_MILESTONE_VIEW" },
     { id: "pg-lia-dt", title: "Daily tracker", code: "PAGE", url: "/liaison/daily-tracker", keywords: "daily tracker half day work logs", permission: "LIAISON_DAILY_TRACKER_VIEW" },
-    { id: "pg-lia-perf", title: "User performance & timeline", code: "PAGE", url: "/liaison/performance", keywords: "performance timeline scorecard officer", permission: "LIAISON_PERFORMANCE_VIEW" },
     { id: "pg-lia-org", title: "Org structure", code: "PAGE", url: "/liaison/org-structure", keywords: "org structure chart reporting manager team who reports to", permission: "LIAISON_ORG_VIEW" },
     { id: "pg-lia-app", title: "Liaison approvals", code: "PAGE", url: "/liaison/approvals", keywords: "approvals extensions", permission: "LIAISON_APPROVALS_VIEW" },
     { id: "pg-lia-rep", title: "Liaison reports", code: "PAGE", url: "/liaison/reports", keywords: "reports summary export", permission: "LIAISON_REPORT_VIEW" },
@@ -337,7 +336,6 @@ async function searchLiaison(userId: string, superUser: boolean, ilikeTerm: stri
     superUser || canLiaison(userId, "LIAISON_DAILY_TRACKER_VIEW"),
     superUser ||
       canLiaison(userId, "LIAISON_DAILY_TRACKER_APPROVE") ||
-      canLiaison(userId, "LIAISON_PERFORMANCE_VIEW") ||
       canLiaison(userId, "LIAISON_MANAGE"),
   ]);
   if (!canView) return [];

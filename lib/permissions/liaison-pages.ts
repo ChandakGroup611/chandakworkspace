@@ -10,7 +10,6 @@ export const LIAISON_PAGES: { href: string; permission: LiaisonPermission }[] = 
   { href: "/liaison/approvals", permission: "LIAISON_APPROVALS_VIEW" },
   { href: "/liaison/timeline", permission: "LIAISON_TIMELINE_VIEW" },
   { href: "/liaison/pre-defined-templates", permission: "LIAISON_PACK_VIEW" },
-  { href: "/liaison/performance", permission: "LIAISON_PERFORMANCE_VIEW" },
   { href: "/liaison/org-structure", permission: "LIAISON_ORG_VIEW" },
   { href: "/liaison/reports", permission: "LIAISON_REPORT_VIEW" },
   { href: "/liaison/masters", permission: "LIAISON_MASTERS_VIEW" },

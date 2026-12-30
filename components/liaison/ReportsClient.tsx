@@ -1100,7 +1100,7 @@ export function ReportsClient({
         </div>
       </div>
 
-      {/* Filters bar (matches Performance > Daily Timeline > By Activity) */}
+      {/* Filters bar */}
       <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-xs">
         {tab === "daily" && (
           <div className="flex flex-wrap items-center justify-between gap-2">
