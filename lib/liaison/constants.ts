@@ -232,7 +232,7 @@ export type BinKind =
 
 export const BIN_LABEL: Record<BinKind, string> = {
   cases: "Milestone",
-  tasks: "Task",
+  tasks: "Earlier work",
   letters: "Letter",
   documents: "Document",
   payments: "Payment",

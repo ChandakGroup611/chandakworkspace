@@ -13,7 +13,7 @@ import { fmtDate, fmtDateTime } from "./bits";
 const TYPE_LABEL: Record<string, string> = {
   DUE_DATE_EXTENSION: "Due date extension",
   DAILY_SIGNOFF: "Daily work sign-off",
-  TASK_COMPLETION: "Task completion",
+  TASK_COMPLETION: "Work completion",
 };
 
 export function ApprovalsExportButton({
@@ -58,7 +58,7 @@ export function ApprovalsExportButton({
             { header: "Type", key: "type", width: 22 },
             { header: "Status", key: "status", width: 12 },
             { header: "Project", key: "project", width: 20 },
-            { header: "Milestone / Task", key: "ref", width: 26 },
+            { header: "Milestone", key: "ref", width: 26 },
             { header: "Requester", key: "requester", width: 20 },
             { header: "Title", key: "title", width: 32 },
             { header: "Reason", key: "reason", width: 32 },

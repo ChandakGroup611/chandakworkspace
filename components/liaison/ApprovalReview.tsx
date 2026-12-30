@@ -86,7 +86,7 @@ export function ApprovalReview({ items, selected }: { items: ReviewItem[]; selec
         >
           <option value="all">All types ({items.length})</option>
           <option value="stage">Stage approvals ({items.filter((i) => i.kind === "stage").length})</option>
-          <option value="task">Task sign-offs ({items.filter((i) => i.kind === "task").length})</option>
+          {items.some((i) => i.kind === "task") && <option value="task">Work sign-offs ({items.filter((i) => i.kind === "task").length})</option>}
         </select>
         <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[13px] font-medium text-foreground">
           <input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} className="h-4 w-4 accent-primary" />
@@ -185,7 +185,7 @@ function ReviewBody({ item, onDone }: { item: ReviewItem; onDone: () => void }) 
     if (approve) {
       const ok = await confirmAction({
         title: `Approve ${item.kind === "stage" ? "stage" : "task"} ${item.code}?`,
-        description: item.kind === "stage" ? "Approving creates the task for the stage owner." : "Approving lets the owner mark this task done.",
+        description: item.kind === "stage" ? "Approving lets the stage start." : "Approving lets the owner mark this task done.",
         confirmLabel: "Approve",
       });
       if (!ok) return;
@@ -194,7 +194,7 @@ function ReviewBody({ item, onDone }: { item: ReviewItem; onDone: () => void }) 
       if (item.kind === "stage") {
         const r = await decideLiaisonStagePlan(item.id, approve, note || undefined);
         if (!r.success) return void toast.error(r.error);
-        toast.success(approve ? (r.data.task_no ? `Approved. Task T-${r.data.task_no} is made.` : "Approved") : "Sent back");
+        toast.success(approve ? "Approved" : "Sent back");
       } else {
         const r = await decideLiaisonTaskApproval(item.id, approve ? "Approved" : "Rejected", note || undefined);
         if (!r.success) return void toast.error(r.error);
@@ -344,7 +344,7 @@ function stageView(s: StageReview): View {
       ["Stage owner", s.owner_name],
       ["Planned", s.planned_start || s.planned_end ? `${fmtDate(s.planned_start)} to ${fmtDate(s.planned_end)}` : null],
       ["Authority", s.authority_name || s.responsible_party],
-      ["After approval", s.task_type ? `A ${s.task_type.toLowerCase()} task is made` : "Its task is made"],
+      ["After approval", "The stage can start"],
     ],
     noteTitle: "Remarks",
     note: s.remarks,

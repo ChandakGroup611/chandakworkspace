@@ -48,7 +48,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
     authorities: lookups.success ? lookups.data.authorities.map((a) => ({ id: a.id, label: a.name })) : [],
     contacts: lookups.success ? lookups.data.contacts.map((x) => ({ id: x.id, label: x.designation ? `${x.name} (${x.designation})` : x.name })) : [],
     people: lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [],
-    tasks: d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })),
+    tasks: LIAISON_TASKS_ENABLED ? d.tasks.map((t) => ({ id: t.id, label: `T-${t.task_no} · ${t.title}` })) : [],
   };
 
   // Step tracker: when each waiting step went to its authority (latest audit entry per stage).
@@ -108,17 +108,6 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
       dependsOnIds: s.depends_on_stage_ids || [],
       remarks: s.remarks || null,
       checks: checksFor(s.id),
-      tasks: d.tasks
-        .filter((task) => task.stage_id === s.id)
-        .map((task) => ({
-          id: task.id,
-          taskNo: task.task_no,
-          title: task.title,
-          status: task.status,
-          ownerName: task.owner_name || null,
-          dueDate: task.due_date ? fmtDate(task.due_date) : null,
-        })),
-      taskHref: s.task_id ? `/liaison/tasks/${s.task_id}` : null,
       reviewHref: s.plan_status === "Pending" && d.can_stage_approve && s.approver_id === d.me ? `/liaison/approvals?review=stage:${s.id}` : null,
     };
   }
@@ -163,7 +152,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 )}
                 {d.can_edit_case && lookups.success && <CaseEditButton detail={d} lookups={lookups.data} />}
                 {d.can_edit_case && d.has_template && !isClosedCaseStatus(c.status) && <ReplanButton id={c.id} />}
-                {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} tasks={d.tasks} data={regs.data} lk={lk} />}
+                {d.can_export && regs.success && <ExportCaseButton caseNo={c.case_no} stages={d.stages} data={regs.data} lk={lk} />}
                 {d.can_delete_case && <DeleteMilestoneButton caseId={c.id} caseNo={c.case_no} title={c.title} />}
               </MoreMenu>
             )}

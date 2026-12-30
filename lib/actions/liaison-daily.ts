@@ -370,7 +370,7 @@ export async function archiveLiaisonStatusMaster(id: string): Promise<Result<{ i
     .select("id", { count: "exact", head: true })
     .eq("status_id", id)
     .eq("is_deleted", false);
-  if ((count || 0) > 0) return fail(`This status is used by ${count} active task(s).`);
+  if ((count || 0) > 0) return fail(`This status is used by ${count} active item(s).`);
 
   const { error } = await supabaseAdmin
     .from("liaison_task_statuses")
@@ -482,7 +482,7 @@ export async function archiveLiaisonPriorityMaster(id: string): Promise<Result<{
     .select("id", { count: "exact", head: true })
     .eq("priority_id", id)
     .eq("is_deleted", false);
-  if ((count || 0) > 0) return fail(`This priority is used by ${count} active task(s).`);
+  if ((count || 0) > 0) return fail(`This priority is used by ${count} active item(s).`);
 
   const { error } = await supabaseAdmin
     .from("liaison_task_priorities")
@@ -1260,7 +1260,7 @@ export async function updateDailyTrackerStatus(
       .eq("id", targetTaskId)
       .eq("is_deleted", false)
       .maybeSingle();
-    if (!task || !inScope(ctx, String(task.project_id))) return fail("Task not found.");
+    if (!task || !inScope(ctx, String(task.project_id))) return fail("Activity not found.");
 
     const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
     const isOwner = task.owner_id === ctx.userId || task.created_by === ctx.userId || ((task.co_owner_ids as string[]) || []).includes(ctx.userId);
@@ -1396,7 +1396,7 @@ export async function listDailyTaskSubtasks(parentTaskId: string): Promise<Resul
     .eq("id", parentTaskId)
     .eq("is_deleted", false)
     .maybeSingle();
-  if (!parent || !inScope(ctx, String(parent.project_id))) return fail("Parent task not found.");
+  if (!parent || !inScope(ctx, String(parent.project_id))) return fail("Parent activity not found.");
 
   const { data, error } = await supabaseAdmin
     .from("liaison_tasks")
@@ -1433,11 +1433,11 @@ export async function addDailyTaskSubtask(
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE")) {
-    return fail("Your role cannot add sub-tasks.");
+    return fail("Your role cannot add sub-activities.");
   }
 
   const cleanTitle = String(title || "").trim();
-  if (!cleanTitle) return fail("Enter sub-task title.");
+  if (!cleanTitle) return fail("Enter sub-activity title.");
 
   const { data: parent } = await supabaseAdmin
     .from("liaison_tasks")
@@ -1445,7 +1445,7 @@ export async function addDailyTaskSubtask(
     .eq("id", parentTaskId)
     .eq("is_deleted", false)
     .maybeSingle();
-  if (!parent || !inScope(ctx, String(parent.project_id))) return fail("Parent task not found.");
+  if (!parent || !inScope(ctx, String(parent.project_id))) return fail("Parent activity not found.");
 
   const allowed = new Set(
     (await getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, entityScope: { projectId: String(parent.project_id) } })).map((u) => u.id)
@@ -1503,7 +1503,7 @@ export async function toggleDailyTaskSubtask(subtaskId: string): Promise<Result<
     .eq("id", subtaskId)
     .eq("is_deleted", false)
     .maybeSingle();
-  if (!st || !inScope(ctx, String(st.project_id))) return fail("Sub-task not found.");
+  if (!st || !inScope(ctx, String(st.project_id))) return fail("Sub-activity not found.");
 
   const nextDone = st.status !== "Done";
   const nextStatus = nextDone ? "Done" : "Open";
@@ -1559,7 +1559,7 @@ export async function getLiaisonTaskForExtension(taskId: string): Promise<
     .eq("is_deleted", false)
     .maybeSingle();
   if (error) return fail(error.message);
-  if (!t || !inScope(ctx, String(t.project_id))) return fail("Task not found.");
+  if (!t || !inScope(ctx, String(t.project_id))) return fail("Activity not found.");
 
   const [{ steps }, { data: pendingReq }] = await Promise.all([
     resolveWorkflowAndSteps("DUE_DATE_EXTENSION", String(t.project_id)),
@@ -1613,8 +1613,8 @@ export async function requestLiaisonDateExtension(input: {
     .eq("id", input.taskId)
     .eq("is_deleted", false)
     .maybeSingle();
-  if (!task || !inScope(ctx, String(task.project_id))) return fail("Task not found.");
-  if (task.status === "Done") return fail("Cannot extend due date on a finished task.");
+  if (!task || !inScope(ctx, String(task.project_id))) return fail("Activity not found.");
+  if (task.status === "Done") return fail("Cannot extend due date on finished work.");
 
   const canAny = hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE");
   const isOwner = task.owner_id === ctx.userId || task.created_by === ctx.userId || ((task.co_owner_ids as string[]) || []).includes(ctx.userId);
@@ -1714,7 +1714,7 @@ export async function requestLiaisonDateExtension(input: {
     .eq("request_type", "DUE_DATE_EXTENSION")
     .eq("status", "Pending")
     .maybeSingle();
-  if (existingPending) return fail("A due date extension request is already pending approval for this task.");
+  if (existingPending) return fail("A due date extension request is already pending approval for this activity.");
 
   const steps = await assignStepApprovers(levelSteps, String(task.project_id), ctx.userId, "DUE_DATE_EXTENSION");
   const firstApprover = steps[0].approver_id;
@@ -2797,7 +2797,7 @@ export async function quickLogOpenTasksBatch(
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") && !hasPerm(ctx, "LIAISON_TASK_CREATE") && !hasPerm(ctx, "LIAISON_DAILY_TRACKER_EDIT")) {
     return fail("Your role cannot log daily activities.");
   }
-  if (!Array.isArray(items) || !items.length) return fail("Select at least one open task.");
+  if (!Array.isArray(items) || !items.length) return fail("Select at least one open activity.");
 
   // Work is always logged on today (India), the same lock as Log activity: no back-dated logs.
   void targetDate;
@@ -3248,7 +3248,7 @@ export async function updateDailyActivity(
 export async function deleteDailyActivity(rowId: string): Promise<Result<{ id: string }>> {
   const ctx = await loadDailyCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (rowId.startsWith("task:")) return fail("Open the task record to delete a milestone/project task.");
+  if (rowId.startsWith("task:")) return fail("This entry comes from a milestone or project, so it cannot be deleted here.");
 
   const { data: log } = await supabaseAdmin
     .from("liaison_daily_work_logs")
@@ -3379,7 +3379,7 @@ export async function saveQuickTwoModeActivity(input: {
       .eq("id", input.task_id)
       .eq("is_deleted", false)
       .maybeSingle();
-    if (!task) return fail("Linked task not found.");
+    if (!task) return fail("Linked activity not found.");
     if (!inScope(ctx, String(task.project_id))) return fail("You do not have access to this project.");
 
     const { data: inserted, error: insErr } = await supabaseAdmin

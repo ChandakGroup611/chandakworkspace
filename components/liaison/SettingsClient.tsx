@@ -20,6 +20,7 @@ import {
   type LiaisonSettings,
   type WorkflowApproverType,
   type WorkflowTriggerType,
+  LIAISON_TASKS_ENABLED,
 } from "@/lib/liaison/constants";
 import { Card, Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
 
@@ -56,7 +57,7 @@ type SettingsSection = "approvals" | "workload" | "calendar" | "alerts" | "acces
 const TRIGGER_LABELS: Record<WorkflowTriggerType, string> = {
   DUE_DATE_EXTENSION: "Due date extension",
   DAILY_SIGNOFF: "Daily work sign-off",
-  TASK_COMPLETION: "Task completion",
+  TASK_COMPLETION: "Work completion",
 };
 
 const APPROVER_LABELS: Record<WorkflowApproverType, string> = {
@@ -207,7 +208,7 @@ export function SettingsClient({
     if (v === settings.approval_mandatory) return;
     const ok = await confirmAction(
       v
-        ? { title: "Make approval mandatory?", description: "Every milestone stage will need approval before it can be marked done. Open tasks without a reviewer will need one before they can be approved.", confirmLabel: "Make mandatory" }
+        ? { title: "Make approval mandatory?", description: "Every milestone stage will need approval before it can be marked done.", confirmLabel: "Make mandatory" }
         : { title: "Make approval optional?", description: "Only stages marked “needs approval” will need it. Approvals already given stay.", confirmLabel: "Make optional" },
     );
     if (ok) save({ approval_mandatory: v }, v ? "Approval is now mandatory" : "Approval is now optional");
@@ -629,7 +630,7 @@ export function SettingsClient({
                   value={wfForm.trigger_type}
                   onChange={(e) => setWfForm((p) => ({ ...p, trigger_type: e.target.value as WorkflowTriggerType }))}
                 >
-                  {(Object.keys(TRIGGER_LABELS) as WorkflowTriggerType[]).map((t) => (
+                  {(Object.keys(TRIGGER_LABELS) as WorkflowTriggerType[]).filter((t) => LIAISON_TASKS_ENABLED || t !== "TASK_COMPLETION" || wfForm.trigger_type === t).map((t) => (
                     <option key={t} value={t}>{TRIGGER_LABELS[t]}</option>
                   ))}
                 </select>

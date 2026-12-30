@@ -3,10 +3,11 @@ import React from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { Card, DueChip, StatusBadge, fmtDate } from "@/components/liaison/bits";
+import { Card, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { Avatar, RecordHero } from "@/components/liaison/RecordHero";
 import { BackButton } from "@/components/liaison/BackButton";
 import { getLiaisonProject } from "@/lib/actions/liaison";
+import { isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
 import { todayIST } from "@/lib/utils/date-utils";
 import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
@@ -37,11 +38,10 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
       </div>
     );
   }
-  const { project: p, subProjects, cases, tasks, can_add_task, can_add_case } = res.data;
+  const { project: p, subProjects, cases, can_add_case } = res.data;
   const today = todayIST();
-  const open = tasks.filter((t) => t.status !== "Done");
-  const overdue = open.filter((t) => t.due_date && t.due_date < today);
   const activeCases = cases.filter((c) => !isClosedCaseStatus(c.status));
+  const overdue = activeCases.filter((c) => isMilestoneBehindPlan(c, today));
 
   return (
     <div className="space-y-4 pb-6">
@@ -56,7 +56,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
         facts={[
           ["Project head", p.head_name ? <span key="h" className="inline-flex items-center gap-1.5"><Avatar name={p.head_name} size={20} />{p.head_name}</span> : "—"],
           ["Active milestones", String(activeCases.length)],
-          ["Overdue", <span key="o" className={overdue.length ? "text-danger-text" : undefined}>{overdue.length}</span>],
+          ["Behind plan", <span key="o" className={overdue.length ? "text-danger-text" : undefined}>{overdue.length}</span>],
           ["Target", fmtDate(p.target_date)],
         ]}
       >
@@ -93,12 +93,12 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
                           {c.case_no}
                           <StatusBadge status={c.status} />
                         </span>
-                        <span className="text-[14px] font-semibold text-heading">{c.title}</span>
+                        <span className={`text-[14px] font-semibold ${isClosedCaseStatus(c.status) ? "text-muted line-through" : "text-heading"}`}>{c.title}</span>
                         <span className="h-1.5 overflow-hidden rounded-full bg-sunken">
                           <span className={`block h-full ${c.overdue_stages ? "bg-danger" : "bg-success"}`} style={{ width: `${pct}%` }} />
                         </span>
                         <span className="text-[12.5px] text-subtle">
-                          {c.current_stage ? `Now: ${c.current_stage}` : "All stages done"} · {c.open_tasks} open
+                          {c.current_stage ? `Now: ${c.current_stage}` : "All stages done"} · {c.stages_done} of {c.stages_total} stages done
                         </span>
                       </Link>
                     </li>
@@ -107,29 +107,6 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
               </ul>
             ) : (
               <EmptyState compact title="No milestones in this project" description="Create a milestone to plan approvals stage by stage." />
-            )}
-          </Card>
-
-          <Card title={`Open tasks (${open.length})`} action={<Link href={`/liaison/tasks?project=${p.id}`} className="text-[13px] font-medium text-primary hover:underline">All tasks</Link>}>
-            {open.length ? (
-              <ul className="-mx-1 divide-y divide-border">
-                {open.slice(0, 25).map((t) => (
-                  <li key={t.id}>
-                    <Link href={`/liaison/tasks/${t.id}`} className="flex flex-col gap-1 rounded-md px-1 py-2.5 hover:bg-surface-hover sm:flex-row sm:items-center sm:justify-between">
-                      <span className="min-w-0">
-                        <span className="block truncate text-[13.5px] font-medium text-foreground">{t.title}</span>
-                        <span className="text-[12px] text-muted">T-{t.task_no}{t.case_no ? ` · ${t.case_no}` : ""} · {t.owner_name}</span>
-                      </span>
-                      <span className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                        <StatusBadge status={t.status} />
-                        <DueChip due={t.due_date} done={false} />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState compact title="Nothing open" description="Every task in this project is done." />
             )}
           </Card>
         </div>
@@ -144,7 +121,6 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
                       <span className="block truncate text-[13.5px] font-medium text-foreground">{s.name}</span>
                       <span className="text-[12px] text-muted">Target {fmtDate(s.target_date)}</span>
                     </span>
-                    <span className="shrink-0 text-[12.5px] text-subtle">{s.open_tasks} open</span>
                   </li>
                 ))}
               </ul>

@@ -1,4 +1,5 @@
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
+import type { StepKind } from "@/lib/liaison/tracker";
 
 /*
  * One colour per status across Liaison: timeline bars and status badges.
@@ -101,6 +102,17 @@ export const statusFill = (status: string) => statusVar(status, "");
 /** Badge look (soft fill, border, text) for a status, as inline style. */
 export function statusBadgeStyle(status: string): { color: string; backgroundColor: string; borderColor: string } {
   return { color: statusVar(status, "-text"), backgroundColor: statusVar(status, "-soft"), borderColor: statusVar(status, "-border") };
+}
+
+/**
+ * Colours of one stage on the milestone page and in the Milestones list: its own status from the
+ * status master. Late work keeps that colour and gets a red outline, as on the Timeline. "Needs
+ * approval" is not a status, so it has its own look.
+ */
+export function stageStepColors(kind: StepKind, status: string): { fill: string; badge: { color: string; backgroundColor: string; borderColor: string } } {
+  if (kind === "approval") return { fill: "var(--info)", badge: { color: "var(--info-text)", backgroundColor: "var(--info-soft)", borderColor: "var(--info-border)" } };
+  const badge = statusBadgeStyle(status);
+  return { fill: statusFill(status), badge: kind === "late" ? { ...badge, borderColor: "var(--status-behind)" } : badge };
 }
 
 /** Priority badge look: High red, Medium orange, Low teal, the same in every theme. */

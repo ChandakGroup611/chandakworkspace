@@ -167,13 +167,13 @@ function Toggle({ checked, onChange, label, hint, disabled }: { checked: boolean
 /** What happens to a stage when the milestone is saved, in plain words. */
 function stageOutcome(x: StageDraft, approverName: string | undefined): { text: string; tone: "success" | "warning" | "danger" | "info" | "neutral" } {
   if (x.locked) return { text: `Stage ${s(x.status).toLowerCase()}`, tone: "neutral" };
-  if (x.task) return { text: `Task T-${x.task.task_no}`, tone: "info" };
+  if (x.task) return { text: "Saved", tone: "info" };
   if (x.needs_approval) {
     if (x.plan_status === "Pending") return { text: `Waiting for ${approverName || "approval"}`, tone: "warning" };
     if (x.plan_status === "Rejected") return { text: "Sent back", tone: "danger" };
     return { text: "Goes for approval", tone: "warning" };
   }
-  return { text: "Task made on save", tone: "success" };
+  return { text: "Starts on save", tone: "success" };
 }
 
 /** Create or change a milestone: its details, then its stages, each with who does it, dates, documents and approval. */
@@ -650,7 +650,6 @@ export function MilestoneEditorPage({
     if (uploaded) toast.success(`${uploaded} file${uploaded === 1 ? "" : "s"} uploaded`);
     if (failed.length) toast.error(`Not uploaded: ${failed.join(", ")}. Add them from the milestone's Documents list.`);
     const bits = [
-      res.data.tasks_made ? `${res.data.tasks_made} task${res.data.tasks_made === 1 ? "" : "s"} made` : "",
       res.data.sent_for_approval ? `${res.data.sent_for_approval} sent for approval` : "",
       res.data.pending_boundary_requests ? `${res.data.pending_boundary_requests} boundary extension${res.data.pending_boundary_requests === 1 ? "" : "s"} awaiting approval` : "",
       dates?.outcome === "sent" ? `New dates sent for approval (${dates.requestNo})` : "",
@@ -1249,7 +1248,7 @@ export function MilestoneEditorPage({
           <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
             <div className="mb-3">
               <h2 className="text-[15px] font-semibold text-heading">Stages</h2>
-              <p className="text-[12.5px] text-muted">Each stage becomes a task for the person doing it. A stage that needs approval goes to the approver first, and its task is made once approved.</p>
+              <p className="text-[12.5px] text-muted">Each stage is done by the person you choose. A stage that needs approval goes to the approver first, and can start once approved.</p>
               {milestoneMoved && (
                 <p className="mt-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-[12.5px] text-foreground">
                   Stage dates below are the saved ones. Open stages move with the milestone&apos;s new dates.
@@ -1409,21 +1408,12 @@ export function MilestoneEditorPage({
                     {isOpen && !x.locked && (
                       <div className="space-y-4 border-t border-border px-3 py-4 sm:px-4">
                         {x.plan_status === "Rejected" && x.plan_note && <InlineAlert tone="danger">Sent back: {x.plan_note}. Saving sends it for approval again.</InlineAlert>}
-                        {x.task && (
-                          <p className="text-[12.5px] text-muted">
-                            Its task is{" "}
-                            <Link href={`/liaison/tasks/${x.task.id}`} className="font-medium text-primary hover:underline">
-                              T-{x.task.task_no}
-                            </Link>{" "}
-                            ({x.task.status.toLowerCase()}). Changes here are passed on to the task.
-                          </p>
-                        )}
                         <div className="grid gap-4 sm:grid-cols-2">
                           <Field label="Stage name" required className="sm:col-span-2">
                             <input className={bad(!x.name.trim())} aria-invalid={tried && !x.name.trim()} value={x.name} onChange={(e) => setStage(x.key, { name: e.target.value })} placeholder="Submit NOC application to BMC" autoFocus={!x.name} />
                           </Field>
                           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
-                            <Field label="Who does it" required hint="Their task is made from this stage.">
+                            <Field label="Who does it" required>
                               <select className={bad(!x.owner_id)} aria-invalid={tried && !x.owner_id} value={x.owner_id} onChange={(e) => setStage(x.key, { owner_id: e.target.value })}>
                                 <option value="">Choose a person</option>
                                 {people.map((p) => (
@@ -1433,7 +1423,7 @@ export function MilestoneEditorPage({
                                 ))}
                               </select>
                             </Field>
-                            <Field label="Task type">
+                            <Field label="Work type">
                               <select className={fieldClass} value={x.task_type} onChange={(e) => setStage(x.key, { task_type: e.target.value })}>
                                 {TASK_TYPES.map((t) => (
                                   <option key={t}>{t}</option>
@@ -1598,7 +1588,7 @@ export function MilestoneEditorPage({
 
                         <fieldset className="space-y-2">
                           <legend className="text-[12px] font-medium text-subtle">Documents for this stage</legend>
-                          <p className="text-[12px] text-muted">Add each paper by name, then attach its file if you have it. They go on the milestone's document list and on the task's checklist.</p>
+                          <p className="text-[12px] text-muted">Add each paper by name, then attach its file if you have it. They go on the milestone's document list.</p>
                           {x.documents.length > 0 && (
                             <ul className="space-y-1.5">
                               {x.documents.map((doc) => {
@@ -1694,7 +1684,7 @@ export function MilestoneEditorPage({
 
                         <div className="grid gap-2 sm:grid-cols-2">
                           <Toggle checked={x.is_milestone} onChange={(v) => setStage(x.key, { is_milestone: v })} label="Key milestone" hint="A moment management follows on the dashboard." />
-                          <Toggle checked={x.needs_approval} onChange={(v) => setStage(x.key, { needs_approval: v })} label="Needs approval" hint="The approver approves before the task is made, and signs it off when done." />
+                          <Toggle checked={x.needs_approval} onChange={(v) => setStage(x.key, { needs_approval: v })} label="Needs approval" hint="The approver approves before the stage starts, and signs it off when done." />
                         </div>
                         {x.needs_approval && (
                           <Field label="Whose approval" required hint="Their role needs “Approve milestone stages”.">

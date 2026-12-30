@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { LIAISON_TASKS_ENABLED } from "@/lib/liaison/constants";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { Eye, Link2Off, Mail, Pause, Pencil, Play, Plus, Send, Trash2, X } from "lucide-react";
@@ -88,7 +89,7 @@ function whatText(s: ScheduleInput): string {
     s.sections.extensions && "extensions & approvals",
     s.sections.summary && "milestones",
     s.sections.stages && "stages",
-    s.sections.tasks && "tasks",
+    LIAISON_TASKS_ENABLED && s.sections.tasks && "tasks",
     s.sections.attach_excel && "Excel (.xlsx)",
   ].filter(Boolean);
   return parts.join(", ").replace(/^./, (c) => c.toUpperCase());
@@ -304,10 +305,10 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
           <Check label="Pending extensions &amp; approvals" checked={Boolean(f.sections.extensions)} onChange={(extensions) => set({ sections: { ...f.sections, extensions } })} />
           <Check label="Milestones with status and dates" checked={f.sections.summary} onChange={(summary) => set({ sections: { ...f.sections, summary } })} />
           <Check label="Stages of each milestone" checked={f.sections.stages} onChange={(stages) => set({ sections: { ...f.sections, stages } })} />
-          <Check label="Tasks" checked={f.sections.tasks} onChange={(tasks) => set({ sections: { ...f.sections, tasks } })} />
+          {LIAISON_TASKS_ENABLED && <Check label="Tasks" checked={f.sections.tasks} onChange={(tasks) => set({ sections: { ...f.sections, tasks } })} />}
           <Check label="Attach detailed Excel (.xlsx)" checked={Boolean(f.sections.attach_excel)} onChange={(attach_excel) => set({ sections: { ...f.sections, attach_excel } })} />
         </div>
-        {f.sections.tasks && (
+        {LIAISON_TASKS_ENABLED && f.sections.tasks && (
           <div className="flex flex-wrap gap-x-6 border-l-2 border-border pl-3">
             <Check label="Overdue" checked={f.tasks.overdue} onChange={(overdue) => set({ tasks: { ...f.tasks, overdue } })} />
             <Check label="Due in the next 7 days" checked={f.tasks.due_soon} onChange={(due_soon) => set({ tasks: { ...f.tasks, due_soon } })} />
@@ -373,7 +374,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted">Milestones, stages and tasks sent by email on a schedule, to the people you pick in To and CC.</p>
+        <p className="text-[13px] text-muted">Milestones, stages and activities sent by email on a schedule, to the people you pick in To and CC.</p>
         <AppButton onClick={() => setEditing(blank())} leftIcon={<Plus className="h-4 w-4" />}>New schedule</AppButton>
       </div>
 
@@ -382,7 +383,7 @@ export function ReportSchedulesClient({ schedules, me, lookups }: { schedules: S
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <Mail className="h-8 w-8 text-muted" />
             <p className="text-[14px] font-medium text-foreground">No email reports yet</p>
-            <p className="max-w-md text-[13px] text-muted">Set up a report of milestones, stages and tasks, pick who gets it in To and CC, and it goes out on its own at the time you pick.</p>
+            <p className="max-w-md text-[13px] text-muted">Set up a report of milestones, stages and activities, pick who gets it in To and CC, and it goes out on its own at the time you pick.</p>
           </div>
         </div>
       )}

@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState, useTransition } from "reac
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Activity, ArrowDown, ArrowUp, Check, CheckSquare, ChevronRight, Columns3, Copy, Diamond, Download, GripVertical, Layers, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Activity, ArrowDown, ArrowUp, CheckSquare, ChevronRight, Columns3, Copy, Diamond, Download, GripVertical, Layers, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import type { CaseRow } from "@/lib/liaison/case-rows";
 import { getMilestoneApprovalBadge, getMilestoneExtensionInfo, getMilestoneOverdueDays, getMilestoneWindow } from "@/lib/liaison/milestone-metrics";
 import {
@@ -30,6 +30,7 @@ import { DeleteMilestoneButton } from "./CaseClient";
 import { LiveStagesDrawer, StageCountPill } from "./MilestoneStagesDrawer";
 import { MultiLineActivityModal } from "./MultiLineActivityModal";
 import { PriorityBadge, StatusBadge, fmtDate } from "./bits";
+import { stageStepColors } from "./statusColors";
 
 interface ProjectOption {
   id: string;
@@ -50,26 +51,13 @@ function MiniTrack({ track }: { track: CaseRow["track"] }) {
         <span
           key={`${idx}-${s.name}`}
           title={s.name}
-          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-            s.kind === "done"
-              ? "border-success bg-success text-success-foreground"
-              : s.kind === "skipped"
-                ? "border-border bg-sunken text-muted"
-                : s.kind === "late"
-                  ? "border-danger bg-danger-soft text-danger-text"
-                  : s.kind === "waiting" || s.kind === "approval"
-                    ? "border-warning bg-warning-soft text-warning-text"
-                    : s.kind === "active" || s.current
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-surface text-muted"
-          }`}
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${s.current ? "ring-2 ring-primary/40" : ""}`}
+          style={stageStepColors(s.kind, s.status).badge}
         >
-          {s.kind === "done" ? (
-            <Check className="h-3.5 w-3.5" />
-          ) : s.key ? (
+          {s.key ? (
             <Diamond className="h-3 w-3" />
           ) : (
-            <span className="text-xs font-semibold tabular-nums leading-none">{idx + 1}</span>
+            <span className={`text-xs font-semibold tabular-nums leading-none ${s.kind === "done" || s.kind === "skipped" ? "line-through" : ""}`}>{idx + 1}</span>
           )}
         </span>
       ))}
@@ -506,7 +494,6 @@ export function MilestoneCloneClient({
             { header: "Stages Done", key: "stages_done", width: 12 },
             { header: "Stages Total", key: "stages_total", width: 12 },
             { header: "Current Step", key: "current_stage", width: 24 },
-            { header: "Open Tasks", key: "open_tasks", width: 12 },
             { header: "Ball Is With", key: "ball", width: 20 },
             { header: "Target / Forecast End", key: "finish", width: 18 },
             { header: "Overdue Days", key: "overdue_days", width: 14 },
@@ -526,7 +513,6 @@ export function MilestoneCloneClient({
               stages_done: c.stages_done,
               stages_total: c.stages_total,
               current_stage: c.current_stage || "",
-              open_tasks: c.open_tasks,
               ball: c.ball || "",
               finish: c.forecast_end || c.end_date || c.target_date || "",
               overdue_days: getMilestoneOverdueDays(c, today),
@@ -772,7 +758,7 @@ export function MilestoneCloneClient({
                     <p className="text-xs font-medium text-muted">
                       {c.case_no} · {c.project_name}
                     </p>
-                    <h3 className="mt-0.5 text-base font-semibold leading-snug text-heading break-words">
+                    <h3 className={`mt-0.5 text-base font-semibold leading-snug break-words ${closed ? "text-muted line-through" : "text-heading"}`}>
                       {c.title}
                     </h3>
                   </Link>
@@ -1046,7 +1032,7 @@ export function MilestoneCloneClient({
                             <td key={col.key} style={{ width: `${col.width}px` }} className="px-3 py-3 align-middle">
                               <Link
                                 href={`/liaison/cases/${c.id}`}
-                                className="block text-[13px] font-semibold leading-snug text-heading hover:text-primary hover:underline break-words"
+                                className={`block text-[13px] font-semibold leading-snug hover:text-primary break-words ${closed ? "text-muted line-through" : "text-heading hover:underline"}`}
                               >
                                 {c.title}
                               </Link>

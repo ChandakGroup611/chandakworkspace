@@ -9,7 +9,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { decideWorkflowApprovalRequest } from "@/lib/actions/liaison-daily";
-import type { LiaisonApprovalRequest, WorkflowTriggerType } from "@/lib/liaison/constants";
+import { LIAISON_TASKS_ENABLED, type LiaisonApprovalRequest, type WorkflowTriggerType } from "@/lib/liaison/constants";
 import { fieldClass, fmtDate, fmtDateTime } from "./bits";
 
 type FilterKind = "pending" | "all" | WorkflowTriggerType;
@@ -17,7 +17,7 @@ type FilterKind = "pending" | "all" | WorkflowTriggerType;
 const TYPE_LABEL: Record<WorkflowTriggerType, string> = {
   DUE_DATE_EXTENSION: "Due date extension",
   DAILY_SIGNOFF: "Daily work sign-off",
-  TASK_COMPLETION: "Task completion",
+  TASK_COMPLETION: "Work completion",
 };
 
 function addCalendarDays(iso: string, days: number): string {
@@ -66,7 +66,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
           req.request_type === "DUE_DATE_EXTENSION"
             ? chosenEnd
               ? `Approving will set the due date to ${fmtDate(chosenEnd)}.`
-              : "Once final workflow step approves, the task due date updates automatically."
+              : "Once final workflow step approves, the due date updates automatically."
             : "Approve the current workflow step.",
         confirmLabel: "Approve",
       });
@@ -91,7 +91,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
     { id: "pending", label: `Pending (${pendingCount})` },
     { id: "DUE_DATE_EXTENSION", label: "Due date extensions" },
     { id: "DAILY_SIGNOFF", label: "Daily sign-off" },
-    { id: "TASK_COMPLETION", label: "Task completion" },
+    ...(LIAISON_TASKS_ENABLED ? [{ id: "TASK_COMPLETION" as const, label: "Work completion" }] : []),
     { id: "all", label: `All (${requests.length})` },
   ];
 

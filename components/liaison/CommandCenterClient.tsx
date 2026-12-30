@@ -99,7 +99,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
             onChange={(e) => updateFilter("project", e.target.value)}
             className="h-[var(--control-h,36px)] rounded-[var(--radius-input)] border border-border bg-surface px-2.5 text-[13px] text-foreground"
           >
-            <option value="">All active projects ({filterOptions.projects.length})</option>
+            <option value="">All open projects ({filterOptions.projects.length})</option>
             {filterOptions.projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}

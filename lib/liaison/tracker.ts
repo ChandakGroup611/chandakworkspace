@@ -29,6 +29,8 @@ export interface TrackerStep {
   seq: number;
   name: string;
   kind: StepKind;
+  /** The stage's own status, as saved from the status master. */
+  status: string;
   /** Short state for the chip, e.g. "With MHADA · 2 days", "Done · on time". */
   state: string;
   isKey: boolean;
@@ -136,7 +138,7 @@ export function buildTracker(stages: TrackerStageInput[], today: string, waiting
     }
     // A waiting or approval step can also be past its plan: say so in the chip.
     if ((kind === "waiting" || kind === "approval") && isCurrent && lateDays > 0) state += ` · ${lateDays}d late`;
-    return { id: s.id, seq: s.seq, name: s.name, kind, state, isKey: s.is_milestone, isCurrent, ball, ballIsAuthority, since, usedDays, planDays, lateDays, waitsOn };
+    return { id: s.id, seq: s.seq, name: s.name, kind, status: savedStatus || "Not Started", state, isKey: s.is_milestone, isCurrent, ball, ballIsAuthority, since, usedDays, planDays, lateDays, waitsOn };
   });
 
   const done = stages.filter(isClosed).length;

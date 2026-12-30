@@ -35,7 +35,7 @@ const STEPS: Step[] = [
       "Choose the projects they work on, or all projects.",
       "Save. The person sees the Liaison Tracker the next time they open the app.",
     ],
-    tip: "Executives add and update their own tasks. Managers also create milestones, approve and delete. Admins also manage masters, settings and the recycle bin.",
+    tip: "Executives log activities and update their own stages. Managers also create milestones, approve and delete. Admins also manage masters, settings and the recycle bin.",
   },
   {
     id: "rules",
@@ -44,7 +44,7 @@ const STEPS: Step[] = [
     who: "Liaison admin",
     links: [{ label: "Open Settings", href: "/liaison/settings" }],
     how: [
-      "Approval mandatory: choose Yes if every task and every stage must be approved before it is done. With Yes, a task needs a reviewer and the owner cannot approve their own task.",
+      "Approval mandatory: choose Yes if every stage must be approved before it is done.",
       "Send alerts by email too: choose Yes to send assignments, approvals and reminders by email as well as in the app.",
       "Working days: tick the weekly off days (Sunday by default).",
       "Holidays: add each holiday with its date. Stage plans skip weekly off days and holidays.",
@@ -69,7 +69,7 @@ const STEPS: Step[] = [
   {
     id: "milestone",
     title: "Create a milestone",
-    purpose: "A milestone is something to achieve, such as the NOC from BMC, planned as stages. Each stage becomes a task, after approval where it needs one.",
+    purpose: "A milestone is something to achieve, such as the NOC from BMC, planned as stages. A stage that needs approval starts once it is approved.",
     who: "Anyone whose role has Create milestones",
     links: [
       { label: "Open Milestones", href: "/liaison/milestones" },
@@ -79,16 +79,16 @@ const STEPS: Step[] = [
     how: [
       "Select Create milestone. On the Milestone tab give it a name, the project, the owner, the start date and the end date it must be achieved by.",
       "Optional: choose a Pre Defined Template to create its milestones and stages in one go. Check every date and owner before you save.",
-      "Add each stage: what it is, who does it, the task type and the due date. Leave the start date blank to start after the stages it waits for.",
+      "Add each stage: what it is, who does it, the work type and the due date. Leave the start date blank to start after the stages it waits for.",
       "Starts after: tick the stages above that must finish first.",
-      "Documents for this stage: add each paper needed and attach its file if you have it (up to 25 MB each). They go on the milestone's document list and on the task's checklist.",
+      "Documents for this stage: add each paper needed and attach its file if you have it (up to 25 MB each). They go on the milestone's document list.",
       "Needs approval: tick it and choose whose approval. The approver's role needs Approve milestone stages.",
-      "Create milestone. Stages without approval get their task at once. The others go to the approver, shown on the Approvals page in the sidebar.",
-      "The approver selects Approve to make the task, or Send back with a reason. Change the stage with Edit milestone and save to send it again.",
-      "Work the task as usual. When it starts, the stage is in progress; when it is done, the stage is done. A stage that needed approval is signed off by its approver on the task.",
-      "Edit milestone lets you change stages and add more. Changes reach the stage's task; moving a saved date needs a reason.",
+      "Create milestone. Stages without approval can start at once. The others go to the approver, shown on the Approvals page in the sidebar.",
+      "The approver selects Approve to let the stage start, or Send back with a reason. Change the stage with Edit milestone and save to send it again.",
+      "Log activities on the stage as the work moves, and set its status there or on the milestone page. A stage that needed approval is signed off by its approver.",
+      "Edit milestone lets you change stages and add more. Moving a saved date needs a reason.",
     ],
-    tip: "On each task, the Milestone card shows the stage, its due date against the first plan, what it waits for and whether it is on track, at risk or late.",
+    tip: "The milestone page shows each stage, its due date, what it waits for and whether it is late.",
   },
   {
     id: "stages",
@@ -130,11 +130,11 @@ const STEPS: Step[] = [
     who: "Reviewer or manager",
     links: [{ label: "Open approvals", href: "/liaison/approvals" }],
     how: [
-      "Tick Needs internal approval on the task and choose a reviewer.",
-      "The reviewer opens the task and selects Approve, or Reject with a reason.",
-      "After a rejection the owner fixes it and selects Send for approval again with what changed.",
-      "Once approved, the owner marks the task done.",
-      "With Approval mandatory set to Yes, every task needs a reviewer and the owner can never approve their own task, whatever their role.",
+      "In Edit milestone, tick Needs approval on the stage and choose whose approval.",
+      "The approver opens Approvals and selects Approve, or Send back with a reason.",
+      "After it is sent back, change the stage in Edit milestone and save to send it again.",
+      "Once approved, the stage can start and later be marked done.",
+      "With Approval mandatory set to Yes, every stage needs approval before it can be marked done.",
     ],
   },
   {
@@ -144,10 +144,9 @@ const STEPS: Step[] = [
     who: "Everyone",
     links: [{ label: "Open Dashboard", href: "/liaison" }],
     how: [
-      "The dashboard shows open, overdue and waiting-on-authority tasks, open milestones and work done this week. Click any number, bar or chart point to open the list behind it, then click a row to open the record.",
-      "The timeline chart shows all milestones side by side, one milestone's stages, or your open tasks. Pick from the list above the chart.",
-      "What needs a look lists overdue replies and urgent tasks. Next 14 days lists what is coming up.",
-      "Reminders arrive in the app (and by email if switched on) on the day you chose for each task.",
+      "The dashboard shows open projects, active milestones, milestones behind plan, pending approvals and daily activity. Click a card to open the list behind it.",
+      "The Timeline shows a project's milestones side by side, or one milestone's stages. Choose the project first.",
+      "Reminders arrive in the app (and by email if switched on) when something of yours is due or late.",
       "Recent activity shows the latest changes across your projects.",
     ],
   },
@@ -161,7 +160,7 @@ const STEPS: Step[] = [
       "Reports has Stage delays, Letters awaiting reply, Payments, Visits and calls, and Risks across the milestones you can see.",
       "Timeline (in the sidebar, and as a tab in Reports) shows every milestone on one chart, from its first planned start to its last end, filled by how many stages are done. Filter by project, or include closed milestones, and pick one to see its stages.",
       "Export to Excel downloads every report in one workbook.",
-      "On a milestone, Export downloads its stages, tasks and registers in one workbook.",
+      "On a milestone, Export downloads its stages and registers in one workbook.",
     ],
   },
   {
@@ -172,7 +171,7 @@ const STEPS: Step[] = [
     links: [{ label: "Open Milestones", href: "/liaison/milestones" }],
     how: [
       "When it is achieved, set the milestone status to Closed and give a reason.",
-      "If stages or tasks are still open you are told how many. They stay as they are.",
+      "If stages are still open you are told how many. They stay as they are.",
       "Use Dropped if it will not go ahead.",
       "The History card on the milestone lists every change with who made it and when.",
     ],
@@ -184,10 +183,10 @@ const STEPS: Step[] = [
     who: "Manager and admin",
     links: [{ label: "Open Recycle bin", href: "/liaison/recycle-bin" }],
     how: [
-      "Deleting a task asks for a reason. Removing a letter, document, payment, visit, risk or file, or archiving a master or template, moves it to the recycle bin.",
+      "Removing a letter, document, payment, visit, risk or file, or archiving a master or template, moves it to the recycle bin.",
       "Open Recycle bin, filter by type or search, tick one or more records and select Restore.",
       "A Liaison admin can also select Delete permanently, with a reason. This cannot be undone. Files go with their letter or document.",
-      "Records still linked to other work, such as an authority used on tasks, stay in the recycle bin. The audit log always keeps a line for what was deleted.",
+      "Records still linked to other work, such as an authority used on a stage, stay in the recycle bin. The audit log always keeps a line for what was deleted.",
     ],
   },
 ];

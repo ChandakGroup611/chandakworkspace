@@ -13,18 +13,18 @@ export type WorkLink = "milestone" | "project";
 
 export const WORK_ORIGIN_LABEL: Record<WorkOrigin, string> = {
   daily: "Daily activity",
-  task: "Planned task",
-  stage: "Milestone stage task",
-  repeat: "Repeating task",
+  task: "Planned work",
+  stage: "Milestone stage",
+  repeat: "Repeating activity",
   none: "General log",
 };
 
 export const WORK_ORIGIN_HELP: Record<WorkOrigin, string> = {
   daily: "Added from Log activity in the Daily tracker",
-  task: "Created as a task (Tasks page or New task)",
+  task: "Planned earlier, before work moved to milestones and stages",
   stage: "Made from a milestone stage",
-  repeat: "Made by a repeating task",
-  none: "A log with no task behind it",
+  repeat: "Made by a repeating activity",
+  none: "A log with no planned work behind it",
 };
 
 export const WORK_ORIGIN_VARIANT: Record<WorkOrigin, "info" | "accent" | "success" | "neutral" | "warning"> = {
