@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Columns3, Plus } from "lucide-react";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
 import { RowLink } from "@/components/hod-meet/shared/RowLink";
-import { DueBadge, HodStatus, LateBadge, PriorityPill, ScheduleBar, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
+import { Avatar, DueBadge, HodStatus, LateBadge, PriorityPill, ScheduleBar, fmtDate, ownerLabel } from "@/components/hod-meet/bits";
 import { InlineField, InlineSelect } from "@/components/hod-meet/InlineTaskCells";
 import { TaskRowMenu } from "@/components/hod-meet/TaskRowMenu";
 import { daysLate, durationDays, isDone, rollUp, type HodTaskRow } from "@/lib/hod-meet/constants";
@@ -221,7 +221,8 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                   {show("project") && <td className="px-3 py-2 text-subtle">{t.project_name}</td>}
                   {show("owner") && (
                     <td className="min-w-[180px] px-3 py-2.5">
-                      <span className="flex items-center">
+                      <span className="flex items-center gap-2.5">
+                        <Avatar name={ownerLabel(t)} size={30} />
                         <span className="min-w-0">
                           <span className="block font-semibold">{inlineEdit ? <InlineField taskId={t.id} kind="owner" value={t.owner_id} people={people} label={<span>{ownerLabel(t)}</span>} /> : ownerLabel(t)}</span>
                           {t.helper_names.length > 0 && <span className="block text-[12.5px] text-muted">with {t.helper_names.map((n) => n.split(" ")[0]).join(", ")}</span>}

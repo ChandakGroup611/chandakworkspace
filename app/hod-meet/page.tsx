@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AlarmClock, CalendarX, ChevronRight, Flag as FlagLucide, Plus, TriangleAlert, UserX } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { Card, Progress, fmtDate } from "@/components/hod-meet/bits";
+import { Avatar, Card, Progress, fmtDate } from "@/components/hod-meet/bits";
 import { CloseTaskButton, RowLinkButton } from "@/components/hod-meet/HomeActions";
 import { getHodHome, type HodHomeItem } from "@/lib/actions/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
@@ -133,7 +133,7 @@ export default async function HodMeetHome() {
                   <span className="block truncate text-[13.5px] font-semibold text-foreground hover:underline">{t.title}</span>
                   <span className="block truncate text-[12px] text-muted">{t.project_name}</span>
                 </Link>
-                <span className="flex items-center gap-2 text-[13px]">{t.owner_name ? t.owner_name : <span className="text-muted">No owner</span>}</span>
+                <span className="flex items-center gap-2 text-[13px]">{t.owner_name ? <><Avatar name={t.owner_name} size={26} />{t.owner_name}</> : <span className="text-muted">No owner</span>}</span>
                 <span className="justify-self-start rounded-md px-2.5 py-1 text-[12px] font-bold" style={t.due_date === today ? { background: "var(--hod-soon)", color: "var(--hod-soon-text)" } : { background: "var(--color-surface-hover)", color: "var(--color-subtle)" }}>{t.due_date === today ? "Today" : t.due_date === tomorrow ? "Tomorrow" : fmtDate(t.due_date)}</span>
                 <span className="flex flex-wrap gap-1.5 md:justify-end">
                   <RowLinkButton href={`/hod-meet/tasks/${t.id}#sec-updates`}>Post update</RowLinkButton>
