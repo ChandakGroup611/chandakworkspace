@@ -55,8 +55,32 @@ export function AMCRecordForm({
   readOnly?: boolean;
   onEdit?: () => void;
 }) {
-  const isSub = kind === "subscription";
   const isEdit = Boolean(initialRecord?.id);
+  const [activeKind, setActiveKind] = useState<Kind>(() => {
+    const raw = String(initialRecord?.contract_type || "").toLowerCase();
+    if (isEdit && raw) return raw === "subscription" ? "subscription" : "amc";
+    return kind;
+  });
+  const isSub = activeKind === "subscription";
+  const [showAllSections, setShowAllSections] = useState(false);
+  useEffect(() => {
+    try {
+      setShowAllSections(window.localStorage.getItem("amc_form_all_sections") === "1");
+    } catch { /* ignore */ }
+  }, []);
+  const toggleShowAll = (checked: boolean) => {
+    setShowAllSections(checked);
+    try {
+      window.localStorage.setItem("amc_form_all_sections", checked ? "1" : "0");
+    } catch { /* ignore */ }
+  };
+  const switchKind = (next: Kind) => {
+    if (isEdit || readOnly || next === activeKind) return;
+    setActiveKind(next);
+    setContractType(next === "subscription" ? "Subscription" : "AMC");
+    if (tab === "support" && next === "subscription") setTab("compliance");
+    if (tab === "compliance" && next === "amc") setTab("support");
+  };
   const today = todayIST();
 
   // Agreement
@@ -451,10 +475,54 @@ export function AMCRecordForm({
         </div>
       )}
 
+      {/* Unified Record type + View preference */}
+      <div className="theme-card-structural flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-[12px] font-semibold text-muted">Record type</span>
+          {isEdit || readOnly ? (
+            <AppBadge variant="neutral">{isSub ? "Subscription" : "AMC contract"}</AppBadge>
+          ) : (
+            <div className="inline-flex rounded-lg border border-border bg-sunken p-0.5" role="group" aria-label="Record type">
+              <button
+                type="button"
+                aria-pressed={!isSub}
+                onClick={() => switchKind("amc")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
+                  !isSub ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
+                )}
+              >
+                AMC contract
+              </button>
+              <button
+                type="button"
+                aria-pressed={isSub}
+                onClick={() => switchKind("subscription")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
+                  isSub ? "bg-primary text-primary-foreground shadow-sm" : "text-subtle hover:text-foreground"
+                )}
+              >
+                Subscription
+              </button>
+            </div>
+          )}
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-foreground select-none">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-primary"
+            checked={showAllSections}
+            onChange={(e) => toggleShowAll(e.target.checked)}
+          />
+          <span>Show all sections on one page</span>
+        </label>
+      </div>
+
       {/* Section tabs: the open one is highlighted, each shows what is still required */}
       <div role="tablist" aria-label="Form sections" className="theme-card-structural flex flex-wrap gap-1 p-1.5">
         {tabs.map((t, i) => {
-          const on = t.id === tab;
+          const on = !showAllSections && t.id === tab;
           const need = missing[t.id] || 0;
           return (
             <button
@@ -462,7 +530,12 @@ export function AMCRecordForm({
               type="button"
               role="tab"
               aria-selected={on}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                if (showAllSections) {
+                  document.getElementById(`amc-sec-${t.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              }}
               className={cn(
                 "inline-flex items-center gap-2 rounded-md px-3 py-2 text-[13px] transition-colors",
                 on ? "bg-accent-soft font-semibold text-accent-soft-text" : "text-subtle hover:bg-surface-hover hover:text-foreground",
@@ -478,7 +551,8 @@ export function AMCRecordForm({
       </div>
 
       <fieldset disabled={readOnly} className={cn("contents", readOnly && "cw-readonly")}>
-      {tab === "agreement" && (
+      {(showAllSections || tab === "agreement") && (
+        <div id="amc-sec-agreement" className="scroll-mt-4">
         <FormSection title={isSub ? "Tool and owner" : "Agreement"} description="Who it is from and who looks after it." actions={
           <AppButton type="button" variant="ghost" size="sm" onClick={() => setShowVendor((v) => !v)} leftIcon={showVendor ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}>
             {showVendor ? "Hide vendor details" : "Vendor details"}
@@ -524,9 +598,11 @@ export function AMCRecordForm({
             </div>
           )}
         </FormSection>
+        </div>
       )}
 
-      {tab === "purchase" && (
+      {(showAllSections || tab === "purchase") && (
+        <div id="amc-sec-purchase" className="scroll-mt-4">
         <FormSection title={isSub ? "Plan and billing" : "Purchase order and term"} description={lines.length ? "With lines, the start and end follow the earliest and latest line." : undefined}>
           <FormGrid cols={3}>
             <FormField label="PO number"><AppInput value={poNumber} onChange={(e) => setPoNumber(e.target.value)} placeholder="e.g. PO-2026-0891" /></FormField>
@@ -561,9 +637,11 @@ export function AMCRecordForm({
             <AppSwitch checked={autoRenewal} onCheckedChange={setAutoRenewal} label={lines.length ? "Auto-renew the contract (no lines)" : "Auto-renew"} description={lines.length ? "With lines, auto-renew is set on each line in Lines." : "Renews on the end date by itself and raises the renewal invoice."} disabled={lines.length > 0} />
           </div>
         </FormSection>
+        </div>
       )}
 
-      {tab === "lines" && (
+      {(showAllSections || tab === "lines") && (
+        <div id="amc-sec-lines" className="scroll-mt-4">
         <FormSection
           title="Lines"
           description={isSub ? "Each purchase from this vendor is a line, with its own seats, dates and renewal." : "Each software, service or add-on from this vendor is a line. Lines renew on their own dates."}
@@ -674,9 +752,11 @@ export function AMCRecordForm({
             </div>
           )}
         </FormSection>
+        </div>
       )}
 
-      {tab === "rules" && (
+      {(showAllSections || tab === "rules") && (
+        <div id="amc-sec-rules" className="scroll-mt-4">
         <FormSection title="Renewal rules" description="Apply to every line of this contract.">
           <FormGrid cols={2}>
             <div className="flex flex-col gap-1.5 md:col-span-full">
@@ -712,9 +792,11 @@ export function AMCRecordForm({
             )}
           </div>
         </FormSection>
+        </div>
       )}
 
-      {tab === "payments" && (
+      {(showAllSections || tab === "payments") && (
+        <div id="amc-sec-payments" className="scroll-mt-4">
         <>
           <FormSection title="Payment plan" description="How the value is paid. Invoices and payments are tracked on the record's Payments and advances tab.">
             <FormGrid cols={2}>
@@ -748,9 +830,11 @@ export function AMCRecordForm({
             </FormSection>
           )}
         </>
+        </div>
       )}
 
-      {tab === "support" && !isSub && (
+      {(showAllSections || tab === "support") && !isSub && (
+        <div id="amc-sec-support" className="scroll-mt-4">
         <FormSection title="Support and coverage">
           <FormGrid cols={3}>
             <FormField label="Support tier">
@@ -764,9 +848,11 @@ export function AMCRecordForm({
             <FormField label="Notes" full><AppTextarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
           </FormGrid>
         </FormSection>
+        </div>
       )}
 
-      {tab === "compliance" && isSub && (
+      {(showAllSections || tab === "compliance") && isSub && (
+        <div id="amc-sec-compliance" className="scroll-mt-4">
         <FormSection title="Compliance">
           <FormGrid cols={2}>
             <FormField label="Licence key / account ID"><AppInput value={licenseKey} onChange={(e) => setLicenseKey(e.target.value)} /></FormField>
@@ -790,11 +876,13 @@ export function AMCRecordForm({
             <FormField label="Remarks" full><AppTextarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
           </FormGrid>
         </FormSection>
+        </div>
       )}
 
       </fieldset>
 
-      {tab === "documents" && (
+      {(showAllSections || tab === "documents") && (
+        <div id="amc-sec-documents" className="scroll-mt-4">
         <FormSection
           title="Documents"
           description={isEdit ? undefined : `Upload the purchase order and the ${isSub ? "agreement or invoice" : "signed agreement"}. Both are needed to create.`}
@@ -833,27 +921,39 @@ export function AMCRecordForm({
             </div>
           )}
         </FormSection>
+        </div>
       )}
-
-      <div className="flex items-center justify-between">
-        {idx > 0 ? <AppButton type="button" variant="outline" onClick={() => setTab(tabs[idx - 1].id)} leftIcon={<ArrowLeft className="h-4 w-4" />}>{tabs[idx - 1].label}</AppButton> : <span />}
-        {idx < tabs.length - 1 ? <AppButton type="button" variant="outline" onClick={() => setTab(tabs[idx + 1].id)} rightIcon={<ArrowRight className="h-4 w-4" />}>Next: {tabs[idx + 1].label}</AppButton> : <span />}
-      </div>
 
       <div className="theme-card-structural sticky bottom-0 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <span className="text-[13px] text-muted">
           Total {inr(totalValue, currency)}{lines.length ? ` · ${lines.length} line${lines.length === 1 ? "" : "s"}` : ""}{lineMaxEnd || expiryDate ? ` · ends ${dmy(coTerm ? expiryDate : lineMaxEnd || expiryDate)}` : ""}
         </span>
-        {readOnly ? (
-          onEdit ? <AppButton type="button" variant="primary" onClick={onEdit} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</AppButton> : null
-        ) : (
-        <div className="flex items-center gap-2">
-          <AppButton type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</AppButton>
-          <AppButton type="submit" variant="primary" disabled={saving} leftIcon={saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}>
-            {saving ? "Saving…" : isEdit ? "Save changes" : isSub ? "Create subscription" : "Create contract"}
-          </AppButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {!showAllSections && (
+            <div className="flex items-center gap-2">
+              {idx > 0 && (
+                <AppButton type="button" variant="outline" size="sm" onClick={() => setTab(tabs[idx - 1].id)} leftIcon={<ArrowLeft className="h-4 w-4" />}>
+                  {tabs[idx - 1].label}
+                </AppButton>
+              )}
+              {idx < tabs.length - 1 && (
+                <AppButton type="button" variant="outline" size="sm" onClick={() => setTab(tabs[idx + 1].id)} rightIcon={<ArrowRight className="h-4 w-4" />}>
+                  Next: {tabs[idx + 1].label}
+                </AppButton>
+              )}
+            </div>
+          )}
+          {readOnly ? (
+            onEdit ? <AppButton type="button" variant="primary" onClick={onEdit} leftIcon={<Pencil className="h-3.5 w-3.5" />}>Edit</AppButton> : null
+          ) : (
+            <div className="flex items-center gap-2">
+              <AppButton type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</AppButton>
+              <AppButton type="submit" variant="primary" disabled={saving} leftIcon={saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}>
+                {saving ? "Saving…" : isEdit ? "Save changes" : isSub ? "Create subscription" : "Create contract"}
+              </AppButton>
+            </div>
+          )}
         </div>
-        )}
       </div>
     </form>
   );
