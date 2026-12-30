@@ -9,7 +9,7 @@ import { MilestoneCloneClient } from "@/components/liaison/MilestoneCloneClient"
 import ListFilters from "@/components/meet/lists/ListFilters";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
 import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
-import { getMilestoneExtensionInfo, isMilestoneApprovedActive, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
+import { getMilestoneExtensionInfo, isMilestoneOpen, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
 import { todayIST } from "@/lib/utils/date-utils";
 import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
@@ -37,11 +37,10 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const today = todayIST();
   const status = sp.status || "all";
   const q = (sp.q || "").trim().toLowerCase();
-  const approval = (sp.approval || "").toUpperCase();
   const rows = res.data.filter(
     (c) =>
-      (status === "all" || (status === "open" ? isMilestoneApprovedActive(c) : c.status === status)) &&
-      (!approval || String(c.approval_status || "APPROVED").toUpperCase() === approval) &&
+      (status === "all" || (status === "open" ? isMilestoneOpen(c) : c.status === status)) &&
+      (sp.approval !== "pending" || c.change_approval_level) &&
       (!sp.project || c.project_id === sp.project) &&
       (sp.behind !== "1" || isMilestoneBehindPlan(c, today)) &&
       (sp.extended !== "1" || getMilestoneExtensionInfo(c).isExtended) &&
@@ -73,7 +72,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         search={sp.q}
         searchPlaceholder="Search milestone number or title"
         fields={[
-          { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "In progress (not closed)" }, ...masterStatuses.map((s) => ({ id: s.name, label: s.name }))] },
+          { name: "status", label: "Status", type: "select", value: status, defaultValue: "all", options: [{ id: "all", label: "Any status" }, { id: "open", label: "Open (not closed)" }, ...masterStatuses.map((s) => ({ id: s.name, label: s.name }))] },
           { name: "project", label: "Project", type: "select", value: sp.project, anyLabel: "Any project", options: lookups.success ? lookups.data.projects.map((p) => ({ id: p.id, label: p.name })) : [] },
           { name: "behind", label: "Plan", type: "select", value: sp.behind, anyLabel: "On plan or behind", options: [{ id: "1", label: "Behind plan" }] },
           { name: "extended", label: "Extended", type: "select", value: sp.extended, anyLabel: "All milestones", options: [{ id: "1", label: "Extended only" }] },
@@ -83,12 +82,10 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         path="/liaison/milestones"
         query={new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "new" && typeof v === "string" && v) as [string, string][]).toString()}
         items={[
-          { label: "Not sent for approval", set: { approval: "DRAFT" }, tone: "neutral", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "DRAFT").length },
-          { label: "Pending approval", set: { approval: "PENDING" }, tone: "warning", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "PENDING").length },
-          { label: "Approved", set: { approval: "APPROVED" }, tone: "success", count: res.data.filter((c) => String(c.approval_status || "APPROVED").toUpperCase() === "APPROVED").length },
-          { label: "In progress", set: { status: "open" }, tone: "info", count: res.data.filter((c) => isMilestoneApprovedActive(c)).length },
+          { label: "Open", set: { status: "open" }, tone: "info", count: res.data.filter((c) => isMilestoneOpen(c)).length },
           { label: "Behind plan", set: { behind: "1" }, tone: "danger", count: res.data.filter((c) => isMilestoneBehindPlan(c, today)).length },
           { label: "Extended", set: { extended: "1" }, tone: "warning", count: res.data.filter((c) => getMilestoneExtensionInfo(c).isExtended).length },
+          { label: "Waiting for approval", set: { approval: "pending" }, tone: "warning", count: res.data.filter((c) => c.change_approval_level).length },
           { label: "With authority", set: { with: "authority" }, tone: "info", count: res.data.filter((c) => c.ball_is_authority).length },
         ]}
       />

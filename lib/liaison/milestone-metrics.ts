@@ -26,18 +26,20 @@ export interface MilestoneDateFields {
   overdue_stages?: number | null;
 }
 
-/** True only when a milestone is APPROVED and neither Closed nor Dropped. */
-export function isMilestoneApprovedActive(row: MilestoneDateFields): boolean {
-  if (isClosedCaseStatus(row.status)) return false;
-  return String(row.approval_status || "APPROVED").toUpperCase() === "APPROVED";
+/**
+ * True until a milestone is closed or dropped. A milestone counts from the day it is created:
+ * approval is only for changes and date extensions (owner, 30 Dec 2026).
+ */
+export function isMilestoneOpen(row: Pick<MilestoneDateFields, "status">): boolean {
+  return !isClosedCaseStatus(row.status);
 }
 
 /**
  * Shared overdue calculation across Milestones list, Dashboard, Timeline, and Reports.
- * Only APPROVED active milestones can be overdue; Draft & Pending approval stay excluded.
+ * Every open milestone can be overdue.
  */
 export function getMilestoneOverdueDays(row: MilestoneDateFields, today = todayIST()): number {
-  if (!isMilestoneApprovedActive(row)) return 0;
+  if (!isMilestoneOpen(row)) return 0;
   const slip = Math.max(0, Number(row.slip_days || 0));
   const activeEnd = row.extended_end_date || row.forecast_end || row.end_date || row.target_date || null;
   const pastEnd = activeEnd && activeEnd.slice(0, 10) < today ? diffCalendarDays(activeEnd, today) : 0;
@@ -45,23 +47,14 @@ export function getMilestoneOverdueDays(row: MilestoneDateFields, today = todayI
 }
 
 export function isMilestoneBehindPlan(row: MilestoneDateFields, today = todayIST()): boolean {
-  if (!isMilestoneApprovedActive(row)) return false;
+  if (!isMilestoneOpen(row)) return false;
   return Number(row.overdue_stages || 0) > 0 || getMilestoneOverdueDays(row, today) > 0;
 }
 
-/** The approval badge next to a milestone's status. Nothing until it is sent for approval, and nothing once it is closed. */
-export function getMilestoneApprovalBadge(row: {
-  status: string;
-  approval_status?: string | null;
-  approval_level?: number | null;
-  approval_sent_back?: boolean;
-}): { label: string; tone: "warning" | "success" | "danger" } | null {
-  if (isClosedCaseStatus(row.status)) return null;
-  const approval = String(row.approval_status || "").toUpperCase();
-  if (approval === "PENDING") return { label: `Waiting for L${row.approval_level === 2 ? 2 : 1} approval`, tone: "warning" };
-  if (approval === "APPROVED") return { label: "Approved", tone: "success" };
-  if (approval === "REJECTED" || (approval === "DRAFT" && row.approval_sent_back)) return { label: "Sent back", tone: "danger" };
-  return null;
+/** The approval badge next to a milestone's status, only while a change or date extension waits for a decision. */
+export function getMilestoneApprovalBadge(row: { status: string; change_approval_level?: number | null }): { label: string; tone: "warning" } | null {
+  if (isClosedCaseStatus(row.status) || !row.change_approval_level) return null;
+  return { label: `Waiting for L${row.change_approval_level} approval`, tone: "warning" };
 }
 
 /** Computes the active start/end window and duration in calendar days. */
@@ -83,7 +76,7 @@ export function getMilestoneExtensionInfo(row: MilestoneDateFields): {
   extendedDate: string | null;
   extendedDays: number;
 } {
-  // Before final approval the dates are still being planned: a changed date is the plan, not an extension (28 Dec 2026).
+  // Milestones from before 30 Dec 2026 that were never approved: a changed date was the plan, not an extension.
   if (String(row.approval_status || "APPROVED").toUpperCase() !== "APPROVED") {
     return { isExtended: false, extendedDate: null, extendedDays: 0 };
   }

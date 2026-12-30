@@ -4,12 +4,11 @@ import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Lock, Plus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Lock, Plus, RotateCcw, Send, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  saveProjectScheduleDraft,
   submitProjectScheduleBatch,
   type ProjectScheduleEditorData,
 } from "@/lib/actions/liaison-schedule-batch";
@@ -218,31 +217,16 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
       if (!res.success) return void toast.error(res.error);
       toast.success(
         res.data.applied
-          ? `Schedule saved as v${nextVer}. No approval was needed for these days.`
-          : hasVer
-          ? `Submitted revision ${res.data.requestNo} (v${nextVer}) for approval.`
-          : `Sent ${res.data.requestNo} for approval.`
+          ? `Schedule saved as v${nextVer}. No approval was needed.`
+          : `Submitted revision ${res.data.requestNo} (v${nextVer}) for approval.`
       );
       router.push(res.data.applied ? "/liaison/milestones" : "/liaison/approvals");
     });
   };
 
-  const saveDraft = () => {
-    start(async () => {
-      const res = await saveProjectScheduleDraft({
-        projectId: initial.project.id,
-        baseStartDate: initial.baseStartDate,
-        items,
-      });
-      if (!res.success) return void toast.error(res.error);
-      if (res.data.savedItems?.length) setItems(res.data.savedItems);
-      toast.success(`Saved ${res.data.savedCount} milestone${res.data.savedCount === 1 ? "" : "s"} as draft.`);
-      router.refresh();
-    });
-  };
-
-  const hasVer = Boolean(initial.hasApprovedBaseline);
-  const nextVer = hasVer ? initial.currentVersionNo + 1 : 1;
+  const nextVer = initial.currentVersionNo + 1;
+  // Adding milestones needs no approval; every other change follows the approval day limits.
+  const onlyAdds = computed.openImpactedCount > 0 && computed.chain.filter((x) => x.added && !x.closed).length === computed.openImpactedCount;
 
   return (
     <div className="space-y-4 pb-20 lg:pb-6">
@@ -253,11 +237,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
               <h2 className="text-[15.5px] font-semibold text-heading">
                 {initial.project.name} · Linked Project Schedule
               </h2>
-              {hasVer ? (
-                <AppBadge variant="info">Current: v{initial.currentVersionNo}</AppBadge>
-              ) : (
-                <AppBadge variant="neutral">Draft</AppBadge>
-              )}
+              <AppBadge variant="info">Current: v{initial.currentVersionNo}</AppBadge>
             </div>
             <p className="mt-0.5 text-[12.5px] text-muted">
               Edit Days, Owner, Reorder (▲▼), Add (+ After), or Remove. Closed milestones &amp; Done stages stay locked.
@@ -535,7 +515,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                               )}
                               {!beforeParent && !r.added && (r.start !== r.base_start || r.end !== r.base_end) && (
                                 <div className="text-[11px] text-muted tabular-nums">
-                                  {hasVer ? `v${initial.currentVersionNo}` : "Saved"}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
+                                  v{initial.currentVersionNo}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
                                 </div>
                               )}
                             </div>
@@ -670,22 +650,13 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13px] sm:h-9 sm:w-72"
               />
               <AppButton
-                variant="outline"
-                isLoading={pending}
-                disabled={computed.openImpactedCount === 0}
-                onClick={saveDraft}
-                leftIcon={<Save className="h-3.5 w-3.5" />}
-              >
-                Save as draft
-              </AppButton>
-              <AppButton
                 variant="primary"
                 isLoading={pending}
                 disabled={computed.openImpactedCount === 0}
                 onClick={submitBatch}
                 leftIcon={<Send className="h-3.5 w-3.5" />}
               >
-                {hasVer ? `Send revision for approval (v${nextVer})` : "Send for approval"}
+                {onlyAdds ? "Add milestones" : `Send revision for approval (v${nextVer})`}
               </AppButton>
             </div>
           </div>

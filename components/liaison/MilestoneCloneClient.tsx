@@ -713,16 +713,11 @@ export function MilestoneCloneClient({
           const overdueDays = getMilestoneOverdueDays(c, today);
           const late = overdueDays > 0 && !closed;
           const approval = getMilestoneApprovalBadge(c);
-          // A milestone not sent for approval has no plan status yet.
           const planText = closed
             ? "Closed"
-            : c.approval_status === "DRAFT"
-              ? ""
-              : c.approval_status === "PENDING"
-                ? "Awaiting approval"
-                : late
-                  ? `${overdueDays}d overdue`
-                  : "On plan";
+            : late
+              ? `${overdueDays}d overdue`
+              : "On plan";
           const ext = getMilestoneExtensionInfo(c);
           const win = getMilestoneWindow(c);
           const parentNo = (
@@ -788,7 +783,7 @@ export function MilestoneCloneClient({
                       <div className={`mt-0.5 text-sm font-semibold tabular-nums ${late ? "text-danger-text" : "text-foreground"}`}>
                         {fmtDate(win.end)}
                       </div>
-                      <div className={`text-xs font-medium ${late ? "text-danger-text" : c.approval_status === "PENDING" ? "text-warning-text" : c.approval_status === "DRAFT" || closed ? "text-muted" : "text-success-text"}`}>
+                      <div className={`text-xs font-medium ${late ? "text-danger-text" : closed ? "text-muted" : "text-success-text"}`}>
                         {[planText, win.days !== null ? `${win.days}d` : ""].filter(Boolean).join(" · ")}
                       </div>
                       {ext.isExtended && ext.extendedDate && (
@@ -974,16 +969,11 @@ export function MilestoneCloneClient({
                 const overdueDays = getMilestoneOverdueDays(c, today);
                 const late = overdueDays > 0 && !closed;
                 const approval = getMilestoneApprovalBadge(c);
-                // A milestone not sent for approval has no plan status yet.
                 const planText = closed
                   ? "Closed"
-                  : c.approval_status === "DRAFT"
-                    ? ""
-                    : c.approval_status === "PENDING"
-                      ? "Awaiting approval"
-                      : late
-                        ? `${overdueDays}d overdue`
-                        : "On plan";
+                  : late
+                    ? `${overdueDays}d overdue`
+                    : "On plan";
                 const ext = getMilestoneExtensionInfo(c);
                 const win = getMilestoneWindow(c);
                 const parentNo = (
@@ -1135,7 +1125,7 @@ export function MilestoneCloneClient({
                                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums whitespace-nowrap">
                                     {win.days !== null && <span className="text-muted">{win.days}d</span>}
                                     {win.days !== null && planText && <span className="text-muted">·</span>}
-                                    <span className={late ? "font-semibold text-danger-text" : c.approval_status === "PENDING" ? "font-medium text-warning-text" : c.approval_status === "DRAFT" || closed ? "text-muted" : "font-medium text-success-text"}>
+                                    <span className={late ? "font-semibold text-danger-text" : closed ? "text-muted" : "font-medium text-success-text"}>
                                       {planText}
                                     </span>
                                   </p>

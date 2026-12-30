@@ -17,10 +17,8 @@ export interface CaseRow {
   owner_name: string | null;
   status: string;
   approval_status?: string | null;
-  /** 1 or 2 while the milestone waits for approval. */
-  approval_level?: number | null;
-  /** Sent back by an approver and not sent again yet. */
-  approval_sent_back?: boolean;
+  /** 1 or 2 while a change or date extension of this milestone waits for approval. */
+  change_approval_level?: number | null;
   parent_case_id?: string | null;
   parent_case_ids?: string[];
   priority: string;
@@ -76,12 +74,16 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
     });
   }
   const ids = (data || []).map((c) => c.id);
-  // The approval step is read on its own, so the list still loads if it can't be read.
-  const approvalOf = new Map<string, { level: number; sentBack: boolean }>();
-  const inApproval = (data || []).filter((c) => c.approval_status !== "APPROVED").map((c) => c.id);
-  for (let i = 0; i < inApproval.length; i += 200) {
-    const { data: steps } = await supabaseAdmin.from("liaison_cases").select("id, approval_level, approval_note").in("id", inApproval.slice(i, i + 200));
-    (steps || []).forEach((x) => approvalOf.set(String(x.id), { level: Number(x.approval_level || 1), sentBack: !!x.approval_note }));
+  // Waiting changes are read on their own, so the list still loads if they can't be read.
+  const approvalOf = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: waiting } = await supabaseAdmin
+      .from("liaison_approval_requests")
+      .select("case_id, current_step_seq")
+      .eq("request_type", "DUE_DATE_EXTENSION")
+      .eq("status", "Pending")
+      .in("case_id", ids.slice(i, i + 200));
+    (waiting || []).forEach((x) => approvalOf.set(String(x.case_id), Number(x.current_step_seq || 1)));
   }
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [stages, tasks] = await Promise.all([
@@ -127,8 +129,7 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
         owner_name: one(c.owner as { full_name: string } | null)?.full_name || null,
         status: String(c.status),
         approval_status: c.approval_status ? String(c.approval_status) : null,
-        approval_level: c.approval_status === "PENDING" ? approvalOf.get(String(c.id))?.level ?? 1 : null,
-        approval_sent_back: c.approval_status === "DRAFT" && !!approvalOf.get(String(c.id))?.sentBack,
+        change_approval_level: approvalOf.get(String(c.id)) ?? null,
         parent_case_id: c.parent_case_id ? String(c.parent_case_id) : null,
         parent_case_ids: Array.isArray(c.parent_case_ids) && c.parent_case_ids.length
           ? (c.parent_case_ids as unknown[]).map(String)

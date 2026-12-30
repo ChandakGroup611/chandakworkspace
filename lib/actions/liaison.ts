@@ -1906,7 +1906,7 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
       start_date: start,
       target_date: lastEnd,
       priority,
-      approval_status: "DRAFT",
+      approval_status: "APPROVED",
       current_version_no: 1,
       created_by: ctx.userId,
     })
@@ -1932,6 +1932,8 @@ export async function createLiaisonCase(input: CaseInput): Promise<Result<{ id: 
     if (stErr) return fail(stErr.message);
     await linkStageDependencies(data.id, planned);
   }
+  // Approval is only for changes and date extensions, so a new milestone starts with its version 1.
+  await snapshotMilestoneVersion({ caseId: data.id, versionNo: 1, reason: "Milestone created (v1 Baseline)", approvedBy: ctx.userId, approvedByName: ctx.name });
   if (input.template_id) await copyTemplateExtras(ctx, data.id, input.template_id);
   await writeAudit(ctx, [{ entity_type: "case", entity_id: data.id, case_id: data.id, action: "Case opened", field_label: "Case", new_display: `${data.case_no} ${title}${planned.length ? ` · ${planned.length} stages, target ${lastEnd ? formatTenantDate(lastEnd) : "—"}` : ""}` }]);
   revalidatePath("/liaison/cases");
@@ -2056,12 +2058,6 @@ export async function updateLiaisonCase(id: string, patch: CaseEditInput, reason
   if (people.length) {
     const allowed = new Set((await liaisonPeople(c.project_id)).map((p) => p.id));
     if (people.some((pid) => !allowed.has(pid))) return fail("Owner and manager must have Liaison Tracker access for this project.");
-  }
-  if (
-    String((c as Record<string, unknown>).approval_status || "APPROVED").toUpperCase() === "APPROVED" &&
-    !isLiaisonAdminOrManagement(ctx)
-  ) {
-    return fail("This milestone is approved and read-only. Use Extend due date to request schedule changes.");
   }
   const changed = Object.keys(v).filter((k) => !sameValue(v[k], c[k]));
   if (!changed.length) return ok({ changed: 0 });
@@ -6185,7 +6181,6 @@ export interface MilestoneDetail {
   approval_status?: string;
   approval_level?: number;
   current_version_no?: number;
-  can_edit_approved?: boolean;
   versions?: MilestoneVersionRow[];
   extension_policy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
   stages: MilestoneStageDetail[];
@@ -6248,7 +6243,6 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     approval_status: approvalStatus,
     approval_level: Number((c as Record<string, unknown>).approval_level || 1),
     current_version_no: currentVersionNo,
-    can_edit_approved: approvalStatus !== "APPROVED" || isLiaisonAdminOrManagement(ctx),
     versions,
     extension_policy: extPolicy,
     stages: rows.map((s) => {
@@ -6368,12 +6362,6 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
     if (!data || !inScope(ctx, data.project_id)) return fail("This milestone was not found.");
     if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: data.project_id }))) return fail("Your role cannot edit milestones.");
     if (isClosedCaseStatus(data.status)) return fail(`This milestone is ${String(data.status).toLowerCase()}. Reopen it before changing it.`);
-    if (
-      String((data as Record<string, unknown>).approval_status || "APPROVED").toUpperCase() === "APPROVED" &&
-      !isLiaisonAdminOrManagement(ctx)
-    ) {
-      return fail("This milestone is approved and read-only. Only Management or Super Admin can edit fields directly; use Extend due date for schedule changes.");
-    }
     existing = data;
   } else {
     if (!input.project_id || !inScope(ctx, input.project_id)) return fail("Choose a project you can work in.");
@@ -6672,7 +6660,7 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       original_end_date: endDate,
       priority,
       is_core: isCore,
-      approval_status: "DRAFT",
+      approval_status: "APPROVED",
       current_version_no: 1,
       created_by: ctx.userId,
     };
@@ -6737,15 +6725,12 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
       if ("project_id" in patch || "sub_project_id" in patch) {
         await supabaseAdmin.from("liaison_tasks").update({ project_id: projectId, sub_project_id: next.sub_project_id, updated_at: new Date().toISOString() }).eq("case_id", caseId);
       }
-      if (
-        ("start_date" in patch || "end_date" in patch) &&
-        String((existing as Record<string, unknown>).approval_status || "APPROVED").toUpperCase() === "APPROVED"
-      ) {
+      if ("start_date" in patch || "end_date" in patch) {
         const nextVer = Number((existing as Record<string, unknown>).current_version_no || 1) + 1;
         await snapshotMilestoneVersion({
           caseId,
           versionNo: nextVer,
-          reason: why || "Direct date edit by Management / Super Admin",
+          reason: why || "Dates changed on the milestone page",
           approvedBy: ctx.userId,
           approvedByName: ctx.name,
         });
@@ -7003,6 +6988,8 @@ export async function saveLiaisonMilestone(input: MilestoneInput, id?: string): 
   await rescheduleDependents(ctx, caseId);
   await syncStageTaskDependencies(caseId);
   await syncCaseTarget(caseId);
+  // Approval is only for changes and date extensions, so a new milestone starts with its version 1.
+  if (!existing) await snapshotMilestoneVersion({ caseId: caseId, versionNo: 1, reason: "Milestone created (v1 Baseline)", approvedBy: ctx.userId, approvedByName: ctx.name });
   await writeAudit(ctx, [...caseAudit, ...audit]);
   revalidatePath("/liaison");
   revalidatePath("/liaison/approvals");
@@ -7907,7 +7894,7 @@ export async function applyProjectPackTemplate(input: {
         target_date: m.planned_end,
         end_date: m.planned_end,
         status: defaultStatus,
-        approval_status: "DRAFT",
+        approval_status: "APPROVED",
         priority: m.priority || defaultPriority,
         is_core: Boolean(m.is_core),
         created_by: ctx.userId,
@@ -7942,6 +7929,7 @@ export async function applyProjectPackTemplate(input: {
       if (stErr) return fail(stErr.message);
       stageCount += m.scheduled_stages.length;
     }
+    await snapshotMilestoneVersion({ caseId: createdId, versionNo: 1, reason: "Milestone created (v1 Baseline)", approvedBy: ctx.userId, approvedByName: ctx.name });
   }
 
   if (createdIds.length === 0) return fail("No valid milestones were provided.");
@@ -8209,54 +8197,4 @@ export async function getMilestoneVersions(caseId: string): Promise<Result<Miles
   const { data: c } = await supabaseAdmin.from("liaison_cases").select("id, project_id").eq("id", caseId).eq("is_deleted", false).maybeSingle();
   if (!c || !inScope(ctx, String(c.project_id))) return fail("Milestone not found.");
   return ok(await fetchMilestoneVersionsForCase(caseId));
-}
-
-/** Manually submits a DRAFT or REJECTED milestone for approval so it enters the Approvals queue. */
-export async function submitLiaisonMilestoneForApproval(caseId: string): Promise<Result<{ approval_status: string; message: string }>> {
-  const ctx = await loadContext();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!UUID_RE.test(String(caseId))) return fail("Invalid milestone id.");
-  const { data: c } = await supabaseAdmin
-    .from("liaison_cases")
-    .select("id, case_no, title, project_id, approval_status, status")
-    .eq("id", caseId)
-    .eq("is_deleted", false)
-    .maybeSingle();
-  if (!c || !inScope(ctx, String(c.project_id))) return fail("Milestone not found.");
-  if (!(await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: String(c.project_id) }))) {
-    return fail("Your role cannot submit milestones for approval.");
-  }
-  if (isClosedCaseStatus(c.status)) {
-    return fail("Closed or dropped milestones cannot be sent for approval.");
-  }
-  const cur = String(c.approval_status || "DRAFT").toUpperCase();
-  if (cur === "PENDING") return fail("This milestone is already pending approval.");
-  if (cur === "APPROVED") return fail("This milestone is already approved.");
-
-  const { error } = await supabaseAdmin
-    .from("liaison_cases")
-    .update({ approval_status: "PENDING", approval_level: 1, approval_requested_by: ctx.userId, approval_l1_by: null, approval_l1_at: null, updated_at: new Date().toISOString() })
-    .eq("id", caseId);
-  if (error) return fail(error.message);
-
-  const { l1 } = await getApprovalLevels(ctx.userId, String(c.project_id), "MILESTONE");
-  const { data: approver } = l1.id ? await supabaseAdmin.from("user_master").select("full_name").eq("id", l1.id).maybeSingle() : { data: null };
-  const approverName = approver?.full_name ? String(approver.full_name) : "Management";
-  await writeAudit(ctx, [{ entity_type: "case", entity_id: caseId, case_id: caseId, action: "Sent for approval", field_label: "Approval status", old_display: "Draft", new_display: `Pending L1 (${approverName})` }]);
-  await notifyLiaison(
-    [l1.id],
-    ctx.userId,
-    `Milestone waiting for your approval: ${c.case_no}`,
-    `${ctx.name} sent "${c.title}" for your L1 approval.`,
-    "/liaison/approvals",
-    "LIAISON_APPROVAL_NEEDED"
-  );
-
-  revalidatePath("/liaison/milestones");
-  revalidatePath(`/liaison/cases/${caseId}`);
-  revalidatePath("/liaison/approvals");
-  return ok({
-    approval_status: "PENDING",
-    message: `${c.case_no} sent to ${approverName} for L1 approval.${l1.standIn ? " You have no L1 manager who can approve in Liaison, so it went to a stand-in." : ""}`,
-  });
 }

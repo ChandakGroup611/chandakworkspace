@@ -119,7 +119,6 @@ async function loadScopedProjectPeople(projectId: string): Promise<{ id: string;
 export interface ProjectScheduleEditorData {
   project: { id: string; name: string };
   currentVersionNo: number;
-  hasApprovedBaseline: boolean;
   baseStartDate: string;
   items: BatchMilestoneItem[];
   people: { id: string; name: string }[];
@@ -192,9 +191,6 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
   }
 
   let currentVersionNo = 1;
-  const hasApprovedBaseline = caseRows.some(
-    (c) => String((c as Record<string, unknown>).approval_status || "").toUpperCase() === "APPROVED"
-  );
   let prevId: string | null = null;
   const inProject = new Set(caseIds);
   const items: BatchMilestoneItem[] = caseRows.map((c) => {
@@ -241,7 +237,6 @@ export async function getProjectScheduleEditorData(projectId: string): Promise<R
   return ok({
     project: { id: String(proj.id), name: String(proj.name) },
     currentVersionNo,
-    hasApprovedBaseline,
     baseStartDate: items[0]?.base_start || todayIST(),
     items,
     people,
@@ -282,14 +277,15 @@ export async function submitProjectScheduleBatch(input: {
   const savedIds = computed.chain.map((x) => x.id).filter((id) => UUID_RE.test(id));
   const { data: savedRows } = await supabaseAdmin
     .from("liaison_cases")
-    .select("id, status, approval_status, end_date, target_date, original_end_date")
+    .select("id, status, start_date, end_date, target_date, original_end_date")
     .in("id", savedIds)
     .eq("project_id", input.projectId)
     .eq("is_deleted", false);
   const saved = new Map((savedRows || []).map((c) => [String(c.id), c]));
   if (savedIds.some((id) => !saved.has(id))) return fail("A milestone in this schedule is no longer in the project. Reload the page and try again.");
   let addedDays = computed.maxShiftDays;
-  let newWork = false;
+  let removesWork = false;
+  let movesSaved = false;
   for (const item of computed.chain) {
     const row = saved.get(item.id);
     if (row && isClosedMilestoneStatus(row.status)) {
@@ -297,17 +293,20 @@ export async function submitProjectScheduleBatch(input: {
       continue;
     }
     if (item.closed) continue;
-    if (!row || item.removed || String(row.approval_status || "").toUpperCase() !== "APPROVED") newWork = true;
+    if (item.removed) removesWork = true;
+    if (row && (item.start !== row.start_date || item.end !== (row.end_date || row.target_date))) movesSaved = true;
     const from = row ? row.original_end_date || row.target_date || row.end_date : null;
     if (from && item.end) addedDays = Math.max(addedDays, diffIsoDays(String(from), item.end));
   }
 
   const settings = await readExtendedSettingsRaw();
-  // Adding, removing or first approving milestones is not a date extension: it needs both levels, like a new milestone.
-  const { workflowId, steps: levelSteps, autoApproved } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", input.projectId, {
-    deltaDays: newWork ? Math.max(addedDays, settings.manager_extend_max_days + 1) : Math.max(1, addedDays),
-    settings: newWork ? { ...settings, require_extension_approval: true } : settings,
+  // Approval is for changes and date extensions: adding milestones alone needs none, and removing one needs both levels.
+  const onlyAdds = !removesWork && !movesSaved && computed.chain.filter((x) => x.added && !x.closed).length === computed.openImpactedCount;
+  const { workflowId, steps: levelSteps, autoApproved: withinLimit } = await resolveWorkflowAndSteps("DUE_DATE_EXTENSION", input.projectId, {
+    deltaDays: removesWork ? Math.max(addedDays, settings.manager_extend_max_days + 1) : Math.max(1, addedDays),
+    settings: removesWork ? { ...settings, require_extension_approval: true } : settings,
   });
+  const autoApproved = onlyAdds || withinLimit;
   const steps = await assignStepApprovers(levelSteps, input.projectId, ctx.userId, "DUE_DATE_EXTENSION");
   const firstApprover = steps[0]?.approver_id || null;
 
@@ -864,96 +863,6 @@ async function applyScheduleBatch(
   revalidatePath(`/liaison/projects/${p.project_id}/schedule`);
 }
 
-/**
- * Saves open milestone & stage edits from the Linked Project Schedule editor directly as DRAFT.
- * Does NOT create an approval request, does NOT bump current_version_no, and never touches closed items.
- */
-export async function saveProjectScheduleDraft(input: {
-  projectId: string;
-  baseStartDate: string;
-  items: BatchMilestoneItem[];
-}): Promise<Result<{ savedCount: number; savedItems: BatchMilestoneItem[] }>> {
-  const ctx = await loadBatchCtx();
-  if (!ctx) return fail("You do not have access to Liaison Tracker.");
-  if (!UUID_RE.test(input.projectId) || !inProjectScope(ctx, input.projectId)) {
-    return fail("Project not found or out of scope.");
-  }
-  const canEdit = await canLiaison(ctx.userId, "LIAISON_CASE_EDIT", { project_id: input.projectId });
-  if (!canEdit && !ctx.canManage) return fail("You do not have permission to edit this schedule.");
-
-  const computed = computeCascadeChain(input.items, input.baseStartDate);
-
-  // Validate parent floor and start <= end before writing anything
-  for (const item of computed.chain) {
-    if (item.closed || item.removed || item.added || !item.start || !item.end) continue;
-    if (item.end < item.start) {
-      return fail(`${item.case_no}: due date cannot be before start date.`);
-    }
-  }
-  const ruleError = parentRuleError(computed.chain);
-  if (ruleError) return fail(ruleError);
-
-  const nowIso = new Date().toISOString();
-  let savedCount = 0;
-
-  for (const item of computed.chain) {
-    if (item.closed || item.removed || item.added) continue;
-    if (!UUID_RE.test(item.id) || !item.start || !item.end) continue;
-
-    const { data: updatedRows, error: upErr } = await supabaseAdmin
-      .from("liaison_cases")
-      .update({
-        start_date: item.start,
-        end_date: item.end,
-        target_date: item.end,
-        owner_id: item.owner_id || null,
-        updated_at: nowIso,
-      })
-      .eq("id", item.id)
-      .eq("project_id", input.projectId)
-      .eq("is_deleted", false)
-      .neq("approval_status", "APPROVED")
-      .select("id");
-    if (upErr) return fail(`Could not save ${item.case_no}: ${upErr.message}`);
-    if (!updatedRows?.length) continue;
-    savedCount += 1;
-
-    for (const st of item.stages || []) {
-      if (st.closed || !UUID_RE.test(st.id) || !st.planned_start || !st.planned_end) continue;
-      const { error: stErr } = await supabaseAdmin
-        .from("liaison_case_stages")
-        .update({
-          planned_start: st.planned_start,
-          planned_end: st.planned_end,
-          updated_at: nowIso,
-        })
-        .eq("id", st.id)
-        .eq("case_id", item.id);
-      if (stErr) return fail(`Could not save stage "${st.name}": ${stErr.message}`);
-    }
-  }
-
-  revalidatePath("/liaison/milestones");
-  revalidatePath("/liaison/timeline");
-  revalidatePath(`/liaison/projects/${input.projectId}/schedule`);
-  const savedItems: BatchMilestoneItem[] = computed.chain.map((x) =>
-    x.closed || x.removed || x.added
-      ? x
-      : {
-          ...x,
-          base_start: x.start,
-          base_end: x.end,
-          base_days: x.days,
-          base_owner_id: x.owner_id,
-          base_owner_name: x.owner_name,
-          manual_start: false,
-          reordered: false,
-          shift_days: 0,
-        }
-  );
-  return ok({ savedCount, savedItems });
-}
-
 /** The schedule revision of this project that still waits for a decision, if there is one. */
 async function pendingScheduleRequestNo(projectId: string): Promise<string | null> {
   const { data } = await supabaseAdmin
@@ -985,9 +894,8 @@ export async function getMilestoneScheduleData(projectId: string): Promise<Resul
 
 /**
  * Changes one milestone's dates, and its parents with them, from the milestone page. Linked
- * milestones and open stages move along. While none of the moved milestones is approved the dates
- * are saved as draft, like "Save as draft" in the linked schedule; otherwise the change is a
- * schedule revision and follows the approval day limits.
+ * milestones and open stages move along. The change is a schedule revision and follows the
+ * approval day limits.
  */
 export async function changeMilestoneDates(input: {
   caseId: string;
@@ -995,7 +903,7 @@ export async function changeMilestoneDates(input: {
   end: string;
   parentIds: string[];
   reason: string;
-}): Promise<Result<{ outcome: "draft" | "applied" | "sent"; requestNo: string | null; movedCount: number }>> {
+}): Promise<Result<{ outcome: "applied" | "sent"; requestNo: string | null; movedCount: number }>> {
   const ctx = await loadBatchCtx();
   if (!ctx) return fail("You do not have access to Liaison Tracker.");
   const caseId = String(input.caseId || "");
@@ -1012,8 +920,6 @@ export async function changeMilestoneDates(input: {
   if (waiting) return fail(`Schedule revision ${waiting} is waiting for approval. Change the dates once it is decided.`);
   const { items, baseStartDate, project, currentVersionNo } = loaded.data;
   const target = items.find((x) => x.id === caseId);
-  // Same rule as the rest of the milestone page: an approved milestone is changed by Management only.
-  if (target?.approval_status === "APPROVED" && !ctx.isMgmt) return fail("This milestone is approved and read-only. Only Management or Super Admin can change it here.");
   const plan = planMilestoneDateChange(items, { caseId, start: input.start, end: input.end, parentIds: (input.parentIds || []).map(String) }, baseStartDate);
   if (!plan.ok) return fail(plan.error);
   if (!plan.moved.length) return fail("The dates are the same as the saved ones.");
@@ -1022,57 +928,17 @@ export async function changeMilestoneDates(input: {
   const names = (ids: string[]) => ids.map((id) => items.find((x) => x.id === id)?.case_no || "—").join(", ") || "none";
   const parentNote = edited.parents_changed ? `${edited.case_no} parent milestone: ${names(batchParentIds(target!))} → ${names(batchParentIds(edited))}. ` : "";
 
-  if (plan.moved.some((x) => x.approval_status === "APPROVED")) {
-    const res = await submitProjectScheduleBatch({
-      projectId,
-      projectName: project.name,
-      baseVersionNo: currentVersionNo,
-      baseStartDate,
-      triggerCaseId: caseId,
-      reason: `${parentNote}${reason}`,
-      items: plan.items,
-      baseItems: items,
-    });
-    if (!res.success) return res;
-    revalidatePath(`/liaison/cases/${caseId}`);
-    return ok({ outcome: res.data.applied ? "applied" : "sent", requestNo: res.data.requestNo, movedCount: plan.moved.length });
-  }
-
-  const nowIso = new Date().toISOString();
-  const audit: Record<string, unknown>[] = [];
-  for (const item of plan.moved) {
-    const { data: updated, error } = await supabaseAdmin
-      .from("liaison_cases")
-      .update({ start_date: item.start, end_date: item.end, target_date: item.end, ...parentPatch(item), updated_at: nowIso })
-      .eq("id", item.id)
-      .eq("project_id", projectId)
-      .eq("is_deleted", false)
-      .neq("approval_status", "APPROVED")
-      .select("id");
-    if (error) return fail(`Could not save ${item.case_no}: ${error.message}`);
-    if (!updated?.length) return fail(`${item.case_no} was changed by someone else. Reload the page and try again.`);
-    for (const st of item.stages) {
-      if (st.closed || !UUID_RE.test(st.id) || !st.planned_start || !st.planned_end) continue;
-      const { error: stErr } = await supabaseAdmin
-        .from("liaison_case_stages")
-        .update({ planned_start: st.planned_start, planned_end: st.planned_end, ...(st.stretched ? { duration_days: st.days } : {}), updated_at: nowIso })
-        .eq("id", st.id)
-        .eq("case_id", item.id);
-      if (stErr) return fail(`Could not save stage "${st.name}": ${stErr.message}`);
-    }
-    const note = item.id === caseId ? reason : `Moved with ${edited.case_no}. ${reason}`;
-    const entry = (field_label: string, old_display: string, new_display: string) =>
-      audit.push({ entity_type: "case", entity_id: item.id, case_id: item.id, action: "Milestone updated", field_label, old_display, new_display, reason: note, actor_id: ctx.userId, actor_name: ctx.name, actor_role: ctx.roleName });
-    if (item.parents_changed) entry("Parent milestone", names(batchParentIds(target!)), names(batchParentIds(item)));
-    if (item.start !== item.base_start) entry("Start date", formatTenantDate(item.base_start), formatTenantDate(item.start));
-    if (item.end !== item.base_end) entry("End date", formatTenantDate(item.base_end), formatTenantDate(item.end));
-  }
-  const { error: auditErr } = await supabaseAdmin.from("liaison_audit_logs").insert(audit);
-  if (auditErr) console.error("[liaison] audit insert failed", auditErr.message);
-
-  revalidatePath("/liaison/milestones");
-  revalidatePath("/liaison/timeline");
+  const res = await submitProjectScheduleBatch({
+    projectId,
+    projectName: project.name,
+    baseVersionNo: currentVersionNo,
+    baseStartDate,
+    triggerCaseId: caseId,
+    reason: `${parentNote}${reason}`,
+    items: plan.items,
+    baseItems: items,
+  });
+  if (!res.success) return res;
   revalidatePath(`/liaison/cases/${caseId}`);
-  revalidatePath(`/liaison/projects/${projectId}/schedule`);
-  return ok({ outcome: "draft", requestNo: null, movedCount: plan.moved.length });
+  return ok({ outcome: res.data.applied ? "applied" : "sent", requestNo: res.data.requestNo, movedCount: plan.moved.length });
 }

@@ -98,7 +98,7 @@ export default async function LiaisonProjectPage({ params }: { params: Promise<{
                           <span className={`block h-full ${c.overdue_stages ? "bg-danger" : "bg-success"}`} style={{ width: `${pct}%` }} />
                         </span>
                         <span className="text-[12.5px] text-subtle">
-                          {c.current_stage ? `Now: ${c.current_stage}` : "All stages done"} · {c.stages_done} of {c.stages_total} stages done
+                          {c.stages_total === 0 ? "No stages yet" : `${c.current_stage ? `Now: ${c.current_stage}` : "All stages done"} · ${c.stages_done} of ${c.stages_total} stages done`}
                         </span>
                       </Link>
                     </li>

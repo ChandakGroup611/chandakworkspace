@@ -10,7 +10,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
-import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, submitLiaisonMilestoneForApproval, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
+import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
 import { DEFAULT_EXTENDED_SETTINGS, PRIORITIES, TASK_TYPES, type LiaisonExtendedSettings } from "@/lib/liaison/constants";
 import {
   cascadeStageSchedules,
@@ -283,7 +283,6 @@ export function MilestoneEditorPage({
       milestone.start_date &&
       milestone.end_date &&
       d.project_id === milestone.project_id &&
-      milestone.can_edit_approved !== false &&
       !isClosedCaseStatus(milestone.status)
   );
   const isDatesFrozen = Boolean(milestone?.id) && !canMoveDates;
@@ -640,7 +639,7 @@ export function MilestoneEditorPage({
         }
       }
     }
-    let dates: { outcome: "draft" | "applied" | "sent"; requestNo: string | null; movedCount: number } | null = null;
+    let dates: { outcome: "applied" | "sent"; requestNo: string | null; movedCount: number } | null = null;
     if (milestoneMoved && milestone && newDates) {
       const moved = await changeMilestoneDates({ caseId: milestone.id, start: newDates.start, end: newDates.end, parentIds: d.parent_case_ids, reason });
       if (moved.success) dates = moved.data;
@@ -1160,7 +1159,7 @@ export function MilestoneEditorPage({
                       ) : (
                         <>
                           Saved dates: <span className="tabular-nums">{fmtDate(d.start_date)} to {fmtDate(d.end_date)}</span>.{" "}
-                          {datePlan?.ok && (datePlan.moved.some((x) => x.approval_status === "APPROVED") ? "The new dates follow the approval day limits." : "The new dates are saved as draft.")}
+                          {datePlan?.ok && "The new dates follow the approval day limits."}
                         </>
                       )}
                     </span>
@@ -1759,28 +1758,12 @@ export function MilestoneEditorPage({
               {milestone && (
                 <>
                   <StatusBadge status={milestone.status} />
-                  {milestone.approval_status === "PENDING" && (
-                    <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
-                      Waiting for L{milestone.approval_level === 2 ? 2 : 1} approval
-                    </span>
-                  )}
-                  {milestone.approval_status === "APPROVED" && (
-                    <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                      Approved · v{milestone.current_version_no || 1}
-                    </span>
-                  )}
+                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                    v{milestone.current_version_no || 1}
+                  </span>
                 </>
               )}
-              {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false && (
-                <span className="font-medium text-warning-text">
-                  Read-only for your role. Use &ldquo;Extend due date…&rdquo; for schedule changes.
-                </span>
-              )}
-              {milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved !== false && (
-                <span className="font-medium text-success-text">
-                  All fields editable. Date changes create a new audited version.
-                </span>
-              )}
+              {milestone && <span className="text-muted">Date changes and extensions follow the approval day limits.</span>}
               {d.stages.length > 0 && (boundarySummary.exceedsStart || boundarySummary.exceedsEnd) && (
                 <span className="font-medium text-warning-text">
                   {boundaryGovernance.requiresWorkflow
@@ -1794,38 +1777,12 @@ export function MilestoneEditorPage({
                 Cancel
               </AppButton>
               <AppButton
-                variant={milestone && milestone.approval_status === "DRAFT" ? "outline" : "primary"}
+                variant="primary"
                 onClick={save}
                 isLoading={saving}
-                disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
               >
-                {milestone ? (milestone.approval_status === "DRAFT" ? "Save as draft" : "Save") : "Save as draft"}
+                {milestone ? "Save" : "Create milestone"}
               </AppButton>
-              {milestone && milestone.approval_status === "DRAFT" && (
-                <AppButton
-                  variant="primary"
-                  isLoading={saving}
-                  disabled={saving}
-                  onClick={async () => {
-                    if (milestoneMoved) return void toast.info("Save the new dates as draft first, then send for approval.");
-                    setSaving(true);
-                    try {
-                      const res = await submitLiaisonMilestoneForApproval(milestone.id);
-                      if (!res.success) {
-                        toast.error(res.error);
-                        return;
-                      }
-                      toast.success(res.data.message);
-                      router.push(returnTo || `/liaison/cases/${milestone.id}`);
-                      router.refresh();
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                >
-                  Send for approval
-                </AppButton>
-              )}
             </div>
           </div>
         )}
@@ -1908,40 +1865,13 @@ export function MilestoneEditorPage({
           Cancel
         </AppButton>
         <AppButton
-          variant={milestone && milestone.approval_status === "DRAFT" ? "outline" : "primary"}
+          variant="primary"
           className="flex-1"
           onClick={save}
           isLoading={saving}
-          disabled={Boolean(milestone && milestone.approval_status === "APPROVED" && milestone.can_edit_approved === false)}
         >
-          {milestone ? (milestone.approval_status === "DRAFT" ? "Save as draft" : "Save") : "Save as draft"}
+          {milestone ? "Save" : "Create milestone"}
         </AppButton>
-        {milestone && milestone.approval_status === "DRAFT" && (
-          <AppButton
-            variant="primary"
-            className="flex-1"
-            isLoading={saving}
-            disabled={saving}
-            onClick={async () => {
-              if (milestoneMoved) return void toast.info("Save the new dates as draft first, then send for approval.");
-              setSaving(true);
-              try {
-                const res = await submitLiaisonMilestoneForApproval(milestone.id);
-                if (!res.success) {
-                  toast.error(res.error);
-                  return;
-                }
-                toast.success(res.data.message);
-                router.push(returnTo || `/liaison/cases/${milestone.id}`);
-                router.refresh();
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            Send for approval
-          </AppButton>
-        )}
       </div>
       )}
     </div>
