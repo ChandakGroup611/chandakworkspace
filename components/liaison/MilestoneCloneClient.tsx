@@ -98,6 +98,10 @@ type MilestoneColKey =
   | "extended"
   | "actions";
 
+const MIN_COL_WIDTH = 60;
+const MAX_COL_WIDTH = 480;
+const CHECK_COL_WIDTH = 40;
+
 const DEFAULT_MILESTONE_COLS: MilestoneColDef[] = [
   { key: "case_no", label: "No.", width: 92, visible: true },
   { key: "milestone", label: "Milestone", width: 255, visible: true, locked: true },
@@ -164,7 +168,7 @@ export function MilestoneCloneClient({
         byKey.delete(s.key);
         merged.push({
           ...def,
-          width: Number.isFinite(s.width) ? Math.max(76, Math.min(480, s.width)) : def.width,
+          width: Number.isFinite(s.width) ? Math.max(MIN_COL_WIDTH, Math.min(MAX_COL_WIDTH, s.width)) : def.width,
           visible: def.locked ? true : Boolean(s.visible),
         });
       }
@@ -258,22 +262,32 @@ export function MilestoneCloneClient({
     e.preventDefault();
     e.stopPropagation();
     const startX = e.clientX;
-    const current = cols.find((c) => c.key === key);
-    const startW = current?.width ?? 140;
+    // Until a width is changed the table sizes itself, so start from the widths on screen.
+    const shown = new Map<string, number>();
+    e.currentTarget.closest("tr")?.querySelectorAll<HTMLTableCellElement>("th[data-col]").forEach((th) => {
+      shown.set(String(th.dataset.col), th.offsetWidth);
+    });
+    const startW = shown.get(key) ?? cols.find((c) => c.key === key)?.width ?? 140;
+    let moved = false;
     const onMove = (ev: MouseEvent) => {
-      const w = Math.max(76, Math.min(480, Math.round(startW + (ev.clientX - startX))));
-      setCols((prev) => prev.map((c) => (c.key === key ? { ...c, width: w } : c)));
+      if (!moved && Math.abs(ev.clientX - startX) < 2) return;
+      moved = true;
+      const w = Math.max(MIN_COL_WIDTH, Math.min(MAX_COL_WIDTH, Math.round(startW + (ev.clientX - startX))));
+      setCols((prev) => prev.map((c) => ({ ...c, width: c.key === key ? w : shown.get(c.key) ?? c.width })));
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      setLayoutDirty(true);
+      if (moved) setLayoutDirty(true);
     };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };
 
   const visibleCols = useMemo(() => cols.filter((c) => c.visible), [cols]);
+  // Once any width is changed, every column keeps its exact width and the table scrolls sideways.
+  const fixedWidths = cols.some((c) => c.width !== DEFAULT_MILESTONE_COLS.find((d) => d.key === c.key)?.width);
+  const tableWidth = visibleCols.reduce((sum, c) => sum + c.width, canCreate ? CHECK_COL_WIDTH : 0);
 
   // Overlapping right-side stages drawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -885,7 +899,20 @@ export function MilestoneCloneClient({
           </button>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-full border-collapse table-fixed">
+          <table
+            className={`min-w-full border-collapse ${fixedWidths ? "table-fixed [&_td]:overflow-hidden" : ""}`}
+            style={fixedWidths ? { width: `${tableWidth}px` } : undefined}
+          >
+            {fixedWidths && (
+              <colgroup>
+                {canCreate && <col style={{ width: `${CHECK_COL_WIDTH}px` }} />}
+                {visibleCols.map((col) => (
+                  <col key={col.key} style={{ width: `${col.width}px` }} />
+                ))}
+                {/* Takes any space left over, so the other columns never stretch. */}
+                <col />
+              </colgroup>
+            )}
             <thead>
               <tr className="border-b border-border bg-surface">
                 {canCreate && (
@@ -905,6 +932,7 @@ export function MilestoneCloneClient({
                 {visibleCols.map((col) => (
                   <th
                     key={col.key}
+                    data-col={col.key}
                     draggable
                     onDragStart={(e) => {
                       setDragColKey(col.key);
