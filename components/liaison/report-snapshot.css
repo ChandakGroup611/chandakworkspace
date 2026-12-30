@@ -964,6 +964,27 @@
 }
 
 /* Project buttons and the period picker */
+/* Shown until a project is picked, so an empty page does not look broken */
+.mt-pick-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 11px 16px;
+  border: 1px solid #C19648;
+  border-radius: 10px;
+  background: color-mix(in srgb, #C19648 12%, var(--card));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mt-pick-hint svg {
+  flex: none;
+  margin-top: 1px;
+  color: #C19648;
+}
+
 .mt-projects {
   display: flex;
   flex-wrap: wrap;

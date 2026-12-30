@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Flag, Moon, Search, Sun } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Flag, Info, Moon, Search, Sun } from "lucide-react";
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
 import { escalatedLabel, escalationLink, type EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
@@ -988,7 +988,7 @@ export function LiaisonReportSnapshot({
                 </span>
                 <span className="mt-kpi-text">
                   <span className="mt-kpi-label">{CARD_LABEL[c.key]}</span>
-                  <span className="mt-kpi-detail">{project ? c.detail : "Choose a project"}</span>
+                  <span className="mt-kpi-detail">{project ? c.detail : "Select a project"}</span>
                 </span>
               </button>
             ))}
@@ -996,6 +996,14 @@ export function LiaisonReportSnapshot({
         </section>
 
         {/* 3. Project: open ones as buttons, closed ones on request */}
+        {!project && projects.some((p) => showClosed || !p.closed) && (
+          <p className="mt-pick-hint" id="mt-pick-hint">
+            <Info size={18} aria-hidden="true" />
+            <span>
+              <strong>Kindly select a project.</strong> Its milestones, stages and activities will show here.
+            </span>
+          </p>
+        )}
         <div className="mt-projects">
           <div className="mt-proj-list" role="group" aria-label="Project">
             {projects.filter((p) => showClosed || !p.closed || p.name === project).map((p) => (
@@ -1062,7 +1070,7 @@ export function LiaisonReportSnapshot({
         {!project ? (
           <div className="mt-table-card mt-empty">
             <p style={{ margin: 0 }}>
-              {projects.some((p) => showClosed || !p.closed) ? "Choose a project above to see its milestones and activities." : projects.length ? "Every project is closed. Turn on Show closed to see them." : "This report has no projects."}
+              {projects.some((p) => showClosed || !p.closed) ? "No project is selected yet. Select one of the projects above." : projects.length ? "Every project is closed. Turn on Show closed to see them." : "This report has no projects."}
             </p>
           </div>
         ) : workDoc ? (

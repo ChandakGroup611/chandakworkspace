@@ -7,6 +7,7 @@
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { readExtendedSettingsRaw, resolveWorkflowAndSteps } from "@/lib/actions/liaison-daily";
 import { assignStepApprovers } from "@/lib/liaison/approval-chain";
+import { milestonePhase, milestoneWaitingError } from "@/lib/liaison/milestone-metrics";
 import { formatTenantDate } from "@/lib/utils/date-utils";
 
 export interface StageBoundaryRequestParams {
@@ -39,6 +40,12 @@ export async function processStageBoundaryGovernance(
   | { mode: "PENDING_APPROVAL"; requestId: string; requestNo: string; tierLabel: string }
   | { error: string }
 > {
+  // Before the first approval everything can change without approval; while it waits nothing can.
+  const { data: kase } = await supabaseAdmin.from("liaison_cases").select("approval_status").eq("id", params.caseId).maybeSingle();
+  const phase = milestonePhase(kase?.approval_status);
+  if (phase === "open") return { mode: "DIRECT" };
+  if (phase === "waiting") return { error: milestoneWaitingError(params.caseNo) };
+
   const settings = await readExtendedSettingsRaw();
   const { workflowId, steps: levelSteps, autoApproved, governance } = await resolveWorkflowAndSteps(
     "DUE_DATE_EXTENSION",

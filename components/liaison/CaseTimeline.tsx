@@ -1110,7 +1110,9 @@ export function TimelineExplorer({
           project: t.project_name,
           seq: s.seq,
           stage: s.name,
-          responsible: s.responsible_party || s.owner_name || "",
+          // The stage's own owner first, the milestone's only when the stage has none
+          owner: s.owner_name || t.owner_name || "",
+          responsible: s.responsible_party || "",
           start: s.planned_start || "",
           end: s.planned_end || "",
           actual: s.actual_end || "",
@@ -1143,6 +1145,7 @@ export function TimelineExplorer({
             { header: "Project", key: "project", width: 18 },
             { header: "Seq", key: "seq", width: 7 },
             { header: "Stage", key: "stage", width: 30 },
+            { header: "Owner", key: "owner", width: 20 },
             { header: "Responsible", key: "responsible", width: 22 },
             { header: "Planned start", key: "start", width: 14 },
             { header: "Planned end", key: "end", width: 14 },

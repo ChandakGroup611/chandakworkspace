@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
+import React, { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { AlertTriangle, Copy, Loader2, Lock, Plus, Trash2 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
@@ -26,9 +25,10 @@ import {
 import { ACTIVITY_CATEGORIES, CASE_STATUSES, LEAVE_CATEGORY, STAGE_STATUSES } from "@/lib/liaison/constants";
 import { listLiaisonStatusMaster } from "@/lib/actions/liaison-daily";
 import { isLeaveSession, LEAVE_SESSION_TEXT, parseSessionNotes } from "@/lib/liaison/session-notes";
-import { parseActivitySpeech, type ActivityVoiceResult } from "@/lib/liaison/activity-voice";
+import { NO_PEOPLE, PEOPLE_MAX, type AuthorityPeople } from "@/lib/liaison/authority-people";
+import { parseActivitySpeech, splitActivityText } from "@/lib/liaison/activity-voice";
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
-import { ActivityVoiceBar } from "./ActivityVoiceBar";
+import { ActivityVoiceBar, type ActivityFillResult } from "./ActivityVoiceBar";
 import { DepartmentsField } from "./DepartmentsField";
 
 export interface ActivityModalRecord {
@@ -59,7 +59,8 @@ interface ActivityLine {
   second_half: string;
   full_day_category: string;
   full_day: string;
-  authority_contact_id: string;
+  /** Authority people, as typed, for each part of the day. */
+  people: AuthorityPeople;
   internal_department_ids: string[];
 }
 
@@ -94,9 +95,47 @@ function toActivityLineFromRecord(rec: ActivityModalRecord): ActivityLine {
     second_half: parsed.h2Note,
     full_day_category: parsed.fdCat,
     full_day: parsed.fdNote,
-    authority_contact_id: "",
+    people: NO_PEOPLE,
     internal_department_ids: [],
   };
+}
+
+const emptyLine = (projectId = ""): ActivityLine => ({
+  uid: makeUid(),
+  project_id: projectId,
+  case_id: "",
+  stage_id: "",
+  status: "",
+  first_half_category: "",
+  first_half: "",
+  second_half_category: "",
+  second_half: "",
+  full_day_category: "",
+  full_day: "",
+  people: NO_PEOPLE,
+  internal_department_ids: [],
+});
+
+/** Authority people of one part of the day: typed names, separated by commas. */
+function PeopleInput({ id, value, view, disabled, onChange }: { id: string; value: string; view: boolean; disabled: boolean; onChange: (value: string) => void }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-[11px] font-semibold text-foreground">
+        Authority person
+      </label>
+      <input
+        id={id}
+        type="text"
+        autoComplete="off"
+        maxLength={PEOPLE_MAX}
+        value={value}
+        disabled={view || disabled}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={view ? "—" : "Names, separated by commas"}
+        className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken"
+      />
+    </div>
+  );
 }
 
 export function MultiLineActivityModal({
@@ -151,7 +190,7 @@ export function MultiLineActivityModal({
 
   // The authority person and departments of the saved activity on screen. null until they are read, and
   // while it is null a save leaves them as they are.
-  const [savedExtras, setSavedExtras] = useState<{ id: string; person: string; contactId: string; departments: { id: string; name: string }[] } | null>(null);
+  const [savedExtras, setSavedExtras] = useState<{ id: string; departments: { id: string; name: string }[] } | null>(null);
   const recordId = open && activeMode !== "create" ? activeRecord?.id || "" : "";
   const extrasReady = Boolean(opts.extras_ready);
   useEffect(() => {
@@ -162,11 +201,18 @@ export function MultiLineActivityModal({
       if (!r.success) return void toast.error("Could not load the authority person and departments. Saving will not change them.");
       setSavedExtras({
         id: recordId,
-        contactId: r.data.authority_contact_id || "",
-        person: r.data.authority_person,
         departments: r.data.internal_department_ids.map((id) => ({ id, name: opts.departments?.find((d) => d.id === id)?.name || "Archived department" })),
       });
-      setLines((prev) => prev.map((l) => ({ ...l, authority_contact_id: r.data.authority_contact_id || "", internal_department_ids: r.data.internal_department_ids })));
+      const saved = r.data.authority_people;
+      // An older activity has one person from the master: shown in the part of the day it has a note for
+      const older = saved.h1 || saved.h2 || saved.fd ? "" : (r.data.authority_names[0] || "").replace(/,\s*(.+)$/, " ($1)").replace(/[,;]/g, " ");
+      setLines((prev) =>
+        prev.map((l) => ({
+          ...l,
+          people: older ? { ...NO_PEOPLE, [l.full_day.trim() ? "fd" : l.first_half.trim() ? "h1" : "h2"]: older } : saved,
+          internal_department_ids: r.data.internal_department_ids,
+        }))
+      );
     });
     return () => {
       live = false;
@@ -174,8 +220,9 @@ export function MultiLineActivityModal({
   }, [recordId, extrasReady, opts.departments]);
   const extrasLoaded = !recordId || savedExtras?.id === recordId;
   const showExtras = extrasReady && extrasLoaded;
+  const showPeople = showExtras && Boolean(opts.people_ready);
   const extrasOf = (l: ActivityLine) =>
-    showExtras ? { authority_contact_id: l.authority_contact_id || null, internal_department_ids: l.internal_department_ids } : {};
+    showExtras ? { ...(showPeople && { authority_people: l.people }), internal_department_ids: l.internal_department_ids } : {};
   const categories = (opts.categories || [...ACTIVITY_CATEGORIES]).filter(Boolean);
 
   const isView = activeMode === "view";
@@ -236,7 +283,7 @@ export function MultiLineActivityModal({
             second_half: "",
             full_day_category: "",
             full_day: "",
-            authority_contact_id: "",
+            people: NO_PEOPLE,
             internal_department_ids: [],
           },
         ]);
@@ -245,15 +292,14 @@ export function MultiLineActivityModal({
     );
   }, [open, mode, initialRecord, defaultProjectId, defaultCaseId, defaultStageId]);
 
-  const handleDateChange = async (nextDate: string, changed?: ActivityLine) => {
+  const handleDateChange = async (nextDate: string, nowLines: ActivityLine[] = lines) => {
     setActivityDate(nextDate);
     if (!nextDate) return;
     const res = await getExistingActivitiesForDate(nextDate);
     if (!res.success) return;
     setExistingForDate(res.data);
     if (isCreate) {
-      for (const line of lines) {
-        const l = changed && line.uid === changed.uid ? changed : line;
+      for (const l of nowLines) {
         if (!l.project_id) continue;
         const dup = res.data.find(
           (r) =>
@@ -360,23 +406,26 @@ export function MultiLineActivityModal({
     );
   };
 
-  /** Puts what was spoken into the line on screen. Fields that were not spoken stay as they are. */
-  const fillFromVoice = (speech: string): ActivityVoiceResult => {
-    const line = lines.find((l) => l.uid === (activeLineUid || lines[0]?.uid)) || lines[0];
-    const heard = parseActivitySpeech(speech, {
+  // The last fill, so that filling the corrected text again replaces it instead of adding to it
+  const lastFill = useRef<{ before: ActivityLine; after: ActivityLine; added: string[] } | null>(null);
+  useEffect(() => {
+    lastFill.current = null;
+  }, [activeLineUid]);
+
+  /** One spoken or pasted activity put on a line. Fields that were not mentioned stay as they are. */
+  const heardOnLine = (text: string, line: ActivityLine) => {
+    const heard = parseActivitySpeech(text, {
       today: todayIST(),
       projects: opts.projects,
       milestones: opts.milestones,
       stages: opts.stages,
       statuses: masterStatuses.length ? masterStatuses : [...CASE_STATUSES],
       categories,
-      contacts: showExtras ? opts.contacts || [] : [],
+      contacts: showPeople ? opts.contacts || [] : [],
       departments: showExtras ? opts.departments || [] : [],
-      project_id: line?.project_id,
-      case_id: line?.case_id,
+      project_id: line.project_id,
+      case_id: line.case_id,
     });
-    if (!line) return heard;
-
     const projectId = heard.project_id || line.project_id;
     const caseId = heard.case_id ?? (projectId === line.project_id ? line.case_id : "");
     const stageId = heard.stage_id ?? (caseId === line.case_id ? line.stage_id : "");
@@ -389,52 +438,84 @@ export function MultiLineActivityModal({
       case_id: caseId,
       stage_id: stageId,
       status: stageId || caseId ? heard.status || (moved ? current : line.status) : "",
-      ...(h1 && { first_half_category: h1.category, first_half: h1.note }),
-      ...(h2 && { second_half_category: h2.category, second_half: h2.note }),
-      ...(fd && { full_day_category: fd.category, full_day: fd.note }),
-      ...(heard.authority_contact_id && { authority_contact_id: heard.authority_contact_id }),
+      ...(h1 && { first_half_category: h1.category || line.first_half_category, first_half: h1.note || line.first_half }),
+      ...(h2 && { second_half_category: h2.category || line.second_half_category, second_half: h2.note || line.second_half }),
+      ...(fd && { full_day_category: fd.category || line.full_day_category, full_day: fd.note || line.full_day }),
+      people: { h1: h1?.people ?? line.people.h1, h2: h2?.people ?? line.people.h2, fd: fd?.people ?? line.people.fd },
       ...(heard.department_ids && { internal_department_ids: heard.department_ids }),
     };
-    setLines((prev) => prev.map((l) => (l.uid === line.uid ? next : l)));
-    setErrors((prev) => {
-      const rest = { ...prev };
-      delete rest[line.uid];
-      return rest;
-    });
-    if (heard.date && heard.date !== activityDate) {
-      void handleDateChange(heard.date, next);
+    const noStatus = Boolean(heard.status) && !(stageId || caseId);
+    return {
+      next,
+      moved,
+      date: heard.date,
+      filled: heard.filled.filter((f) => (f !== "Status" || !noStatus) && (f !== "Authority person" || showPeople)),
+      unclear: noStatus ? [...heard.unclear, "The status needs a milestone or stage. Pick one, then set the status."] : heard.unclear,
+    };
+  };
+
+  /** Fills the line on screen, and adds a line for each further activity in the text. Nothing is saved. */
+  const fillFromText = (input: string): ActivityFillResult => {
+    const start = lines.find((l) => l.uid === activeLineUid) || lines[0];
+    const parts = splitActivityText(input);
+    if (!start || !parts.length) return { activities: 0, filled: [], unclear: [] };
+    const again = lastFill.current && lastFill.current.after === start ? lastFill.current : null;
+    const before = again ? again.before : start;
+    const kept = again ? lines.filter((l) => !again.added.includes(l.uid)) : lines;
+    const at = kept.findIndex((l) => l.uid === start.uid);
+
+    const made: ActivityLine[] = [];
+    const unclear: string[] = [];
+    const otherDates: string[] = [];
+    let filled: string[] = [];
+    let date: string | undefined;
+    let moved = false;
+    for (const part of parts) {
+      const last = made[made.length - 1];
+      const base: ActivityLine = !last ? before : part.copy ? { ...last, uid: makeUid() } : emptyLine(last.project_id);
+      const heard = heardOnLine(part.text, base);
+      if (heard.date) {
+        if (date && heard.date !== date) {
+          otherDates.push(heard.date);
+          continue;
+        }
+        date = heard.date;
+      }
+      // A copied half day that is now said to be a full day, or the other way round, keeps only what was said
+      if (last && part.copy) {
+        const { next } = heard;
+        if (next.full_day !== base.full_day) Object.assign(next, { first_half: "", first_half_category: "", second_half: "", second_half_category: "" });
+        else if (next.first_half !== base.first_half || next.second_half !== base.second_half) Object.assign(next, { full_day: "", full_day_category: "" });
+      }
+      if (!made.length) ({ filled, moved } = heard);
+      made.push(heard.next);
+      unclear.push(...heard.unclear.map((u) => (parts.length > 1 ? `Activity #${at + made.length}: ${u}` : u)));
+    }
+    if (otherDates.length) {
+      const days = Array.from(new Set(otherDates)).map((d) => formatTenantDate(d)).join(", ");
+      unclear.push(
+        `${otherDates.length} ${otherDates.length === 1 ? "activity is" : "activities are"} for another date (${days}) and ${otherDates.length === 1 ? "was" : "were"} not added. One save is for one date, so save this first and then paste ${otherDates.length === 1 ? "it" : "them"} again.`
+      );
+    }
+
+    const next = [...kept.slice(0, at), ...made, ...kept.slice(at + 1)];
+    lastFill.current = { before, after: made[0], added: made.slice(1).map((l) => l.uid) };
+    setLines(next);
+    setErrors({});
+    if (date && date !== activityDate) {
+      void handleDateChange(date, next);
     } else if (moved) {
-      const dup = findDuplicate(projectId, caseId, stageId);
-      if (dup) setDupCtx({ lineUid: line.uid, target: stageId ? "stage" : caseId ? "milestone" : "project", existing: dup });
+      const { project_id, case_id, stage_id } = made[0];
+      const dup = findDuplicate(project_id, case_id, stage_id);
+      if (dup) setDupCtx({ lineUid: start.uid, target: stage_id ? "stage" : case_id ? "milestone" : "project", existing: dup });
     }
-    if (heard.status && !(stageId || caseId)) {
-      return { ...heard, filled: heard.filled.filter((f) => f !== "Status"), unclear: [...heard.unclear, "The status needs a milestone or stage. Pick one, then set the status."] };
-    }
-    return heard;
+    return { activities: made.length, filled, unclear };
   };
 
   const addLine = () => {
-    const last = lines[lines.length - 1];
-    const newUid = makeUid();
-    setLines((prev) => [
-      ...prev,
-      {
-        uid: newUid,
-        project_id: last?.project_id || opts.projects[0]?.id || "",
-        case_id: "",
-        stage_id: "",
-        status: "",
-        first_half_category: "",
-        first_half: "",
-        second_half_category: "",
-        second_half: "",
-        full_day_category: "",
-        full_day: "",
-        authority_contact_id: "",
-        internal_department_ids: [],
-      },
-    ]);
-    setActiveLineUid(newUid);
+    const line = emptyLine(lines[lines.length - 1]?.project_id || opts.projects[0]?.id);
+    setLines((prev) => [...prev, line]);
+    setActiveLineUid(line.uid);
   };
 
   const copyLine = (uid: string) => {
@@ -595,6 +676,13 @@ export function MultiLineActivityModal({
         batchKeys.add(key);
       }
 
+      // A frozen part is not saved, so only a name in an open part needs its note
+      const lone = showPeople && !le.session ? (fd ? "" : l.people.h1.trim() && !h1 ? "1st Half" : l.people.h2.trim() && !h2 ? "2nd Half" : "") : "";
+      if (lone) {
+        le.session = `Add the ${lone} Note, or clear its authority person.`;
+        if (!firstBadElId) firstBadElId = `al-${lone === "1st Half" ? "h1" : "h2"}-${l.uid}`;
+      }
+
       if (Object.keys(le).length > 0) nextErrs[l.uid] = le;
     }
 
@@ -702,7 +790,12 @@ export function MultiLineActivityModal({
     ? opts.stages.filter((s) => s.case_id === reopenLine.case_id && s.is_closed)
     : [];
 
-  const contacts = opts.contacts || [];
+  // The help beside Speak uses the names of the project on screen
+  const exampleProject = lines.find((l) => l.uid === activeLineUid)?.project_id;
+  const openHere = opts.milestones.filter((m) => m.project_id === exampleProject && !m.is_closed);
+  const exampleMilestone = openHere.find((m) => opts.stages.some((s) => s.case_id === m.id && !s.is_closed)) || openHere[0];
+
+  const statusNames = masterStatuses.length ? masterStatuses : [...CASE_STATUSES];
 
   const titleText = isView
     ? "View Daily Activity"
@@ -758,7 +851,20 @@ export function MultiLineActivityModal({
             </div>
           ) : (
             <div className="space-y-3">
-              {isCreate && lines.length > 0 && <ActivityVoiceBar key={activeLineUid || lines[0].uid} onFill={fillFromVoice} />}
+              {isCreate && lines.length > 0 && (
+                <ActivityVoiceBar
+                  key={activeLineUid || lines[0].uid}
+                  onFill={fillFromText}
+                  example={{
+                    project: opts.projects.find((p) => p.id === exampleProject)?.name,
+                    milestone: exampleMilestone?.title,
+                    stage: opts.stages.find((s) => s.case_id === exampleMilestone?.id && !s.is_closed)?.name,
+                    department: opts.departments?.[0]?.name,
+                    status: statusNames.find((s) => /progress/i.test(s)) || statusNames[0],
+                    people: showPeople,
+                  }}
+                />
+              )}
 
               {/* Fixed-height horizontal scrollable line pill strip — form below NEVER shrinks! */}
               {isCreate && (
@@ -972,45 +1078,7 @@ export function MultiLineActivityModal({
                     </div>
 
                     {showExtras && (
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <div>
-                          <label htmlFor={`al-ap-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
-                            Authority person
-                          </label>
-                          <select
-                            id={`al-ap-${l.uid}`}
-                            value={l.authority_contact_id}
-                            disabled={isView}
-                            onChange={(e) => updateLine(l.uid, { authority_contact_id: e.target.value })}
-                            className={`${fieldBase} border-border focus:border-primary`}
-                          >
-                            <option value="">{isView ? "—" : contacts.length ? "Select person" : "No people in the master yet"}</option>
-                            {contacts.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {[c.name, c.designation, c.authority].filter(Boolean).join(", ")}
-                              </option>
-                            ))}
-                            {savedExtras?.contactId && !contacts.some((c) => c.id === savedExtras.contactId) && (
-                              <option value={savedExtras.contactId}>{savedExtras.person || "Archived person"}</option>
-                            )}
-                          </select>
-                          {!isView && contacts.length === 0 && (
-                            <p className="mt-1 text-[11px] text-muted">
-                              {opts.can_add_contacts ? (
-                                <>
-                                  Add people in{" "}
-                                  <Link href="/liaison/masters?tab=contacts" target="_blank" className="font-semibold text-primary underline">
-                                    Masters, Authority contacts
-                                  </Link>
-                                  .
-                                </>
-                              ) : (
-                                "Ask your Liaison administrator to add people in Masters."
-                              )}
-                            </p>
-                          )}
-                        </div>
-                        <div>
+                      <div>
                           <label htmlFor={`al-dp-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
                             Internal departments
                           </label>
@@ -1024,7 +1092,6 @@ export function MultiLineActivityModal({
                             disabled={isView}
                             onChange={(next) => updateLine(l.uid, { internal_department_ids: next })}
                           />
-                        </div>
                       </div>
                     )}
 
@@ -1109,7 +1176,7 @@ export function MultiLineActivityModal({
                             disabled={isView || freezeHalf}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                updateLine(l.uid, { first_half_category: LEAVE_CATEGORY, first_half: LEAVE_SESSION_TEXT.h1 });
+                                updateLine(l.uid, { first_half_category: LEAVE_CATEGORY, first_half: LEAVE_SESSION_TEXT.h1, people: { ...l.people, h1: "" } });
                               } else {
                                 updateLine(l.uid, { first_half_category: "", first_half: "" });
                               }
@@ -1151,6 +1218,15 @@ export function MultiLineActivityModal({
                             className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave1 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
+                        {showPeople && (
+                          <PeopleInput
+                            id={`al-p1-${l.uid}`}
+                            value={l.people.h1}
+                            view={isView}
+                            disabled={freezeHalf || isLeave1}
+                            onChange={(h1) => updateLine(l.uid, { people: { ...l.people, h1 } })}
+                          />
+                        )}
                       </div>
 
                       <div
@@ -1192,7 +1268,7 @@ export function MultiLineActivityModal({
                             disabled={isView || freezeHalf}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                updateLine(l.uid, { second_half_category: LEAVE_CATEGORY, second_half: LEAVE_SESSION_TEXT.h2 });
+                                updateLine(l.uid, { second_half_category: LEAVE_CATEGORY, second_half: LEAVE_SESSION_TEXT.h2, people: { ...l.people, h2: "" } });
                               } else {
                                 updateLine(l.uid, { second_half_category: "", second_half: "" });
                               }
@@ -1234,6 +1310,15 @@ export function MultiLineActivityModal({
                             className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave2 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
+                        {showPeople && (
+                          <PeopleInput
+                            id={`al-p2-${l.uid}`}
+                            value={l.people.h2}
+                            view={isView}
+                            disabled={freezeHalf || isLeave2}
+                            onChange={(h2) => updateLine(l.uid, { people: { ...l.people, h2 } })}
+                          />
+                        )}
                       </div>
 
                       <div
@@ -1275,7 +1360,7 @@ export function MultiLineActivityModal({
                             disabled={isView || freezeFull}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                updateLine(l.uid, { full_day_category: LEAVE_CATEGORY, full_day: LEAVE_SESSION_TEXT.fd });
+                                updateLine(l.uid, { full_day_category: LEAVE_CATEGORY, full_day: LEAVE_SESSION_TEXT.fd, people: { ...l.people, fd: "" } });
                               } else {
                                 updateLine(l.uid, { full_day_category: "", full_day: "" });
                               }
@@ -1317,6 +1402,15 @@ export function MultiLineActivityModal({
                             className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave3 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
+                        {showPeople && (
+                          <PeopleInput
+                            id={`al-p3-${l.uid}`}
+                            value={l.people.fd}
+                            view={isView}
+                            disabled={freezeFull || isLeave3}
+                            onChange={(fd) => updateLine(l.uid, { people: { ...l.people, fd } })}
+                          />
+                        )}
                       </div>
                     </div>
                     {le.session && (

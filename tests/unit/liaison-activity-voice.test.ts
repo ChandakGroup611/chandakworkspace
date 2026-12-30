@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseActivitySpeech, type ActivityVoiceLists } from "../../lib/liaison/activity-voice";
+import { parseActivitySpeech, splitActivityText, type ActivityVoiceLists } from "../../lib/liaison/activity-voice";
 import { ACTIVITY_CATEGORIES } from "../../lib/liaison/constants";
 import { renameSessionCategory } from "../../lib/liaison/session-notes";
 
@@ -45,7 +45,7 @@ test("both halves, a stage, a person and departments", () => {
   assert.equal(r.date, "2026-12-28");
   assert.equal(r.case_id, "m1");
   assert.equal(r.stage_id, "s2");
-  assert.equal(r.authority_contact_id, "c1");
+  assert.equal(r.sessions.h1?.people, "Mr Kadam");
   assert.deepEqual([...(r.department_ids || [])].sort(), ["d1", "d2"]);
   assert.equal(r.sessions.h1?.category, "Authority visit");
   assert.equal(r.sessions.h2?.category, "Internal meeting");
@@ -55,8 +55,8 @@ test("both halves, a stage, a person and departments", () => {
 test("two possible matches are never guessed", () => {
   const r = say("first half authority visit for NOC milestone met Patil sir");
   assert.equal(r.case_id, undefined);
-  assert.equal(r.authority_contact_id, undefined);
-  assert.equal(r.unclear.length, 2);
+  assert.equal(r.sessions.h1?.people, "Patil sir");
+  assert.equal(r.unclear.length, 1);
 });
 
 test("a milestone of another project brings its project, a closed one is not picked", () => {
@@ -90,4 +90,50 @@ test("renaming a category changes only the saved labels", () => {
     "[1st Half · General] Other work | [2nd Half · Email / letter] Sent"
   );
   assert.equal(renameSessionCategory(null, "Other", "General"), "");
+});
+
+test("authority people are read into their own part of the day, several with commas", () => {
+  const r = say("first half authority visit tree NOC milestone authority person Anil Kadam and Suresh Patil status done");
+  assert.equal(r.case_id, "m2");
+  assert.equal(r.status, "Done");
+  assert.equal(r.sessions.h1?.people, "Anil Kadam, Suresh Patil");
+  const typed = say("First half authority visit, authority person Mr. Rao, Neha Shah, collected the letter. Second half phone call with Mr Joshi");
+  assert.equal(typed.sessions.h1?.people, "Mr. Rao, Neha Shah");
+  assert.equal(typed.sessions.h1?.note, "Collected the letter");
+  assert.equal(typed.sessions.h2?.people, "Mr Joshi");
+});
+
+test("one field on its own fills only that field and asks nothing", () => {
+  const status = say("status done", { case_id: "m1" });
+  assert.equal(status.status, "Done");
+  assert.deepEqual(status.unclear, []);
+  assert.deepEqual(say("project Lake View").filled, ["Project"]);
+  assert.deepEqual(say("department legal").department_ids, ["d1"]);
+  assert.equal(say("GP-2 full day document submission").case_id, "m2");
+  assert.equal(say("date 26/12/2026").date, "2026-12-26");
+});
+
+test("next activity and copy line make more lines", () => {
+  const parts = splitActivityText("First half authority visit fire NOC milestone. Next activity second half phone call tree NOC milestone, copy line milestone GP-1");
+  assert.deepEqual(parts.map((p) => p.copy), [false, false, true]);
+  assert.equal(parts[1].text, "second half phone call tree NOC milestone");
+});
+
+test("pasted lines, blocks and an Excel table become activities", () => {
+  assert.equal(splitActivityText("- First half authority visit fire NOC\n- Second half phone call tree NOC").length, 2);
+  const block = splitActivityText("Date: 28-12-2026\nProject: Green Park\nMilestone: Tree NOC\n1st half: Authority visit, met Mr Kadam\nStatus: In progress\nDate: 28-12-2026\nMilestone: Provisional Fire NOC\nFull day: Document submission, file given");
+  assert.equal(block.length, 2);
+  const one = say(block[0].text);
+  assert.equal(one.date, "2026-12-28");
+  assert.equal(one.case_id, "m2");
+  assert.equal(one.status, "In progress");
+  assert.equal(one.sessions.h1?.category, "Authority visit");
+  assert.equal(one.sessions.h1?.note, "Met Mr Kadam");
+  const table = splitActivityText("Date\tProject\tMilestone\tCategory\tFull day\tStatus\n28-12-2026\tGreen Park\tTree NOC\tInternal meeting\tDrawings checked\tDone\n28-12-2026\tLake View\tCommencement certificate\tPhone follow-up\tOfficer called\tOpen");
+  assert.equal(table.length, 2);
+  const row = say(table[1].text);
+  assert.equal(row.project_id, "p2");
+  assert.equal(row.case_id, "m4");
+  assert.deepEqual(row.sessions.fd, { category: "Phone follow-up", note: "Officer called" });
+  assert.equal(row.status, "Open");
 });

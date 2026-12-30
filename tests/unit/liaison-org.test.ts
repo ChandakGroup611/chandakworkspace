@@ -62,11 +62,11 @@ test("a loop is spotted before it is made", () => {
   assert.equal(makesLoop(tree, "b", null), false);
 });
 
-test("descriptions stop at 70 characters", () => {
-  assert.deepEqual(cleanDescription("  Runs   files "), { ok: true, value: "Runs files" });
-  assert.deepEqual(cleanDescription("   "), { ok: true, value: null });
-  assert.equal(cleanDescription("x".repeat(70)).ok, true);
-  assert.equal(cleanDescription("x".repeat(71)).ok, false);
+test("descriptions have no length limit", () => {
+  assert.equal(cleanDescription("  Runs   files "), "Runs files");
+  assert.equal(cleanDescription("   "), null);
+  assert.equal(cleanDescription("Files \n\n\n\n Visits"), "Files\n\nVisits");
+  assert.equal(cleanDescription("x".repeat(5000))?.length, 5000);
 });
 
 const overlaps = ({ cards }: ChartLayout) => cards.some((a, i) => cards.slice(i + 1).some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));

@@ -4,6 +4,7 @@
  * Works only from the lists the form already has and never guesses between two matches: what is unclear
  * comes back in `unclear` for the person to pick. It fills the form; the person checks it and saves.
  */
+import { peopleNames } from "@/lib/liaison/authority-people";
 import { LEAVE_SESSION_TEXT } from "@/lib/liaison/session-notes";
 
 export interface ActivityVoiceLists {
@@ -27,9 +28,9 @@ export interface ActivityVoiceResult {
   case_id?: string;
   stage_id?: string;
   status?: string;
-  authority_contact_id?: string;
   department_ids?: string[];
-  sessions: Partial<Record<VoiceSession, { category: string; note: string }>>;
+  /** What was heard for each part of the day. `people` are the authority people named in it, separated by commas. */
+  sessions: Partial<Record<VoiceSession, { category: string; note: string; people?: string }>>;
   /** Form fields that were filled, in form order. */
   filled: string[];
   /** One plain sentence for each thing the person still has to pick or say. */
@@ -98,6 +99,22 @@ function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+/** "27-12-2026", "27/12/26" or "2026-12-27". */
+function readNumericDate(text: string, words: Word[]): string | undefined {
+  const m = /(?<!\d)(?:(\d{1,2})[-/.](\d{1,2})[-/.](20\d\d|\d\d)|(20\d\d)-(\d{2})-(\d{2}))(?!\d)/.exec(text);
+  if (!m) return undefined;
+  const [y, mo, d] = m[4] ? [m[4], m[5], m[6]] : [m[3].length === 2 ? `20${m[3]}` : m[3], m[2], m[1]];
+  const date = `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  const real = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(real.getTime()) || real.toISOString().slice(0, 10) !== date) return undefined;
+  words.forEach((x, i) => {
+    if (x.start < m.index || x.end > m.index + m[0].length) return;
+    x.used = true;
+    if (["on", "for", "dated"].includes(words[i - 1]?.w)) words[i - 1].used = true;
+  });
+  return date;
 }
 
 function readDate(words: Word[], today: string): string | undefined {
@@ -238,6 +255,77 @@ function leftOver(text: string, words: Word[]): string {
   return note ? note[0].toUpperCase() + note.slice(1) : "";
 }
 
+/** Words that end a list of names: what comes next is another field. */
+const NAME_STOP = new Set(
+  "status milestone milestones project stage stages category department departments dept internal date note notes remark remarks first second full half day morning afternoon met visited submitted discussed called sent received gave asked said told regarding about today yesterday next copy new add sir madam".split(" ")
+);
+const NAME_TITLES = new Set("mr mrs ms miss shri smt dr".split(" "));
+
+/**
+ * The authority people that were named: after "authority person", with a title ("Mr Kadam", "Patil sir"),
+ * or by a full name from the Authority contacts master. Names with a title stay in the note as well,
+ * because they are part of what happened.
+ */
+function readPeopleSaid(text: string, words: Word[], contacts: { id: string; name: string }[]): { name: string; at: number }[] {
+  const found: { name: string; at: number }[] = [];
+  const raw = (a: number, b: number) => text.slice(words[a].start, words[b - 1].end);
+  const capital = (i: number) => /^\p{Lu}/u.test(text[words[i].start]);
+  const gap = (i: number) => (words[i + 1] ? text.slice(words[i].end, words[i + 1].start) : "");
+  const taken = new Set<number>();
+  /** The end of one name that starts here: up to three words, cut by a comma, "and" or the next field. */
+  const nameEnd = (from: number) => {
+    let to = from;
+    while (to < words.length && to - from < 4 && !words[to].used && !FILLER.has(words[to].w) && !NAME_STOP.has(words[to].w) && !/^\d+$/.test(words[to].w)) {
+      to += 1;
+const after = gap(to - 1);
+      if (/[,;:|\n]/.test(after) || (after.includes(".") && !NAME_TITLES.has(words[to - 1].w))) break;
+    }
+    return to;
+  };
+
+  for (let i = 0; i < words.length; i++) {
+    const cue = words[i].w === "authority" && /^(person|persons|people|name|names|officer|officers)$/.test(words[i + 1]?.w || "") && !words[i].used;
+    if (!cue) continue;
+    let j = i + 2;
+    while (["is", "was", "are", "were", "name", "names"].includes(words[j]?.w)) j += 1;
+    let any = false;
+    while (j < words.length) {
+      const to = nameEnd(j);
+      if (to === j) break;
+      found.push({ name: raw(j, to), at: i });
+      for (let k = j; k < to; k++) taken.add(k);
+      any = true;
+      j = to;
+      if (["and", "comma"].includes(words[j]?.w)) {
+        j += 1;
+        continue;
+      }
+      // After a comma the list goes on only with something that looks like a name
+      if (!/,/.test(gap(j - 1)) || !words[j] || !(NAME_TITLES.has(words[j].w) || (capital(j) && nameEnd(j) - j <= 3 && Array.from({ length: nameEnd(j) - j }, (_, k) => capital(j + k)).every(Boolean)))) break;
+    }
+    if (any) use(words, i, j);
+  }
+
+  for (let i = 0; i < words.length; i++) {
+    if (taken.has(i)) continue;
+    if (NAME_TITLES.has(words[i].w) && words[i + 1] && !taken.has(i + 1) && !FILLER.has(words[i + 1].w) && !NAME_STOP.has(words[i + 1].w)) {
+      const to = words[i + 2] && !/[,;:|\n]/.test(gap(i + 1)) && capital(i + 1) && capital(i + 2) && !FILLER.has(words[i + 2].w) && !NAME_STOP.has(words[i + 2].w) ? i + 3 : i + 2;
+      found.push({ name: raw(i, to), at: i });
+      for (let k = i; k < to; k++) taken.add(k);
+    } else if (["sir", "madam"].includes(words[i].w) && i > 0 && !taken.has(i - 1) && words[i - 1].w.length >= 3 && !words[i - 1].used && !FILLER.has(words[i - 1].w) && !NAME_STOP.has(words[i - 1].w)) {
+      found.push({ name: raw(i - 1, i + 1), at: i - 1 });
+      taken.add(i - 1);
+      taken.add(i);
+    }
+  }
+  for (const c of contacts) {
+    const name = plain(c.name).filter((w) => !TITLES.has(w));
+    const at = name.length > 1 ? findRun(words, name) : -1;
+    if (at >= 0 && !Array.from({ length: name.length }, (_, k) => at + k).some((k) => taken.has(k))) found.push({ name: c.name, at });
+  }
+  return found.map((x) => ({ ...x, name: x.name.replace(/\s+/g, " ").trim() })).sort((a, b) => a.at - b.at);
+}
+
 export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): ActivityVoiceResult {
   const text = speech.trim();
   const words = split(text);
@@ -256,7 +344,11 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
   }
   marks.sort((a, b) => a.from - b.from);
 
-  out.date = readDate(words, lists.today);
+  // "Date: …", "Note: …" and "Remark: …" in pasted text are labels, not part of the note
+  words.forEach((x) => {
+    if (["date", "note", "notes", "remark", "remarks"].includes(x.w) && /^\s*[:=]/.test(text.slice(x.end))) x.used = true;
+  });
+  out.date = readNumericDate(text, words) || readDate(words, lists.today);
 
   // Status: "status in progress", "status should be done", "mark it as done"
   const names = [...lists.statuses].sort((a, b) => b.length - a.length);
@@ -288,9 +380,13 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
   } else if (project) out.unclear.push(`More than one project matches "${project.said}". Pick the project in the form.`);
 
   const cues = ["milestone", "milestones"];
+  // "MS-0007": its number names a milestone on its own
+  const numbered = lists.milestones.find((m) => plain(m.case_no).length > 1 && findRun(words, plain(m.case_no)) >= 0);
   const isOpen = (x: { is_closed: boolean }) => !x.is_closed;
   const inProject = (id?: string) => lists.milestones.filter((m) => m.project_id === id);
-  let milestone = findNamed(words, cues, out.project_id ? inProject(out.project_id) : inProject(lists.project_id), (m) => m.title, isOpen);
+  const numberAt = numbered ? findRun(words, plain(numbered.case_no)) : -1;
+  let milestone: Found<(typeof lists.milestones)[number]> = numbered ? { item: numbered, from: numberAt, to: numberAt + plain(numbered.case_no).length } : null;
+  if (!milestone) milestone = findNamed(words, cues, out.project_id ? inProject(out.project_id) : inProject(lists.project_id), (m) => m.title, isOpen);
   if (!milestone && !out.project_id) milestone = findNamed(words, cues, lists.milestones, (m) => m.title, isOpen);
   if (milestone && "item" in milestone && milestone.item.is_closed) {
     out.unclear.push(`The milestone "${milestone.item.title}" is closed, so it was not picked.`);
@@ -341,17 +437,7 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
     } else out.unclear.push("The internal department was not found. Pick it in the form.");
   }
 
-  // Authority person: the full name, or one part of it next to "officer", "Mr", "sir" and so on.
-  // The name stays in the note, because it is part of what happened.
-  const people = lists.contacts.map((c) => ({ id: c.id, full: plain(c.name), name: plain(c.name).filter((w) => !TITLES.has(w)) })).filter((c) => c.name.length);
-  let hits = people.filter((c) => [c.full, c.name].some((n) => n.length > 1 && findRun(words, n) >= 0));
-  if (!hits.length) {
-    hits = people.filter((c) =>
-      words.some((x, i) => x.w.length >= 3 && c.name.includes(x.w) && (TITLES.has(words[i - 1]?.w) || TITLES.has(words[i + 1]?.w) || (["met", "person"].includes(words[i - 1]?.w) && !FILLER.has(x.w))))
-    );
-  }
-  if (hits.length === 1) out.authority_contact_id = hits[0].id;
-  else if (hits.length > 1) out.unclear.push("More than one authority person matches. Pick the person in the form.");
+  const people = readPeopleSaid(text, words, lists.contacts);
 
   // Category and note of each session
   const parts = marks.length ? marks.map((m, i) => ({ key: m.key, from: i === 0 ? 0 : m.from, to: marks[i + 1]?.from ?? words.length })) : [];
@@ -383,6 +469,7 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
   for (const p of parts) {
     const part = words.slice(p.from, p.to);
     const before = part.map((x) => x.used);
+    const met = peopleNames(people.filter((x) => x.at >= p.from && x.at < p.to).map((x) => x.name).join(",")).join(", ");
     const category = readCategory(part);
     let note = category === "Leave" ? LEAVE_SESSION_TEXT[p.key] : leftOver(text, part);
     if (!note && category) {
@@ -390,27 +477,111 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
       part.forEach((x, i) => (x.used = before[i]));
       note = leftOver(text, part);
     }
-    if (!note && !category) continue;
+    if (!note && !category && !met) continue;
     const label = p.key === "h1" ? "1st half" : p.key === "h2" ? "2nd half" : "full day";
     const old = out.sessions[p.key];
-    out.sessions[p.key] = old ? { category: old.category || category, note: [old.note, note].filter(Boolean).join(", ") } : { category, note };
-    if (!(old?.category || category)) out.unclear.push(`No category was heard for the ${label}. Pick it in the form.`);
+    const persons = peopleNames([old?.people, met].filter(Boolean).join(",")).join(", ");
+    out.sessions[p.key] = {
+      category: old?.category || category,
+      note: [old?.note, note].filter(Boolean).join(", "),
+      ...(persons && { people: persons }),
+    };
+    if (!(old?.category || category) && note) out.unclear.push(`No category was heard for the ${label}. Pick it in the form.`);
   }
   if (out.sessions.fd && (out.sessions.h1 || out.sessions.h2)) {
     delete out.sessions.fd;
     out.unclear.push("Full day and half day were both said. Only the half day was filled.");
   }
-  if (!marks.length) out.unclear.push('Say "first half", "second half" or "full day", so the note goes in the right place.');
+  // One field said on its own ("status done") is fine. A note needs to know which part of the day it belongs to.
+  if (!marks.length && (people.length || leftOver(text, words))) out.unclear.push('Say "first half", "second half" or "full day", so the note goes in the right place.');
 
   if (out.date) out.filled.push("Activity date");
   if (out.project_id) out.filled.push("Project");
   if (out.case_id) out.filled.push("Milestone");
   if (out.stage_id) out.filled.push("Stage");
   if (out.status) out.filled.push("Status");
-  if (out.authority_contact_id) out.filled.push("Authority person");
+  if (Object.values(out.sessions).some((x) => x?.people)) out.filled.push("Authority person");
   if (out.department_ids?.length) out.filled.push("Internal departments");
   if (out.sessions.h1) out.filled.push("1st half");
   if (out.sessions.h2) out.filled.push("2nd half");
   if (out.sessions.fd) out.filled.push("Full day");
+  return out;
+}
+
+const LABELS: Record<string, string> = {
+  date: "Date", "activity date": "Date", project: "Project", "project name": "Project", milestone: "Milestone", "milestone name": "Milestone", "milestone no": "Milestone",
+  stage: "Stage", status: "Status", category: "Category", activity: "Note", "authority person": "Authority person", "authority name": "Authority person", officer: "Authority person",
+  department: "Department", departments: "Department", "internal department": "Department", "internal departments": "Department",
+  "1st half": "First half", "first half": "First half", morning: "First half", "2nd half": "Second half", "second half": "Second half", afternoon: "Second half",
+  "full day": "Full day", note: "Note", notes: "Note", remark: "Note", remarks: "Note", details: "Note",
+};
+const labelOf = (cell: string) => LABELS[cell.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()] || "";
+const lineLabel = (line: string) => {
+  const m = /^([^:=\t]{2,30})\s*[:=]/.exec(line);
+  return m ? labelOf(m[1]) : "";
+};
+
+const NEXT_RE = /[\s,.;]*\b(?:and\s+)?(?:next|new|another|add(?:\s+(?:a|one))?(?:\s+(?:new|more|another))?)\s+(?:activity(?:\s+line)?|line|entry)\b[\s,.:;-]*/gi;
+const COPY_RE = /[\s,.;]*\b(?:and\s+)?copy\s+(?:(?:the|this|last|above|same)\s+)*(?:activity(?:\s+line)?|line|entry)\b[\s,.:;-]*/gi;
+
+export interface ActivityPart {
+  text: string;
+  /** Starts as a copy of the activity before it, for "copy line". */
+  copy: boolean;
+}
+
+/**
+ * Cuts spoken, typed or pasted text into activities. Spoken: "next activity" and "copy line". Pasted: a
+ * table from Excel with its headings, blocks with a blank line between them, or one activity on each line.
+ * Lines such as "Status: Done" stay with the activity above them.
+ */
+export function splitActivityText(input: string): ActivityPart[] {
+  const text = input.replace(/\r\n?/g, "\n").trim();
+  if (!text) return [];
+  const rows = text.split("\n");
+  let blocks: string[];
+  const heads = rows[0].includes("\t") ? rows[0].split("\t").map(labelOf) : [];
+  if (heads.filter(Boolean).length >= 2 && rows.length > 1) {
+    blocks = rows
+      .slice(1)
+      .filter((r) => r.trim())
+      .map((r) =>
+        r
+          .split("\t")
+          .map((cell, i) => ({ head: heads[i] || "", cell: cell.trim() }))
+          .filter((x) => x.cell && !/^[-—]$/.test(x.cell))
+          // The part of the day is told before its category and note, whatever the order of the columns
+          .sort((a, b) => Number(["Category", "Note", "Authority person"].includes(a.head)) - Number(["Category", "Note", "Authority person"].includes(b.head)))
+          .map((x) => (x.head ? `${x.head}: ${x.cell}` : x.cell))
+          .join("; ")
+      );
+  } else {
+    blocks = [];
+    for (const chunk of text.split(/\n\s*\n/)) {
+      let used = new Set<string>();
+      let at = -1;
+      for (const row of chunk.split("\n")) {
+        const line = row.replace(/\t+/g, "; ").replace(/^\s*(?:[-*•]|\d{1,2}[.)])\s+/, "").trim();
+        if (!line) continue;
+        const label = lineLabel(line);
+        if (at < 0 || !label || used.has(label)) {
+          at = blocks.push(line) - 1;
+          used = new Set(label ? [label] : []);
+        } else {
+          blocks[at] += `; ${line}`;
+          used.add(label);
+        }
+      }
+    }
+  }
+  const out: ActivityPart[] = [];
+  for (const block of blocks) {
+    const marked = block.replace(COPY_RE, "\u0001c").replace(NEXT_RE, "\u0001n");
+    marked.split("\u0001").forEach((piece, i) => {
+      const copy = i > 0 && piece[0] === "c";
+      const body = (i > 0 ? piece.slice(1) : piece).trim();
+      if (body || copy) out.push({ text: body, copy });
+    });
+  }
   return out;
 }

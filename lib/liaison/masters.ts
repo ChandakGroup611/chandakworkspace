@@ -1,3 +1,4 @@
+import { allPeople, NO_PEOPLE, peopleText, readPeople, type AuthorityPeople } from "@/lib/liaison/authority-people";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { ACTIVITY_CATEGORIES, CASE_STATUSES, LEAVE_CATEGORY, PRIORITIES, type LiaisonActivityCategory } from "@/lib/liaison/constants";
 
@@ -130,20 +131,30 @@ export async function getLiaisonActivityCategories(): Promise<{ ready: boolean; 
 export interface ActivityExtra {
   authority_contact_id: string | null;
   authority_person: string;
+  /** Typed names for each part of the day. An older activity has a person from the master instead, in `authority_names`. */
+  authority_people: AuthorityPeople;
+  authority_names: string[];
   internal_department_ids: string[];
   internal_departments: string[];
 }
-export const NO_ACTIVITY_EXTRA: ActivityExtra = { authority_contact_id: null, authority_person: "", internal_department_ids: [], internal_departments: [] };
+export const NO_ACTIVITY_EXTRA: ActivityExtra = { authority_contact_id: null, authority_person: "", authority_people: NO_PEOPLE, authority_names: [], internal_department_ids: [], internal_departments: [] };
 
 /** Authority person and internal departments of saved activities, with names. Archived people and departments keep theirs. */
 export async function getActivityExtras(logIds: string[]): Promise<Map<string, ActivityExtra>> {
   const out = new Map<string, ActivityExtra>();
   const chunks: string[][] = [];
   for (let i = 0; i < logIds.length; i += 150) chunks.push(logIds.slice(i, i + 150));
+  type Row = { id: string; authority_contact_id: string | null; internal_department_ids: string[] | null; authority_people?: unknown };
   const parts = await Promise.all(
-    chunks.map((ids) => supabaseAdmin.from("liaison_daily_work_logs").select("id, authority_contact_id, internal_department_ids").in("id", ids))
+    chunks.map(async (ids) => {
+      const { data, error } = await supabaseAdmin.from("liaison_daily_work_logs").select("id, authority_contact_id, internal_department_ids, authority_people").in("id", ids);
+      if (!error) return (data || []) as Row[];
+      // The script that adds the typed names has not been run yet
+      const before = await supabaseAdmin.from("liaison_daily_work_logs").select("id, authority_contact_id, internal_department_ids").in("id", ids);
+      return (before.data || []) as Row[];
+    })
   );
-  const rows = parts.flatMap((p) => p.data || []).filter((r) => r.authority_contact_id || (r.internal_department_ids || []).length);
+  const rows = parts.flat().filter((r) => r.authority_contact_id || (r.internal_department_ids || []).length || allPeople(readPeople(r.authority_people)).length);
   if (!rows.length) return out;
   const contactIds = Array.from(new Set(rows.map((r) => r.authority_contact_id).filter(Boolean).map(String)));
   const deptIds = Array.from(new Set(rows.flatMap((r) => (r.internal_department_ids || []) as string[]).map(String)));
@@ -157,9 +168,14 @@ export async function getActivityExtras(logIds: string[]): Promise<Map<string, A
   const deptName = new Map(((depts.data || []) as { id: string; name: string }[]).map((d) => [String(d.id), String(d.name)]));
   for (const r of rows) {
     const ids = ((r.internal_department_ids || []) as string[]).map(String);
+    const people = readPeople(r.authority_people);
+    const typed = allPeople(people);
+    const fromMaster = r.authority_contact_id ? contactName.get(String(r.authority_contact_id)) || "" : "";
     out.set(String(r.id), {
       authority_contact_id: r.authority_contact_id ? String(r.authority_contact_id) : null,
-      authority_person: r.authority_contact_id ? contactName.get(String(r.authority_contact_id)) || "" : "",
+      authority_person: typed.length ? peopleText(people) : fromMaster,
+      authority_people: people,
+      authority_names: typed.length ? typed : fromMaster ? [fromMaster] : [],
       internal_department_ids: ids,
       internal_departments: ids.map((id) => deptName.get(id)).filter((n): n is string => Boolean(n)).sort((a, b) => a.localeCompare(b)),
     });

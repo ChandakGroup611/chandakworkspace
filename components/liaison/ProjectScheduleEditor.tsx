@@ -12,6 +12,11 @@ import {
   submitProjectScheduleBatch,
   type ProjectScheduleEditorData,
 } from "@/lib/actions/liaison-schedule-batch";
+import { submitLiaisonMilestonesForApproval } from "@/lib/actions/liaison";
+import { milestonePhase } from "@/lib/liaison/milestone-metrics";
+import { describeScheduleChange } from "@/lib/liaison/change-reason";
+import { fmtDate } from "./bits";
+import { useAutoReason } from "./useAutoReason";
 import {
   computeCascadeChain,
   earliestStart,
@@ -36,7 +41,6 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
   const [items, setItems] = useState<BatchMilestoneItem[]>(() => initial.items);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [triggerId, setTriggerId] = useState<string>(() => initial.items.find((x) => !x.closed)?.id || "");
-  const [reason, setReason] = useState("");
   const [pendingRemove, setPendingRemove] = useState<BatchMilestoneItem | null>(null);
   const [newSeqCounter, setNewSeqCounter] = useState(1);
 
@@ -44,6 +48,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
     () => computeCascadeChain(items, initial.baseStartDate),
     [items, initial.baseStartDate]
   );
+  const [reason, setReason] = useAutoReason(useMemo(() => describeScheduleChange(computed.chain, fmtDate), [computed.chain]));
 
   const toggleExpand = (id: string) => {
     setExpanded((prev) => {
@@ -56,7 +61,6 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
 
   const resetAll = () => {
     setItems(initial.items.map((x) => ({ ...x, stages: x.stages.map((s) => ({ ...s })) })));
-    setReason("");
     setExpanded(new Set());
   };
 
@@ -217,7 +221,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
       if (!res.success) return void toast.error(res.error);
       toast.success(
         res.data.applied
-          ? `Schedule saved as v${nextVer}. No approval was needed.`
+          ? res.data.version ? `Schedule saved as v${res.data.version}. No approval was needed.` : "Schedule saved."
           : `Submitted revision ${res.data.requestNo} (v${nextVer}) for approval.`
       );
       router.push(res.data.applied ? "/liaison/milestones" : "/liaison/approvals");
@@ -225,8 +229,22 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
   };
 
   const nextVer = initial.currentVersionNo + 1;
-  // Adding milestones needs no approval; every other change follows the approval day limits.
-  const onlyAdds = computed.openImpactedCount > 0 && computed.chain.filter((x) => x.added && !x.closed).length === computed.openImpactedCount;
+  const isApproved = (x: BatchMilestoneItem) => !x.added && milestonePhase(x.approval_status) === "approved";
+  const isChanged = (x: BatchMilestoneItem) => x.added || x.removed || x.reordered || x.start !== x.base_start || x.end !== x.base_end || x.owner_id !== x.base_owner_id;
+  // Only a change to an approved milestone follows the approval day limits and makes a version.
+  const needsVersion = computed.chain.some((x) => !x.closed && isApproved(x) && isChanged(x));
+  const hasApproved = initial.items.some(isApproved);
+  const notSent = initial.items.filter((x) => !x.closed && milestonePhase(x.approval_status) === "open");
+
+  const sendForApproval = () => {
+    if (computed.openImpactedCount > 0) return void toast.info("Save the changes first, then send for approval.");
+    start(async () => {
+      const res = await submitLiaisonMilestonesForApproval(notSent.map((x) => x.id));
+      if (!res.success) return void toast.error(res.error);
+      toast.success(res.data.message);
+      router.push("/liaison/milestones");
+    });
+  };
 
   return (
     <div className="space-y-4 pb-20 lg:pb-6">
@@ -237,7 +255,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
               <h2 className="text-[15.5px] font-semibold text-heading">
                 {initial.project.name} · Linked Project Schedule
               </h2>
-              <AppBadge variant="info">Current: v{initial.currentVersionNo}</AppBadge>
+              {hasApproved && <AppBadge variant="info">Current: v{initial.currentVersionNo}</AppBadge>}
             </div>
             <p className="mt-0.5 text-[12.5px] text-muted">
               Edit Days, Owner, Reorder (▲▼), Add (+ After), or Remove. Closed milestones &amp; Done stages stay locked.
@@ -247,6 +265,11 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
             <AppButton size="sm" variant="outline" onClick={resetAll} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>
               Reset
             </AppButton>
+            {initial.canEdit && notSent.length > 0 && (
+              <AppButton size="sm" variant="outline" isLoading={pending} onClick={sendForApproval} leftIcon={<Send className="h-3.5 w-3.5" />}>
+                Send {notSent.length} for approval
+              </AppButton>
+            )}
             {initial.canEdit && (
               <AppButton size="sm" variant="primary" onClick={() => addMilestone(null)} leftIcon={<Plus className="h-3.5 w-3.5" />}>
                 Add milestone
@@ -401,6 +424,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                             <Lock className="h-3 w-3" /> Closed
                           </AppBadge>
                         )}
+                        {!r.closed && milestonePhase(r.approval_status) === "waiting" && <AppBadge variant="warning">Waiting for approval</AppBadge>}
                         {r.removed && <AppBadge variant="danger">Removed</AppBadge>}
                         {r.added && <AppBadge variant="success">+ New</AppBadge>}
                         {daysChanged && (
@@ -515,7 +539,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                               )}
                               {!beforeParent && !r.added && (r.start !== r.base_start || r.end !== r.base_end) && (
                                 <div className="text-[11px] text-muted tabular-nums">
-                                  v{initial.currentVersionNo}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
+                                  {isApproved(r) ? `v${initial.currentVersionNo}` : "Saved"}: {fmtShortDate(r.base_start)} → {fmtShortDate(r.base_end)}
                                 </div>
                               )}
                             </div>
@@ -646,8 +670,10 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                 type="text"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Reason for revision (required)..."
-                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13px] sm:h-9 sm:w-72"
+                aria-label="Reason for the change"
+                title={reason}
+                placeholder="Reason for the change"
+                className="h-10 w-full rounded-md border border-border bg-surface px-3 text-[13px] sm:h-9 sm:w-96"
               />
               <AppButton
                 variant="primary"
@@ -656,7 +682,7 @@ export function ProjectScheduleEditor({ initial }: { initial: ProjectScheduleEdi
                 onClick={submitBatch}
                 leftIcon={<Send className="h-3.5 w-3.5" />}
               >
-                {onlyAdds ? "Add milestones" : `Send revision for approval (v${nextVer})`}
+                {needsVersion ? `Send revision for approval (v${nextVer})` : "Save changes"}
               </AppButton>
             </div>
           </div>

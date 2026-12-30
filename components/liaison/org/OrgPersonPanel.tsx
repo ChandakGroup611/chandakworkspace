@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { getLiaisonOrgPerson, type OrgMilestoneRow, type OrgPersonDetails } from "@/lib/actions/liaison-org";
-import { DESCRIPTION_MAX, canChangeManagers, canSeeDescription, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
+import { canChangeManagers, canSeeDescription, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
@@ -169,7 +169,7 @@ function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: 
           </button>
         )}
       >
-        <p className="text-[14px] text-foreground [overflow-wrap:anywhere]">{person.description || <span className="text-muted">{NO_DESCRIPTION}</span>}</p>
+        <p className="whitespace-pre-line text-[14px] text-foreground [overflow-wrap:anywhere]">{person.description || <span className="text-muted">{NO_DESCRIPTION}</span>}</p>
       </Section>
     );
   }
@@ -185,12 +185,11 @@ function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: 
           if (!problem) setText(null);
         }}
       >
-        <textarea id="org-description" autoFocus rows={3} maxLength={DESCRIPTION_MAX} value={text} onChange={(e) => setText(e.target.value)} aria-describedby="org-description-count" className={`${field} py-2`} />
+        <textarea id="org-description" autoFocus rows={4} value={text} onChange={(e) => setText(e.target.value)} className={`${field} py-2`} />
         {error && <p role="alert" className="mt-1 text-[13px] text-danger-text">{error}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <AppButton type="submit" className="min-h-10" isLoading={saving}>Save</AppButton>
           <AppButton type="button" variant="ghost" className="min-h-10" disabled={saving} onClick={() => { setText(null); setError(null); }}>Cancel</AppButton>
-          <span id="org-description-count" className="text-[12.5px] tabular-nums text-muted">{text.length} of {DESCRIPTION_MAX}</span>
         </div>
       </form>
     </Section>

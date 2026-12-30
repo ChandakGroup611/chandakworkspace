@@ -27,9 +27,21 @@ export interface MilestoneDateFields {
 }
 
 /**
- * True until a milestone is closed or dropped. A milestone counts from the day it is created:
- * approval is only for changes and date extensions (owner, 30 Dec 2026).
+ * Where a milestone stands with its first approval. "open": not sent yet, so everything on it can
+ * change without approval and without a version. "waiting": sent, and locked until it is decided.
+ * "approved": it has versions, and date changes follow the approval day limits.
  */
+export type MilestonePhase = "open" | "waiting" | "approved";
+
+export function milestonePhase(approvalStatus: unknown): MilestonePhase {
+  const v = String(approvalStatus || "APPROVED").toUpperCase();
+  return v === "APPROVED" ? "approved" : v === "PENDING" ? "waiting" : "open";
+}
+
+export const milestoneWaitingError = (caseNo: unknown) =>
+  `${caseNo || "This milestone"} is waiting for approval. It can be changed once it is decided.`;
+
+/** True until a milestone is closed or dropped. A milestone counts from the day it is created, approved or not. */
 export function isMilestoneOpen(row: Pick<MilestoneDateFields, "status">): boolean {
   return !isClosedCaseStatus(row.status);
 }
@@ -51,7 +63,7 @@ export function isMilestoneBehindPlan(row: MilestoneDateFields, today = todayIST
   return Number(row.overdue_stages || 0) > 0 || getMilestoneOverdueDays(row, today) > 0;
 }
 
-/** The approval badge next to a milestone's status, only while a change or date extension waits for a decision. */
+/** The approval badge next to a milestone's status, only while the milestone or a change of it waits for a decision. */
 export function getMilestoneApprovalBadge(row: { status: string; change_approval_level?: number | null }): { label: string; tone: "warning" } | null {
   if (isClosedCaseStatus(row.status) || !row.change_approval_level) return null;
   return { label: `Waiting for L${row.change_approval_level} approval`, tone: "warning" };
@@ -76,8 +88,8 @@ export function getMilestoneExtensionInfo(row: MilestoneDateFields): {
   extendedDate: string | null;
   extendedDays: number;
 } {
-  // Milestones from before 30 Dec 2026 that were never approved: a changed date was the plan, not an extension.
-  if (String(row.approval_status || "APPROVED").toUpperCase() !== "APPROVED") {
+  // Before the first approval a changed date is the plan, not an extension.
+  if (milestonePhase(row.approval_status) !== "approved") {
     return { isExtended: false, extendedDate: null, extendedDays: 0 };
   }
   const explicitDays = Number(row.extended_days || 0);

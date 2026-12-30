@@ -625,7 +625,7 @@ export async function getLiaisonCommandCenterData(
     title: String(c.title),
     projectName: projectMap.get(String(c.project_id)) || "—",
     baseStart: (c.original_start_date || c.start_date) as string | null,
-    baseEnd: (c.original_end_date || c.end_date || c.target_date) as string | null,
+    baseEnd: ((String(c.approval_status || "APPROVED") === "APPROVED" && c.original_end_date) || c.end_date || c.target_date) as string | null,
     currentEnd: (c.end_date || c.target_date) as string | null,
     driftDays: Number(c.extended_days || 0),
     versionNo: Number(c.current_version_no || 1),

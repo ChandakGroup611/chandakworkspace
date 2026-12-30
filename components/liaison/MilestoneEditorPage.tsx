@@ -10,7 +10,7 @@ import { AppButton } from "@/components/ui/AppButton";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
-import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
+import { extendLiaisonCaseTargetDate, saveLiaisonMilestone, submitLiaisonMilestonesForApproval, uploadLiaisonFile, type MilestoneDetail, type TemplateDetail } from "@/lib/actions/liaison";
 import { DEFAULT_EXTENDED_SETTINGS, PRIORITIES, TASK_TYPES, type LiaisonExtendedSettings } from "@/lib/liaison/constants";
 import {
   cascadeStageSchedules,
@@ -24,6 +24,9 @@ import {
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
 import { batchParentIds, datesForNewParents, earliestStart, latestEndOf, planMilestoneDateChange, startForNewParents } from "@/lib/liaison/schedule-batch";
+import { milestonePhase } from "@/lib/liaison/milestone-metrics";
+import { describeChanges, type FieldChange } from "@/lib/liaison/change-reason";
+import { useAutoReason } from "./useAutoReason";
 import { changeMilestoneDates, type MilestoneScheduleData } from "@/lib/actions/liaison-schedule-batch";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { Field, StatusBadge, fieldClass, fmtDate } from "./bits";
@@ -221,7 +224,6 @@ export function MilestoneEditorPage({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [tried, setTried] = useState(false);
-  const [reason, setReason] = useState("");
   const [confirmBoundaryExt, setConfirmBoundaryExt] = useState(false);
   const [baselineBounds, setBaselineBounds] = useState<{ start: string; end: string }>(() => ({
     start: milestone?.original_start_date || milestone?.start_date || todayIST(),
@@ -267,6 +269,8 @@ export function MilestoneEditorPage({
     () => parentMilestones.filter((pm) => pm.project_id === d.project_id && pm.id !== milestone?.id),
     [parentMilestones, d.project_id, milestone?.id]
   );
+  // Free to change until it is sent for approval; locked while it waits; versions and day limits once approved.
+  const phase = milestone ? milestonePhase(milestone.approval_status) : "open";
   const [extOpen, setExtOpen] = useState(false);
   const [extDays, setExtDays] = useState<number>(2);
   const [extReason, setExtReason] = useState("");
@@ -275,11 +279,11 @@ export function MilestoneEditorPage({
   // A saved milestone keeps its dates in `d` as saved, since its stages are placed inside them. New
   // dates are held here and saved through the linked schedule, which moves the stages and what follows.
   const [newDates, setNewDates] = useState<{ start: string; end: string } | null>(null);
-  const [autoReason, setAutoReason] = useState("");
   const canMoveDates = Boolean(
     milestone &&
       schedule &&
       !schedule.pendingRequestNo &&
+      phase !== "waiting" &&
       milestone.start_date &&
       milestone.end_date &&
       d.project_id === milestone.project_id &&
@@ -335,13 +339,13 @@ export function MilestoneEditorPage({
       ? null
       : datesForNewParents({ savedStart: d.start_date, savedParentEnd, nextParentEnd: latestEndOf(schedule.items, nextIds)?.end ?? null, days });
     setNewDates(next && (next.start !== d.start_date || next.end !== d.end_date) ? next : null);
-    const note = sameAsSaved ? "" : nextIds.length ? `Parent milestone changed to ${selectedNames(nextIds)}` : "Parent milestones removed";
-    setReason((prev) => (!prev.trim() || prev === autoReason ? note : prev));
-    setAutoReason(note);
     setParents();
   }
   const selectedNames = (ids: string[]) => ids.map((id) => parentMilestones.find((pm) => pm.id === id)?.case_no || "—").join(", ");
-  const extSettings = extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS;
+  const extSettings = useMemo(
+    () => ({ ...(extensionPolicy?.settings || DEFAULT_EXTENDED_SETTINGS), ...(phase === "approved" ? {} : { require_extension_approval: false }) }),
+    [extensionPolicy?.settings, phase]
+  );
   const hasCustomExtFlow = Boolean(extensionPolicy?.hasCustomWorkflow);
   const extTargetPreview = useMemo(() => {
     const base = milestone?.end_date || d.end_date || todayIST();
@@ -365,6 +369,50 @@ export function MilestoneEditorPage({
       return o && !x.locked && ((o.planned_start && o.planned_start !== x.planned_start && x.planned_start) || (o.planned_end && o.planned_end !== x.planned_end));
     }) || Boolean((milestone.start_date && milestone.start_date !== d.start_date) || (milestone.end_date && milestone.end_date !== d.end_date));
   }, [d.stages, d.start_date, d.end_date, milestone, milestoneMoved]);
+
+  // What is different from the saved milestone, written into the reason by itself.
+  const changes = useMemo(() => {
+    if (!milestone) return "";
+    const was = toDraft(milestone, me, projects, initialProject);
+    const person = (id: string) => personName.get(id) || "";
+    const nameIn = (list: Opt[], id: string) => list.find((x) => x.id === id)?.name || "";
+    const out: FieldChange[] = [
+      { label: "Name", from: was.title, to: d.title },
+      { label: "Project", from: nameIn(projects, was.project_id), to: nameIn(projects, d.project_id) },
+      { label: "Sub-project", from: nameIn(subProjects, was.sub_project_id), to: nameIn(subProjects, d.sub_project_id) },
+      { label: "Parent milestone", from: selectedNames([...was.parent_case_ids].sort()), to: selectedNames([...d.parent_case_ids].sort()) },
+      { label: "Liaison type", from: nameIn(types, was.liaison_type_id), to: nameIn(types, d.liaison_type_id) },
+      { label: "Owner", from: person(was.owner_id), to: person(d.owner_id) },
+      { label: "Start date", from: fmtDate(was.start_date), to: fmtDate(startDate) },
+      { label: "End date", from: fmtDate(was.end_date), to: fmtDate(endDate) },
+      { label: "Priority", from: was.priority, to: d.priority },
+      { label: "Core milestone", from: was.is_core ? "Yes" : "No", to: d.is_core ? "Yes" : "No" },
+      { label: "What it delivers", from: was.description, to: d.description, textOnly: true },
+    ];
+    const before = new Map(was.stages.map((x) => [x.id, x]));
+    d.stages.forEach((x, i) => {
+      const o = x.id ? before.get(x.id) : undefined;
+      if (!o) {
+        if (x.name.trim()) out.push({ label: `Stage ${i + 1} ${x.name.trim()} added`, from: "", to: "added", textOnly: true });
+        return;
+      }
+      before.delete(x.id);
+      if (x.locked) return;
+      const at = `Stage ${i + 1} ${x.name.trim() || o.name}`;
+      out.push(
+        { label: `${at} name`, from: o.name, to: x.name },
+        { label: `${at} owner`, from: person(o.owner_id), to: person(x.owner_id) },
+        { label: `${at} authority`, from: nameIn(authorities, o.authority_id), to: nameIn(authorities, x.authority_id) },
+        { label: `${at} start date`, from: fmtDate(o.planned_start), to: fmtDate(x.planned_start) },
+        { label: `${at} due date`, from: fmtDate(o.planned_end), to: fmtDate(x.planned_end) },
+        { label: `${at} approval`, from: o.needs_approval ? "Needed" : "Not needed", to: x.needs_approval ? "Needed" : "Not needed" }
+      );
+    });
+    before.forEach((o) => out.push({ label: `Stage ${o.name} removed`, from: "", to: "removed", textOnly: true }));
+    return describeChanges(out);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the lists come from the page and never change while it is open
+  }, [milestone, d, startDate, endDate]);
+  const [reason, setReason] = useAutoReason(changes);
 
   const summary = useMemo(() => {
     const live = d.stages.filter((x) => !x.locked);
@@ -472,17 +520,17 @@ export function MilestoneEditorPage({
       );
       if (!ok) return;
       setConfirmBoundaryExt(true);
-      const autoRemark = buildBoundaryRemarkText({
-        exceedsStart: check.exceedsStart,
-        exceedsEnd: check.exceedsEnd,
-        stageLabel,
-        milestoneStart: prevDraft.start_date,
-        milestoneEnd: prevDraft.end_date,
-        nextMilestoneStart: env.start_date || check.minStageStart,
-        nextMilestoneEnd: env.end_date || check.maxStageEnd,
-      });
-      if (autoRemark) {
-        setReason((prev) => (prev.trim() ? prev : autoRemark));
+      if (!milestone) {
+        const autoRemark = buildBoundaryRemarkText({
+          exceedsStart: check.exceedsStart,
+          exceedsEnd: check.exceedsEnd,
+          stageLabel,
+          milestoneStart: prevDraft.start_date,
+          milestoneEnd: prevDraft.end_date,
+          nextMilestoneStart: env.start_date || check.minStageStart,
+          nextMilestoneEnd: env.end_date || check.maxStageEnd,
+        });
+        if (autoRemark) setReason(reason.trim() ? reason : autoRemark);
       }
       if (!gov.requiresWorkflow && (mode === "manual" || mode === "auto")) {
         setD((p) => ({
@@ -542,7 +590,7 @@ export function MilestoneEditorPage({
     return out;
   }
 
-  async function save() {
+  async function save(send = false) {
     setError(null);
     setTried(true);
     const first = problems()[0];
@@ -589,8 +637,9 @@ export function MilestoneEditorPage({
         owner_id: d.owner_id || null,
         priority: d.priority,
         is_core: Boolean(d.is_core),
-        start_date: d.start_date,
-        end_date: d.end_date,
+        // A saved milestone's own dates follow its stages, or the linked schedule below.
+        start_date: milestone?.start_date || d.start_date,
+        end_date: milestone?.end_date || d.end_date,
         reason,
         confirm_boundary_extension: confirmed,
         stages: d.stages.map((x) => ({
@@ -645,6 +694,13 @@ export function MilestoneEditorPage({
       if (moved.success) dates = moved.data;
       else toast.error(`The new dates were not saved: ${moved.error} Your other changes are saved.`, { autoClose: false });
     }
+    // It goes for approval only as it is on the screen, so not when its new dates could not be saved.
+    let sent = "";
+    if (send && (!milestoneMoved || dates)) {
+      const sending = await submitLiaisonMilestonesForApproval([res.data.id]);
+      if (sending.success) sent = sending.data.message;
+      else toast.error(`Saved, but not sent for approval: ${sending.error}`, { autoClose: false });
+    }
     setSaving(false);
     if (uploaded) toast.success(`${uploaded} file${uploaded === 1 ? "" : "s"} uploaded`);
     if (failed.length) toast.error(`Not uploaded: ${failed.join(", ")}. Add them from the milestone's Documents list.`);
@@ -655,6 +711,7 @@ export function MilestoneEditorPage({
       dates && dates.outcome !== "sent" && dates.movedCount > 1 ? `${dates.movedCount - 1} linked milestone${dates.movedCount === 2 ? "" : "s"} moved too` : "",
     ].filter(Boolean);
     toast.success(`${milestone ? "Milestone saved" : `Milestone ${res.data.case_no} created`}${bits.length ? `. ${bits.join(", ")}.` : ""}`);
+    if (sent) toast.success(sent);
     router.push(returnTo || `/liaison/cases/${res.data.id}`);
     router.refresh();
   }
@@ -1159,7 +1216,7 @@ export function MilestoneEditorPage({
                       ) : (
                         <>
                           Saved dates: <span className="tabular-nums">{fmtDate(d.start_date)} to {fmtDate(d.end_date)}</span>.{" "}
-                          {datePlan?.ok && "The new dates follow the approval day limits."}
+                          {datePlan?.ok && phase === "approved" && "The new dates follow the approval day limits."}
                         </>
                       )}
                     </span>
@@ -1171,7 +1228,6 @@ export function MilestoneEditorPage({
                           onClick={() => {
                             const ids = savedParentIds(milestone);
                             setNewDates(null);
-                            setReason((prev) => (prev === autoReason ? "" : prev));
                             setD((p) => ({ ...p, parent_case_ids: ids, parent_case_id: ids[0] || "" }));
                           }}
                         >
@@ -1210,7 +1266,9 @@ export function MilestoneEditorPage({
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken/50 px-3 py-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-muted">
                       <Lock className="h-3.5 w-3.5" aria-hidden />
-                      {schedule?.pendingRequestNo
+                      {phase === "waiting"
+                        ? "This milestone is waiting for approval. Its dates can change once it is decided."
+                        : schedule?.pendingRequestNo
                         ? `Schedule revision ${schedule.pendingRequestNo} is waiting for approval. Dates can change once it is decided.`
                         : d.project_id !== milestone.project_id
                           ? "Save the project change first, then change the dates."
@@ -1733,19 +1791,19 @@ export function MilestoneEditorPage({
           </section>
           )}
 
-          {(datesMoved || confirmBoundaryExt) && (
+          {(changes || datesMoved || confirmBoundaryExt) && (
             <section className="rounded-xl border border-warning-border/70 bg-surface p-4 shadow-sm sm:p-5">
               <Field
-                label={datesMoved ? "Reason / remark for moving dates" : "Milestone date adjustment remark"}
+                label="Reason for the change"
                 required={datesMoved}
-                hint="Recorded in the milestone's history remarks (pre-filled automatically when stage dates change the milestone boundary)."
+                hint="Filled by itself with what you changed. You can add to it. It is kept in the milestone's history."
               >
-                <input
-                  className={bad(datesMoved && !reason.trim())}
+                <textarea
+                  rows={Math.min(6, Math.max(2, Math.ceil(reason.length / 110)))}
+                  className={`${bad(datesMoved && !reason.trim()).replace("h-10", "").replace("sm:h-9", "")} py-2`}
                   aria-invalid={tried && datesMoved && !reason.trim()}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Milestone date updated based on selected stage schedule"
                 />
               </Field>
             </section>
@@ -1758,12 +1816,25 @@ export function MilestoneEditorPage({
               {milestone && (
                 <>
                   <StatusBadge status={milestone.status} />
-                  <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                    v{milestone.current_version_no || 1}
-                  </span>
+                  {phase === "approved" && (
+                    <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      v{milestone.current_version_no || 1}
+                    </span>
+                  )}
+                  {phase === "waiting" && (
+                    <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
+                      Waiting for L{milestone.approval_level === 2 ? 2 : 1} approval
+                    </span>
+                  )}
                 </>
               )}
-              {milestone && <span className="text-muted">Date changes and extensions follow the approval day limits.</span>}
+              <span className="text-muted">
+                {phase === "approved"
+                  ? "Date changes and extensions follow the approval day limits."
+                  : phase === "waiting"
+                    ? "It can be changed once it is decided."
+                    : "Everything can be changed until it is sent for approval."}
+              </span>
               {d.stages.length > 0 && (boundarySummary.exceedsStart || boundarySummary.exceedsEnd) && (
                 <span className="font-medium text-warning-text">
                   {boundaryGovernance.requiresWorkflow
@@ -1776,13 +1847,14 @@ export function MilestoneEditorPage({
               <AppButton variant="secondary" onClick={() => router.push(cancelHref)}>
                 Cancel
               </AppButton>
-              <AppButton
-                variant="primary"
-                onClick={save}
-                isLoading={saving}
-              >
+              <AppButton variant={phase === "open" && milestone ? "outline" : "primary"} onClick={() => save()} isLoading={saving} disabled={phase === "waiting"}>
                 {milestone ? "Save" : "Create milestone"}
               </AppButton>
+              {phase === "open" && milestone && (
+                <AppButton variant="primary" onClick={() => save(true)} isLoading={saving}>
+                  Send for approval
+                </AppButton>
+              )}
             </div>
           </div>
         )}
@@ -1864,14 +1936,14 @@ export function MilestoneEditorPage({
         <AppButton variant="secondary" className="flex-1" onClick={() => router.push(cancelHref)}>
           Cancel
         </AppButton>
-        <AppButton
-          variant="primary"
-          className="flex-1"
-          onClick={save}
-          isLoading={saving}
-        >
+        <AppButton variant={phase === "open" && milestone ? "outline" : "primary"} className="flex-1" onClick={() => save()} isLoading={saving} disabled={phase === "waiting"}>
           {milestone ? "Save" : "Create milestone"}
         </AppButton>
+        {phase === "open" && milestone && (
+          <AppButton variant="primary" className="flex-1" onClick={() => save(true)} isLoading={saving}>
+            Send for approval
+          </AppButton>
+        )}
       </div>
       )}
     </div>

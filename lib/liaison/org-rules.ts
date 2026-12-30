@@ -3,7 +3,6 @@
  * save; the page uses the same ones to decide what to show. Change a rule here and both follow.
  */
 
-export const DESCRIPTION_MAX = 70;
 
 export interface OrgViewer {
   id: string;
@@ -183,9 +182,7 @@ export function makesLoop(tree: OrgTree<{ id: string; managerId: string | null }
   return Boolean(managerId) && (managerId === personId || tree.teamIds(personId).includes(managerId!));
 }
 
-export function cleanDescription(text: string): { ok: true; value: string | null } | { ok: false; error: string } {
-  const value = String(text ?? "").replace(/\s+/g, " ").trim();
-  // Counted the way the database counts, so an emoji is one character
-  if (Array.from(value).length > DESCRIPTION_MAX) return { ok: false, error: `Use ${DESCRIPTION_MAX} characters or fewer.` };
-  return { ok: true, value: value || null };
+/** Any length. Extra spaces go, line breaks stay. */
+export function cleanDescription(text: string): string | null {
+  return String(text ?? "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim() || null;
 }

@@ -50,7 +50,8 @@ import { addL2Step, assignStepApprovers, L2_STEP, type ApprovalStep } from "@/li
 import { liaisonProjectIds } from "@/lib/liaison/project-scope";
 import { taskStatusChangeBlocker } from "@/lib/liaison/status-guard";
 import { loadTaskOrigins } from "@/lib/liaison/work-origin";
-import { formatSessionNotes, parseSessionNotes, renameSessionCategory } from "@/lib/liaison/session-notes";
+import { PEOPLE_MAX, readPeople, type AuthorityPeople } from "@/lib/liaison/authority-people";
+import { formatSessionNotes, LEAVE_SESSION_TEXT, parseSessionNotes, renameSessionCategory } from "@/lib/liaison/session-notes";
 import { getActivityExtras, getLiaisonActivityCategories, getLiaisonMasterStatuses, NO_ACTIVITY_EXTRA, type ActivityExtra } from "@/lib/liaison/masters";
 import { loadParents } from "@/lib/liaison/parents";
 
@@ -3477,9 +3478,10 @@ export interface MultiActivityOptions {
   categories?: string[];
   /** false until the database script for these two fields has been run: the form hides them. */
   extras_ready?: boolean;
+  /** The same for the typed authority people of each part of the day. */
+  people_ready?: boolean;
   contacts?: { id: string; name: string; designation: string | null; authority: string }[];
   departments?: { id: string; name: string }[];
-  can_add_contacts?: boolean;
 }
 
 export interface MultiActivityLineInput {
@@ -3494,7 +3496,7 @@ export interface MultiActivityLineInput {
   full_day_category?: string;
   full_day?: string;
   /** Left out = not changed. */
-  authority_contact_id?: string | null;
+  authority_people?: AuthorityPeople;
   internal_department_ids?: string[];
 }
 
@@ -3502,21 +3504,30 @@ export interface MultiActivityLineInput {
 const canUseActivityForm = (ctx: DailyCtx) =>
   hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW") || hasPerm(ctx, "LIAISON_DAILY_TRACKER_CREATE") || hasPerm(ctx, "LIAISON_TASK_CREATE");
 
-/** The authority person and departments to save, or the reason they can't be. `was` keeps an archived pick on an old activity. */
+interface ActivityExtrasPatch {
+  authority_people?: AuthorityPeople;
+  /** The person picked from the master before names were typed. */
+  authority_contact_id?: null;
+  internal_department_ids?: string[];
+}
+/** The authority people and departments to save, or the reason they can't be. `was` keeps an archived department on an old activity. */
 async function activityExtrasPatch(
-  input: Pick<MultiActivityLineInput, "authority_contact_id" | "internal_department_ids">,
+  input: Pick<MultiActivityLineInput, "authority_people" | "internal_department_ids" | "first_half" | "second_half" | "full_day">,
   was: ActivityExtra = NO_ACTIVITY_EXTRA
-): Promise<{ error: string } | { patch: { authority_contact_id?: string | null; internal_department_ids?: string[] } }> {
-  const patch: { authority_contact_id?: string | null; internal_department_ids?: string[] } = {};
-  if (input.authority_contact_id !== undefined) {
-    const id = input.authority_contact_id || null;
-    if (id && id !== was.authority_contact_id) {
-      const { data } = UUID_RE.test(id)
-        ? await supabaseAdmin.from("liaison_authority_contacts").select("id").eq("id", id).eq("is_deleted", false).maybeSingle()
-        : { data: null };
-      if (!data) return { error: "The authority person is no longer in the master. Select another one." };
-    }
-    patch.authority_contact_id = id;
+): Promise<{ error: string } | { patch: ActivityExtrasPatch }> {
+  const patch: ActivityExtrasPatch = {};
+  if (input.authority_people !== undefined) {
+    // Names stay only with a part of the day that has a note, and not with a leave
+    const typed = readPeople(input.authority_people);
+    const kept = (names: string, note: string | undefined, leave: string) => (note?.trim() && note.trim() !== leave ? names : "");
+    const people = {
+      h1: kept(typed.h1, input.first_half, LEAVE_SESSION_TEXT.h1),
+      h2: kept(typed.h2, input.second_half, LEAVE_SESSION_TEXT.h2),
+      fd: kept(typed.fd, input.full_day, LEAVE_SESSION_TEXT.fd),
+    };
+    if (Object.values(people).some((p) => p.length > PEOPLE_MAX)) return { error: `Use ${PEOPLE_MAX} characters or fewer for the authority people of one part of the day.` };
+    patch.authority_people = people;
+    patch.authority_contact_id = null;
   }
   if (input.internal_department_ids !== undefined) {
     const ids = Array.from(new Set((input.internal_department_ids || []).map(String)));
@@ -3563,12 +3574,13 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
     caseQ = caseQ.in("project_id", ids);
   }
 
-  const [pRes, cRes, cats, contactRes, deptRes] = await Promise.all([
+  const [pRes, cRes, cats, contactRes, deptRes, peopleRes] = await Promise.all([
     projQ,
     caseQ,
     getLiaisonActivityCategories(),
     supabaseAdmin.from("liaison_authority_contacts").select("id, name, designation, authority:liaison_authorities(name)").eq("is_deleted", false).order("name"),
     supabaseAdmin.from("departments").select("id, name").eq("is_deleted", false).order("name"),
+    supabaseAdmin.from("liaison_daily_work_logs").select("authority_people").limit(1),
   ]);
   const caseRows = cRes.data || [];
   const caseIds = caseRows.map((c: any) => String(c.id));
@@ -3583,6 +3595,7 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
   return ok({
     categories: cats.rows.filter((c) => c.is_active).map((c) => c.name),
     extras_ready: cats.ready,
+    people_ready: cats.ready && !peopleRes.error,
     contacts: ((contactRes.data || []) as any[]).map((c) => ({
       id: String(c.id),
       name: String(c.name || ""),
@@ -3590,7 +3603,6 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
       authority: String((Array.isArray(c.authority) ? c.authority[0] : c.authority)?.name || ""),
     })),
     departments: (deptRes.data || []).map((d: any) => ({ id: String(d.id), name: String(d.name || "") })),
-    can_add_contacts: hasPerm(ctx, "LIAISON_MASTERS_CREATE") && hasPerm(ctx, "LIAISON_MASTERS_VIEW"),
     can_reopen_milestone: hasPerm(ctx, "LIAISON_CASE_EDIT"),
     can_reopen_stage: hasPerm(ctx, "LIAISON_STAGE_UPDATE"),
     projects: (pRes.data || []).map((p: any) => ({ id: String(p.id), name: String(p.name) })),
@@ -3762,7 +3774,7 @@ export async function updateDailyActivityStructured(
     second_half?: string;
     full_day_category?: string;
     full_day?: string;
-    authority_contact_id?: string | null;
+    authority_people?: AuthorityPeople;
     internal_department_ids?: string[];
   }
 ): Promise<Result<{ id: string; status_notes: string[] }>> {

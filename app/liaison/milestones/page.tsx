@@ -9,7 +9,7 @@ import { MilestoneCloneClient } from "@/components/liaison/MilestoneCloneClient"
 import ListFilters from "@/components/meet/lists/ListFilters";
 import { getLiaisonContext, getLiaisonLookups, listLiaisonCases } from "@/lib/actions/liaison";
 import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
-import { getMilestoneExtensionInfo, isMilestoneOpen, isMilestoneBehindPlan } from "@/lib/liaison/milestone-metrics";
+import { getMilestoneExtensionInfo, isMilestoneOpen, isMilestoneBehindPlan, milestonePhase } from "@/lib/liaison/milestone-metrics";
 import { todayIST } from "@/lib/utils/date-utils";
 import { requireLiaisonPage } from "@/lib/permissions/liaison-pages";
 
@@ -37,10 +37,12 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
   const today = todayIST();
   const status = sp.status || "all";
   const q = (sp.q || "").trim().toLowerCase();
+  const notSent = (c: (typeof res.data)[number]) => isMilestoneOpen(c) && milestonePhase(c.approval_status) === "open";
   const rows = res.data.filter(
     (c) =>
       (status === "all" || (status === "open" ? isMilestoneOpen(c) : c.status === status)) &&
       (sp.approval !== "pending" || c.change_approval_level) &&
+      (sp.approval !== "unsent" || notSent(c)) &&
       (!sp.project || c.project_id === sp.project) &&
       (sp.behind !== "1" || isMilestoneBehindPlan(c, today)) &&
       (sp.extended !== "1" || getMilestoneExtensionInfo(c).isExtended) &&
@@ -85,6 +87,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
           { label: "Open", set: { status: "open" }, tone: "info", count: res.data.filter((c) => isMilestoneOpen(c)).length },
           { label: "Behind plan", set: { behind: "1" }, tone: "danger", count: res.data.filter((c) => isMilestoneBehindPlan(c, today)).length },
           { label: "Extended", set: { extended: "1" }, tone: "warning", count: res.data.filter((c) => getMilestoneExtensionInfo(c).isExtended).length },
+          { label: "Not sent for approval", set: { approval: "unsent" }, tone: "neutral", count: res.data.filter(notSent).length },
           { label: "Waiting for approval", set: { approval: "pending" }, tone: "warning", count: res.data.filter((c) => c.change_approval_level).length },
           { label: "With authority", set: { with: "authority" }, tone: "info", count: res.data.filter((c) => c.ball_is_authority).length },
         ]}

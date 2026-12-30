@@ -450,15 +450,16 @@ export async function saveLiaisonDescription(personId: string, text: string): Pr
   const who = await viewerContext();
   if (!who) return fail("You do not have access to the org structure.");
   if (!UUID_RE.test(personId) || !canEditDescription(who.viewer, personId)) return fail("You can edit only your own description.");
-  const clean = cleanDescription(text);
-  if (!clean.ok) return fail(clean.error);
+  const value = cleanDescription(text);
   const { data, error } = await supabaseAdmin
     .from("user_master")
-    .update({ short_description: clean.value, updated_at: new Date().toISOString() })
+    .update({ short_description: value, updated_at: new Date().toISOString() })
     .eq("id", personId)
     .eq("is_deleted", false)
     .select("id");
+  // The 70 character limit of the database goes with the script of 30 Dec 2026
+  if (error?.code === "23514") return fail("Longer descriptions need the latest database script. Ask your administrator to run it.");
   if (error || !data?.length) return fail("The description could not be saved. Try again.");
   revalidatePath(PATH);
-  return ok(clean.value);
+  return ok(value);
 }
