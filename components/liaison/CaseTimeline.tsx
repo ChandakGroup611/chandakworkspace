@@ -50,10 +50,9 @@ const diff = (a: string, b: string) => Math.round((toUTC(b) - toUTC(a)) / 864000
 const short = (d: string | null) => (d ? `${d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]}` : "—");
 const shortY = (d: string | null) => (d ? `${short(d)} ${d.slice(0, 4)}` : "—");
 
+/** Both dates in full, the same way the mail dashboard and exports write them. */
 function range(a: string | null, b: string | null) {
-  if (!a || !b || a === b) return shortY(a || b);
-  if (a.slice(0, 7) === b.slice(0, 7)) return `${a.slice(8, 10)}–${shortY(b)}`;
-  if (a.slice(0, 4) === b.slice(0, 4)) return `${short(a)} – ${shortY(b)}`;
+  if (!a || !b) return shortY(a || b);
   return `${shortY(a)} – ${shortY(b)}`;
 }
 
