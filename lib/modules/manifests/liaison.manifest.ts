@@ -85,7 +85,7 @@ const PAGES = [
 const liaisonManifest: ModuleManifest = {
   code: "LIAISON",
   name: "Liaison Tracker",
-  description: "Approvals and permissions with authorities, project-wise: cases, stages, tasks, letters, documents and follow-ups",
+  description: "Approvals and permissions with authorities, project-wise: milestones, stages, activities, letters, documents and follow-ups",
   icon: "Landmark",
   routePath: "/liaison",
   displayOrder: 9,
@@ -99,9 +99,9 @@ const liaisonManifest: ModuleManifest = {
     perUser: true,
   },
   roles: [
-    { code: "STANDARD", name: "Liaison viewer", description: "Views cases, stages, tasks and documents in their projects.", isSystem: true },
-    { code: "LIAISON_EXECUTIVE", name: "Liaison executive", description: "Runs files and visits offices: adds tasks, edits own tasks, updates stages, uploads letters, logs follow-ups and payments.", isSystem: false },
-    { code: "LIAISON_MANAGER", name: "Liaison manager", description: "Leads liaison for projects: opens cases, assigns work, approves marked stages, deletes tasks, exports reports.", isSystem: false },
+    { code: "STANDARD", name: "Liaison viewer", description: "Views milestones, stages, activities and documents in their projects.", isSystem: true },
+    { code: "LIAISON_EXECUTIVE", name: "Liaison executive", description: "Runs files and visits offices: logs activities, updates stages, uploads letters, logs follow-ups and payments.", isSystem: false },
+    { code: "LIAISON_MANAGER", name: "Liaison manager", description: "Leads liaison for projects: creates milestones, assigns work, approves marked stages, exports reports.", isSystem: false },
     { code: "LIAISON_MANAGEMENT", name: "Management", description: "Top management: every option by default, across their projects.", isSystem: false },
     { code: "LIAISON_ADMIN", name: "Liaison admin", description: "Module owner: everything, including masters and access settings.", isSystem: false },
   ],
@@ -133,7 +133,7 @@ const liaisonManifest: ModuleManifest = {
     { code: "LIAISON_STAGE_CREATE", name: "Add milestone stages", category: "CREATE" },
     { code: "LIAISON_STAGE_UPDATE", name: "Update milestone stages", category: "EDIT" },
     { code: "LIAISON_STAGE_DELETE", name: "Remove milestone stages", category: "DELETE", isSensitive: true },
-    { code: "LIAISON_STAGE_APPROVE", name: "Approve milestone stages", category: "APPROVE", description: "Approve or reject a stage sent to you, before its task is made", isSensitive: true },
+    { code: "LIAISON_STAGE_APPROVE", name: "Approve milestone stages", category: "APPROVE", description: "Approve or reject a stage sent to you, before it starts", isSensitive: true },
 
     // Tasks
     { code: "LIAISON_TASK_CREATE", name: "Add tasks", category: "CREATE" },
@@ -143,7 +143,7 @@ const liaisonManifest: ModuleManifest = {
 
     // Daily tracker & extensions
     { code: "LIAISON_DAILY_TRACKER_VIEW", name: "View daily work tracker", category: "VIEW" },
-    { code: "LIAISON_DAILY_TRACKER_CREATE", name: "Log daily work and sub-tasks", category: "CREATE" },
+    { code: "LIAISON_DAILY_TRACKER_CREATE", name: "Log daily work and activities", category: "CREATE" },
     { code: "LIAISON_DAILY_TRACKER_EDIT", name: "Edit daily work logs", category: "EDIT" },
     { code: "LIAISON_DAILY_TRACKER_DELETE", name: "Delete daily work logs", category: "DELETE", isSensitive: true },
     { code: "LIAISON_DAILY_TRACKER_APPROVE", name: "Approve daily work sheets", category: "APPROVE", isSensitive: true },
@@ -206,7 +206,7 @@ const liaisonManifest: ModuleManifest = {
         {
           code: "LIAISON_DAILY_TRACKER",
           name: "Daily tracker",
-          description: "Daily work logs and their sub-tasks. Approve covers daily sheets, tasks and due date extensions",
+          description: "Daily work logs and their activities. Approve covers daily sheets and due date extensions",
           routePath: "/liaison/daily-tracker",
           actions: {
             view: ["LIAISON_DAILY_TRACKER_VIEW"],
