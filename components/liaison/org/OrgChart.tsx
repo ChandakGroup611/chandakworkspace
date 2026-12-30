@@ -161,6 +161,7 @@ function Card({
             {isMe && small && <span className="shrink-0"><YouTag /></span>}
           </span>
           <span title={person.title || undefined} className={cn("block truncate text-muted", small ? "text-[12px] leading-4" : "text-[13px]", s.quiet)}>{person.title || NO_TITLE}</span>
+          {place.kind === "report" && size > 0 && <span className={cn("block truncate text-[12.5px] text-muted", s.quiet)}>Team of {size}</span>}
         </span>
         {onToggle && (
           <button
@@ -190,7 +191,7 @@ function Card({
       )}
       {onOpenTeam && (
         <button type="button" aria-label={`Open ${person.name}'s team`} onClick={() => onOpenTeam(person.id)} className={s.openTeam}>
-          {`Open team of ${size}`}
+          Open team
         </button>
       )}
     </div>
