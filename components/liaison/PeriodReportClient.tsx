@@ -44,7 +44,7 @@ export function PeriodReportClient({ data }: { data: PeriodReportPage }) {
           }}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <PeriodPicker period={period} today={today} allDates={false} onChange={(p) => open(picked, p)} />
+          <PeriodPicker period={period} today={today} onChange={(p) => open(picked, p)} />
           {doc && data.can_export && <ExportMenu build={() => doc} disabled={loading} />}
         </div>
       </div>

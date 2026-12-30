@@ -11,7 +11,7 @@ import type { MilestoneVersionRow } from "@/lib/liaison/milestone-versions";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { todayIST } from "@/lib/utils/date-utils";
 import { MultiPick, joinIds, splitIds } from "@/components/ui/MultiPick";
-import { daysAdded, extensionOf, finishedNote, inPeriod, periodFromParam, periodLabel, periodRange, periodToParam, shiftPeriod, type Period, type PeriodKind, type TimelineProject } from "@/lib/liaison/timeline-view";
+import { daysAdded, extensionOf, finishedNote, periodLabel, periodRange, shiftPeriod, type Period, type PeriodKind, type TimelineProject } from "@/lib/liaison/timeline-view";
 import { SERIES } from "@/components/ui/charts/chartTheme";
 import { statusFill } from "./statusColors";
 import { downloadWorkbook } from "./excel";
@@ -155,7 +155,7 @@ export function Gantt({
   ownerHead,
   summary,
   emptyText,
-  period = null,
+  defaultScale = "auto",
   onEscalate,
 }: {
   rows: GanttRow[];
@@ -166,13 +166,12 @@ export function Gantt({
   groupLegend?: boolean;
   summary?: React.ReactNode;
   emptyText: string;
-  /** Show only these days on the calendar; without it the calendar covers every row. */
-  period?: { from: string; to: string } | null;
+  defaultScale?: Scale | "auto";
   /** Adds the Escalation column. */
   onEscalate?: (rowId: string) => void;
 }) {
   const today = todayIST();
-  const [picked, setPicked] = useState<Scale | "auto">("auto");
+  const [picked, setPicked] = useState<Scale | "auto">(defaultScale);
   const planned = rows.filter((r) => r.start && r.end);
 
   const { first, last, colours } = useMemo(() => {
@@ -180,16 +179,15 @@ export function Gantt({
     // Joint parties (with "+" or "&") go last so single parties keep the first colours.
     const names = Array.from(new Set(rows.map((r) => (r.group || "Unassigned").trim())));
     names.sort((a, b) => Number(/[+&]/.test(a)) - Number(/[+&]/.test(b)));
-    return { first: period?.from || dates[0], last: period?.to || dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
-  }, [planned, rows, period?.from, period?.to]);
+    return { first: dates[0], last: dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
+  }, [planned, rows]);
 
   if (!planned.length || !first || !last) return <p className="text-[13.5px] text-muted">{emptyText}</p>;
 
   const auto = autoScale(first, last);
   const scale: Scale = picked === "auto" ? auto : picked;
   const cols = buildColumns(first, last, scale);
-  // One month or week has few columns, so they get wider and the chart keeps its size.
-  const W = period ? Math.max(COL[scale], Math.floor(680 / cols.length)) : COL[scale];
+  const W = COL[scale];
   const chartStart = cols[0].start;
   const chartEnd = cols[cols.length - 1].end;
   const shown = (d: string) => d >= chartStart && d <= chartEnd;
@@ -241,7 +239,7 @@ export function Gantt({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-subtle">
         <span>
-          <span className="text-muted">Period</span> {period ? "" : `${Math.max(0, diff(first, last))} ${diff(first, last) === 1 ? "day" : "days"}, `}{shortY(first)} to {shortY(last)}
+          <span className="text-muted">Period</span> {`${Math.max(0, diff(first, last))} ${diff(first, last) === 1 ? "day" : "days"}, `}{shortY(first)} to {shortY(last)}
         </span>
         {summary}
         {behind > 0 && <span className="text-danger-text">{behind} behind plan</span>}
@@ -430,12 +428,6 @@ export function Gantt({
                         />
                       )}
                     </div>
-                    {/* Planned to end before this period, and still open or closed late: no bar here, so say when it was due. */}
-                    {r.end && r.end < chartStart && (
-                      <span className={`absolute left-1.5 top-1/2 -translate-y-1/2 whitespace-nowrap rounded bg-surface px-1.5 text-[11.5px] font-medium ${r.closed ? "text-muted" : "text-danger-text"}`}>
-                        Planned to end {shortY(r.end)}
-                      </span>
-                    )}
                     {r.start && r.end && right > left &&
                       (r.milestone && r.start === r.end ? (
                         <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45" style={{ left: (left + right) / 2, background: color }} title={`${r.label}: ${shortY(r.end)}`} />
@@ -543,7 +535,7 @@ export function CaseTimeline({
   calendar,
   showCaseLink = false,
   hideClosed = false,
-  period = null,
+  defaultScale,
   backHref,
   escalations,
   onEscalate,
@@ -553,7 +545,7 @@ export function CaseTimeline({
   showCaseLink?: boolean;
   /** Leave finished stages out; the summary still counts them. */
   hideClosed?: boolean;
-  period?: Period | null;
+  defaultScale?: Scale;
   /** The Timeline address to come back to. With it, an owner opens the Activity Report for this project and that owner. */
   backHref?: string;
   escalations?: EscalationMarks;
@@ -562,9 +554,7 @@ export function CaseTimeline({
   const today = todayIST();
   const isTasks = data.id === "tasks";
   const doneCount = data.stages.filter((s) => closedStage(s.status)).length;
-  const stages = data.stages.filter(
-    (s) => (!hideClosed || !closedStage(s.status)) && (!period || inPeriod({ start: s.planned_start, end: s.planned_end, closed: closedStage(s.status), completedOn: s.actual_end }, period, today))
-  );
+  const stages = data.stages.filter((s) => !hideClosed || !closedStage(s.status));
   const closedHidden = hideClosed ? doneCount : 0;
   const ownerLink = (name: string | null) =>
     backHref && name && data.project_id
@@ -601,7 +591,7 @@ export function CaseTimeline({
     <Gantt
       rows={rows}
       calendar={cal}
-      period={period ? periodRange(period) : null}
+      defaultScale={defaultScale}
       onEscalate={isTasks ? undefined : onEscalate}
       labelHead={isTasks ? "Task" : "Stage"}
       groupHead={isTasks ? "Owner" : "Responsibility"}
@@ -609,9 +599,7 @@ export function CaseTimeline({
       emptyText={
         stages.length || !data.stages.length
           ? "No planned dates on this milestone yet. Stages get dates when a milestone is given planned dates."
-          : closedHidden === data.stages.length
-            ? "All stages of this milestone are closed. Turn on Show closed to see them."
-            : "No stage of this milestone falls in this period. Choose another period or All dates."
+          : "All stages of this milestone are closed. Turn on Show closed to see them."
       }
       summary={
         <>
@@ -634,7 +622,7 @@ export function CasesOverviewTimeline({
   calendar,
   readOnly = false,
   backHref = "/liaison/timeline",
-  period = null,
+  defaultScale,
   escalations,
   onEscalate,
 }: {
@@ -642,7 +630,7 @@ export function CasesOverviewTimeline({
   calendar?: WorkCalendar;
   readOnly?: boolean;
   backHref?: string;
-  period?: Period | null;
+  defaultScale?: Scale;
   escalations?: EscalationMarks;
   onEscalate?: (rowId: string) => void;
 }) {
@@ -707,7 +695,7 @@ export function CasesOverviewTimeline({
     <Gantt
       rows={rows}
       calendar={calendar}
-      period={period ? periodRange(period) : null}
+      defaultScale={defaultScale}
       onEscalate={onEscalate}
       labelHead="Milestone"
       groupHead="Project"
@@ -797,9 +785,8 @@ export function ProjectButtons({ projects, picked, showClosed, onPick, onShowClo
   );
 }
 
-export function PeriodPicker({ period, today, allDates = true, onChange }: { period: Period; today: string; allDates?: boolean; onChange: (p: Period) => void }) {
+export function PeriodPicker({ period, today, onChange }: { period: Period; today: string; onChange: (p: Period) => void }) {
   const kinds: { id: PeriodKind; label: string }[] = [{ id: "month", label: "Month" }, { id: "week", label: "Week" }];
-  if (allDates) kinds.push({ id: "all", label: "All dates" });
   const step = "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-subtle hover:bg-surface-hover sm:h-9 sm:w-9";
   const range = periodRange(period);
   return (
@@ -873,7 +860,6 @@ export function TimelineExplorer({
     project?: string;
     owner?: string;
     showClosed?: boolean;
-    period?: string;
     view?: "milestones" | "stages" | "tasks";
   };
 }) {
@@ -894,22 +880,19 @@ export function TimelineExplorer({
   });
   const project = projects.find((p) => p.id === projectId) || null;
   const [showClosed, setShowClosed] = useState<boolean>(Boolean(initialFilters?.showClosed || project?.closed));
-  const [period, setPeriod] = useState<Period>(() => periodFromParam(initialFilters?.period, today));
   const [ownersPicked, setOwnersPicked] = useState<string[]>(() => splitIds(initialFilters?.owner || ""));
   const [versionPick, setVersionPick] = useState<string>("latest");
   const [comparePick, setComparePick] = useState<string>("none");
   const [picked, setPicked] = useState(linked?.isStage ? linked.milestone.id : "");
   const owner = joinIds(ownersPicked);
-  // The way back from the Activity Report: the project, its period and Show closed, never a milestone or an owner.
-  const periodParam = periodToParam(period, today);
+  // The way back from the Activity Report: the project and Show closed, never a milestone or an owner.
   const backHref = useMemo(() => {
     const sp = new URLSearchParams();
     if (projectId) sp.set("project", projectId);
-    if (periodParam) sp.set("period", periodParam);
     if (showClosed) sp.set("closed", "1");
     if (view !== "milestones") sp.set("view", view);
     return sp.size ? `/liaison/timeline?${sp}` : "/liaison/timeline";
-  }, [projectId, periodParam, showClosed, view]);
+  }, [projectId, showClosed, view]);
 
   // Keep filters mirrored into the URL so Back to Timeline, browser Back, and refresh all restore exact state.
   useEffect(() => {
@@ -926,12 +909,7 @@ export function TimelineExplorer({
   const owners = Array.from(new Set(inProject.map((t) => t.owner_name).filter(Boolean) as string[])).sort();
   const notClosed = inProject.filter((t) => showClosed || !isClosedCaseStatus(t.status));
   const closedHidden = inProject.length - notClosed.length;
-  const byOwner = notClosed.filter((t) => ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER));
-  const inScope = byOwner.filter((t) => {
-    const starts = [t.start_date, ...t.stages.map((s) => s.planned_start)].filter(Boolean) as string[];
-    const ends = [t.target_date, ...t.stages.map((s) => s.planned_end)].filter(Boolean) as string[];
-    return inPeriod({ start: starts.sort()[0], end: ends.sort().pop(), closed: isClosedCaseStatus(t.status), completedOn: milestoneCompletedOn(t) }, period, today);
-  });
+  const inScope = notClosed.filter((t) => ownersPicked.length === 0 || ownersPicked.includes(t.owner_name || NO_OWNER));
   const pickProject = (id: string) => {
     setProjectId(id);
     setOwnersPicked([]);
@@ -1067,14 +1045,13 @@ export function TimelineExplorer({
     const d2 = new Date(`${end}T00:00:00Z`).getTime();
     return Number.isNaN(d1) || Number.isNaN(d2) ? null : Math.round((d2 - d1) / 86400000);
   };
-  /** The chart on screen as a file, with the same project, owner, period, version and Show closed. */
+  /** The chart on screen as a file, with the same project, owner, version and Show closed. */
   const buildExport = ({ allStages }: { allStages: boolean }) =>
     timelineDoc({
       view: view === "stages" ? "stages" : "milestones",
       timelines: view === "stages" ? (current ? [current] : []) : versionedScope,
       project: project?.name || "",
       today,
-      period,
       showClosed,
       allStages,
       escalations,
@@ -1258,7 +1235,6 @@ export function TimelineExplorer({
       {view !== "tasks" && (
         <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3 shadow-xs">
           <ProjectButtons projects={projects} picked={projectId} showClosed={showClosed} onPick={pickProject} onShowClosed={toggleClosed} />
-          {project && <PeriodPicker period={period} today={today} onChange={setPeriod} />}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1406,7 +1382,7 @@ export function TimelineExplorer({
         )}
         {project && view === "milestones" && inProject.length > 0 && (
           <p className="mb-3 text-[12.5px] text-subtle">
-            Showing {inScope.length} of {inProject.length} {inProject.length === 1 ? "milestone" : "milestones"} in {project.name}, {period.kind === "all" ? "all dates" : periodLabel(period)}
+            Showing {inScope.length} of {inProject.length} {inProject.length === 1 ? "milestone" : "milestones"} in {project.name}
             {closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}
           </p>
         )}
@@ -1417,21 +1393,21 @@ export function TimelineExplorer({
               calendar={calendar}
               readOnly={readOnly}
               backHref={backHref}
-              period={period.kind === "all" ? null : period}
+              defaultScale="month"
               escalations={escalations}
               onEscalate={escalations && !readOnly ? setEscalating : undefined}
             />
           ) : (
             <NothingHere
-              text={inProject.length === 0 ? "This project has no milestones yet." : byOwner.length ? `No milestones in ${periodLabel(period)}.` : notClosed.length ? "No milestones for this owner." : "Every milestone in this project is closed."}
-              action={byOwner.length > 0 && period.kind !== "all" ? { label: "Show all dates", run: () => setPeriod({ kind: "all", day: today }) } : inProject.length > 0 && !notClosed.length ? { label: "Show closed", run: () => setShowClosed(true) } : null}
+              text={inProject.length === 0 ? "This project has no milestones yet." : notClosed.length ? "No milestones for this owner." : "Every milestone in this project is closed."}
+              action={inProject.length > 0 && !notClosed.length ? { label: "Show closed", run: () => setShowClosed(true) } : null}
             />
           ))}
         {project && view === "stages" &&
           (current ? (
-            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} hideClosed={!showClosed} period={period.kind === "all" ? null : period} backHref={readOnly ? undefined : backHref} escalations={escalations} onEscalate={escalations && !readOnly ? setEscalating : undefined} />
+            <CaseTimeline data={current} calendar={calendar} showCaseLink={!readOnly} hideClosed={!showClosed} defaultScale="month" backHref={readOnly ? undefined : backHref} escalations={escalations} onEscalate={escalations && !readOnly ? setEscalating : undefined} />
           ) : (
-            <p className="text-[13.5px] text-muted">No milestone in this period has planned stages. Choose another period, or add stages with dates.</p>
+            <p className="text-[13.5px] text-muted">No milestone here has planned stages. Add stages with dates to see them.</p>
           ))}
         {view === "tasks" && tasks && <CaseTimeline data={tasks} calendar={calendar} />}
       </section>
