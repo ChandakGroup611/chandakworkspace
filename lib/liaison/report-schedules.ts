@@ -1291,7 +1291,8 @@ async function buildSnapshot(s: ReportSchedule, d: ReportData, days: number): Pr
     name: s.name,
     frequency: s.frequency,
     view: s.link_view,
-    rows: caseRows.rows,
+    // The mail dashboard opens without sign-in, so the approval step stays out of it.
+    rows: caseRows.rows.map((r) => ({ ...r, approval_level: undefined, approval_sent_back: undefined })),
     daily_activities: activities.rows,
     activities_since: activities.since,
     activities_cut: activities.cut,

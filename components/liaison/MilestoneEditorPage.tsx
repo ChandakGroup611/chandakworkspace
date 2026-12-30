@@ -1771,7 +1771,7 @@ export function MilestoneEditorPage({
                   <StatusBadge status={milestone.status} />
                   {milestone.approval_status === "PENDING" && (
                     <span className="inline-flex items-center rounded-full border border-warning-border bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-text">
-                      Pending approval
+                      Waiting for L{milestone.approval_level === 2 ? 2 : 1} approval
                     </span>
                   )}
                   {milestone.approval_status === "APPROVED" && (

@@ -6183,6 +6183,7 @@ export interface MilestoneDetail {
   original_end_date: string | null;
   status: string;
   approval_status?: string;
+  approval_level?: number;
   current_version_no?: number;
   can_edit_approved?: boolean;
   versions?: MilestoneVersionRow[];
@@ -6245,6 +6246,7 @@ export async function getLiaisonMilestone(id: string): Promise<Result<MilestoneD
     original_end_date: (c as any).original_end_date || c.end_date || c.target_date || null,
     status: c.status,
     approval_status: approvalStatus,
+    approval_level: Number((c as Record<string, unknown>).approval_level || 1),
     current_version_no: currentVersionNo,
     can_edit_approved: approvalStatus !== "APPROVED" || isLiaisonAdminOrManagement(ctx),
     versions,
