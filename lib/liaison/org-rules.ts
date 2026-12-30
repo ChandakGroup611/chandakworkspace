@@ -22,6 +22,8 @@ export const canSeeWork = (v: OrgViewer, side: OrgSide, canOpenTimeline: boolean
 export const canSeeDescription = (v: OrgViewer, side: OrgSide) => v.isSuperAdmin || side !== "other";
 /** Only the Super Admin changes who someone reports to. */
 export const canChangeManagers = (v: OrgViewer) => v.isSuperAdmin;
+/** Only the Super Admin chooses who is shown. Everyone else never receives the people who are not shown. */
+export const canChooseShown = (v: OrgViewer) => v.isSuperAdmin;
 /** Only the Super Admin opens the page the way someone else sees it. Nothing can be saved from there. */
 export const canViewAs = (v: OrgViewer) => v.isSuperAdmin;
 /** The Super Admin edits any description. Anyone else edits only their own. */
@@ -39,6 +41,8 @@ export interface OrgRow {
   managerId: string | null;
   active: boolean;
   hasAccess: boolean;
+  /** Chosen not to be shown on this page. Everyone under them is then not shown either (see notShown). */
+  hidden?: boolean;
 }
 
 /** A person as sent to the page. */
@@ -56,6 +60,8 @@ export interface OrgPerson {
   side: OrgSide;
   /** False for a manager who is shown only so that the line is not broken. */
   hasAccess: boolean;
+  /** Chosen not to be shown. Only the Super Admin is sent such a person. */
+  hidden: boolean;
   /** Open milestones and stages they own, and how many are past their end date. Empty when the viewer may not see them. */
   milestones: number | null;
   stages: number | null;
@@ -133,15 +139,25 @@ export function buildTree<T extends { id: string; managerId: string | null }>(pe
   return { byId, reports, teamSize: (id) => size.get(id) || 0, teamIds, chain, tops };
 }
 
+/**
+ * Everyone who is not shown: the people chosen, and everyone under them at any level. It follows
+ * today's managers, so someone who moves under a person who is shown appears again by themselves.
+ */
+export function notShown(people: { id: string; managerId: string | null; hidden?: boolean }[]): Set<string> {
+  const tree = buildTree(people);
+  return new Set(people.filter((p) => p.hidden).flatMap((p) => [p.id, ...tree.teamIds(p.id)]));
+}
+
 /** Applies the viewing rule: only these facts about each person may leave the server. */
 export function visiblePeople(viewer: OrgViewer, rows: OrgRow[]): OrgPerson[] {
   const managers = currentManagers(rows);
-  const all = rows.filter((r) => r.active).map((r) => ({ row: r, id: r.id, managerId: managers.get(r.id) ?? null }));
+  const all = rows.filter((r) => r.active).map((r) => ({ row: r, id: r.id, managerId: managers.get(r.id) ?? null, hidden: r.hidden }));
   const tree = buildTree(all);
   if (!viewer.isSuperAdmin && !tree.byId.has(viewer.id)) return [];
   const team = new Set([viewer.id, ...tree.teamIds(viewer.id)]);
   const above = new Set(tree.chain(viewer.id).map((p) => p.id));
-  return all.map(({ row, id, managerId }) => {
+  const left = canChooseShown(viewer) ? null : notShown(all);
+  return all.filter((p) => !left?.has(p.id)).map(({ row, id, managerId }) => {
     const side: OrgSide = team.has(id) ? "team" : above.has(id) ? "above" : "other";
     return {
       id,
@@ -153,6 +169,7 @@ export function visiblePeople(viewer: OrgViewer, rows: OrgRow[]): OrgPerson[] {
       savedManagerId: viewer.isSuperAdmin ? row.managerId : null,
       side,
       hasAccess: row.hasAccess,
+      hidden: Boolean(row.hidden),
       milestones: null,
       stages: null,
       late: null,

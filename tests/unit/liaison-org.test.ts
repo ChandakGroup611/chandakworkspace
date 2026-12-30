@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTree, canChangeManagers, canEditDescription, canSeeWork, canViewAs, cleanDescription, currentManagers, makesLoop, visiblePeople, type OrgRow } from "../../lib/liaison/org-rules";
+import { buildTree, canChangeManagers, canEditDescription, canSeeWork, canViewAs, cleanDescription, currentManagers, makesLoop, notShown, visiblePeople, type OrgRow } from "../../lib/liaison/org-rules";
 import { TEAM_WIDTH, teamLayout, wholeLayout, type ChartLayout } from "../../lib/liaison/org-layout";
 
 const row = (id: string, managerId: string | null, active = true): OrgRow => ({ id, name: `Sample ${id}`, title: null, description: null, photo: null, managerId, active, hasAccess: true });
@@ -98,4 +98,20 @@ test("several people at the top are drawn side by side, without overlaps", () =>
   // Nineteen direct reports share columns, so the chart is no longer one very wide row
   assert.ok(whole.width < 3000, String(whole.width));
   assert.ok(whole.cards.every((c) => c.x >= 0 && c.x + c.w <= whole.width && c.y + c.h <= whole.height));
+});
+
+test("a person who is not shown takes everyone under them out of the structure", () => {
+  const chosen = rows.map((r) => (r.id === "b" ? { ...r, hidden: true } : r));
+  const ids = (id: string, list = chosen) => visiblePeople({ id, isSuperAdmin: false }, list).map((p) => p.id);
+  assert.deepEqual(ids("c"), ["a", "c", "x"]);
+  // Someone who is not shown still opens the page, without their own part of it
+  assert.deepEqual(ids("e"), ["a", "c", "x"]);
+  // The Super Admin is sent everyone, to be able to show them again
+  const sent = visiblePeople(admin, chosen);
+  assert.equal(sent.length, 6);
+  assert.deepEqual([...notShown(sent)].sort(), ["b", "d", "e"]);
+  // Moving under someone who is shown is enough to appear again
+  assert.deepEqual(ids("c", chosen.map((r) => (r.id === "d" ? { ...r, managerId: "c" } : r))), ["a", "c", "d", "e", "x"]);
+  // A hidden person who has left hides nobody
+  assert.deepEqual(ids("c", chosen.map((r) => (r.id === "b" ? { ...r, active: false } : r))), ["a", "c", "d", "e", "x"]);
 });

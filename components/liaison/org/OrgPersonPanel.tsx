@@ -32,6 +32,8 @@ export function OrgPersonPanel({
   person,
   people,
   tree,
+  everyone,
+  hidden,
   viewer,
   meId,
   readOnly,
@@ -40,11 +42,15 @@ export function OrgPersonPanel({
   onClose,
   onSelect,
   onChangeManager,
+  onChangeShown,
   onSaveDescription,
 }: {
   person: OrgPerson;
   people: OrgPerson[];
   tree: Tree;
+  /** Also the people who are not shown: any of them can be a manager. */
+  everyone: Tree;
+  hidden: ReadonlySet<string>;
   viewer: OrgViewer;
   meId: string;
   /** "View as": shown as the viewer sees it, but nothing can be saved. */
@@ -55,6 +61,8 @@ export function OrgPersonPanel({
   onClose?: () => void;
   onSelect: (id: string) => void;
   onChangeManager: (personId: string, managerId: string | null) => void;
+  /** Missing when the choice cannot be made. */
+  onChangeShown?: (personId: string, shown: boolean) => void;
   onSaveDescription: (personId: string, text: string) => Promise<string | null>;
 }) {
   const manager = person.managerId ? tree.byId.get(person.managerId) : null;
@@ -64,6 +72,9 @@ export function OrgPersonPanel({
   const editsManager = canChangeManagers(viewer) && !readOnly;
   const isTop = !person.managerId && person.id === tree.tops[0]?.id && reports.length > 0;
   const [choosing, setChoosing] = useState(false);
+  const under = everyone.teamSize(person.id);
+  /** The person at the top of the hidden team they are in, if it is not themselves. */
+  const hiddenBy = everyone.chain(person.id).slice(0, -1).find((p) => p.hidden);
 
   return (
     <div className="relative grid gap-x-8 gap-y-2 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -100,8 +111,8 @@ export function OrgPersonPanel({
               {people
                 .filter((p) => p.id !== person.id && (p.hasAccess || p.id === person.managerId))
                 .map((p) => {
-                  const loop = makesLoop(tree, person.id, p.id);
-                  return <option key={p.id} value={p.id} disabled={loop}>{p.name}{loop ? " (in their own team)" : ""}</option>;
+                  const loop = makesLoop(everyone, person.id, p.id);
+                  return <option key={p.id} value={p.id} disabled={loop}>{p.name}{loop ? " (in their own team)" : hidden.has(p.id) ? " (not shown)" : ""}</option>;
                 })}
             </select>
             <p className="mt-1.5 text-[12.5px] text-muted">This person&apos;s manager is also their first approver in Liaison.</p>
@@ -112,6 +123,27 @@ export function OrgPersonPanel({
           <p className="text-[13.5px] text-subtle">No manager set</p>
         )}
       </Section>
+
+      {(onChangeShown || hidden.has(person.id)) && (
+        <Section title="In this structure">
+          {hiddenBy ? (
+            <>
+              <p className="mb-2 text-[13.5px] text-foreground">Not shown, because they are under a person who is not shown:</p>
+              <PersonChip person={hiddenBy} onSelect={onSelect} />
+            </>
+          ) : onChangeShown ? (
+            <>
+              <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-[14px] font-medium text-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" checked={!person.hidden} disabled={saving} onChange={(e) => onChangeShown(person.id, e.target.checked)} aria-describedby="org-shown-help" />
+                Show in the structure
+              </label>
+              <p id="org-shown-help" className="text-[12.5px] text-muted">{under ? `Also applies to the ${plural(under, "person", "people")} under them. ` : ""}Their access, milestones and approvals do not change.</p>
+            </>
+          ) : (
+            <p className="text-[13.5px] text-subtle">Not shown</p>
+          )}
+        </Section>
+      )}
 
       <Section title={reports.length ? `Team of ${tree.teamSize(person.id)}` : "Team"}>
         {reports.length ? (
