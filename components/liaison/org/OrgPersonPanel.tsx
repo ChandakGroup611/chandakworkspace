@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
 import { getLiaisonOrgPerson, type OrgMilestoneRow, type OrgPersonDetails } from "@/lib/actions/liaison-org";
 import { DESCRIPTION_MAX, canChangeManagers, canSeeDescription, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
 import ChandakLoader from "@/components/ui/ChandakLoader";
@@ -14,8 +13,6 @@ import { StatusBadge } from "../bits";
 import { NO_DESCRIPTION, NO_TITLE, PersonAvatar, PersonChip, YouTag, plural, seesWork, teamWork, workText, type Tree } from "./parts";
 
 const field = "w-full rounded-lg border border-[var(--border-input)] bg-surface px-3 text-[14px] text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60";
-
-const LINK = "inline-flex min-h-10 items-center rounded-md text-[13.5px] font-semibold text-accent-soft-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring";
 
 function Section({ title, action, children }: { title: React.ReactNode; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -40,7 +37,6 @@ export function OrgPersonPanel({
   meId,
   readOnly,
   saving,
-  onOpenWork,
   onSelect,
   onChangeManager,
   onChangeShown,
@@ -57,8 +53,6 @@ export function OrgPersonPanel({
   /** "View as": shown as the viewer sees it, but nothing can be saved. */
   readOnly: boolean;
   saving: boolean;
-  /** Goes to their work below the chart. Missing when it already follows. */
-  onOpenWork?: () => void;
   onSelect: (id: string) => void;
   onChangeManager: (personId: string, managerId: string | null) => void;
   /** Missing when the choice cannot be made. */
@@ -78,7 +72,7 @@ export function OrgPersonPanel({
 
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 pr-10 lg:pr-0">
         <PersonAvatar person={person} size={54} />
         <div className="min-w-0">
           <h2 className="text-[17px] font-semibold leading-snug text-heading [overflow-wrap:anywhere]">{person.name}{person.id === meId && <YouTag />}</h2>
@@ -150,29 +144,14 @@ export function OrgPersonPanel({
         </Section>
       )}
 
-      <p className="mt-4 border-t border-border pt-2">
-        {sees ? (
-          onOpenWork && <button type="button" onClick={onOpenWork} className={LINK}>See their milestones and activities</button>
-        ) : (
-          <span className="text-[13px] text-muted">You can see this person&apos;s place in the structure, but not their work.</span>
-        )}
-      </p>
+      {!sees && <p className="mt-4 text-[13px] text-muted">You can see this person&apos;s place in the structure, but not their work.</p>}
     </div>
   );
 }
 
-/** Their milestones, stages and activities. Shown below the chart, and on a phone below the person. */
-export function OrgPersonWork({ person, viewer, readOnly, someProjects, onClose }: { person: OrgPerson; viewer: OrgViewer; readOnly: boolean; someProjects: boolean; onClose?: () => void }) {
-  return (
-    <div className="relative">
-      {onClose && (
-        <button type="button" aria-label="Close details" onClick={onClose} className="absolute -right-1 -top-1 z-[1] inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-      )}
-      <Details person={person} viewAs={readOnly ? viewer.id : null} someProjects={someProjects} showChanges={canChangeManagers(viewer)} />
-    </div>
-  );
+/** Their milestones, stages and activities. */
+export function OrgPersonWork({ person, viewer, readOnly, someProjects }: { person: OrgPerson; viewer: OrgViewer; readOnly: boolean; someProjects: boolean }) {
+  return <Details person={person} viewAs={readOnly ? viewer.id : null} someProjects={someProjects} showChanges={canChangeManagers(viewer)} />;
 }
 
 function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: boolean; onSave: (id: string, text: string) => Promise<string | null> }) {

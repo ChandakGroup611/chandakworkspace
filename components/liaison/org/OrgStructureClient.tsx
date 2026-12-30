@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Eye, Minus, Plus } from "lucide-react";
+import { Eye, Minus, Plus, X } from "lucide-react";
 import { saveLiaisonDescription, setLiaisonManager, setLiaisonOrgShown, undoLiaisonManagerChange, type OrgStructure } from "@/lib/actions/liaison-org";
 import { buildTree, canSeeDescription, makesLoop, notShown, type OrgPerson } from "@/lib/liaison/org-rules";
 import { teamLayout, wholeLayout, type CardMode, type Room } from "@/lib/liaison/org-layout";
@@ -109,8 +109,6 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const phone = useMediaQuery("(max-width: 767px)", false);
-  /** The person sits beside the chart. On a narrower screen they come below it. */
-  const wide = useMediaQuery("(min-width: 1280px)", true);
 
   // Someone may have left since they were picked
   const selected = everyone.byId.get(pickedId) || tree.byId.get(viewer.id) || main;
@@ -122,17 +120,12 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
     return (leads.length ? leads : part.tops.slice(0, 1)).map((p) => p.id);
   }, [part]);
 
-  const work = useRef<HTMLElement>(null);
-  const about = useRef<HTMLElement>(null);
+  // The details open below the chart, so bring them into view
+  const details = useRef<HTMLElement>(null);
   const [asked, setAsked] = useState(0);
   useEffect(() => {
-    // Beside the chart the person is already in view
-    if (asked && !wide) about.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [asked, wide]);
-  const openWork = () => {
-    setPanelOpen(true);
-    requestAnimationFrame(() => work.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  };
+    if (asked) details.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [asked]);
 
   const select = useCallback((id: string) => {
     setPickedId(id);
@@ -247,12 +240,12 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   };
 
   const panel = (
-    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={hidden.has(selected.id) ? everyone : tree} everyone={everyone} hidden={hidden} viewer={viewer} meId={meId} readOnly={viewingAs} saving={saving} onOpenWork={phone ? undefined : openWork} onSelect={goTo} onChangeManager={changeManager} onChangeShown={data.canChooseShown && !viewingAs ? changeShown : undefined} onSaveDescription={saveDescription} />
+    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={hidden.has(selected.id) ? everyone : tree} everyone={everyone} hidden={hidden} viewer={viewer} meId={meId} readOnly={viewingAs} saving={saving} onSelect={goTo} onChangeManager={changeManager} onChangeShown={data.canChooseShown && !viewingAs ? changeShown : undefined} onSaveDescription={saveDescription} />
   );
   const theirWork = seesWork(selected) && (
-    <OrgPersonWork key={selected.id} person={selected} viewer={viewer} readOnly={viewingAs} someProjects={data.someProjects} onClose={phone ? undefined : () => setPanelOpen(false)} />
+    <OrgPersonWork key={selected.id} person={selected} viewer={viewer} readOnly={viewingAs} someProjects={data.someProjects} />
   );
-  const list = { tree: part, meId, selectedId: phone && !panelOpen ? "" : selected.id, onSelect: select };
+  const list = { tree: part, meId, selectedId: panelOpen ? selected.id : "", onSelect: select };
   const without = tree.tops.slice(1);
   // Only the people chosen; whoever is under them is reached from there
   const left = people.filter((p) => p.hidden && !(p.managerId && hidden.has(p.managerId)));
@@ -325,7 +318,6 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
         </>}
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px] xl:grid-rows-[auto_1fr] 2xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {phone || view === "team" ? (
@@ -362,6 +354,16 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
             <OrgTable {...list} people={shown} />
           )}
 
+          {!phone && panelOpen && (
+            <section ref={details} aria-label={`About ${selected.name}`} className="relative mt-4 grid scroll-mb-4 gap-x-8 gap-y-5 rounded-[14px] border border-border bg-surface p-4 shadow-sm lg:grid-cols-[300px_minmax(0,1fr)]">
+              <button type="button" aria-label="Close details" onClick={() => setPanelOpen(false)} className="absolute right-3 top-2 z-[1] inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+              {panel}
+              {theirWork && <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">{theirWork}</div>}
+            </section>
+          )}
+
           {scope === "all" && (without.length > 0 || viewer.isSuperAdmin) && (
             // ui-audit-ignore-next-line the owner's design for this box (30 Dec 2026)
             <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-dashed border-[var(--border-input)] bg-surface px-4 py-3">
@@ -389,14 +391,6 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
               <p className="text-[12.5px] text-muted">Only the Super Admin sees this list.{data.canChooseShown && !viewingAs && " Select a person to show them again."}</p>
             </section>
           )}
-      </div>
-
-      {!phone && (
-        <aside ref={about} aria-label="Selected person" className="scroll-mb-4 rounded-[14px] border border-border bg-surface p-4 shadow-sm xl:sticky xl:top-3 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto">{panel}</aside>
-      )}
-      {!phone && panelOpen && theirWork && (
-        <section ref={work} aria-label={`Work of ${selected.name}`} className="min-w-0 scroll-mt-4 rounded-[14px] border border-border bg-surface p-4 shadow-sm">{theirWork}</section>
-      )}
       </div>
 
       {phone && <BottomSheet open={panelOpen} onOpenChange={setPanelOpen} title="Details"><div className={cn(s.root, "space-y-4")}>{panel}{theirWork}</div></BottomSheet>}
