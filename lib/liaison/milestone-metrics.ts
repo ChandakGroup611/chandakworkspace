@@ -49,6 +49,21 @@ export function isMilestoneBehindPlan(row: MilestoneDateFields, today = todayIST
   return Number(row.overdue_stages || 0) > 0 || getMilestoneOverdueDays(row, today) > 0;
 }
 
+/** The approval badge next to a milestone's status. Nothing until it is sent for approval, and nothing once it is closed. */
+export function getMilestoneApprovalBadge(row: {
+  status: string;
+  approval_status?: string | null;
+  approval_level?: number | null;
+  approval_sent_back?: boolean;
+}): { label: string; tone: "warning" | "success" | "danger" } | null {
+  if (isClosedCaseStatus(row.status)) return null;
+  const approval = String(row.approval_status || "").toUpperCase();
+  if (approval === "PENDING") return { label: `Waiting for L${row.approval_level === 2 ? 2 : 1} approval`, tone: "warning" };
+  if (approval === "APPROVED") return { label: "Approved", tone: "success" };
+  if (approval === "REJECTED" || (approval === "DRAFT" && row.approval_sent_back)) return { label: "Sent back", tone: "danger" };
+  return null;
+}
+
 /** Computes the active start/end window and duration in calendar days. */
 export function getMilestoneWindow(row: MilestoneDateFields): {
   start: string | null;

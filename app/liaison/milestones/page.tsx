@@ -83,7 +83,7 @@ export default async function LiaisonMilestonesPage({ searchParams }: { searchPa
         path="/liaison/milestones"
         query={new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "new" && typeof v === "string" && v) as [string, string][]).toString()}
         items={[
-          { label: "Draft", set: { approval: "DRAFT" }, tone: "neutral", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "DRAFT").length },
+          { label: "Not sent for approval", set: { approval: "DRAFT" }, tone: "neutral", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "DRAFT").length },
           { label: "Pending approval", set: { approval: "PENDING" }, tone: "warning", count: res.data.filter((c) => String(c.approval_status || "").toUpperCase() === "PENDING").length },
           { label: "Approved", set: { approval: "APPROVED" }, tone: "success", count: res.data.filter((c) => String(c.approval_status || "APPROVED").toUpperCase() === "APPROVED").length },
           { label: "In progress", set: { status: "open" }, tone: "info", count: res.data.filter((c) => isMilestoneApprovedActive(c)).length },
