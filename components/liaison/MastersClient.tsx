@@ -707,7 +707,7 @@ export function MastersClient({
                   onChange={(e) => setSpForm((p) => ({ ...p, is_default: e.target.checked }))}
                   className="h-4 w-4 rounded border-border accent-primary"
                 />
-                Default for new tasks
+                Default for new activities
               </label>
               <label className="flex items-center gap-2 text-[13px] text-foreground">
                 <input

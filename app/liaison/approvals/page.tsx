@@ -67,7 +67,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
     ...myTasks.map((t) => ({
       kind: "task" as const,
       id: t.id,
-      label: "Task sign-off",
+      label: "Work sign-off",
       code: `T-${t.task_no}`,
       title: t.title,
       sub: `${t.owner_name} · ${t.project_name}${t.case_no ? ` · ${t.case_no}` : ""}`,

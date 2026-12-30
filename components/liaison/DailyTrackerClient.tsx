@@ -295,7 +295,7 @@ export function DailyTrackerClient({
       setSubTitle("");
       const listRes = await listDailyTaskSubtasks(subModalRow.task_id!);
       if (listRes.success) setSubtasks(listRes.data);
-      toast.success("Sub-task added");
+      toast.success("Sub-activity added");
       router.refresh();
     });
   }
@@ -348,11 +348,11 @@ export function DailyTrackerClient({
         first_half_log: quickEdits[t.task_id]?.first_half_log || "",
         second_half_log: quickEdits[t.task_id]?.second_half_log || "",
       }));
-    if (!items.length) return void toast.error("Select at least one open task.");
+    if (!items.length) return void toast.error("Select at least one open activity.");
     start(async () => {
       const res = await quickLogOpenTasksBatch(items, data.today);
       if (!res.success) return void toast.error(res.error);
-      toast.success(`Saved ${res.data.logged} task update${res.data.logged === 1 ? "" : "s"} for ${fmtDate(data.today)}`);
+      toast.success(`Saved ${res.data.logged} activity update${res.data.logged === 1 ? "" : "s"} for ${fmtDate(data.today)}`);
       for (const msg of res.data.skipped || []) toast.warning(msg);
       setQuickOpen(false);
       router.refresh();
@@ -393,7 +393,7 @@ export function DailyTrackerClient({
     const ok = await confirmAction({
       title: `Delete "${row.activity_title}"?`,
       description: row.task_id
-        ? "Removes today's daily activity log. The linked milestone/project task stays intact."
+        ? "Removes today's daily activity log. The linked milestone or project stays as it is."
         : "Removes this daily work log from Daily tracker.",
       confirmLabel: "Delete",
       tone: "danger",
@@ -848,7 +848,7 @@ export function DailyTrackerClient({
                     )}
                     {r.task_id && (
                       <AppButton size="sm" variant="secondary" className="min-h-10" onClick={() => openSubtasks(r)} leftIcon={<ListChecks className="h-3.5 w-3.5" />}>
-                        Sub-tasks ({r.subtask_done_count}/{r.subtask_count})
+                        Sub-activities ({r.subtask_done_count}/{r.subtask_count})
                       </AppButton>
                     )}
                     {r.can_edit && (
@@ -888,14 +888,14 @@ export function DailyTrackerClient({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              Sub-tasks · {subModalRow?.task_no ? `T-${subModalRow.task_no} ` : ""}{subModalRow?.activity_title}
+              Sub-activities · {subModalRow?.task_no ? `T-${subModalRow.task_no} ` : ""}{subModalRow?.activity_title}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             {subLoading ? (
-              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading sub-tasks…" /></div>
+              <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading sub-activities…" /></div>
             ) : subtasks.length === 0 ? (
-              <p className="py-2 text-[13px] text-muted">No sub-tasks added yet.</p>
+              <p className="py-2 text-[13px] text-muted">No sub-activities added yet.</p>
             ) : (
               <ul className="divide-y divide-border rounded-lg border border-border">
                 {subtasks.map((st) => {
@@ -927,13 +927,13 @@ export function DailyTrackerClient({
                     className={`${fieldClass} sm:col-span-7`}
                     value={subTitle}
                     onChange={(e) => setSubTitle(e.target.value)}
-                    placeholder="Add sub-task title..."
+                    placeholder="Add sub-activity title..."
                   />
                   <select
                     className={`${fieldClass} sm:col-span-5`}
                     value={subOwnerId}
                     onChange={(e) => setSubOwnerId(e.target.value)}
-                    aria-label="Sub-task owner"
+                    aria-label="Sub-activity owner"
                   >
                     {scopedSubPeople.map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>
@@ -942,7 +942,7 @@ export function DailyTrackerClient({
                 </div>
                 <div className="flex justify-end">
                   <AppButton type="submit" size="sm" isLoading={pending} disabled={!subTitle.trim()} leftIcon={<Plus className="h-3.5 w-3.5" />}>
-                    Add sub-task
+                    Add sub-activity
                   </AppButton>
                 </div>
               </form>
@@ -958,12 +958,12 @@ export function DailyTrackerClient({
       <Dialog open={quickOpen} onOpenChange={(o) => !o && setQuickOpen(false)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Quick update: open tasks for {fmtDate(data.today)}</DialogTitle>
+            <DialogTitle>Quick update: open activities for {fmtDate(data.today)}</DialogTitle>
           </DialogHeader>
           {data.canUpdateOthers && (
             <label className="flex flex-wrap items-center gap-2 text-[13px] text-subtle">
-              Whose open tasks
-              <select value={quickWho} onChange={(e) => openQuickUpdate(e.target.value)} className={`${fieldClass} w-auto min-w-[200px]`} aria-label="Whose open tasks">
+              Whose open activities
+              <select value={quickWho} onChange={(e) => openQuickUpdate(e.target.value)} className={`${fieldClass} w-auto min-w-[200px]`} aria-label="Whose open activities">
                 <option value={data.me}>Mine</option>
                 {data.people.filter((p) => p.id !== data.me).map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -972,14 +972,14 @@ export function DailyTrackerClient({
             </label>
           )}
           <p className="text-[12.5px] text-muted">
-            Tick the tasks you worked on today, set their status, and write what you did in each half of the day. The task's project, milestone, stage, priority and dates are copied for you.
+            Tick the activities you worked on today, set their status, and write what you did in each half of the day. The project, milestone, stage, priority and dates are copied for you.
           </p>
           {quickLoading ? (
-            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading open tasks…" /></div>
+            <div className="flex w-full justify-center py-6"><ChandakLoader size="sm" subtitle="Loading open activities…" /></div>
           ) : quickTasks.length === 0 ? (
             <p className="py-6 text-center text-[13px] text-muted">
-              {quickWho === data.me ? "You have no open tasks to update." : "This person has no open tasks to update."}
-              {quickWho === data.me && data.canUpdateOthers ? " Pick a person above to update their tasks." : ""}
+              {quickWho === data.me ? "You have no open activities to update." : "This person has no open activities to update."}
+              {quickWho === data.me && data.canUpdateOthers ? " Pick a person above to update their activities." : ""}
             </p>
           ) : (
             <div className="space-y-3">
@@ -1072,7 +1072,7 @@ export function DailyTrackerClient({
             <p className="py-6 text-center text-[13px] text-muted">Checking previous logs...</p>
           ) : carryRows.length === 0 ? (
             <p className="py-6 text-center text-[13px] text-muted">
-              Nothing to carry forward. Carry forward copies your own unfinished logs from your last work day, and skips tasks that are done or already logged today.
+              Nothing to carry forward. Carry forward copies your own unfinished logs from your last work day, and skips activities that are done or already logged today.
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -1216,7 +1216,7 @@ function EntryBadge({ row }: { row: LiaisonDailyWorkRow }) {
 function TaskMenu({ r, canEdit, canDelete }: { r: LiaisonDailyWorkRow; canEdit: boolean; canDelete: boolean }) {
   const [deleting, setDeleting] = useState(false);
   if (!r.task_id) return null;
-  const no = r.task_no ? `T-${r.task_no}` : "task";
+  const no = r.task_no ? `T-${r.task_no}` : "activity";
   const item = "flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13.5px] font-medium hover:bg-surface-hover";
   return (
     <>

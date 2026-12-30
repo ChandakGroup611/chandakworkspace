@@ -48,6 +48,7 @@ import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
 import { Field, StatusBadge, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { stageStepColors } from "./statusColors";
 import { StageDecisionButtons } from "./StageApprovals";
 import { MenuItem, MoreMenu } from "./MoreMenu";
 import { showActionError } from "./actionError";
@@ -521,12 +522,12 @@ export function DeleteMilestoneButton({ caseId, caseNo, title, compact = false }
               {/* Step 3: Linked tasks (reverse dependency order) */}
               <div className={`rounded-lg border p-3 ${activeStep === 3 ? "border-primary/40 bg-primary/[0.03]" : "border-border bg-surface"}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[13.5px] font-semibold text-heading">3. Linked tasks — dependent tasks first ({plan.tasks.length})</p>
+                  <p className="text-[13.5px] font-semibold text-heading">3. Linked earlier work, dependent items first ({plan.tasks.length})</p>
                   {stepBadge(3, plan.tasks.length)}
                 </div>
                 {activeStep === 3 && (
                   <div className="mt-2 space-y-2">
-                    <Field label="Reason for removing tasks">
+                    <Field label="Reason for removing earlier work">
                       <input className={fieldClass} value={itemReason} onChange={(e) => setItemReason(e.target.value)} placeholder="Milestone cancelled or superseded" />
                     </Field>
                     <ul className="divide-y divide-border rounded-md border border-border bg-surface">
@@ -539,7 +540,7 @@ export function DeleteMilestoneButton({ caseId, caseNo, title, compact = false }
                             </p>
                           </div>
                           {!t.canDelete ? (
-                            <span className="shrink-0 text-[11.5px] font-medium text-danger-text">No task delete permission</span>
+                            <span className="shrink-0 text-[11.5px] font-medium text-danger-text">No permission to delete</span>
                           ) : idx > 0 ? (
                             <span className="shrink-0 text-[11.5px] text-muted">Delete T-{plan.tasks[0].taskNo} first</span>
                           ) : (
@@ -694,7 +695,7 @@ export function CaseStatusSelect({ id, status, canClose, openStages, openTasks, 
           const open = [openStages ? `${openStages} stage${openStages > 1 ? "s are" : " is"} not done` : null, openTasks ? `${openTasks} task${openTasks > 1 ? "s are" : " is"} still open` : null].filter(Boolean).join(" and ");
           const r = await promptAction({
             title: `Mark this milestone ${v.toLowerCase()}?`,
-            description: open ? `${open[0].toUpperCase()}${open.slice(1)}. They stay as they are.` : "Every stage and task is finished.",
+            description: open ? `${open[0].toUpperCase()}${open.slice(1)}. They stay as they are.` : "Every stage is finished.",
             label: "Reason",
             confirmLabel: v === "Dropped" ? "Drop milestone" : `Mark ${v.toLowerCase()}`,
             tone: v === "Dropped" || open ? "danger" : "default",
@@ -1259,17 +1260,16 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
               {!last && <span aria-hidden className={`absolute left-[13px] top-7 bottom-0 w-px ${closed ? "bg-[var(--status-closed)]" : "bg-border"}`} />}
               <span
                 aria-hidden
-                className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
-                  closed ? "bg-[var(--status-closed)] text-white" : isCurrent ? "bg-[var(--status-in-progress)] text-white ring-4 ring-[var(--status-in-progress-border)]" : late ? "border-2 border-[var(--status-behind)] bg-surface text-[var(--status-behind-text)]" : "border border-border bg-surface text-muted"
-                }`}
+                className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold tabular-nums ${isCurrent ? "ring-2 ring-primary/40" : ""} ${late && !closed ? "border-2" : ""}`}
+                style={stageStepColors(late && !closed ? "late" : closed ? "done" : "todo", s.status).badge}
               >
-                {closed ? <Check className="h-4 w-4" /> : s.seq}
+                {s.seq}
               </span>
               <div className={`min-w-0 flex-1 rounded-xl border p-3 ${isCurrent ? "border-primary/40 bg-primary/[0.03]" : late ? "border-danger-border" : "border-border"}`}>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <p className={`text-[14px] font-semibold ${closed ? "text-subtle" : "text-foreground"}`}>
-                      {s.name}
+                    <p className={`text-[14px] font-semibold ${closed ? "text-muted" : "text-foreground"}`}>
+                      <span className={closed ? "line-through" : undefined}>{s.name}</span>
                       {isCurrent && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">Now</span>}
                       {s.is_milestone && <span className="ml-2 text-[12px] font-normal text-accent-soft-text">Milestone</span>}
                     </p>
@@ -1309,12 +1309,12 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
                         Approved {fmtDate(s.approved_at)}{s.approved_by_name ? ` by ${s.approved_by_name}` : ""}
                       </p>
                     ) : needsApproval && !closed && s.task_id ? (
-                      <p className="mt-0.5 text-[12.5px] text-muted">{s.approver_name ? `${s.approver_name} signs it off` : "Signed off"} when its task is approved and done</p>
+                      <p className="mt-0.5 text-[12.5px] text-muted">{s.approver_name ? `${s.approver_name} signs it off` : "Signed off"} when it is done</p>
                     ) : needsApproval && !closed && !s.plan_status ? (
                       <p className="mt-0.5 text-[12.5px] text-warning-text">Needs approval before it is done</p>
                     ) : null}
                     {s.plan_status === "Pending" && !closed && (
-                      <p className="mt-0.5 text-[12.5px] text-warning-text">Waiting for {s.approver_name || "approval"} to approve. Its task is made once approved.</p>
+                      <p className="mt-0.5 text-[12.5px] text-warning-text">Waiting for {s.approver_name || "approval"} to approve.</p>
                     )}
                     {s.plan_status === "Rejected" && !closed && (
                       <p className="mt-0.5 text-[12.5px] text-danger-text">

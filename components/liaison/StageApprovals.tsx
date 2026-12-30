@@ -17,14 +17,14 @@ export function StageDecisionButtons({ stageId, name, compact }: { stageId: stri
   async function approve() {
     const ok = await confirmAction({
       title: `Approve stage "${name}"?`,
-      description: "Approving creates the task for the stage owner.",
+      description: "Approving lets the stage start.",
       confirmLabel: "Approve",
     });
     if (!ok) return;
     start(async () => {
       const res = await decideLiaisonStagePlan(stageId, true);
       if (!res.success) return void toast.error(res.error);
-      toast.success(`Approved. Task T-${res.data.task_no} is made.`);
+      toast.success("Approved. The stage can start.");
       router.refresh();
     });
   }

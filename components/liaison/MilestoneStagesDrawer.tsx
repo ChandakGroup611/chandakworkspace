@@ -154,7 +154,7 @@ export function LiveStagesDrawer({
                         #{s.seq}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-[13.5px] font-semibold text-heading">{s.name}</p>
+                        <p className={`text-[13.5px] font-semibold ${/^(done|skipped)$/i.test(s.status) ? "text-muted line-through" : "text-heading"}`}>{s.name}</p>
                         <p className="mt-0.5 text-[12px] text-muted tabular-nums">
                           {s.responsible_party || "Internal"} · {s.duration_days}d
                           {s.planned_start && s.planned_end

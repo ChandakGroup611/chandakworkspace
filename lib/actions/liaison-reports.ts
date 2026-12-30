@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getLiaisonContext, type LiaisonContext } from "@/lib/actions/liaison";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getLiaisonMasterStatuses } from "@/lib/liaison/masters";
-import { MASTER_COLOR_HEX, isClosedCaseStatus, type MasterColorKey } from "@/lib/liaison/constants";
+import { LIAISON_TASKS_ENABLED, MASTER_COLOR_HEX, isClosedCaseStatus, type MasterColorKey } from "@/lib/liaison/constants";
 import { finishedStatuses, type PeriodReport, type ReportKind } from "@/lib/liaison/period-report";
 import { periodFromParam, timelineProjects, type TimelineProject } from "@/lib/liaison/timeline-view";
 import { todayIST } from "@/lib/utils/date-utils";
@@ -103,10 +103,10 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
   if (to.length + cc.length > 50) return fail("A schedule can go to at most 50 people.");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(input.time))) return fail("Pick a time of day.");
   if (input.frequency === "weekly" && !(input.days || []).length) return fail("Pick at least one day of the week.");
-  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions) {
+  if (!input.sections?.summary && !input.sections?.stages && !(LIAISON_TASKS_ENABLED && input.sections?.tasks) && !input.sections?.daily_tracker && !input.sections?.extensions) {
     return fail("Pick at least one part to include.");
   }
-  if (input.sections?.tasks && !input.tasks?.overdue && !input.tasks?.due_soon && !input.tasks?.open) return fail("Pick which tasks to include.");
+  if (LIAISON_TASKS_ENABLED && input.sections?.tasks && !input.tasks?.overdue && !input.tasks?.due_soon && !input.tasks?.open) return fail("Pick which tasks to include.");
 
   const picked = pickedProjects(ctx, input);
   if (!picked.success) return picked;
@@ -248,7 +248,7 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
   const c = await scheduleContext();
   if (!c.success) return c;
   const ctx = c.data;
-  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions) {
+  if (!input.sections?.summary && !input.sections?.stages && !(LIAISON_TASKS_ENABLED && input.sections?.tasks) && !input.sections?.daily_tracker && !input.sections?.extensions) {
     return fail("Pick at least one part to include.");
   }
   const picked = pickedProjects(ctx, input);

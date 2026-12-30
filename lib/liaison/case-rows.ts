@@ -41,7 +41,7 @@ export interface CaseRow {
   open_tasks: number;
   overdue_stages: number;
   /** Mini step tracker for the list: one entry per stage, in order. */
-  track: { kind: StepKind; key: boolean; current: boolean; name: string }[];
+  track: { kind: StepKind; status: string; key: boolean; current: boolean; name: string }[];
   /** Whose move it is on the current step, and whether that is an authority. */
   ball: string | null;
   ball_is_authority: boolean;
@@ -152,7 +152,7 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
         current_stage: current ? `${current.seq}. ${current.name}` : null,
         open_tasks: (tasks.data || []).filter((t) => t.case_id === c.id && t.status !== "Done").length,
         overdue_stages: st.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_end && s.planned_end < today).length,
-        track: tr.steps.map((x) => ({ kind: x.kind, key: x.isKey, current: x.isCurrent, name: `${x.seq}. ${x.name} · ${x.state}` })),
+        track: tr.steps.map((x) => ({ kind: x.kind, status: x.status, key: x.isKey, current: x.isCurrent, name: `${x.seq}. ${x.name} · ${x.state}` })),
         ball,
         ball_is_authority: caseOpen && waitingWith.length > 0,
         also_with: caseOpen ? waitingWith.filter((w) => w !== ball) : [],

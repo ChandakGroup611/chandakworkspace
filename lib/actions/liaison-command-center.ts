@@ -10,6 +10,7 @@ import { coversLiaisonProject, liaisonProjectIds } from "@/lib/liaison/project-s
 import { getApprovalLevels, milestoneApprovers } from "@/lib/liaison/approval-chain";
 import { isLiaisonAdminOrManagement } from "@/lib/liaison/milestone-versions";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
+import { timelineProjects } from "@/lib/liaison/timeline-view";
 import { weeklyDrift, type VersionEnd } from "@/lib/liaison/drift-trend";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
@@ -218,6 +219,7 @@ export async function getLiaisonCommandCenterData(
   const inProj = queryProjIds.length ? queryProjIds : none;
 
   const [
+    openRes,
     casesRes,
     approvalsRes,
     authoritiesRes,
@@ -225,6 +227,12 @@ export async function getLiaisonCommandCenterData(
     settingsRes,
     accessRowsRes,
   ] = await Promise.all([
+    supabaseAdmin
+      .from("liaison_cases")
+      .select("project_id, status")
+      .eq("is_deleted", false)
+      .in("project_id", activeProjIds.length ? activeProjIds : none)
+      .limit(10000),
     supabaseAdmin
       .from("liaison_cases")
       .select(
@@ -264,6 +272,16 @@ export async function getLiaisonCommandCenterData(
       .select("user_id, role_code, scope")
       .eq("module_code", "LIAISON"),
   ]);
+
+  // Only open projects are listed: one whose milestones are all closed is closed, the same rule as the Timeline.
+  // A closed project that is already picked (an old link) stays, so its filter still shows.
+  const closedIds = new Set(
+    timelineProjects(
+      scopedProjects.map((p) => ({ id: String(p.id), name: String(p.name) })),
+      (openRes.data || []).map((c) => ({ project_id: String(c.project_id), closed: isClosedCaseStatus(c.status) }))
+    ).filter((p) => p.closed).map((p) => p.id)
+  );
+  const openProjects = scopedProjects.filter((p) => !closedIds.has(String(p.id)) || String(p.id) === selectedProjId);
 
   const rawCases = casesRes.data || [];
   const selectedOwnerId = filters.owner || "";
@@ -542,8 +560,8 @@ export async function getLiaisonCommandCenterData(
   }
   upcomingDeadlines.sort((a, b) => a.date.localeCompare(b.date));
 
-  // Project Health & Version Drift Matrix (active projects only!)
-  const projectHealth = scopedProjects
+  // Project Health & Version Drift Matrix (open projects only)
+  const projectHealth = openProjects
     .filter((p) => !selectedProjId || String(p.id) === selectedProjId)
     .map((p) => {
       const pid = String(p.id);
@@ -632,7 +650,7 @@ export async function getLiaisonCommandCenterData(
       canViewReports: Boolean(superAdmin || canManage || canViewReports),
     },
     scope: {
-      activeProjectCount: scopedProjects.length,
+      activeProjectCount: openProjects.length,
       selfMaxDays: extSettings.self_extend_max_days,
       managerMaxDays: extSettings.manager_extend_max_days,
       l1Name: myLevels.l1.id ? userNameMap.get(myLevels.l1.id) || null : null,
@@ -670,7 +688,7 @@ export async function getLiaisonCommandCenterData(
     versionDriftRows,
     holidayRisks,
     filterOptions: {
-      projects: scopedProjects.map((p) => ({ id: String(p.id), name: String(p.name) })),
+      projects: openProjects.map((p) => ({ id: String(p.id), name: String(p.name) })),
       owners: activeScopedUsers,
       authorities: authorities.map((a) => ({ id: String(a.id), name: String(a.name) })),
     },

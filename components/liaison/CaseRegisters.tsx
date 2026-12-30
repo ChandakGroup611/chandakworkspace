@@ -82,7 +82,7 @@ function defs(kind: RegisterKind, lk: RegisterLookups): FieldDef[] {
         { key: "outcome", label: "What happened", type: "textarea", required: true, wide: true, placeholder: "File is with the competent authority. Asked to come back Monday with the society NOC." },
         { key: "next_action", label: "Next step", type: "text", wide: true },
         { key: "next_date", label: "Next step by", type: "date" },
-        { key: "task_id", label: "Linked task", type: "select", options: lk.tasks, empty: "None" },
+        ...(lk.tasks.length ? [{ key: "task_id", label: "Linked work", type: "select" as const, options: lk.tasks, empty: "None" }] : []),
         stage,
       ];
     case "risks":
@@ -575,17 +575,15 @@ export function CaseRegisters({ caseId, data, lk, me }: { caseId: string; data: 
   );
 }
 
-/** Downloads the whole case as one Excel file: stages, tasks and every register. */
+/** Downloads the whole milestone as one Excel file: its stages and every register. */
 export function ExportCaseButton({
   caseNo,
   stages,
-  tasks,
   data,
   lk,
 }: {
   caseNo: string;
   stages: { seq: number; name: string; responsible_party: string | null; planned_start: string | null; planned_end: string | null; actual_start: string | null; actual_end: string | null; status: string; remarks: string | null }[];
-  tasks: { task_no: number; title: string; owner_name: string; status: string; due_date: string; completed_at: string | null; stage_id: string | null }[];
   data: Registers;
   lk: RegisterLookups;
 }) {
@@ -594,7 +592,6 @@ export function ExportCaseButton({
     setBusy(true);
     try {
       const { downloadWorkbook } = await import("./excel");
-      const stageName = new Map(lk.stages.map((s) => [s.id, `${s.seq}. ${s.name}`]));
       const registerSheet = (kind: RegisterKind) => {
         const fs = defs(kind, lk);
         const label = (f: FieldDef, v: unknown) => {
@@ -630,19 +627,6 @@ export function ExportCaseButton({
             { header: "Remarks", key: "remarks", width: 40 },
           ],
           rows: stages.map((s) => ({ seq: s.seq, name: s.name, party: s.responsible_party || "", ps: fmtDate(s.planned_start), pe: fmtDate(s.planned_end), as: fmtDate(s.actual_start), ae: fmtDate(s.actual_end), status: s.status, remarks: s.remarks || "" })),
-        },
-        {
-          name: "Tasks",
-          columns: [
-            { header: "Task no", key: "no", width: 10 },
-            { header: "Title", key: "title", width: 44 },
-            { header: "Stage", key: "stage", width: 30 },
-            { header: "Owner", key: "owner", width: 20 },
-            { header: "Status", key: "status", width: 18 },
-            { header: "Due", key: "due", width: 13 },
-            { header: "Completed", key: "done", width: 13 },
-          ],
-          rows: tasks.map((t) => ({ no: `T-${t.task_no}`, title: t.title, stage: t.stage_id ? stageName.get(t.stage_id) || "" : "", owner: t.owner_name, status: t.status, due: fmtDate(t.due_date), done: t.completed_at ? fmtDate(t.completed_at) : "" })),
         },
         registerSheet("letters"),
         registerSheet("documents"),

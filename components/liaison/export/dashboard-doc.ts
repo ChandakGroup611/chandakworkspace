@@ -28,7 +28,7 @@ export function dashboardDoc(v: CommandCenterData): ExportDoc {
     fileName: safeFileName(["liaison-dashboard", project, v.today]),
     title: "Liaison command center",
     lines: [
-      [`Project: ${project || "All active projects"}`, `Owner: ${name(o.owners, f.owner) || "All owners"}`, `Authority: ${name(o.authorities, f.authority) || "All authorities"}`].join("   "),
+      [`Project: ${project || "All open projects"}`, `Owner: ${name(o.owners, f.owner) || "All owners"}`, `Authority: ${name(o.authorities, f.authority) || "All authorities"}`].join("   "),
       f.days === 365 ? "Last 12 months" : `Last ${f.days} days`,
     ],
     footer: `Liaison Tracker, data as of ${formatTenantDate(v.today)}`,

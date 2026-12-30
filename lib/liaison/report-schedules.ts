@@ -1,4 +1,4 @@
-import { isClosedCaseStatus } from "@/lib/liaison/constants";
+import { LIAISON_TASKS_ENABLED, isClosedCaseStatus } from "@/lib/liaison/constants";
 import { randomBytes } from "crypto";
 import ExcelJS from "exceljs";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
@@ -292,7 +292,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
   const caseIds = caseRows.map((c) => String(c.id));
   const none = ["00000000-0000-0000-0000-000000000000"];
 
-  const wantTasks = s.sections.tasks && (s.tasks.overdue || s.tasks.due_soon || s.tasks.open);
+  const wantTasks = LIAISON_TASKS_ENABLED && s.sections.tasks && (s.tasks.overdue || s.tasks.due_soon || s.tasks.open);
   let tq = supabaseAdmin.from("liaison_tasks").select("id, task_no, title, owner_id, case_id, project_id, priority, due_date, status").eq("is_deleted", false).neq("status", "Done").order("due_date");
   if (s.filters.case_ids.length || s.filters.owner_ids.length) tq = tq.in("case_id", caseIds.length ? caseIds : none);
   else if (s.filters.project_ids.length) tq = tq.in("project_id", s.filters.project_ids);
@@ -877,7 +877,7 @@ export async function buildReportExcelBuffer(s: ReportSchedule, d: ReportData): 
   if (d.daily) {
     const wsDaily = wb.addWorksheet("Daily Tracker");
     wsDaily.columns = [{ width: 12 }, { width: 38 }, { width: 22 }, { width: 22 }, { width: 12 }, { width: 18 }, { width: 14 }, { width: 14 }, { width: 12 }, { width: 14 }];
-    styleHeader(wsDaily.addRow(["Task", "Activity", "Project", "Owner", "Priority", "Status", "Start Date", "Due Date", "TAT / SLA", "SLA Health"]));
+    styleHeader(wsDaily.addRow(["No.", "Activity", "Project", "Owner", "Priority", "Status", "Start Date", "Due Date", "TAT / SLA", "SLA Health"]));
     for (const r of d.daily.rows) {
       wsDaily.addRow([
         r.task_no ? `T-${r.task_no}` : "LOG",

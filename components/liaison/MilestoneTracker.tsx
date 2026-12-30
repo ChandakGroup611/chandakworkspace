@@ -18,16 +18,7 @@ import {
 } from "lucide-react";
 import { AppButton } from "@/components/ui/AppButton";
 import { addDays, daysBetween, type StepKind, type TrackerStep, type TrackerSummary } from "@/lib/liaison/tracker";
-
-/** Linked Liaison task assigned under a milestone stage. */
-export interface StepTask {
-  id: string;
-  taskNo: number;
-  title: string;
-  status: string;
-  ownerName: string | null;
-  dueDate: string | null;
-}
+import { stageStepColors } from "./statusColors";
 
 /** One line of a step's exit checklist: a document, letter, payment or visit linked to the step. */
 export interface StepCheck {
@@ -55,8 +46,6 @@ export interface StepPanel {
   dependsOnIds?: string[];
   remarks?: string | null;
   checks: StepCheck[];
-  tasks?: StepTask[];
-  taskHref: string | null;
   reviewHref: string | null;
 }
 
@@ -97,82 +86,20 @@ const FULL_MONTHS = [
 ];
 const DOW_INIT = ["S", "M", "T", "W", "T", "F", "S"];
 
-const STEP_TONE: Record<
-  StepKind,
-  {
-    bar: string;
-    chip: string;
-    dot: string;
-    card: string;
-    accent: string;
-    inspectorBorder: string;
-    strokeVar: string;
-  }
-> = {
-  done: {
-    bar: "bg-[var(--status-closed)] text-primary-foreground",
-    chip: "border border-[var(--status-closed-border)] bg-[var(--status-closed-soft)] text-[var(--status-closed-text)]",
-    dot: "bg-[var(--status-closed)]",
-    card: "border-[var(--status-closed-border)] bg-[var(--status-closed-soft)] hover:brightness-[0.98]",
-    accent: "bg-[var(--status-closed)]",
-    inspectorBorder: "border-l-4 border-l-[var(--status-closed)]",
-    strokeVar: "var(--status-closed)",
-  },
-  skipped: {
-    bar: "bg-sunken text-subtle border border-border",
-    chip: "border border-border bg-sunken text-muted",
-    dot: "bg-border",
-    card: "border-border bg-sunken/50 hover:bg-sunken/80",
-    accent: "bg-border",
-    inspectorBorder: "border-l-4 border-l-border",
-    strokeVar: "var(--border-subtle)",
-  },
-  late: {
-    bar: "bg-[var(--status-behind)] text-primary-foreground",
-    chip: "border border-[var(--status-behind-border)] bg-[var(--status-behind-soft)] text-[var(--status-behind-text)]",
-    dot: "bg-[var(--status-behind)]",
-    card: "border-[var(--status-behind-border)] bg-[var(--status-behind-soft)] hover:brightness-[0.98]",
-    accent: "bg-[var(--status-behind)]",
-    inspectorBorder: "border-l-4 border-l-[var(--status-behind)]",
-    strokeVar: "var(--status-behind)",
-  },
-  waiting: {
-    bar: "bg-[var(--status-waiting)] text-primary-foreground",
-    chip: "border border-[var(--status-waiting-border)] bg-[var(--status-waiting-soft)] text-[var(--status-waiting-text)]",
-    dot: "bg-[var(--status-waiting)]",
-    card: "border-[var(--status-waiting-border)] bg-[var(--status-waiting-soft)] hover:brightness-[0.98]",
-    accent: "bg-[var(--status-waiting)]",
-    inspectorBorder: "border-l-4 border-l-[var(--status-waiting)]",
-    strokeVar: "var(--status-waiting)",
-  },
-  approval: {
-    bar: "bg-info text-primary-foreground",
-    chip: "border border-info-border bg-info-soft text-info-text",
-    dot: "bg-info",
-    card: "border-info-border bg-info-soft/25 hover:bg-info-soft/45",
-    accent: "bg-info",
-    inspectorBorder: "border-l-4 border-l-info",
-    strokeVar: "var(--info)",
-  },
-  active: {
-    bar: "bg-[var(--status-in-progress)] text-primary-foreground",
-    chip: "border border-[var(--status-in-progress-border)] bg-[var(--status-in-progress-soft)] text-[var(--status-in-progress-text)]",
-    dot: "bg-[var(--status-in-progress)]",
-    card: "border-[var(--status-in-progress-border)] bg-[var(--status-in-progress-soft)] hover:brightness-[0.98]",
-    accent: "bg-[var(--status-in-progress)]",
-    inspectorBorder: "border-l-4 border-l-[var(--status-in-progress)]",
-    strokeVar: "var(--status-in-progress)",
-  },
-  todo: {
-    bar: "bg-sunken text-foreground border border-border",
-    chip: "border border-border bg-sunken text-subtle",
-    dot: "bg-border",
-    card: "border-border bg-surface hover:bg-surface-hover",
-    accent: "bg-border",
-    inspectorBorder: "border-l-4 border-l-border",
-    strokeVar: "var(--border-subtle)",
-  },
-};
+/** Colours of a stage from the status master. During a what-if simulation they follow the simulated state. */
+function toneOf(item: { step: TrackerStep; effectiveKind: StepKind }) {
+  const simulated: Partial<Record<StepKind, string>> = { done: "Done", active: "In progress" };
+  const status = item.effectiveKind === item.step.kind ? item.step.status : simulated[item.effectiveKind] || item.step.status;
+  const { fill, badge } = stageStepColors(item.effectiveKind, status);
+  return { dot: { backgroundColor: fill }, chip: badge, card: { backgroundColor: badge.backgroundColor, borderColor: badge.borderColor }, bar: { ...badge, borderColor: item.effectiveKind === "late" ? badge.borderColor : fill } };
+}
+
+/** The chip's words. Late work shows its status too, so the colour is explained. */
+const stateText = (step: TrackerStep) => (step.kind === "late" ? `${step.status} · ${step.state}` : step.state);
+
+/** Finished stages: muted and struck through, as on the Timeline. */
+const isOver = (step: TrackerStep) => step.kind === "done" || step.kind === "skipped";
+const OVER = "text-muted line-through";
 
 function toUtcMs(iso: string): number {
   return Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -203,20 +130,6 @@ function initialsOf(name: string): string {
     : `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function uniqueTaskOwners(panel: StepPanel | undefined): string[] {
-  if (!panel?.tasks?.length) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const t of panel.tasks) {
-    const name = t.ownerName?.trim();
-    if (name && !seen.has(name)) {
-      seen.add(name);
-      out.push(name);
-    }
-  }
-  return out;
-}
-
 function inputStatusClass(status: string, ok: boolean): string {
   if (ok || /accepted|submitted|collected|paid|logged|ready|done/i.test(status)) {
     return "border-success-border bg-success-soft text-success-text";
@@ -245,8 +158,6 @@ interface EnrichedStep {
   panel: StepPanel;
   index: number;
   stageOwner: string | null;
-  taskOwners: string[];
-  taskCount: number;
   checksDone: number;
   checksTotal: number;
   checksPending: number;
@@ -393,7 +304,6 @@ export function MilestoneTracker({
       const p = panels[s.id];
       const closed = s.kind === "done" || s.kind === "skipped";
       const stageOwner = p?.stageOwner || p?.primaryOwner || p?.owner || null;
-      const taskOwners = uniqueTaskOwners(p);
       const checksTotal = p?.checks.length || 0;
       const checksDone = p?.checks.filter((c) => c.ok).length || 0;
       const checksPending = checksTotal - checksDone;
@@ -447,8 +357,6 @@ export function MilestoneTracker({
         panel: p,
         index: idx,
         stageOwner,
-        taskOwners,
-        taskCount: p?.tasks?.length || 0,
         checksDone,
         checksTotal,
         checksPending,
@@ -577,11 +485,6 @@ export function MilestoneTracker({
   const doneChecks = enrichedSteps.reduce((a, b) => a + b.checksDone, 0);
   const pendingChecksCount = Math.max(0, totalChecks - doneChecks);
   const checksPct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
-  const openTasksCount = enrichedSteps.reduce(
-    (a, b) => a + (b.panel?.tasks?.filter((t) => t.status !== "Done").length || 0),
-    0
-  );
-
   const isPct = summary.total ? Math.round((summary.done / summary.total) * 100) : 0;
   const shouldPct = summary.total ? Math.round((summary.shouldBeDone / summary.total) * 100) : 0;
   const behind = shouldPct > isPct;
@@ -650,15 +553,14 @@ export function MilestoneTracker({
     scrollToDateInCalendar(todayIso);
   }
 
-  // Group stage & task workload by person for Section 4
+  // Group stage workload by person for Section 4
   const ownerSummary = (() => {
     const map = new Map<
       string,
       {
         name: string;
         stageCount: number;
-        taskCount: number;
-        openCount: number;
+              openCount: number;
         delayedCount: number;
         firstStageIndex: number;
         hasCurrentToday: boolean;
@@ -670,7 +572,6 @@ export function MilestoneTracker({
         rec = {
           name,
           stageCount: 0,
-          taskCount: 0,
           openCount: 0,
           delayedCount: 0,
           firstStageIndex: stageIdx,
@@ -690,12 +591,6 @@ export function MilestoneTracker({
         if (item.effectiveKind === "late") rec.delayedCount += 1;
         if (isCurrent) rec.hasCurrentToday = true;
       }
-      for (const taskOwner of item.taskOwners) {
-        const rec = ensure(taskOwner, item.index);
-        rec.taskCount += 1;
-        if (!closed && taskOwner !== item.stageOwner) rec.openCount += 1;
-        if (isCurrent) rec.hasCurrentToday = true;
-      }
     }
     return Array.from(map.values());
   })();
@@ -710,6 +605,7 @@ export function MilestoneTracker({
       stageName: string;
       stageOwner: string | null;
       stageState: string;
+      step: TrackerStep;
       effectiveKind: StepKind;
       stageIndex: number;
       isCurrentToday: boolean;
@@ -726,7 +622,8 @@ export function MilestoneTracker({
             stageSeq: item.step.seq,
             stageName: item.step.name,
             stageOwner: item.stageOwner,
-            stageState: item.step.state,
+            stageState: stateText(item.step),
+            step: item.step,
             effectiveKind: item.effectiveKind,
             stageIndex: item.index,
             isCurrentToday: Boolean(currentStageId && item.step.id === currentStageId),
@@ -860,12 +757,12 @@ export function MilestoneTracker({
               title={`Jump to Today's current stage: Step ${String(activeStepItem.step.seq).padStart(2, "0")} — ${activeStepItem.step.name} (${activeStepItem.step.state})`}
               className="inline-flex min-h-9 max-w-[360px] flex-wrap items-center gap-1.5 rounded-lg border border-primary/35 bg-primary/10 px-2.5 py-1 text-left text-[12px] font-semibold text-primary hover:bg-primary/15 cursor-pointer sm:min-h-8 sm:max-w-[460px]"
             >
-              <span className={`h-2 w-2 shrink-0 rounded-full ${STEP_TONE[activeStepItem.effectiveKind].dot}`} aria-hidden />
+              <span className="h-2 w-2 shrink-0 rounded-full" style={toneOf(activeStepItem).dot} aria-hidden />
               <span className="min-w-0 truncate">
                 Today&apos;s stage: Step {String(activeStepItem.step.seq).padStart(2, "0")} · {activeStepItem.step.name}
               </span>
-              <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${STEP_TONE[activeStepItem.effectiveKind].chip}`}>
-                {activeStepItem.step.state}
+              <span className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold border" style={toneOf(activeStepItem).chip}>
+                {stateText(activeStepItem.step)}
               </span>
             </button>
           ) : (
@@ -989,7 +886,7 @@ export function MilestoneTracker({
                   {filteredSteps.map((item) => {
                     const isCur = Boolean(currentStageId && item.step.id === currentStageId);
                     const isSel = item.index === sel;
-                    const tone = STEP_TONE[item.effectiveKind];
+                    const tone = toneOf(item);
                     return (
                       <li key={item.step.id}>
                         <button
@@ -1006,7 +903,7 @@ export function MilestoneTracker({
                                 : "hover:bg-surface-hover"
                           }`}
                         >
-                          <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${tone.dot} ${isCur ? "ring-2 ring-primary/30" : ""}`} />
+                          <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${isCur ? "ring-2 ring-primary/30" : ""}`} style={tone.dot} />
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11.5px] tabular-nums text-muted">
                               <span className={isCur ? "font-bold text-primary" : "font-medium"}>
@@ -1024,13 +921,13 @@ export function MilestoneTracker({
                                 </span>
                               )}
                             </div>
-                            <p className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${isCur ? "font-bold text-heading" : "font-semibold text-foreground"}`}>
+                            <p className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${isCur ? "font-bold text-heading" : `font-semibold ${isOver(item.step) ? OVER : "text-foreground"}`}`}>
                               {item.step.name}
                             </p>
                             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11.5px]">
                               <span className="truncate text-subtle">{item.stageOwner || "Unassigned"}</span>
-                              <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${tone.chip}`}>
-                                {item.step.state}
+                              <span className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold border" style={tone.chip}>
+                                {stateText(item.step)}
                               </span>
                             </div>
                           </div>
@@ -1056,8 +953,8 @@ export function MilestoneTracker({
                     <span>
                       Viewing stage {String(step.seq).padStart(2, "0")} of {summary.total}
                     </span>
-                    <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${STEP_TONE[selected.effectiveKind].chip}`}>
-                      {step.state}
+                    <span className="rounded-md px-2 py-0.5 text-[11px] font-semibold border" style={toneOf(selected).chip}>
+                      {stateText(step)}
                     </span>
                   </span>
                   <button
@@ -1089,12 +986,12 @@ export function MilestoneTracker({
                       )}
                       {p.authority && <span>· {p.authority}</span>}
                     </div>
-                    <h3 className="mt-1 text-[16.5px] font-bold leading-snug text-heading">{step.name}</h3>
+                    <h3 className={`mt-1 text-[16.5px] font-bold leading-snug ${isOver(step) ? OVER : "text-heading"}`}>{step.name}</h3>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex items-center rounded-md px-3 py-1 text-[12px] font-semibold ${STEP_TONE[selected.effectiveKind].chip}`}>
-                      {step.state}
+                    <span className="inline-flex items-center rounded-md px-3 py-1 text-[12px] font-semibold border" style={toneOf(selected).chip}>
+                      {stateText(step)}
                     </span>
                     <button
                       type="button"
@@ -1177,8 +1074,7 @@ export function MilestoneTracker({
                   </div>
                 </dl>
 
-                {/* Two-Column Body: Linked Tasks & Required Inputs */}
-                <div className="grid grid-cols-1 gap-4">
+                                <div className="grid grid-cols-1 gap-4">
                   {/* Required Inputs / Exit Checklist */}
                   <div className="rounded-xl border border-border bg-surface p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
@@ -1330,7 +1226,7 @@ export function MilestoneTracker({
               {filteredSteps.map((item) => {
                 const on = item.index === sel;
                 const isCur = item.step.id === currentStageId;
-                const tone = STEP_TONE[item.effectiveKind];
+                const tone = toneOf(item);
                 return (
                   <li key={item.step.id} className="flex items-stretch gap-2.5">
                     <span className="flex flex-col items-center pt-2">
@@ -1345,17 +1241,17 @@ export function MilestoneTracker({
                                 : "border border-border bg-surface text-muted"
                         }`}
                       >
-                        {item.effectiveKind === "done" ? <Check className="h-3.5 w-3.5" aria-hidden /> : item.step.seq}
+                        {item.step.seq}
                       </span>
                     </span>
                     <div
                       className={`min-w-0 flex-1 overflow-hidden rounded-xl border transition-colors ${
                         isCur
                           ? "border-primary bg-primary/[0.06] ring-1 ring-primary/30"
-                          : `${tone.card} ${on ? "ring-2 ring-primary ring-offset-1 ring-offset-surface shadow-sm" : ""}`
+                          : `${on ? "ring-2 ring-primary ring-offset-1 ring-offset-surface shadow-sm" : ""}`
                       }`}
                     >
-                      <span aria-hidden className={`block h-1 w-full ${isCur ? "bg-primary" : tone.accent}`} />
+                      <span aria-hidden className={`block h-1 w-full ${isCur ? "bg-primary" : ""}`} style={isCur ? undefined : tone.dot} />
                       <div className="flex flex-col gap-1.5 px-3 py-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold text-muted">
                           <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -1366,20 +1262,14 @@ export function MilestoneTracker({
                               </span>
                             )}
                           </span>
-                          <span className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${tone.chip}`}>
-                            {item.step.state}
+                          <span className="inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold border" style={tone.chip}>
+                            {stateText(item.step)}
                           </span>
                         </div>
-                        <p className="break-words text-[13.5px] font-bold leading-snug text-heading">{item.step.name}</p>
+                        <p className={`break-words text-[13.5px] font-bold leading-snug ${isOver(item.step) ? OVER : "text-heading"}`}>{item.step.name}</p>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-subtle">
                           <span>
                             Stage owner: <strong className="text-foreground">{item.stageOwner || "Unassigned"}</strong>
-                          </span>
-                          <span>
-                            Task owner:{" "}
-                            <strong className="text-foreground">
-                              {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
-                            </strong>
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12px] tabular-nums text-muted">
@@ -1538,7 +1428,7 @@ export function MilestoneTracker({
                         filteredSteps.map((item) => {
                           const on = item.index === sel;
                           const isCur = item.step.id === currentStageId;
-                          const tone = STEP_TONE[item.effectiveKind];
+                          const tone = toneOf(item);
 
                           const planStartIdx = item.planStart ? daysBetween(calStart, item.planStart) : null;
                           const planEndIdx = item.planEnd ? daysBetween(calStart, item.planEnd) : planStartIdx;
@@ -1569,7 +1459,7 @@ export function MilestoneTracker({
                                     : "hover:bg-surface-hover/50"
                               }`}
                             >
-                              {/* Sticky Left Stage + Stage Owner + Task Owner Cell */}
+                              {/* Sticky Left Stage + Stage Owner Cell */}
                               <button
                                 type="button"
                                 onClick={() => focusStage(item.index)}
@@ -1584,8 +1474,8 @@ export function MilestoneTracker({
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5 text-[12.5px]">
-                                    <span className={`h-2 w-2 shrink-0 rounded-full ${tone.dot}`} />
-                                    <span className={`truncate ${isCur || on ? "font-bold text-heading" : "font-semibold text-foreground"}`}>
+                                    <span className="h-2 w-2 shrink-0 rounded-full" style={tone.dot} />
+                                    <span className={`truncate ${isCur || on ? "font-bold" : "font-semibold"} ${isOver(item.step) ? OVER : isCur || on ? "text-heading" : "text-foreground"}`}>
                                       {String(item.step.seq).padStart(2, "0")}. {item.step.name}
                                     </span>
                                     {isCur && (
@@ -1608,17 +1498,11 @@ export function MilestoneTracker({
                                         Stage: <strong className="font-medium text-foreground">{item.stageOwner || "—"}</strong>
                                       </span>
                                     </span>
-                                    <span className="hidden truncate sm:block">
-                                      Task:{" "}
-                                      <strong className="font-medium text-foreground">
-                                        {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
-                                      </strong>
-                                    </span>
                                   </div>
                                 </div>
 
-                                <span className={`hidden shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold md:inline-flex ${tone.chip}`}>
-                                  {item.step.state}
+                                <span className="hidden shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold md:inline-flex border" style={tone.chip}>
+                                  {stateText(item.step)}
                                 </span>
                               </button>
 
@@ -1674,8 +1558,9 @@ export function MilestoneTracker({
                                       width: barWidth,
                                       top: showPlanGhost ? 23 : 17,
                                       height: 24,
+                                      ...tone.bar,
                                     }}
-                                    className={`absolute z-[4] flex items-center justify-between gap-1 overflow-hidden rounded-md px-2 text-[11.5px] font-semibold shadow-xs transition-shadow cursor-pointer ${tone.bar} ${
+                                    className={`absolute z-[4] flex items-center justify-between gap-1 overflow-hidden rounded-md px-2 text-[11.5px] font-semibold shadow-xs transition-shadow cursor-pointer border ${
                                       isCur
                                         ? "ring-2 ring-primary ring-offset-1 ring-offset-surface"
                                         : on
@@ -1724,25 +1609,19 @@ export function MilestoneTracker({
                 {/* Compact 1-Row Quick Stage Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border bg-surface px-3.5 py-2.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px]">
-                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${STEP_TONE[selected.effectiveKind].chip}`}>
-                      {step.state}
+                    <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[11.5px] font-semibold border" style={toneOf(selected).chip}>
+                      {stateText(step)}
                     </span>
                     {selectedIsCurrentToday && (
                       <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
                         Today · Current
                       </span>
                     )}
-                    <strong className="truncate text-heading">
+                    <strong className={`truncate ${isOver(step) ? OVER : "text-heading"}`}>
                       {String(step.seq).padStart(2, "0")}. {step.name}
                     </strong>
                     <span className="text-muted">
                       Stage: <strong className="text-foreground">{selected.stageOwner || "—"}</strong>
-                      {selected.taskOwners.length ? (
-                        <>
-                          {" "}
-                          · Task: <strong className="text-foreground">{selected.taskOwners.join(", ")}</strong>
-                        </>
-                      ) : null}
                     </span>
                     {(selected.planEnd || selected.liveEnd) && (
                       <span className="tabular-nums text-muted">
@@ -1758,17 +1637,13 @@ export function MilestoneTracker({
                 {/* Footer Legend + Compact Hover Readout Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-sunken/60 px-3.5 py-2 text-[12px] text-subtle">
                   <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                    {Array.from(new Map(steps.map((x) => [x.kind === "approval" ? "Needs approval" : x.status, x]))).map(([label, x]) => (
+                      <span key={label} className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: stageStepColors(x.kind, x.status).fill }} /> {label}
+                      </span>
+                    ))}
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-closed)]" /> Done
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-in-progress)]" /> Current
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-waiting)]" /> With authority / shifted
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--status-behind)]" /> Delayed
+                      <span className="h-2.5 w-2.5 rounded-full border-2 border-[var(--status-behind)]" /> Late
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="h-3 w-0.5 bg-primary" /> Today ({fmtShortIso(todayIso)})
@@ -1781,8 +1656,7 @@ export function MilestoneTracker({
                   {hoveredItem ? (
                     <div className="font-medium tabular-nums text-heading">
                       {String(hoveredItem.step.seq).padStart(2, "0")}. {hoveredItem.step.name} · Stage:{" "}
-                      {hoveredItem.stageOwner || "—"}
-                      {hoveredItem.taskOwners.length ? ` · Task: ${hoveredItem.taskOwners.join(", ")}` : ""} ·{" "}
+                      {hoveredItem.stageOwner || "—"} ·{" "}
                       {fmtShortIso(hoveredItem.liveStart)}–{fmtShortIso(hoveredItem.liveEnd)}
                     </div>
                   ) : (
@@ -1870,7 +1744,7 @@ export function MilestoneTracker({
                 <p className="mt-1 text-[12px] text-subtle">
                   {activeWhatIfSlip > 0
                     ? `${downstreamShifted} downstream stage${downstreamShifted === 1 ? "" : "s"} shifted`
-                    : `${openTasksCount} open task${openTasksCount === 1 ? "" : "s"} · ${checksPct}% inputs ready`}
+                    : `${checksPct}% inputs ready`}
                 </p>
               </div>
 
@@ -1932,7 +1806,6 @@ export function MilestoneTracker({
                           <th className="px-3 py-2">Stage</th>
                           <th className="px-3 py-2">Status</th>
                           <th className="px-3 py-2">Stage owner</th>
-                          <th className="px-3 py-2">Task owner(s)</th>
                           <th className="px-3 py-2">Planned end</th>
                           <th className="px-3 py-2">Forecast end</th>
                           <th className="px-3 py-2">Shift</th>
@@ -1963,14 +1836,11 @@ export function MilestoneTracker({
                                 </div>
                               </td>
                               <td className="px-3 py-2.5">
-                                <span className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${STEP_TONE[item.effectiveKind].chip}`}>
-                                  {item.step.state}
+                                <span className="inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold border" style={toneOf(item).chip}>
+                                  {stateText(item.step)}
                                 </span>
                               </td>
                               <td className="px-3 py-2.5 text-foreground">{item.stageOwner || "—"}</td>
-                              <td className="px-3 py-2.5 text-subtle">
-                                {item.taskOwners.length ? item.taskOwners.join(", ") : "None"}
-                              </td>
                               <td className="px-3 py-2.5 tabular-nums text-subtle">
                                 {fmtFullIso(item.planEnd)}
                               </td>
@@ -2025,8 +1895,8 @@ export function MilestoneTracker({
                             </span>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${STEP_TONE[item.effectiveKind].chip}`}>
-                              {item.step.state}
+                            <span className="inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold border" style={toneOf(item).chip}>
+                              {stateText(item.step)}
                             </span>
                             {isCur && (
                               <span className="inline-flex rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground">
@@ -2069,7 +1939,7 @@ export function MilestoneTracker({
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {keyMilestoneSteps.map((k) => {
                     const isCur = k.step.id === currentStageId;
-                    const tone = STEP_TONE[k.effectiveKind];
+                    const tone = toneOf(k);
                     return (
                       <button
                         key={k.step.id}
@@ -2078,8 +1948,9 @@ export function MilestoneTracker({
                         className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
                           isCur
                             ? "border-primary bg-primary/[0.08] ring-1 ring-primary/30"
-                            : tone.card
+                            : ""
                         }`}
+                        style={isCur ? undefined : tone.card}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                           <span className="inline-flex items-center gap-1.5 font-semibold text-warning-text">
@@ -2090,13 +1961,13 @@ export function MilestoneTracker({
                               </span>
                             )}
                           </span>
-                          <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${tone.chip}`}>
-                            {k.step.state}
+                          <span className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold border" style={tone.chip}>
+                            {stateText(k.step)}
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-[13.5px] font-bold text-heading">{k.step.name}</p>
+                        <p className={`mt-1 truncate text-[13.5px] font-bold ${isOver(k.step) ? OVER : "text-heading"}`}>{k.step.name}</p>
                         <p className="mt-1 truncate text-[12px] text-subtle">
-                          Stage: {k.stageOwner || "—"} {k.taskOwners.length ? `· Task: ${k.taskOwners.join(", ")}` : ""}
+                          Stage: {k.stageOwner || "—"}
                         </p>
                         <p className="mt-1 text-[12px] font-medium tabular-nums text-foreground">
                           Plan {fmtShortIso(k.planEnd)} → Forecast {fmtFullIso(k.liveEnd)}
@@ -2117,11 +1988,11 @@ export function MilestoneTracker({
             <div className="rounded-xl border border-border bg-surface p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
                 <h3 className="text-[14px] font-bold text-heading">Workload by owner ({ownerSummary.length})</h3>
-                <span className="text-[12px] text-muted">Stage owners and task owners across this milestone</span>
+                <span className="text-[12px] text-muted">Stage owners across this milestone</span>
               </div>
 
               {ownerSummary.length === 0 ? (
-                <p className="py-2 text-[13px] text-muted">No owners assigned on stages or tasks yet.</p>
+                <p className="py-2 text-[13px] text-muted">No owners assigned on stages yet.</p>
               ) : (
                 <>
                   {/* Desktop Table */}
@@ -2131,7 +2002,6 @@ export function MilestoneTracker({
                         <tr className="border-b border-border bg-sunken text-[11.5px] font-semibold text-muted">
                           <th className="px-3 py-2">Person</th>
                           <th className="px-3 py-2">Stages owned</th>
-                          <th className="px-3 py-2">Tasks owned</th>
                           <th className="px-3 py-2">Status</th>
                           <th className="px-3 py-2">Action</th>
                         </tr>
@@ -2156,7 +2026,6 @@ export function MilestoneTracker({
                               </div>
                             </td>
                             <td className="px-3 py-2.5 tabular-nums text-foreground">{o.stageCount}</td>
-                            <td className="px-3 py-2.5 tabular-nums text-foreground">{o.taskCount}</td>
                             <td className="px-3 py-2.5 tabular-nums">
                               {o.delayedCount > 0 ? (
                                 <span className="inline-flex rounded-full bg-danger-soft px-2 py-0.5 text-[11.5px] font-semibold text-danger-text">
@@ -2206,7 +2075,7 @@ export function MilestoneTracker({
                             )}
                           </div>
                           <p className="mt-0.5 text-[12px] tabular-nums text-subtle">
-                            {o.stageCount} stage{o.stageCount === 1 ? "" : "s"} · {o.taskCount} task{o.taskCount === 1 ? "" : "s"}
+                            {o.stageCount} stage{o.stageCount === 1 ? "" : "s"}
                           </p>
                         </div>
                         <button
@@ -2282,7 +2151,7 @@ export function MilestoneTracker({
                             </td>
                             <td className="px-3 py-2.5 text-subtle">{item.stageOwner || "—"}</td>
                             <td className="px-3 py-2.5">
-                              <span className={`inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold ${STEP_TONE[item.effectiveKind].chip}`}>
+                              <span className="inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold border" style={toneOf(item).chip}>
                                 {item.stageState}
                               </span>
                             </td>
@@ -2322,7 +2191,7 @@ export function MilestoneTracker({
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-subtle">
-                          <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${STEP_TONE[item.effectiveKind].chip}`}>
+                          <span className="inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold border" style={toneOf(item).chip}>
                             {item.stageState}
                           </span>
                           {item.isCurrentToday && (
