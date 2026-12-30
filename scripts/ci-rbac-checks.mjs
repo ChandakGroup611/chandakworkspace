@@ -512,7 +512,7 @@ assertPresent(
   "liaison scheduled report mailer must enforce evaluateEmailRecipients"
 );
 
-// 12. Liaison Daily Tracker, Global Status/Priority Masters & Performance Scope Guardrails
+// 12. Liaison Daily Tracker, Global Status/Priority Masters & Scope Guardrails
 assertPresent(
   "lib/actions/liaison-daily.ts",
   /getModuleScopedUsers\(["']LIAISON["']/,
@@ -535,8 +535,8 @@ assertPresent(
 );
 assertPresent(
   "lib/modules/manifests/liaison.manifest.ts",
-  /LIAISON_DAILY_TRACKER_VIEW[\s\S]*LIAISON_PERFORMANCE_VIEW/,
-  "liaison manifest must register LIAISON_DAILY_TRACKER_VIEW and LIAISON_PERFORMANCE_VIEW"
+  /LIAISON_DAILY_TRACKER_VIEW/,
+  "liaison manifest must register LIAISON_DAILY_TRACKER_VIEW"
 );
 assertPresent(
   "app/share/[token]/page.tsx",

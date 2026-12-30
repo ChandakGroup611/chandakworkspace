@@ -280,7 +280,6 @@ export type MasterColorKey = "slate" | "sky" | "amber" | "indigo" | "rose" | "em
 export type StatusCategory = "Open" | "In progress" | "Waiting" | "On hold" | "Done" | "Dropped";
 export type WorkflowTriggerType = "DUE_DATE_EXTENSION" | "TASK_COMPLETION" | "DAILY_SIGNOFF";
 export type WorkflowApproverType = "LIAISON_MANAGER" | "PROJECT_HEAD" | "LIAISON_MANAGEMENT" | "SPECIFIC_USER";
-export type WorkloadBand = "Available" | "Loaded" | "Overloaded";
 export type SlaHealthLabel = "On time" | "Extended" | "Breached";
 
 export interface LiaisonTaskStatusMaster {
@@ -312,7 +311,6 @@ export interface LiaisonExtendedSettings {
   follow_custom_workflow: boolean;
   follow_custom_workflow_for_all_days: boolean;
   require_daily_signoff: boolean;
-  user_capacity: number;
   exclude_off_days_from_sla: boolean;
   lock_baseline_dates: boolean;
   daily_reminder: boolean;
@@ -327,7 +325,6 @@ export const DEFAULT_EXTENDED_SETTINGS: LiaisonExtendedSettings = {
   follow_custom_workflow: true,
   follow_custom_workflow_for_all_days: false,
   require_daily_signoff: true,
-  user_capacity: 4,
   exclude_off_days_from_sla: true,
   lock_baseline_dates: true,
   daily_reminder: true,
@@ -464,87 +461,6 @@ export interface LiaisonDailyWorkRow {
   has_pending_extension: boolean;
 }
 
-export interface UserPerformanceActiveTask {
-  id: string;
-  code: string;
-  title: string;
-  project_name: string;
-  sub_project_name: string | null;
-  case_no: string | null;
-  case_title?: string | null;
-  priority: string;
-  due_date: string;
-  status: string;
-}
-
-export interface UserPerformanceBreakdownRow {
-  project_id: string;
-  project_name: string;
-  closed: number;
-  orig_on_time: number;
-  extended: number;
-  breached: number;
-  avg_tat: number;
-  avg_sla: number;
-}
-
-export interface LiaisonPerformanceTimelineLog {
-  id: string;
-  /** Where the work came from (see lib/liaison/work-kind.ts). */
-  origin: import("@/lib/liaison/work-kind").WorkOrigin;
-  log_date: string;
-  user_id: string;
-  user_name: string;
-  project_id: string;
-  project_name: string;
-  sub_project_name: string | null;
-  case_id: string | null;
-  case_no: string | null;
-  case_title?: string | null;
-  stage_seq: number | null;
-  stage_name: string | null;
-  task_id: string | null;
-  task_no: number | null;
-  activity_title: string;
-  activity_type: string;
-  status: string;
-  notes: string | null;
-  first_half_log: string | null;
-  second_half_log: string | null;
-}
-
-export interface UserPerformanceRow {
-  user_id: string;
-  user_name: string;
-  role_name: string;
-  projects_label: string;
-  active_count: number;
-  capacity: number;
-  high_count: number;
-  overdue_count: number;
-  due_week_count: number;
-  workload: WorkloadBand;
-  completed: number;
-  orig_sla_pct: number;
-  approved_sla_pct: number;
-  avg_tat: number;
-  avg_sla: number;
-  ext_count: number;
-  ext_days: number;
-  first_pass_pct: number;
-  daily_log_pct: number;
-  /** Raw counts behind the percentages, so team totals can be weighted by work done. */
-  orig_on_time: number;
-  appr_on_time: number;
-  sum_tat: number;
-  sum_sla: number;
-  rejected_count: number;
-  logged_days: number;
-  band: "Exceeds" | "On track" | "Needs attention" | "No data";
-  active_tasks: UserPerformanceActiveTask[];
-  breakdown: UserPerformanceBreakdownRow[];
-}
-
 export const MASTER_COLOR_HEX: Record<MasterColorKey, string> = {
   slate: "#94a3b8",
   sky: "#2563eb",
@@ -597,9 +513,3 @@ export function computeDateSla(input: {
   return { label: "On time", tatDays, planDays };
 }
 
-export function computeWorkloadBand(activeCount: number, overdueCount: number, capacity: number): WorkloadBand {
-  const cap = Math.max(1, capacity || 4);
-  if (activeCount > cap || overdueCount >= 2) return "Overloaded";
-  if (activeCount > Math.floor(cap * 0.5)) return "Loaded";
-  return "Available";
-}

@@ -64,7 +64,6 @@ const blank = (): ScheduleInput => ({
     tasks: true,
     daily_tracker: true,
     extensions: true,
-    performance: true,
     attach_excel: true,
   },
   tasks: { overdue: true, due_soon: true, open: false },
@@ -86,7 +85,6 @@ function whenText(s: Pick<ScheduleInput, "frequency" | "days" | "day_of_month" |
 function whatText(s: ScheduleInput): string {
   const parts = [
     s.sections.daily_tracker && "daily tracker",
-    s.sections.performance && "user performance",
     s.sections.extensions && "extensions & approvals",
     s.sections.summary && "milestones",
     s.sections.stages && "stages",
@@ -303,7 +301,6 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
         <p className="text-[13px] font-semibold text-foreground">What the email shows</p>
         <div className="flex flex-wrap gap-x-6">
           <Check label="Daily work tracker summary" checked={Boolean(f.sections.daily_tracker)} onChange={(daily_tracker) => set({ sections: { ...f.sections, daily_tracker } })} />
-          <Check label="User performance &amp; workload" checked={Boolean(f.sections.performance)} onChange={(performance) => set({ sections: { ...f.sections, performance } })} />
           <Check label="Pending extensions &amp; approvals" checked={Boolean(f.sections.extensions)} onChange={(extensions) => set({ sections: { ...f.sections, extensions } })} />
           <Check label="Milestones with status and dates" checked={f.sections.summary} onChange={(summary) => set({ sections: { ...f.sections, summary } })} />
           <Check label="Stages of each milestone" checked={f.sections.stages} onChange={(stages) => set({ sections: { ...f.sections, stages } })} />
@@ -333,7 +330,6 @@ function ScheduleForm({ initial, lookups, onDone }: { initial: ScheduleInput; lo
             <option value="daily-tracker">Activity report</option>
             <option value="dashboard">Dashboard</option>
             <option value="list">Milestones list</option>
-            <option value="performance">User performance &amp; workload</option>
           </select>
         </Field>
       </div>

@@ -161,7 +161,7 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
       </div>
 
       {/* My Scope, Authority & Escalation Chain Strip */}
-      <section className="grid grid-cols-1 gap-3 rounded-xl border border-border border-l-4 border-l-primary bg-surface p-3.5 shadow-xs sm:grid-cols-2 lg:grid-cols-5">
+      <section className="grid grid-cols-1 gap-3 rounded-xl border border-border border-l-4 border-l-primary bg-surface p-3.5 shadow-xs sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted">My role</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-heading">
@@ -172,10 +172,6 @@ export function CommandCenterClient({ data }: { data: CommandCenterData }) {
               </AppBadge>
             )}
           </div>
-        </div>
-        <div>
-          <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Project scope</div>
-          <div className="mt-0.5 text-[13px] font-semibold text-foreground">{scope.projectScopeLabel}</div>
         </div>
         <div>
           <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Approval thresholds</div>

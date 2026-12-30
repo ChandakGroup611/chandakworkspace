@@ -104,7 +104,6 @@ export function SettingsClient({
     window.addEventListener("hashchange", syncFromHash);
     return () => window.removeEventListener("hashchange", syncFromHash);
   }, []);
-  const [capacityInput, setCapacityInput] = useState(String(extendedSettings.user_capacity || 4));
   const [cutoffInput, setCutoffInput] = useState(extendedSettings.daily_cutoff || "18:30");
   const [selfMaxDaysInput, setSelfMaxDaysInput] = useState(String(extendedSettings.self_extend_max_days ?? 2));
   const [mgrMaxDaysInput, setMgrMaxDaysInput] = useState(String(extendedSettings.manager_extend_max_days ?? 10));
@@ -221,7 +220,7 @@ export function SettingsClient({
 
   const SECTIONS: { id: SettingsSection; label: string }[] = [
     { id: "approvals", label: "Approvals & workflows" },
-    { id: "workload", label: "Workload & SLA" },
+    { id: "workload", label: "SLA & dates" },
     { id: "calendar", label: "Working days & holidays" },
     { id: "alerts", label: "Alerts & email reports" },
     ...(canManageAccess ? [{ id: "access" as const, label: "Access & roles" }] : []),
@@ -432,45 +431,9 @@ export function SettingsClient({
       )}
 
       {section === "workload" && (
-        <Card title="Workload & SLA rules">
+        <Card title="SLA & date rules">
           <div className="divide-y divide-border">
-            <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0">
-                <p className="text-[14px] font-medium text-foreground">Active stage capacity per user</p>
-                <p className="mt-0.5 text-[13px] text-muted">
-                  Defines Available, Loaded, and Overloaded bands on User Performance (Overloaded when active tasks exceed capacity or overdue tasks ≥ 2).
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  inputMode="numeric"
-                  disabled={!canEdit || pending}
-                  value={capacityInput}
-                  onChange={(e) => setCapacityInput(e.target.value)}
-                  className={`${fieldClass} w-24 text-center tabular-nums`}
-                  aria-label="User active stage capacity"
-                />
-                {canEdit && (
-                  <AppButton
-                    size="sm"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() => {
-                      const val = Math.max(1, Math.min(50, Number(capacityInput || 4)));
-                      setCapacityInput(String(val));
-                      saveExt({ user_capacity: val }, `Capacity threshold set to ${val} tasks`);
-                    }}
-                  >
-                    Save
-                  </AppButton>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="text-[14px] font-medium text-foreground">Exclude weekly offs & holidays from SLA</p>
                 <p className="mt-0.5 text-[13px] text-muted">Calculate planned SLA windows using working days when assigning priorities.</p>
@@ -613,7 +576,7 @@ export function SettingsClient({
       {section === "access" && canManageAccess && (
         <div className="grid gap-4 md:grid-cols-2">
           <Card title="Access & permissions">
-            <p className="text-[13px] text-muted">Configure module roles, per-user project scopes, and granular permissions for Liaison Tracker, Daily Tracker, and Performance.</p>
+            <p className="text-[13px] text-muted">Configure module roles, per-user project scopes, and granular permissions for Liaison Tracker and Daily Tracker.</p>
             <div className="mt-3">
               <Link href="/liaison/settings/rbac">
                 <AppButton variant="primary" size="sm" leftIcon={<Key className="h-4 w-4" />}>

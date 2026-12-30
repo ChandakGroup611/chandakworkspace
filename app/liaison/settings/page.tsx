@@ -41,7 +41,7 @@ export default async function LiaisonSettingsPage() {
     <div className="w-full space-y-3 pb-6">
       <PageHeader
         title="Settings"
-        description="Rules, approval workflows, capacity targets, working days and alerts for Liaison Tracker."
+        description="Rules, approval workflows, working days and alerts for Liaison Tracker."
         breadcrumbs={[{ label: "Liaison", href: "/liaison" }, { label: "Settings" }]}
         actions={
           canManageAccess ? (

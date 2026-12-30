@@ -37,7 +37,6 @@ export interface CommandCenterData {
     canViewReports: boolean;
   };
   scope: {
-    projectScopeLabel: string;
     activeProjectCount: number;
     selfMaxDays: number;
     managerMaxDays: number;
@@ -633,11 +632,6 @@ export async function getLiaisonCommandCenterData(
       canViewReports: Boolean(superAdmin || canManage || canViewReports),
     },
     scope: {
-      projectScopeLabel: selectedProjId
-        ? projectMap.get(selectedProjId) || "Selected project"
-        : scopeProjectIds === null
-          ? `All active projects (${scopedProjects.length})`
-          : `${scopedProjects.length} assigned project${scopedProjects.length === 1 ? "" : "s"}`,
       activeProjectCount: scopedProjects.length,
       selfMaxDays: extSettings.self_extend_max_days,
       managerMaxDays: extSettings.manager_extend_max_days,

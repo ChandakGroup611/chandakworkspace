@@ -103,7 +103,7 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
   if (to.length + cc.length > 50) return fail("A schedule can go to at most 50 people.");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(input.time))) return fail("Pick a time of day.");
   if (input.frequency === "weekly" && !(input.days || []).length) return fail("Pick at least one day of the week.");
-  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions && !input.sections?.performance) {
+  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions) {
     return fail("Pick at least one part to include.");
   }
   if (input.sections?.tasks && !input.tasks?.overdue && !input.tasks?.due_soon && !input.tasks?.open) return fail("Pick which tasks to include.");
@@ -135,7 +135,6 @@ export async function saveLiaisonReportSchedule(input: ScheduleInput): Promise<R
       tasks: Boolean(input.sections.tasks),
       daily_tracker: Boolean(input.sections.daily_tracker),
       extensions: Boolean(input.sections.extensions),
-      performance: Boolean(input.sections.performance),
       attach_excel: Boolean(input.sections.attach_excel),
     },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },
@@ -249,7 +248,7 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
   const c = await scheduleContext();
   if (!c.success) return c;
   const ctx = c.data;
-  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions && !input.sections?.performance) {
+  if (!input.sections?.summary && !input.sections?.stages && !input.sections?.tasks && !input.sections?.daily_tracker && !input.sections?.extensions) {
     return fail("Pick at least one part to include.");
   }
   const picked = pickedProjects(ctx, input);
@@ -272,7 +271,6 @@ export async function previewLiaisonReportSchedule(input: ScheduleInput): Promis
       tasks: Boolean(input.sections.tasks),
       daily_tracker: Boolean(input.sections.daily_tracker),
       extensions: Boolean(input.sections.extensions),
-      performance: Boolean(input.sections.performance),
       attach_excel: Boolean(input.sections.attach_excel),
     },
     tasks: { overdue: Boolean(input.tasks?.overdue), due_soon: Boolean(input.tasks?.due_soon), open: Boolean(input.tasks?.open) },

@@ -6,7 +6,7 @@ import { loadCaseRows, type CaseRow } from "@/lib/liaison/case-rows";
 import { addDaysYYYYMMDD, formatTenantDate, toISTDateString, todayIST } from "@/lib/utils/date-utils";
 import { escapeHtml } from "@/lib/email/email-renderer";
 import { milestoneTone as appMilestoneTone, stageTone, statusTone } from "@/components/liaison/statusColors";
-import { computeDateSla, computeWorkloadBand, type SlaHealthLabel, type WorkloadBand } from "@/lib/liaison/constants";
+import { computeDateSla, type SlaHealthLabel } from "@/lib/liaison/constants";
 import { getModuleScopedUsers } from "@/lib/permissions/module-users";
 import { getLiaisonMasterStatuses, type LiaisonActiveStatus } from "@/lib/liaison/masters";
 import { getOpenEscalationMarks } from "@/lib/liaison/escalations";
@@ -31,8 +31,8 @@ const MAX_HISTORY = 20;
 
 export type Frequency = "daily" | "weekly" | "monthly";
 /** Which app view the email's button opens (authenticated @chandakgroup.com access only). */
-export type LinkView = "timeline" | "dashboard" | "list" | "daily-tracker" | "performance" | "period";
-export const LINK_VIEWS: LinkView[] = ["timeline", "dashboard", "list", "daily-tracker", "performance", "period"];
+export type LinkView = "timeline" | "dashboard" | "list" | "daily-tracker" | "period";
+export const LINK_VIEWS: LinkView[] = ["timeline", "dashboard", "list", "daily-tracker", "period"];
 
 export interface ReportRun {
   at: string;
@@ -64,7 +64,6 @@ export interface ReportSchedule {
     tasks: boolean;
     daily_tracker?: boolean;
     extensions?: boolean;
-    performance?: boolean;
     attach_excel?: boolean;
   };
   tasks: { overdue: boolean; due_soon: boolean; open: boolean };
@@ -132,7 +131,6 @@ function normalise(s: Partial<ReportSchedule>): ReportSchedule {
       tasks: s.sections?.tasks !== false,
       daily_tracker: Boolean(s.sections?.daily_tracker),
       extensions: Boolean(s.sections?.extensions),
-      performance: Boolean(s.sections?.performance),
       attach_excel: Boolean(s.sections?.attach_excel),
     },
     tasks: { overdue: s.tasks?.overdue !== false, due_soon: s.tasks?.due_soon !== false, open: Boolean(s.tasks?.open) },
@@ -272,24 +270,6 @@ export interface ReportData {
     add_days: number | null;
     reason: string | null;
   }[];
-  performance?: {
-    capacity: number;
-    overloaded_count: number;
-    officers: {
-      user_id: string;
-      user_name: string;
-      active_count: number;
-      capacity: number;
-      overdue_count: number;
-      workload: WorkloadBand;
-      completed: number;
-      orig_sla_pct: number;
-      approved_sla_pct: number;
-      ext_count: number;
-      ext_days: number;
-      daily_log_pct: number;
-    }[];
-  };
 }
 
 const closedStage = (s: string) => s === "Done" || s === "Skipped";
@@ -421,17 +401,15 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
 
   let daily: ReportData["daily"] = undefined;
   let extensions: ReportData["extensions"] = undefined;
-  let performance: ReportData["performance"] = undefined;
 
   const needDaily = Boolean(s.sections.daily_tracker);
   const needExt = Boolean(s.sections.extensions);
-  const needPerf = Boolean(s.sections.performance);
 
-  if (needDaily || needExt || needPerf) {
+  if (needDaily || needExt) {
     const projectIdsFilter = s.filters.project_ids.length ? s.filters.project_ids : null;
 
-    const [dailyTasksRes, extReqsRes, dailyLogsRes, extSetRes, scopedUsers] = await Promise.all([
-      needDaily || needPerf
+    const [dailyTasksRes, extReqsRes, dailyLogsRes, scopedUsers] = await Promise.all([
+      needDaily
         ? (() => {
             let qAll = supabaseAdmin
               .from("liaison_tasks")
@@ -456,7 +434,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
             return qr;
           })()
         : Promise.resolve({ data: [] as Row[] }),
-      needDaily || needPerf
+      needDaily
         ? (() => {
             const fromDate = addDaysYYYYMMDD(today, -30) || today;
             let ql = supabaseAdmin
@@ -470,9 +448,6 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
             return ql;
           })()
         : Promise.resolve({ data: [] as Row[] }),
-      needPerf
-        ? supabaseAdmin.from("core_module_settings").select("value_json").eq("module_key", "liaison").eq("key", "extended_settings").maybeSingle()
-        : Promise.resolve({ data: null }),
       getModuleScopedUsers("LIAISON", { includeSuperAdmins: true }),
     ]);
 
@@ -620,55 +595,9 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
         };
       });
     }
-
-    if (needPerf) {
-      const extCfg = (extSetRes?.data?.value_json || {}) as { user_capacity?: number };
-      const capacity = Math.max(1, Number(extCfg.user_capacity || 4));
-      const allLogs30 = (dailyLogsRes.data || []) as Row[];
-      const officers = corporateUsers.map((u) => {
-        const uTasks = allTaskRows.filter((t) => String(t.owner_id) === u.id);
-        const activeTasks = uTasks.filter((t) => String(t.status) !== "Done");
-        const closedTasks = uTasks.filter((t) => String(t.status) === "Done");
-        const overdueCount = activeTasks.filter((t) => String(t.due_date) < today).length;
-        let origOk = 0;
-        let apprOk = 0;
-        let extCount = 0;
-        let extDays = 0;
-        for (const t of closedTasks) {
-          const due = String(t.due_date);
-          const origEnd = String(t.original_end_date || due);
-          const comp = t.completed_at ? String(t.completed_at).slice(0, 10) : today;
-          if (comp <= origEnd) origOk++;
-          if (comp <= due) apprOk++;
-          extCount += Number(t.extension_count || 0);
-          extDays += Number(t.extended_days || 0);
-        }
-        const totalClosed = closedTasks.length;
-        const distinctDays = new Set(allLogs30.filter((l) => String(l.user_id) === u.id).map((l) => String(l.log_date))).size;
-        return {
-          user_id: u.id,
-          user_name: u.full_name || u.email || "—",
-          active_count: activeTasks.length,
-          capacity,
-          overdue_count: overdueCount,
-          workload: computeWorkloadBand(activeTasks.length, overdueCount, capacity),
-          completed: totalClosed,
-          orig_sla_pct: totalClosed ? Math.round((origOk / totalClosed) * 100) : 100,
-          approved_sla_pct: totalClosed ? Math.round((apprOk / totalClosed) * 100) : 100,
-          ext_count: extCount,
-          ext_days: extDays,
-          daily_log_pct: Math.min(100, Math.round((distinctDays / 22) * 100)),
-        };
-      });
-      performance = {
-        capacity,
-        overloaded_count: officers.filter((o) => o.workload === "Overloaded").length,
-        officers: officers.sort((a, b) => b.active_count - a.active_count || b.completed - a.completed),
-      };
-    }
   }
 
-  return { today, milestones, tasks: outTasks, daily, extensions, performance };
+  return { today, milestones, tasks: outTasks, daily, extensions };
 }
 
 /* ------------------------------------------------------------------ */
@@ -985,27 +914,7 @@ export async function buildReportExcelBuffer(s: ReportSchedule, d: ReportData): 
     }
   }
 
-  // 4. User Performance Sheet
-  if (d.performance) {
-    const wsPerf = wb.addWorksheet("User Performance");
-    wsPerf.columns = [{ width: 24 }, { width: 14 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 14 }];
-    styleHeader(wsPerf.addRow(["Officer", "Workload", "Active", "Capacity", "Closed", "Orig SLA %", "Appr SLA %", "Extensions", "Daily Logs %"]));
-    for (const o of d.performance.officers) {
-      wsPerf.addRow([
-        o.user_name,
-        o.workload,
-        o.active_count,
-        o.capacity,
-        o.completed,
-        `${o.orig_sla_pct}%`,
-        `${o.approved_sla_pct}%`,
-        `${o.ext_count}x (+${o.ext_days}d)`,
-        `${o.daily_log_pct}%`,
-      ]);
-    }
-  }
-
-  // 5. Milestones Sheet
+  // 4. Milestones Sheet
   if (d.milestones.length) {
     const wsMil = wb.addWorksheet("Milestones");
     wsMil.columns = [{ width: 14 }, { width: 36 }, { width: 22 }, { width: 22 }, { width: 14 }, { width: 16 }, { width: 16 }];

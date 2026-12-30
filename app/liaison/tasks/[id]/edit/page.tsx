@@ -10,7 +10,7 @@ export default async function LiaisonTaskEditRemoved({ params }: { params: Promi
   const { id } = await params;
   let caseId: string | null = null;
   if (/^[0-9a-f-]{36}$/i.test(id)) {
-    // The id may be an old task, or a stage (performance and dashboard rows are stages now).
+    // The id may be an old task, or a stage (dashboard rows are stages now).
     const { data: task } = await supabaseAdmin.from("liaison_tasks").select("case_id").eq("id", id).maybeSingle();
     caseId = task?.case_id ? String(task.case_id) : null;
     if (!caseId) {
