@@ -1,3 +1,4 @@
+import { milestonePhase } from "@/lib/liaison/milestone-metrics";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { todayIST } from "@/lib/utils/date-utils";
@@ -17,7 +18,7 @@ export interface CaseRow {
   owner_name: string | null;
   status: string;
   approval_status?: string | null;
-  /** 1 or 2 while a change or date extension of this milestone waits for approval. */
+  /** 1 or 2 while this milestone, or a change or date extension of it, waits for approval. */
   change_approval_level?: number | null;
   parent_case_id?: string | null;
   parent_case_ids?: string[];
@@ -84,6 +85,11 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
       .eq("status", "Pending")
       .in("case_id", ids.slice(i, i + 200));
     (waiting || []).forEach((x) => approvalOf.set(String(x.case_id), Number(x.current_step_seq || 1)));
+  }
+  const firstApproval = (data || []).filter((c) => milestonePhase(c.approval_status) === "waiting").map((c) => c.id);
+  for (let i = 0; i < firstApproval.length; i += 200) {
+    const { data: levels } = await supabaseAdmin.from("liaison_cases").select("id, approval_level").in("id", firstApproval.slice(i, i + 200));
+    (levels || []).forEach((x) => approvalOf.set(String(x.id), Number(x.approval_level || 1)));
   }
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [stages, tasks] = await Promise.all([

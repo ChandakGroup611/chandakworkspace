@@ -53,19 +53,19 @@ export function MilestoneApprovalsPanel({
     }
     const cleanNote = note.trim();
     if (decision === "SEND_BACK" && !cleanNote) {
-      toast.error("Enter a reason before sending milestones back to Draft.");
+      toast.error("Enter a reason before sending milestones back.");
       return;
     }
     const ok = await confirmAction({
       title:
         decision === "APPROVED"
           ? `Approve ${ids.length} milestone${ids.length === 1 ? "" : "s"}?`
-          : `Send ${ids.length} milestone${ids.length === 1 ? "" : "s"} back to Draft?`,
+          : `Send ${ids.length} milestone${ids.length === 1 ? "" : "s"} back?`,
       description:
         decision === "APPROVED"
           ? "An L1 approval sends the milestone to L2 when the requester has a separate L2 approver. After the last approval it is locked as v1 Baseline, and only due date extensions can be requested."
-          : "Selected milestones will return to Draft with your remark so the owner can edit and resend them.",
-      confirmLabel: decision === "APPROVED" ? "Approve" : "Send back to Draft",
+          : "Selected milestones open for changes again with your remark, so the owner can edit and resend them.",
+      confirmLabel: decision === "APPROVED" ? "Approve" : "Send back",
     });
     if (!ok) return;
 
@@ -75,7 +75,7 @@ export function MilestoneApprovalsPanel({
       toast.success(
         decision === "APPROVED"
           ? `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} approved. Those with a separate L2 approver now wait for L2.${res.data.skipped ? ` ${res.data.skipped} skipped (not yours to approve at this level).` : ""}`
-          : `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} sent back to Draft`
+          : `${res.data.updated} milestone${res.data.updated === 1 ? "" : "s"} sent back`
       );
       setNote("");
       router.refresh();
@@ -114,7 +114,7 @@ export function MilestoneApprovalsPanel({
               onClick={() => decide("SEND_BACK")}
               leftIcon={<X className="h-3.5 w-3.5 text-warning-text" />}
             >
-              Send back to Draft ({count})
+              Send back ({count})
             </AppButton>
           </div>
         )}

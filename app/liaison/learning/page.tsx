@@ -135,7 +135,8 @@ const STEPS: Step[] = [
       "After it is sent back, change the stage in Edit milestone and save to send it again.",
       "Once approved, the stage can start and later be marked done.",
       "With Approval mandatory set to Yes, every stage needs approval before it can be marked done.",
-      "A new milestone needs no approval and counts as soon as it is created. Later date changes and extensions follow the day limits in Settings.",
+      "A new milestone counts as soon as it is created, and everything on it can be changed until it is sent for approval.",
+      "Once it is approved it becomes version 1. Later date changes and extensions follow the day limits in Settings and make the next version.",
     ],
   },
   {

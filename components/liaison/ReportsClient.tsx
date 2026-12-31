@@ -317,7 +317,7 @@ function buildColumns(today: string) {
       key: "authority_person",
       header: "Authority person",
       value: (r) => r.authority_person || "—",
-      filterValues: (r) => [r.authority_person || "—"],
+      filterValues: (r) => (r.authority_names.length ? r.authority_names : ["—"]),
       width: 24,
       pxWidth: 150,
     },

@@ -24,6 +24,7 @@ import {
   getLiaisonCaseDeletePlan,
   moveLiaisonStage,
   replanLiaisonCase,
+  submitLiaisonMilestonesForApproval,
   updateLiaisonCase,
   updateLiaisonCaseStatus,
   updateLiaisonStage,
@@ -44,6 +45,10 @@ import {
   wouldCreateStageCycle,
 } from "@/lib/liaison/schedule-rules";
 import { buildBoundaryConfirmOptions, buildBoundaryRemarkText, buildParentFloorAlertOptions } from "./BoundaryConfirmContent";
+import { milestonePhase, type MilestonePhase } from "@/lib/liaison/milestone-metrics";
+import { describeChanges, type FieldChange } from "@/lib/liaison/change-reason";
+import { changeMilestoneDates } from "@/lib/actions/liaison-schedule-batch";
+import { useAutoReason } from "./useAutoReason";
 import { todayIST } from "@/lib/utils/date-utils";
 import { addDaysCalendar, diffDaysCalendar, extractDateExtension } from "@/lib/utils/date-extension";
 import { DueDateCell } from "@/components/ui/data";
@@ -143,6 +148,28 @@ export function NewCaseButton({ lookups, me, initialOpen = false, initialProject
   );
 }
 
+/** Sends a milestone that is not approved yet to the first approver. */
+export function SendForApprovalButton({ id }: { id: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <AppButton
+      variant="primary"
+      isLoading={pending}
+      onClick={() =>
+        start(async () => {
+          const res = await submitLiaisonMilestonesForApproval([id]);
+          if (!res.success) return void toast.error(res.error);
+          toast.success(res.data.message);
+          router.refresh();
+        })
+      }
+    >
+      Send for approval
+    </AppButton>
+  );
+}
+
 /** Edit a case's details: title, owner, manager, dates, priority, route. */
 export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookups: LiaisonLookups }) {
   const router = useRouter();
@@ -162,7 +189,22 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
   };
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(initial);
-  const [reason, setReason] = useState("");
+  const personName = (id: string) => lookups.people.find((p) => p.id === id)?.name || "";
+  const changes = describeChanges([
+    { label: "Name", from: initial.title, to: f.title },
+    { label: "Sub-project", from: lookups.subProjects.find((x) => x.id === initial.sub_project_id)?.name, to: lookups.subProjects.find((x) => x.id === f.sub_project_id)?.name },
+    { label: "Liaison type", from: lookups.types.find((x) => x.id === initial.liaison_type_id)?.name, to: lookups.types.find((x) => x.id === f.liaison_type_id)?.name },
+    { label: "Owner", from: personName(initial.owner_id), to: personName(f.owner_id) },
+    { label: "Manager", from: personName(initial.manager_id), to: personName(f.manager_id) },
+    { label: "Start date", from: fmtDate(initial.start_date), to: fmtDate(f.start_date) },
+    { label: "Target date", from: fmtDate(initial.target_date), to: fmtDate(f.target_date) },
+    { label: "Priority", from: initial.priority, to: f.priority },
+    { label: "Company name", from: initial.company_name, to: f.company_name },
+    { label: "Route", from: initial.route, to: f.route },
+  ]);
+  const [reason, setReason] = useAutoReason(changes);
+  // Until it is sent for approval the dates can be changed here; after the approval they are extended.
+  const phase = milestonePhase(c.approval_status);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [extending, setExtending] = useState(false);
@@ -185,9 +227,16 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
     e.preventDefault();
     setError(null);
     start(async () => {
-      const res = await updateLiaisonCase(c.id, f, reason);
+      // Saved dates move through the linked schedule, so stages and linked milestones move along.
+      const datesMoved = phase === "open" && Boolean(initial.start_date && initial.target_date) && (f.start_date !== initial.start_date || f.target_date !== initial.target_date);
+      if (datesMoved) {
+        const parents = Array.isArray(c.parent_case_ids) && c.parent_case_ids.length ? c.parent_case_ids.map(String) : c.parent_case_id ? [String(c.parent_case_id)] : [];
+        const moved = await changeMilestoneDates({ caseId: c.id, start: f.start_date, end: f.target_date, parentIds: parents, reason });
+        if (!moved.success) return setError(moved.error);
+      }
+      const res = await updateLiaisonCase(c.id, datesMoved ? { ...f, start_date: initial.start_date, target_date: initial.target_date } : f, reason);
       if (!res.success) return setError(res.error);
-      toast.success(res.data.changed ? "Case saved" : "Nothing changed");
+      toast.success(res.data.changed || datesMoved ? "Milestone saved" : "Nothing changed");
       setOpen(false);
       router.refresh();
     });
@@ -232,7 +281,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               <Field label={isAlreadyExtended ? "Original start date" : "Start date"}>
                 <input
                   type="date"
-                  disabled={isAlreadyExtended || Boolean(c.start_date)}
+                  disabled={isAlreadyExtended || (phase !== "open" && Boolean(c.start_date))}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isAlreadyExtended ? (extInfo?.originalStartDate || f.start_date) : f.start_date}
                   onChange={(e) => set("start_date", e.target.value)}
@@ -241,7 +290,7 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
               <Field label={isAlreadyExtended ? "Original target date" : "Target date"}>
                 <input
                   type="date"
-                  disabled={isAlreadyExtended || Boolean(c.target_date)}
+                  disabled={isAlreadyExtended || (phase !== "open" && Boolean(c.target_date))}
                   className={`${fieldClass} disabled:cursor-not-allowed disabled:opacity-60`}
                   value={isAlreadyExtended ? (extInfo?.originalEndDate || f.target_date) : f.target_date}
                   min={f.start_date || undefined}
@@ -274,7 +323,8 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                 </div>
               </div>
             )}
-            {!isClosedCase && (
+            {phase === "waiting" && <InlineAlert tone="warning">This milestone is waiting for approval. It can be changed once it is decided.</InlineAlert>}
+            {!isClosedCase && phase === "approved" && (
               <div className="space-y-2.5 border-t border-border pt-2.5">
                 <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[13px] font-medium text-foreground">
                   <input
@@ -352,22 +402,32 @@ export function CaseEditButton({ detail, lookups }: { detail: CaseDetail; lookup
                 )}
               </div>
             )}
-            {targetMoved && (
-              <Field label="Why is the target date moving?" required hint="Saved in the milestone history">
-                <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
-              </Field>
-            )}
-            {f.start_date !== initial.start_date && detail.has_template && (
+            {(changes || targetMoved) && <ReasonField value={reason} onChange={setReason} required={targetMoved} />}
+            {phase !== "open" && f.start_date !== initial.start_date && detail.has_template && (
               <p className="text-[12.5px] text-muted">Stage dates do not move with the start date. Use “Re-plan dates” after saving to plan them again.</p>
             )}
             <DialogFooter className="gap-2">
               <AppButton type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</AppButton>
-              <AppButton type="submit" isLoading={pending}>Save</AppButton>
+              <AppButton type="submit" isLoading={pending} disabled={phase === "waiting"}>Save</AppButton>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** The reason for a change, already filled with what was changed. */
+function ReasonField({ value, onChange, required }: { value: string; onChange: (v: string) => void; required?: boolean }) {
+  return (
+    <Field label="Reason for the change" required={required} hint="Filled by itself with what you changed. You can add to it.">
+      <textarea
+        rows={Math.min(6, Math.max(2, Math.ceil(value.length / 70)))}
+        className={`${fieldClass.replace("h-10", "").replace("sm:h-9", "")} py-2`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
   );
 }
 
@@ -728,6 +788,7 @@ function StageDialog({
   parentEnd,
   parentLabel,
   extPolicy,
+  phase,
   stage,
   stages,
   lookups,
@@ -743,6 +804,8 @@ function StageDialog({
   parentEnd?: string;
   parentLabel?: string;
   extPolicy?: { settings: LiaisonExtendedSettings; hasCustomWorkflow: boolean };
+  /** Where the milestone stands with its first approval. */
+  phase: MilestonePhase;
   stage: StageRow | null;
   stages: StageRow[];
   lookups: LiaisonLookups;
@@ -788,7 +851,21 @@ function StageDialog({
   // Stages this one can wait on: any other stage of the case.
   const others = stages.filter((x) => x.id !== stage?.id);
   const [f, setF] = useState(initial);
-  const [reason, setReason] = useState("");
+  const stageChanges: FieldChange[] = stage
+    ? [
+        { label: "Name", from: initial.name, to: f.name },
+        { label: "Stage owner", from: lookups.people.find((p) => p.id === initial.owner_id)?.name, to: lookups.people.find((p) => p.id === f.owner_id)?.name },
+        { label: "Responsibility", from: initial.responsible_party, to: f.responsible_party },
+        { label: "Authority", from: lookups.authorities.find((a) => a.id === initial.authority_id)?.name, to: lookups.authorities.find((a) => a.id === f.authority_id)?.name },
+        { label: "Plan start", from: fmtDate(initial.planned_start), to: fmtDate(f.planned_start) },
+        { label: "Plan end", from: fmtDate(initial.planned_end), to: fmtDate(f.planned_end) },
+        { label: "Actual start", from: fmtDate(initial.actual_start), to: fmtDate(f.actual_start) },
+        { label: "Actual end", from: fmtDate(initial.actual_end), to: fmtDate(f.actual_end) },
+        { label: "Needs approval", from: initial.needs_approval ? "Yes" : "No", to: f.needs_approval ? "Yes" : "No" },
+      ]
+    : [];
+  const changes = describeChanges(stageChanges);
+  const [reason, setReason] = useAutoReason(changes);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [extending, setExtending] = useState(false);
@@ -837,7 +914,7 @@ function StageDialog({
       if (check.exceedsStart || check.exceedsEnd) {
         const gov = resolveLiaisonExtensionGovernance(
           check.maxExtensionDays,
-          extPolicy?.settings || DEFAULT_EXTENDED_SETTINGS,
+          { ...(extPolicy?.settings || DEFAULT_EXTENDED_SETTINGS), ...(phase === "approved" ? {} : { require_extension_approval: false }) },
           Boolean(extPolicy?.hasCustomWorkflow)
         );
         const ok = await confirmAction(
@@ -1086,7 +1163,7 @@ function StageDialog({
               </div>
             </div>
           )}
-          {canPlan && stage && !isClosedStage && (
+          {canPlan && stage && !isClosedStage && phase === "approved" && (
             <div className="space-y-2.5 border-t border-border pt-2.5">
               <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[13px] font-medium text-foreground">
                 <input
@@ -1146,11 +1223,7 @@ function StageDialog({
               )}
             </div>
           )}
-          {planMoved && (
-            <Field label="Why are the planned dates moving?" required hint="Saved in the milestone history">
-              <input className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value)} />
-            </Field>
-          )}
+          {stage && (changes || planMoved) && <ReasonField value={reason} onChange={setReason} required={planMoved} />}
           <DialogFooter className="gap-2">
             <AppButton type="button" variant="secondary" onClick={onClose}>Cancel</AppButton>
             <AppButton type="submit" isLoading={pending}>{stage ? "Save" : "Add stage"}</AppButton>
@@ -1411,6 +1484,7 @@ export function StageList({ detail, canAddTask, lookups }: { detail: CaseDetail;
           parentEnd={detail.parent_case?.end_date || undefined}
           parentLabel={detail.parent_case ? `${detail.parent_case.case_no} · ${detail.parent_case.title}` : undefined}
           extPolicy={detail.extension_policy}
+          phase={milestonePhase(detail.case.approval_status)}
           stage={editing === "new" ? null : editing}
           stages={detail.stages}
           lookups={lookups}

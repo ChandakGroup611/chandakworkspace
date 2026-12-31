@@ -55,7 +55,7 @@ export const TEAM_WIDTH = 3 * TEAM.card + 2 * TEAM.gap + 2 * TEAM.pad;
 export function teamLayout(topId: string, reportIds: string[], mode: CardMode): ChartLayout {
   const { card, gap, top, pad, rowGap } = TEAM;
   const inner = TEAM_WIDTH - 2 * pad;
-  const h = mode === "names" ? 92 : 168;
+  const h = mode === "names" ? 92 : 176;
   const cx = TEAM_WIDTH / 2;
   // Room above for the "You" tag
   const topY = pad + 8;

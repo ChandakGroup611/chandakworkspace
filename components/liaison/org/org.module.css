@@ -18,6 +18,13 @@
   --top-bg: color-mix(in srgb, var(--accent-primary) 26%, #0a0f1c);
 }
 
+/* The chosen view, in the accent colour */
+.tabs [role="tab"][aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  box-shadow: none;
+}
+
 .avatar {
   color: #fff;
   background: var(--person);

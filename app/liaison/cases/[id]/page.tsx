@@ -1,9 +1,11 @@
+import { AppBadge } from "@/components/ui/AppBadge";
+import { milestonePhase } from "@/lib/liaison/milestone-metrics";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import React from "react";
 import Link from "next/link";
 import { Flag, Plus } from "lucide-react";
 import { ErrorState, EmptyState } from "@/components/ui/feedback/States";
-import { AddStageButton, CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, StageList } from "@/components/liaison/CaseClient";
+import { AddStageButton, CaseEditButton, CaseHistory, CaseStatusSelect, DeleteMilestoneButton, ReplanButton, SendForApprovalButton, StageList } from "@/components/liaison/CaseClient";
 import { Card, DueChip, PriorityBadge, StatusBadge, fmtDate } from "@/components/liaison/bits";
 import { DueDateCell } from "@/components/ui/data";
 import { extractDateExtension } from "@/lib/utils/date-extension";
@@ -137,6 +139,9 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
           <>
             {!d.can_edit_case && <StatusBadge status={c.status} />}
             {c.priority && <PriorityBadge priority={String(c.priority)} />}
+            {!isClosedCaseStatus(c.status) && milestonePhase(c.approval_status) === "waiting" && (
+              <AppBadge variant="warning">Waiting for L{Number(c.approval_level) === 2 ? 2 : 1} approval</AppBadge>
+            )}
             {d.type_name && <span className="rounded-full bg-sunken px-2.5 py-0.5 text-[12px] text-subtle">{d.type_name}</span>}
           </>
         }
@@ -159,6 +164,7 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
             {d.can_add_stage && !isClosedCaseStatus(c.status) && (
               <AddStageButton />
             )}
+            {d.can_edit_case && !isClosedCaseStatus(c.status) && milestonePhase(c.approval_status) === "open" && <SendForApprovalButton id={c.id} />}
           </div>
         }
         facts={[
@@ -240,7 +246,8 @@ export default async function LiaisonCasePage({ params }: { params: Promise<{ id
                 project_name: d.project_name,
                 route: (c.route as string) || null,
                 target_date: (c.target_date as string) || null,
-                stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party || s.owner_name, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
+                owner_name: d.owner_name,
+                stages: d.stages.map((s) => ({ id: s.id, seq: s.seq, name: s.name, responsible_party: s.responsible_party, owner_name: s.owner_name, planned_start: s.planned_start, planned_end: s.planned_end, actual_end: s.actual_end, status: s.status, is_milestone: s.is_milestone })),
               }}
             />
           </div>

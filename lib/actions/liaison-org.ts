@@ -19,7 +19,7 @@ import { diffCalendarDays } from "@/lib/liaison/constants";
 import { countWork, isStageDone, workOf, type MilestoneState, type WorkMilestone } from "@/lib/liaison/org-work";
 import { splitActivitySessions } from "@/lib/liaison/session-notes";
 import { formatTenantDate, todayIST, toISTDateString } from "@/lib/utils/date-utils";
-import { canChangeManagers, canEditDescription, canSeeWork, canViewAs, cleanDescription, visiblePeople, type OrgPerson, type OrgRow, type OrgViewer } from "@/lib/liaison/org-rules";
+import { canChangeManagers, canChooseShown, canEditDescription, canSeeWork, canViewAs, cleanDescription, notShown, visiblePeople, type OrgPerson, type OrgRow, type OrgViewer } from "@/lib/liaison/org-rules";
 
 type Result<T = undefined> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -39,6 +39,8 @@ export interface OrgStructure {
   people: OrgPerson[];
   /** Super Admin only: everyone whose view can be opened. */
   viewAs: { id: string; name: string; role: string }[] | null;
+  /** The viewer may choose who is shown. False until the database script for it has been run. */
+  canChooseShown: boolean;
   /** The viewer may open the Timeline, so they also see the work of people outside their team. */
   canOpenTimeline: boolean;
   /** The work shown covers only some projects. */
@@ -159,9 +161,17 @@ async function readUsers(ids: string[]): Promise<UserRow[]> {
   return results.flatMap((r) => (r.data || []) as unknown as UserRow[]);
 }
 
+/** People chosen not to be shown on this page. Null while the table does not exist yet. */
+async function readHidden(): Promise<Set<string> | null> {
+  const { data, error } = await supabaseAdmin.from("liaison_org_hidden").select("user_id");
+  if (error?.code === "42P01" || error?.code === "PGRST205") return null;
+  if (error) throw new Error(error.message);
+  return new Set((data || []).map((r) => String(r.user_id)));
+}
+
 /** Everyone with Liaison access, plus any manager above them, so that a line is never broken. */
-async function readPeople(viewerId: string): Promise<OrgRow[]> {
-  const [scoped, registry] = await Promise.all([getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, limit: 2000 }), getModuleRoleRegistry()]);
+async function readPeople(viewerId: string): Promise<{ rows: OrgRow[]; hiding: boolean }> {
+  const [hidden, scoped, registry] = await Promise.all([readHidden(), getModuleScopedUsers("LIAISON", { includeSuperAdmins: true, limit: 2000 }), getModuleRoleRegistry()]);
   const members = new Map(scoped.map((u) => [u.id, u.role_code]));
   if (!members.has(viewerId)) members.set(viewerId, null);
   const roleName = (u: UserRow) => {
@@ -176,7 +186,7 @@ async function readPeople(viewerId: string): Promise<OrgRow[]> {
     const asked = new Set(need);
     need = Array.from(new Set(Array.from(rows.values()).map((u) => u.manager_id).filter((id): id is string => Boolean(id) && !rows.has(id!) && !asked.has(id!))));
   }
-  return Array.from(rows.values())
+  const people = Array.from(rows.values())
     .map((u) => ({
       id: u.id,
       name: u.full_name || u.email || "—",
@@ -188,8 +198,10 @@ async function readPeople(viewerId: string): Promise<OrgRow[]> {
       managerId: u.manager_id,
       active: u.is_active !== false && u.is_deleted !== true,
       hasAccess: members.has(u.id),
+      hidden: hidden?.has(u.id) ?? false,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  return { rows: people, hiding: hidden !== null };
 }
 
 async function readAll(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<Record<string, unknown>[]> {
@@ -270,7 +282,7 @@ export async function getLiaisonOrg(viewAs?: string | null): Promise<Result<OrgS
     const reader = await readerContext(viewAs);
     if (!reader.success) return reader;
     const who = reader.data;
-    const [rows, { milestones, done }] = await Promise.all([readPeople(who.viewer.id), readWork(who)]);
+    const [{ rows, hiding }, { milestones, done }] = await Promise.all([readPeople(who.viewer.id), readWork(who)]);
     const people = visiblePeople(who.viewer, rows);
     const work = countWork(milestones, todayIST(), done);
     for (const p of people) {
@@ -288,6 +300,7 @@ export async function getLiaisonOrg(viewAs?: string | null): Promise<Result<OrgS
       meId: who.meId,
       people,
       viewAs: choosing ? rows.filter((r) => r.active && r.hasAccess).map((r) => ({ id: r.id, name: r.name, role: r.role || "Liaison Tracker" })) : null,
+      canChooseShown: hiding && canChooseShown(who.viewer),
       canOpenTimeline: who.canOpenTimeline,
       someProjects: who.projectIds !== null,
     });
@@ -304,7 +317,7 @@ export async function getLiaisonOrgPerson(personId: string, viewAs?: string | nu
     if (!reader.success) return reader;
     const who = reader.data;
     if (!who.viewer.isSuperAdmin && personId !== who.viewer.id) {
-      const person = visiblePeople(who.viewer, await readPeople(who.viewer.id)).find((p) => p.id === personId);
+      const person = visiblePeople(who.viewer, (await readPeople(who.viewer.id)).rows).find((p) => p.id === personId);
       if (!person || !canSeeWork(who.viewer, person.side, who.canOpenTimeline)) return fail(NOT_VISIBLE);
     }
     const showsChanges = canChangeManagers(who.viewer);
@@ -404,19 +417,49 @@ export async function undoLiaisonManagerChange(personId: string): Promise<Result
   return ok(undefined);
 }
 
+/**
+ * Shows or hides a person on this page, and with them everyone under them. Super Admin only.
+ * Nothing else changes: their access, managers, milestones and approvals stay as they are.
+ */
+export async function setLiaisonOrgShown(personId: string, shown: boolean): Promise<Result> {
+  const who = await viewerContext();
+  if (!who) return fail("You do not have access to the org structure.");
+  if (!canChooseShown(who.viewer)) return fail("Only the Super Admin can choose who is shown.");
+  if (!UUID_RE.test(personId)) return fail("Choose a person from the list.");
+  try {
+    const { rows, hiding } = await readPeople(who.viewer.id);
+    if (!hiding) return fail("Run the database script for this first.");
+    if (!shown) {
+      const after = visiblePeople(who.viewer, rows.map((r) => (r.id === personId ? { ...r, hidden: true } : r)));
+      if (!after.some((p) => p.id === personId)) return fail("This person is no longer active.");
+      if (notShown(after).size === after.length) return fail("At least one person has to stay in the structure.");
+    }
+    const { error } = shown
+      ? await supabaseAdmin.from("liaison_org_hidden").delete().eq("user_id", personId)
+      : await supabaseAdmin.from("liaison_org_hidden").upsert({ user_id: personId, hidden_by: who.viewer.id, hidden_at: new Date().toISOString() });
+    if (error) throw new Error(error.message);
+  } catch (e) {
+    console.error("[setLiaisonOrgShown]", e);
+    return fail("This choice could not be saved. Try again.");
+  }
+  revalidatePath(PATH);
+  return ok(undefined);
+}
+
 export async function saveLiaisonDescription(personId: string, text: string): Promise<Result<string | null>> {
   const who = await viewerContext();
   if (!who) return fail("You do not have access to the org structure.");
   if (!UUID_RE.test(personId) || !canEditDescription(who.viewer, personId)) return fail("You can edit only your own description.");
-  const clean = cleanDescription(text);
-  if (!clean.ok) return fail(clean.error);
+  const value = cleanDescription(text);
   const { data, error } = await supabaseAdmin
     .from("user_master")
-    .update({ short_description: clean.value, updated_at: new Date().toISOString() })
+    .update({ short_description: value, updated_at: new Date().toISOString() })
     .eq("id", personId)
     .eq("is_deleted", false)
     .select("id");
+  // The 70 character limit of the database goes with the script of 30 Dec 2026
+  if (error?.code === "23514") return fail("Longer descriptions need the latest database script. Ask your administrator to run it.");
   if (error || !data?.length) return fail("The description could not be saved. Try again.");
   revalidatePath(PATH);
-  return ok(clean.value);
+  return ok(value);
 }

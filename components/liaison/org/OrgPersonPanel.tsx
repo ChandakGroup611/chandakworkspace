@@ -2,9 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Pencil, X } from "lucide-react";
 import { getLiaisonOrgPerson, type OrgMilestoneRow, type OrgPersonDetails } from "@/lib/actions/liaison-org";
-import { DESCRIPTION_MAX, canChangeManagers, canSeeDescription, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
+import { canChangeManagers, canSeeDescription, canEditDescription, makesLoop, type OrgPerson, type OrgViewer } from "@/lib/liaison/org-rules";
 import ChandakLoader from "@/components/ui/ChandakLoader";
 import { AppBadge } from "@/components/ui/AppBadge";
 import { AppButton } from "@/components/ui/AppButton";
@@ -32,29 +31,32 @@ export function OrgPersonPanel({
   person,
   people,
   tree,
+  everyone,
+  hidden,
   viewer,
   meId,
   readOnly,
-  someProjects,
   saving,
-  onClose,
   onSelect,
   onChangeManager,
+  onChangeShown,
   onSaveDescription,
 }: {
   person: OrgPerson;
   people: OrgPerson[];
   tree: Tree;
+  /** Also the people who are not shown: any of them can be a manager. */
+  everyone: Tree;
+  hidden: ReadonlySet<string>;
   viewer: OrgViewer;
   meId: string;
   /** "View as": shown as the viewer sees it, but nothing can be saved. */
   readOnly: boolean;
-  /** The work shown covers only the viewer's projects. */
-  someProjects: boolean;
   saving: boolean;
-  onClose?: () => void;
   onSelect: (id: string) => void;
   onChangeManager: (personId: string, managerId: string | null) => void;
+  /** Missing when the choice cannot be made. */
+  onChangeShown?: (personId: string, shown: boolean) => void;
   onSaveDescription: (personId: string, text: string) => Promise<string | null>;
 }) {
   const manager = person.managerId ? tree.byId.get(person.managerId) : null;
@@ -64,15 +66,12 @@ export function OrgPersonPanel({
   const editsManager = canChangeManagers(viewer) && !readOnly;
   const isTop = !person.managerId && person.id === tree.tops[0]?.id && reports.length > 0;
   const [choosing, setChoosing] = useState(false);
+  const under = everyone.teamSize(person.id);
+  /** The person at the top of the hidden team they are in, if it is not themselves. */
+  const hiddenBy = everyone.chain(person.id).slice(0, -1).find((p) => p.hidden);
 
   return (
-    <div className="relative grid gap-x-8 gap-y-2 lg:grid-cols-[280px_minmax(0,1fr)]">
-      {onClose && (
-        <button type="button" aria-label="Close details" onClick={onClose} className="absolute -right-1 -top-1 z-[1] inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
-          <X className="h-4 w-4" aria-hidden />
-        </button>
-      )}
-      <div className="min-w-0">
+    <div className="min-w-0">
       <div className="flex items-center gap-3 pr-10 lg:pr-0">
         <PersonAvatar person={person} size={54} />
         <div className="min-w-0">
@@ -100,8 +99,8 @@ export function OrgPersonPanel({
               {people
                 .filter((p) => p.id !== person.id && (p.hasAccess || p.id === person.managerId))
                 .map((p) => {
-                  const loop = makesLoop(tree, person.id, p.id);
-                  return <option key={p.id} value={p.id} disabled={loop}>{p.name}{loop ? " (in their own team)" : ""}</option>;
+                  const loop = makesLoop(everyone, person.id, p.id);
+                  return <option key={p.id} value={p.id} disabled={loop}>{p.name}{loop ? " (in their own team)" : hidden.has(p.id) ? " (not shown)" : ""}</option>;
                 })}
             </select>
             <p className="mt-1.5 text-[12.5px] text-muted">This person&apos;s manager is also their first approver in Liaison.</p>
@@ -116,22 +115,43 @@ export function OrgPersonPanel({
       <Section title={reports.length ? `Team of ${tree.teamSize(person.id)}` : "Team"}>
         {reports.length ? (
           <>
-            <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">{reports.map((p) => <PersonChip key={p.id} person={p} onSelect={onSelect} />)}</div>
+            <div className="flex max-h-80 flex-wrap gap-1.5 overflow-y-auto">{reports.map((p) => <PersonChip key={p.id} person={p} onSelect={onSelect} />)}</div>
             {sees && <p className="mt-2 text-[12.5px] text-muted">Together, including {person.name.split(" ")[0]}: {workText(total)}, {total.late} late</p>}
           </>
         ) : (
           <p className="text-[13.5px] text-subtle">No one reports to them.</p>
         )}
       </Section>
-      </div>
 
-      {sees ? (
-        <Details person={person} viewAs={readOnly ? viewer.id : null} someProjects={someProjects} showChanges={canChangeManagers(viewer)} />
-      ) : (
-        <p className="self-center text-[13px] text-muted">You can see this person&apos;s place in the structure, but not their work.</p>
+      {(onChangeShown || hidden.has(person.id)) && (
+        <Section title="In this structure">
+          {hiddenBy ? (
+            <>
+              <p className="mb-2 text-[13.5px] text-foreground">Not shown, because they are under a person who is not shown:</p>
+              <PersonChip person={hiddenBy} onSelect={onSelect} />
+            </>
+          ) : onChangeShown ? (
+            <>
+              <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-[14px] font-medium text-foreground">
+                <input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" checked={!person.hidden} disabled={saving} onChange={(e) => onChangeShown(person.id, e.target.checked)} aria-describedby="org-shown-help" />
+                Show in the structure
+              </label>
+              <p id="org-shown-help" className="text-[12.5px] text-muted">{under ? `Also applies to the ${plural(under, "person", "people")} under them. ` : ""}Their access, milestones and approvals do not change.</p>
+            </>
+          ) : (
+            <p className="text-[13.5px] text-subtle">Not shown</p>
+          )}
+        </Section>
       )}
+
+      {!sees && <p className="mt-4 text-[13px] text-muted">You can see this person&apos;s place in the structure, but not their work.</p>}
     </div>
   );
+}
+
+/** Their milestones, stages and activities. */
+export function OrgPersonWork({ person, viewer, readOnly, someProjects }: { person: OrgPerson; viewer: OrgViewer; readOnly: boolean; someProjects: boolean }) {
+  return <Details person={person} viewAs={readOnly ? viewer.id : null} someProjects={someProjects} showChanges={canChangeManagers(viewer)} />;
 }
 
 function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: boolean; onSave: (id: string, text: string) => Promise<string | null> }) {
@@ -145,11 +165,11 @@ function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: 
         title="What they do"
         action={canEdit && (
           <button type="button" onClick={() => setText(person.description || "")} className="-my-2 inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 text-[13px] font-semibold text-accent-soft-text hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-ring">
-            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+            Edit
           </button>
         )}
       >
-        <p className="text-[14px] text-foreground [overflow-wrap:anywhere]">{person.description || <span className="text-muted">{NO_DESCRIPTION}</span>}</p>
+        <p className="whitespace-pre-line text-[14px] text-foreground [overflow-wrap:anywhere]">{person.description || <span className="text-muted">{NO_DESCRIPTION}</span>}</p>
       </Section>
     );
   }
@@ -165,12 +185,11 @@ function Description({ person, canEdit, onSave }: { person: OrgPerson; canEdit: 
           if (!problem) setText(null);
         }}
       >
-        <textarea id="org-description" autoFocus rows={3} maxLength={DESCRIPTION_MAX} value={text} onChange={(e) => setText(e.target.value)} aria-describedby="org-description-count" className={`${field} py-2`} />
+        <textarea id="org-description" autoFocus rows={4} value={text} onChange={(e) => setText(e.target.value)} className={`${field} py-2`} />
         {error && <p role="alert" className="mt-1 text-[13px] text-danger-text">{error}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <AppButton type="submit" className="min-h-10" isLoading={saving}>Save</AppButton>
           <AppButton type="button" variant="ghost" className="min-h-10" disabled={saving} onClick={() => { setText(null); setError(null); }}>Cancel</AppButton>
-          <span id="org-description-count" className="text-[12.5px] tabular-nums text-muted">{text.length} of {DESCRIPTION_MAX}</span>
         </div>
       </form>
     </Section>

@@ -4,9 +4,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { Eye, Minus, Plus } from "lucide-react";
-import { saveLiaisonDescription, setLiaisonManager, undoLiaisonManagerChange, type OrgStructure } from "@/lib/actions/liaison-org";
-import { buildTree, canSeeDescription, makesLoop, type OrgPerson } from "@/lib/liaison/org-rules";
+import { Eye, Minus, Plus, X } from "lucide-react";
+import { saveLiaisonDescription, setLiaisonManager, setLiaisonOrgShown, undoLiaisonManagerChange, type OrgStructure } from "@/lib/actions/liaison-org";
+import { buildTree, canSeeDescription, makesLoop, notShown, type OrgPerson } from "@/lib/liaison/org-rules";
 import { teamLayout, wholeLayout, type CardMode, type Room } from "@/lib/liaison/org-layout";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AppTabs } from "@/components/ui/AppTabs";
@@ -18,23 +18,23 @@ import { cn } from "@/lib/utils";
 import { undoToast } from "../undoToast";
 import { OrgChart } from "./OrgChart";
 import { OrgPhoneList, OrgTable } from "./OrgLists";
-import { OrgPersonPanel } from "./OrgPersonPanel";
+import { OrgPersonPanel, OrgPersonWork } from "./OrgPersonPanel";
 import { OrgSearch } from "./OrgSearch";
-import { PersonChip, plural } from "./parts";
+import { PersonChip, plural, seesWork } from "./parts";
 import s from "./org.module.css";
 
 const PATH = "/liaison/org-structure";
 
 type View = "team" | "whole" | "list";
 const VIEWS: { id: View; label: string }[] = [
-  { id: "whole", label: "Whole structure" },
   { id: "team", label: "Team by team" },
+  { id: "whole", label: "Whole structure" },
   { id: "list", label: "List" },
 ];
 const MODES: { id: CardMode; label: string }[] = [
-  { id: "names", label: "Name and designation" },
   { id: "what", label: "What they do" },
   { id: "work", label: "Current work" },
+  { id: "names", label: "Names only" },
 ];
 type Scope = "all" | "mine";
 const NO_MANAGER_SHOWN = 40;
@@ -81,18 +81,24 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
     setPeople(data.people);
   }
 
-  const tree = useMemo(() => buildTree(people), [people]);
-  const myTeam = useMemo(() => people.filter((p) => p.side === "team"), [people]);
-  const [scope, setScope] = useState<Scope>("all");
-  const shown = scope === "mine" ? myTeam : people;
-  /** The part of the structure on the page. Reporting lines and the person's details always use all of it. */
+  /** Everyone sent to the page. For the Super Admin that includes the people who are not shown. */
+  const everyone = useMemo(() => buildTree(people), [people]);
+  const hidden = useMemo(() => notShown(people), [people]);
+  /** The structure without them. An empty page would leave no way back, so if nobody is left it shows all. */
+  const inside = useMemo(() => (hidden.size < people.length ? people.filter((p) => !hidden.has(p.id)) : people), [people, hidden]);
+  const tree = useMemo(() => buildTree(inside), [inside]);
+  const myTeam = useMemo(() => inside.filter((p) => p.side === "team"), [inside]);
+  const [pickedScope, setScope] = useState<Scope>("all");
+  const scope: Scope = myTeam.length > 1 ? pickedScope : "all";
+  const shown = scope === "mine" ? myTeam : inside;
+  /** The part of the structure on the page. */
   const part = useMemo(() => (scope === "mine" ? buildTree(myTeam) : tree), [scope, myTeam, tree]);
   const main = part.tops[0];
 
   const [view, setView] = useState<View>("whole");
   const [pickedMode, setMode] = useState<CardMode | null>(null);
-  const mode = pickedMode ?? "names";
-  const [pickedId, setPickedId] = useState(viewer.id);
+  const mode = pickedMode ?? "what";
+  const [pickedId, setPickedId] = useState(() => (tree.byId.has(viewer.id) ? viewer.id : tree.tops[0].id));
   const [pickedTop, setPickedTop] = useState(() => {
     const me = tree.byId.get(viewer.id);
     return me && !tree.reports(me.id).length && me.managerId ? me.managerId : viewer.id;
@@ -105,7 +111,7 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   const phone = useMediaQuery("(max-width: 767px)", false);
 
   // Someone may have left since they were picked
-  const selected = tree.byId.get(pickedId) || tree.byId.get(viewer.id) || main;
+  const selected = everyone.byId.get(pickedId) || tree.byId.get(viewer.id) || main;
   const top = part.byId.get(pickedTop) || main;
   const chain = part.chain(top.id);
   // Everyone at the top who leads a team gets their own chart, side by side; the rest are listed under "No manager set"
@@ -129,15 +135,17 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   /** Opens the team the person is in (or leads), and selects them. */
   const goTo = useCallback(
     (id: string) => {
-      const p = tree.byId.get(id);
-      if (!p) return;
+      if (!everyone.byId.has(id)) return;
       select(id);
+      const p = tree.byId.get(id);
+      // Not in the chart, so only their details open
+      if (!p) return;
       if (p.side !== "team") setScope("all");
       setPickedTop(tree.reports(id).length || !p.managerId ? id : p.managerId);
       setOpen((was) => new Set([...was, ...tree.chain(id).map((x) => x.id)]));
       setZoom(null);
     },
-    [tree, select]
+    [everyone, tree, select]
   );
   const openTeam = useCallback((id: string) => {
     setPickedTop(id);
@@ -174,8 +182,8 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   };
 
   const changeManager = async (personId: string, managerId: string | null) => {
-    const person = tree.byId.get(personId);
-    if (!person || makesLoop(tree, personId, managerId)) return;
+    const person = everyone.byId.get(personId);
+    if (!person || makesLoop(everyone, personId, managerId)) return;
     const before = people;
     setPeople(people.map((p) => (p.id === personId ? { ...p, managerId, savedManagerId: managerId } : p)));
     setOpen((was) => (managerId ? new Set([...was, managerId]) : was));
@@ -186,9 +194,31 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
       router.refresh();
       return;
     }
-    const manager = managerId ? tree.byId.get(managerId) : null;
+    const manager = managerId ? everyone.byId.get(managerId) : null;
     undoToast(manager ? `${person.name} now reports to ${manager.name}` : `${person.name} has no manager now`, async () => {
       const problem = await save(() => undoLiaisonManagerChange(personId), "This could not be undone. Try again.");
+      if (problem) toast.error(problem);
+      else toast.info("Undone");
+      router.refresh();
+    });
+  };
+
+  const changeShown = async (personId: string, show: boolean) => {
+    const person = everyone.byId.get(personId);
+    if (!person) return;
+    const before = people;
+    setPeople(people.map((p) => (p.id === personId ? { ...p, hidden: !show } : p)));
+    const error = await save(() => setLiaisonOrgShown(personId, show), "This choice could not be saved. Try again.");
+    if (error) {
+      setPeople(before);
+      toast.error(error);
+      router.refresh();
+      return;
+    }
+    const under = everyone.teamSize(personId);
+    const who = under ? `${person.name} and ${plural(under, "person", "people")} under them` : person.name;
+    undoToast(show ? `Shown again: ${who}` : `No longer shown: ${who}`, async () => {
+      const problem = await save(() => setLiaisonOrgShown(personId, !show), "This could not be undone. Try again.");
       if (problem) toast.error(problem);
       else toast.info("Undone");
       router.refresh();
@@ -210,18 +240,39 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
   };
 
   const panel = (
-    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={tree} viewer={viewer} meId={meId} readOnly={viewingAs} someProjects={data.someProjects} saving={saving} onClose={phone ? undefined : () => setPanelOpen(false)} onSelect={goTo} onChangeManager={changeManager} onSaveDescription={saveDescription} />
+    <OrgPersonPanel key={selected.id} person={selected} people={people} tree={hidden.has(selected.id) ? everyone : tree} everyone={everyone} hidden={hidden} viewer={viewer} meId={meId} readOnly={viewingAs} saving={saving} onSelect={goTo} onChangeManager={changeManager} onChangeShown={data.canChooseShown && !viewingAs ? changeShown : undefined} onSaveDescription={saveDescription} />
+  );
+  const theirWork = seesWork(selected) && (
+    <OrgPersonWork key={selected.id} person={selected} viewer={viewer} readOnly={viewingAs} someProjects={data.someProjects} />
   );
   const list = { tree: part, meId, selectedId: panelOpen ? selected.id : "", onSelect: select };
   const without = tree.tops.slice(1);
+  // Only the people chosen; whoever is under them is reached from there
+  const left = people.filter((p) => p.hidden && !(p.managerId && hidden.has(p.managerId)));
   const step = (by: number) => setZoom(Math.min(1.6, Math.max(0.1, Math.round((scale + by) * 10) / 10)));
   const zoomButton = "inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2 text-[13px] font-medium text-subtle hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
+
+  const scopeTabs = (
+    <AppTabs
+      variant="segmented"
+      className={s.tabs}
+      aria-label="People shown"
+      items={[{ id: "all", label: "Everyone" }, { id: "mine", label: "My team", disabled: myTeam.length < 2 }]}
+      value={scope}
+      onValueChange={(v) => {
+        setScope(v as Scope);
+        setZoom(null);
+        // My team opens at the viewer, and Everyone at the top
+        setPickedTop(v === "mine" ? viewer.id : tree.tops[0].id);
+      }}
+    />
+  );
 
   return (
     <div className={s.root}>
       <Header>
         <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
-          <OrgSearch people={people} tree={tree} meId={meId} onPick={goTo} />
+          <OrgSearch people={people} tree={everyone} hidden={hidden} meId={meId} onPick={goTo} />
           {data.viewAs && (
             <div className="w-full sm:w-72">
               <span aria-hidden className="mb-1 block text-[12.5px] text-muted">View as</span>
@@ -242,31 +293,19 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
       {viewingAs && (
         <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-accent-soft px-3.5 py-1.5 text-[13px] text-accent-soft-text">
           <Eye className="h-4 w-4 shrink-0" aria-hidden />
-          <span>This is what {tree.byId.get(viewer.id)?.name || "this person"} sees. Nothing can be changed in this view.</span>
+          <span>This is what {everyone.byId.get(viewer.id)?.name || data.viewAs?.find((p) => p.id === viewer.id)?.name || "this person"} sees. Nothing can be changed in this view.</span>
           <button type="button" className={cn(LINK, "ml-auto")} disabled={switching} onClick={() => viewAs(meId)}>Back to my view</button>
         </div>
       )}
 
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
-        <AppTabs
-          variant="segmented"
-          aria-label="People shown"
-          items={[{ id: "all", label: "Everyone" }, { id: "mine", label: "My team", disabled: myTeam.length < 2 }]}
-          value={scope}
-          onValueChange={(v) => {
-            setScope(v as Scope);
-            setZoom(null);
-            // My team opens at the viewer, and Everyone at the top
-            setPickedTop(v === "mine" ? viewer.id : tree.tops[0].id);
-          }}
-        />
         {!phone && <>
-          <AppTabs variant="segmented" aria-label="View" items={VIEWS} value={view} onValueChange={(v) => { setView(v as View); setZoom(null); }} />
+          <AppTabs variant="segmented" className={s.tabs} aria-label="View" items={VIEWS} value={view} onValueChange={(v) => { setView(v as View); setZoom(null); }} />
           {view !== "list" && (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 lg:ml-auto">
               <div className="flex items-center gap-2">
                 <span className="text-[13px] text-muted" aria-hidden>Cards show</span>
-                <AppTabs variant="segmented" aria-label="Cards show" items={MODES} value={mode} onValueChange={(m) => setMode(m as CardMode)} />
+                <AppTabs variant="segmented" className={s.tabs} aria-label="Cards show" items={MODES} value={mode} onValueChange={(m) => setMode(m as CardMode)} />
               </div>
               <div role="group" aria-label="Zoom" className="inline-flex items-center rounded-lg border border-border bg-sunken p-0.5">
                 <button type="button" aria-label="Zoom out" onClick={() => step(-0.1)} className={zoomButton}><Minus className="h-4 w-4" aria-hidden /></button>
@@ -280,8 +319,9 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
       </div>
 
       <div className="min-w-0">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {phone || view === "team" ? (
-            <nav aria-label="Path to this team" className="mb-2 flex flex-wrap items-center gap-x-1 text-[13.5px]">
+            <nav aria-label="Path to this team" className="flex flex-wrap items-center gap-x-1 text-[13.5px]">
               {chain.map((p, i) =>
                 i < chain.length - 1 ? (
                   <React.Fragment key={p.id}>
@@ -295,14 +335,16 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
               <span className="ml-2 text-[12.5px] text-muted">{plural(part.reports(top.id).length, "direct report")}, {part.teamSize(top.id)} in the whole team</span>
             </nav>
           ) : view === "whole" ? (
-            <div className="mb-2 flex flex-wrap items-center gap-x-3">
+            <div className="flex flex-wrap items-center gap-x-3">
               <button type="button" className={LINK} onClick={() => { setOpen(new Set(people.map((p) => p.id))); setZoom(null); }}>Open all teams</button>
               <button type="button" className={LINK} onClick={() => { setOpen(new Set()); setZoom(null); }}>Close all teams</button>
               <span className="text-[12.5px] text-muted">{plural(shown.length, "person", "people")}. Select a card to see their milestones, stages and activities.</span>
             </div>
           ) : (
-            <p className="mb-2 flex min-h-10 items-center text-[12.5px] text-muted">{plural(shown.length, "person", "people")}</p>
+            <p className="flex min-h-10 items-center text-[12.5px] text-muted">{plural(shown.length, "person", "people")}</p>
           )}
+          {scopeTabs}
+        </div>
 
           {phone ? (
             <OrgPhoneList {...list} topId={top.id} onOpenTeam={openTeam} />
@@ -313,11 +355,18 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
           )}
 
           {!phone && panelOpen && (
-            <section ref={details} aria-label={`About ${selected.name}`} className="mt-4 scroll-mb-4 rounded-[14px] border border-border bg-surface p-4 shadow-sm">{panel}</section>
+            <section ref={details} aria-label={`About ${selected.name}`} className="relative mt-4 grid scroll-mb-4 gap-x-8 gap-y-5 rounded-[14px] border border-border bg-surface p-4 shadow-sm lg:grid-cols-[300px_minmax(0,1fr)]">
+              <button type="button" aria-label="Close details" onClick={() => setPanelOpen(false)} className="absolute right-3 top-2 z-[1] inline-flex h-10 w-10 items-center justify-center rounded-md text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+              {panel}
+              {theirWork && <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">{theirWork}</div>}
+            </section>
           )}
 
           {scope === "all" && (without.length > 0 || viewer.isSuperAdmin) && (
-            <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-border bg-surface px-4 py-3">
+            // ui-audit-ignore-next-line the owner's design for this box (30 Dec 2026)
+            <section aria-labelledby="org-no-manager" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-dashed border-[var(--border-input)] bg-surface px-4 py-3">
               <h2 id="org-no-manager" className="text-[14px] font-semibold text-heading">No manager set</h2>
               {without.length ? (
                 <>
@@ -332,9 +381,19 @@ function OrgStructureView({ data }: { data: OrgStructure }) {
               )}
             </section>
           )}
+
+          {left.length > 0 && (
+            <section aria-labelledby="org-not-shown" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[14px] border border-border bg-surface px-4 py-3">
+              <h2 id="org-not-shown" className="text-[14px] font-semibold text-heading">Not shown in the structure</h2>
+              <div className="flex min-w-0 flex-wrap gap-1.5">
+                {left.map((p) => <PersonChip key={p.id} person={p} onSelect={goTo} note={everyone.teamSize(p.id) ? `and ${everyone.teamSize(p.id)} under them` : undefined} />)}
+              </div>
+              <p className="text-[12.5px] text-muted">Only the Super Admin sees this list.{data.canChooseShown && !viewingAs && " Select a person to show them again."}</p>
+            </section>
+          )}
       </div>
 
-      {phone && <BottomSheet open={panelOpen} onOpenChange={setPanelOpen} title="Details"><div className={s.root}>{panel}</div></BottomSheet>}
+      {phone && <BottomSheet open={panelOpen} onOpenChange={setPanelOpen} title="Details"><div className={cn(s.root, "space-y-4")}>{panel}{theirWork}</div></BottomSheet>}
     </div>
   );
 }

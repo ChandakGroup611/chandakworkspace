@@ -6,7 +6,7 @@ import type { OrgPerson } from "@/lib/liaison/org-rules";
 import { cn } from "@/lib/utils";
 import { PersonAvatar, YouTag, type Tree } from "./parts";
 
-export function OrgSearch({ people, tree, meId, onPick }: { people: OrgPerson[]; tree: Tree; meId: string; onPick: (id: string) => void }) {
+export function OrgSearch({ people, tree, hidden, meId, onPick }: { people: OrgPerson[]; tree: Tree; hidden: ReadonlySet<string>; meId: string; onPick: (id: string) => void }) {
   const listId = useId();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -92,7 +92,7 @@ export function OrgSearch({ people, tree, meId, onPick }: { people: OrgPerson[];
                 <PersonAvatar person={p} size={32} />
                 <span className="min-w-0">
                   <span className="block truncate text-[13.5px] font-medium text-heading">{p.name}{p.id === meId && <YouTag />}</span>
-                  <span className="block truncate text-[12px] text-muted">{[p.title, p.managerId ? `Reports to ${tree.byId.get(p.managerId)?.name || "—"}` : "No manager"].filter(Boolean).join(", ")}</span>
+                  <span className="block truncate text-[12px] text-muted">{[p.title, p.managerId ? `Reports to ${tree.byId.get(p.managerId)?.name || "—"}` : "No manager", hidden.has(p.id) && "Not shown"].filter(Boolean).join(", ")}</span>
                 </span>
               </button>
             ))}
