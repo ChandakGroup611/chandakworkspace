@@ -40,6 +40,9 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
   const [lookups, setLookups] = useState<Pick<HodLookups, "people" | "tasklists">>({ people: [], tasklists: [] });
   const [dueReason, setDueReason] = useState("");
   const [pending, start] = useTransition();
+  // New task asks only for the essentials; the rest sits behind More options (owner, 31 Dec 2026)
+  const [more, setMore] = useState(false);
+  const short = mode === "new" && !more;
   const set = <K extends keyof TaskFormValues>(k: K, val: TaskFormValues[K]) => setV((x) => ({ ...x, [k]: val }));
   // a slip: a set date moved to another date (setting a first date or clearing it needs no reason)
   const dueChanged = mode === "edit" && !!initial.due_date && !!v.due_date && v.due_date !== initial.due_date;
@@ -74,6 +77,7 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
+    const addMore = mode === "new" && (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "more";
     if (!v.project_id) return toast.error("Pick a project.");
     if (!v.title.trim()) return toast.error("Write the task title.");
     if (!v.owner_id) return toast.error("Pick an owner.");
@@ -100,7 +104,17 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         const r = await createHodTask({ ...input, status: v.status, place: place || null });
         if (!r.success) return showActionError(r.error);
         toast.success(`Task ${r.data.code} added`);
-        router.push(`/hod-meet/tasks/${r.data.id}`);
+        if (addMore) {
+          // Add more: keep the project, task list and main task, clear the rest for the next task
+          setV({ ...initial, project_id: v.project_id, tasklist_id: v.tasklist_id, parent_task_id: v.parent_task_id });
+          setTagText("");
+          document.getElementById("hod-task-title")?.focus();
+          return;
+        }
+        // Add: back to the list it was opened from
+        if (window.history.length > 1) router.back();
+        else router.push("/hod-meet/tasks");
+        router.refresh();
       } else {
         const patch = { ...input, status: REASON_STATUSES.includes(v.status) ? undefined : v.status, due_reason: dueChanged ? dueReason : null };
         const base = { ...initial, tasklist_id: initial.tasklist_id || null, start_date: initial.start_date || null, due_date: initial.due_date || null };
@@ -127,8 +141,9 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
   const peopleOptions = lookups.people;
   return (
     <form onSubmit={save} className="space-y-4">
-      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <h2 className="mb-3 text-[15px] font-semibold text-heading">Basic information</h2>
+      <div className={short ? "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5 space-y-4" : "space-y-4"}>
+      <section className={short ? "" : "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5"}>
+        {!short && <h2 className="mb-3 text-[15px] font-semibold text-heading">Basic information</h2>}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Project" required>
             <select value={v.project_id} disabled={mode === "edit" || !!v.parent_task_id} onChange={(e) => setV((x) => ({ ...x, project_id: e.target.value, tasklist_id: "", owner_id: "", helper_ids: [] }))} className={fieldClass}>
@@ -138,14 +153,14 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
               ))}
             </select>
           </Field>
-          <Field label="Task list">
+          {!short && <Field label="Task list">
             <select value={v.tasklist_id} onChange={(e) => set("tasklist_id", e.target.value)} className={fieldClass} disabled={!v.project_id}>
               <option value="">No task list</option>
               {lookups.tasklists.map((l) => (
                 <option key={l.id} value={l.id}>{l.name}</option>
               ))}
             </select>
-          </Field>
+          </Field>}
           {mode === "edit" ? (
             <Field label="Sub-task of" className="md:col-span-2" hint="Pick a main task to make this a sub-task, or None to make it a main task.">
               <select value={v.parent_task_id} onChange={(e) => set("parent_task_id", e.target.value)} className={fieldClass}>
@@ -162,19 +177,19 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
             )
           )}
           <Field label="Title" required className="md:col-span-2">
-            <input value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={300} className={fieldClass} />
+            <input id="hod-task-title" value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={300} className={fieldClass} autoFocus={mode === "new"} />
           </Field>
-          <Field label="Tags" className="md:col-span-2" hint="Separate with commas, e.g. RERA, MOEF. Up to 10.">
+          {!short && <Field label="Tags" className="md:col-span-2" hint="Separate with commas, e.g. RERA, MOEF. Up to 10.">
             <input value={tagText} onChange={(e) => setTagText(e.target.value)} maxLength={330} className={fieldClass} placeholder="Add tags" />
-          </Field>
+          </Field>}
           <Field label="Description" className="md:col-span-2">
             <textarea value={v.description} onChange={(e) => set("description", e.target.value)} rows={4} className="w-full rounded-md border border-border bg-surface px-3 py-2 text-[16px] sm:text-[13.5px] focus:outline-none focus:ring-2 focus:ring-primary/30" />
           </Field>
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <h2 className="mb-3 text-[15px] font-semibold text-heading">People</h2>
+      <section className={short ? "" : "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5"}>
+        {!short && <h2 className="mb-3 text-[15px] font-semibold text-heading">People</h2>}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Owner" required hint="The first owner. Shown first in lists.">
             <select value={v.owner_id} onChange={(e) => setV((x) => ({ ...x, owner_id: e.target.value, helper_ids: x.helper_ids.filter((h) => h !== e.target.value) }))} className={fieldClass} disabled={!v.project_id}>
@@ -185,7 +200,7 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
               {v.owner_id && !peopleOptions.some((p) => p.id === v.owner_id) && <option value={v.owner_id}>Current owner</option>}
             </select>
           </Field>
-          <Field label="Other owners" hint="Owners too, as in Zoho: same rights and the same reminders.">
+          {!short && <Field label="Other owners" hint="Owners too, as in Zoho: same rights and the same reminders.">
             <div className="max-h-44 overflow-y-auto rounded-md border border-border p-2">
               {peopleOptions.filter((p) => p.id !== v.owner_id).length === 0 ? (
                 <span className="text-[12.5px] text-muted">{v.project_id ? "No one else has access to this project." : "Pick a project first."}</span>
@@ -204,8 +219,8 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
                   ))
               )}
             </div>
-          </Field>
-          {teams.length > 0 && (
+          </Field>}
+          {!short && teams.length > 0 && (
             <Field label="Team" hint="The team this task belongs to. Shows in the team filter.">
               <select value={v.team_id || ""} onChange={(e) => set("team_id", e.target.value || null)} className={fieldClass}>
                 <option value="">No team</option>
@@ -217,12 +232,12 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <h2 className="mb-3 text-[15px] font-semibold text-heading">Schedule and status</h2>
+      <section className={short ? "" : "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5"}>
+        {!short && <h2 className="mb-3 text-[15px] font-semibold text-heading">Schedule and status</h2>}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-          <Field label="Start date">
+          {!short && <Field label="Start date">
             <input type="date" value={v.start_date} onChange={(e) => set("start_date", e.target.value)} className={fieldClass} />
-          </Field>
+          </Field>}
           {firstDue && (
             <Field label="Due date" hint="The first date. It stays as it was when the date is moved.">
               <input type="date" value={firstDue} readOnly disabled className={fieldClass} />
@@ -231,6 +246,8 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
           <Field label={dueLabel} hint={mode === "new" ? "Optional, as in Zoho." : undefined}>
             <input type="date" value={v.due_date} min={v.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} className={fieldClass} />
           </Field>
+          {!short && (
+            <>
           <Field label="Duration (calendar days)" hint="Start to due, both days counted. Changing it moves the due date. The task page shows working days.">
             <input
               type="number"
@@ -269,6 +286,8 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
           <label className="flex min-h-10 items-center gap-2 self-end text-[13.5px]">
             <input type="checkbox" checked={!!v.follow_up} onChange={(e) => set("follow_up", e.target.checked)} /> Follow-up required
           </label>
+            </>
+          )}
           {dueChanged && (
             <Field label="Reason for the new due date" required className="md:col-span-4">
               <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} className={fieldClass} placeholder="Why is the date changing?" />
@@ -277,10 +296,23 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         </div>
       </section>
 
+      </div>
+
+      {mode === "new" && (
+        <button type="button" onClick={() => setMore((x) => !x)} aria-expanded={more} className="inline-flex min-h-10 items-center text-[14px] font-semibold text-primary hover:underline">
+          {more ? "Fewer options" : "More options: task list, start date, priority, status, tags and more"}
+        </button>
+      )}
+
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={() => router.back()} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-4 text-[14px] font-medium hover:bg-surface-hover sm:h-9">Cancel</button>
+        {mode === "new" && (
+          <button type="submit" name="next" value="more" disabled={pending} className="inline-flex h-10 items-center rounded-md border border-primary bg-surface px-4 text-[14px] font-semibold text-primary hover:bg-surface-hover disabled:opacity-60 sm:h-9">
+            Add more
+          </button>
+        )}
         <button type="submit" disabled={pending} className="inline-flex h-10 items-center rounded-md bg-primary px-5 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60 sm:h-9">
-          {mode === "new" ? "Add task" : "Save"}
+          {mode === "new" ? "Add" : "Save"}
         </button>
       </div>
     </form>
