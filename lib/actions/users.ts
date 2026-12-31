@@ -1375,8 +1375,18 @@ export async function inviteUserAction(
   let inviteEmailError: string | null = null;
   try {
     const moduleLabels = moduleCodes.length > 0 ? moduleCodes.join(", ") : "Assigned modules";
-    const samlLoginUrl = `${siteUrl}/api/auth/saml/login`;
+    let useSamlInviteLink = false;
+    try {
+      const { loadSamlRuntimeConfig } = await import("@/lib/auth/saml-runtime");
+      const samlCfg = await loadSamlRuntimeConfig();
+      useSamlInviteLink = Boolean(
+        samlCfg.samlEnabled && samlCfg.configured && samlCfg.defaultAuthMethod === "SAML_ENTRA_ID"
+      );
+    } catch {
+      useSamlInviteLink = false;
+    }
     const loginPageUrl = `${siteUrl}/login`;
+    const samlLoginUrl = useSamlInviteLink ? `${siteUrl}/api/auth/saml/login` : loginPageUrl;
     const safeDisplayName = resolvedFullName.replace(/[<>&"]/g, "");
     const safeModuleLabels = moduleLabels.replace(/[<>&"]/g, "");
     const htmlBody = `
