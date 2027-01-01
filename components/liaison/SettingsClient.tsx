@@ -20,7 +20,6 @@ import {
   type LiaisonSettings,
   type WorkflowApproverType,
   type WorkflowTriggerType,
-  LIAISON_TASKS_ENABLED,
 } from "@/lib/liaison/constants";
 import { Card, Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
 
@@ -57,7 +56,7 @@ type SettingsSection = "approvals" | "workload" | "calendar" | "alerts" | "acces
 const TRIGGER_LABELS: Record<WorkflowTriggerType, string> = {
   DUE_DATE_EXTENSION: "Due date extension",
   DAILY_SIGNOFF: "Daily work sign-off",
-  TASK_COMPLETION: "Work completion",
+  ESCALATION: "Escalation",
 };
 
 const APPROVER_LABELS: Record<WorkflowApproverType, string> = {
@@ -630,7 +629,7 @@ export function SettingsClient({
                   value={wfForm.trigger_type}
                   onChange={(e) => setWfForm((p) => ({ ...p, trigger_type: e.target.value as WorkflowTriggerType }))}
                 >
-                  {(Object.keys(TRIGGER_LABELS) as WorkflowTriggerType[]).filter((t) => LIAISON_TASKS_ENABLED || t !== "TASK_COMPLETION" || wfForm.trigger_type === t).map((t) => (
+                  {(Object.keys(TRIGGER_LABELS) as WorkflowTriggerType[]).map((t) => (
                     <option key={t} value={t}>{TRIGGER_LABELS[t]}</option>
                   ))}
                 </select>

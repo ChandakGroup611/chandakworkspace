@@ -13,7 +13,7 @@ import { fmtDate, fmtDateTime } from "./bits";
 const TYPE_LABEL: Record<string, string> = {
   DUE_DATE_EXTENSION: "Due date extension",
   DAILY_SIGNOFF: "Daily work sign-off",
-  TASK_COMPLETION: "Work completion",
+  ESCALATION: "Escalation",
 };
 
 export function ApprovalsExportButton({

@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getSessionUser } from "@/lib/permissions/authorize";
 import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { canLiaison } from "@/lib/permissions/modules/liaison";
-import { getApprovalLevels } from "@/lib/liaison/approval-chain";
+import { getEscalationApprovers } from "@/lib/liaison/approval-chain";
 import { isClosedCaseStatus } from "@/lib/liaison/constants";
 import { isClosedStageStatus } from "@/lib/liaison/schedule-batch";
 import { liaisonProjectIds } from "@/lib/liaison/project-scope";
@@ -228,7 +228,7 @@ export async function getEscalationForm(lineId: string): Promise<Result<Escalati
   q = line.stage_id ? q.eq("stage_id", line.stage_id) : q.is("stage_id", null);
   const [found, levels, contactRes] = await Promise.all([
     q,
-    getApprovalLevels(ctx.userId, line.project_id, "ESCALATION"),
+    getEscalationApprovers(ctx.userId, line.project_id),
     line.stage_id
       ? Promise.resolve({ data: [] })
       : supabaseAdmin.from("liaison_authority_contacts").select("id, name, designation, authority:liaison_authorities(name)").eq("is_deleted", false).order("name"),
@@ -275,7 +275,7 @@ export async function raiseEscalation(input: { line_id: string; level: Escalatio
     contactId = String(data.id);
   }
 
-  const levels = await getApprovalLevels(ctx.userId, line.project_id, "ESCALATION");
+  const levels = await getEscalationApprovers(ctx.userId, line.project_id);
   const to = input.level === "L1" ? levels.l1.id : levels.l2.id;
   if (!to) return fail(`No ${input.level} manager can open this project's approvals. Ask your administrator to set your managers in Users.`);
 

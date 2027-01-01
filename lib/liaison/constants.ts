@@ -278,7 +278,7 @@ export function stageHealth(st: { status: string; planned_end: string | null }, 
 
 export type MasterColorKey = "slate" | "sky" | "amber" | "indigo" | "rose" | "emerald";
 export type StatusCategory = "Open" | "In progress" | "Waiting" | "On hold" | "Done" | "Dropped";
-export type WorkflowTriggerType = "DUE_DATE_EXTENSION" | "TASK_COMPLETION" | "DAILY_SIGNOFF";
+export type WorkflowTriggerType = "DUE_DATE_EXTENSION" | "DAILY_SIGNOFF" | "ESCALATION";
 export type WorkflowApproverType = "LIAISON_MANAGER" | "PROJECT_HEAD" | "LIAISON_MANAGEMENT" | "SPECIFIC_USER";
 export type SlaHealthLabel = "On time" | "Extended" | "Breached";
 

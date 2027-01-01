@@ -656,7 +656,7 @@ export async function saveLiaisonWorkflow(
 
   const name = String(input.name || "").trim();
   if (!name) return fail("Add a workflow name.");
-  if (!["DUE_DATE_EXTENSION", "TASK_COMPLETION", "DAILY_SIGNOFF"].includes(input.trigger_type)) {
+  if (!["DUE_DATE_EXTENSION", "DAILY_SIGNOFF", "ESCALATION"].includes(input.trigger_type)) {
     return fail("Choose a workflow trigger.");
   }
   if (!input.steps?.length) return fail("Add at least one approval step.");
@@ -2017,8 +2017,7 @@ export async function decideWorkflowApprovalRequest(
   const permOk =
     isAdmin ||
     (reqType === "DUE_DATE_EXTENSION" && (hasPerm(ctx, "LIAISON_EXTENSION_APPROVE"))) ||
-    (reqType === "DAILY_SIGNOFF" && (hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE"))) ||
-    (reqType === "TASK_COMPLETION" && (hasPerm(ctx, "LIAISON_TASK_APPROVE")));
+    (reqType === "DAILY_SIGNOFF" && (hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE")));
   if (!permOk) return fail("Your role cannot approve this request.");
   if (!isAdmin && reqRow.requester_id === ctx.userId) return fail("You cannot approve your own request.");
   if (!isAdmin && String(reqRow.current_approver_id || "") !== ctx.userId) {
@@ -2512,11 +2511,6 @@ export async function decideWorkflowApprovalRequest(
     if (logIds.length) {
       await supabaseAdmin.from("liaison_daily_work_logs").update({ approval_status: "Approved", updated_at: nowIso }).in("id", logIds);
     }
-  } else if (reqType === "TASK_COMPLETION" && reqRow.task_id) {
-    await supabaseAdmin
-      .from("liaison_tasks")
-      .update({ approval_status: "Approved", updated_by: ctx.userId, updated_at: nowIso })
-      .eq("id", reqRow.task_id);
   }
 
   const appHref =

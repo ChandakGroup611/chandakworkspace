@@ -6,11 +6,10 @@ import type { WorkflowApproverType, WorkflowTriggerType } from "@/lib/liaison/co
 import { getRequesterManagerChain } from "@/lib/liaison/milestone-versions";
 
 /** Any one of these ticks lets a person approve this kind of request. */
-export const APPROVE_TICKS: Record<WorkflowTriggerType | "MILESTONE" | "ESCALATION", LiaisonPermission[]> = {
+export const APPROVE_TICKS: Record<WorkflowTriggerType | "MILESTONE", LiaisonPermission[]> = {
   MILESTONE: ["LIAISON_APPROVE", "LIAISON_STAGE_APPROVE"],
   DUE_DATE_EXTENSION: ["LIAISON_EXTENSION_APPROVE"],
   DAILY_SIGNOFF: ["LIAISON_DAILY_TRACKER_APPROVE"],
-  TASK_COMPLETION: ["LIAISON_TASK_APPROVE"],
   // Answering a call for help approves nothing, so the Approvals page is enough.
   ESCALATION: ["LIAISON_APPROVALS_VIEW"],
 };
@@ -54,6 +53,63 @@ export interface ApprovalStep {
   approver_type: WorkflowApproverType;
   specific_user_id: string | null;
   step_label: string;
+}
+
+/**
+ * Resolves L1 and L2 approvers for an escalation using the active ESCALATION workflow configured in
+ * Settings -> Approval workflows (project-specific first, else global default). Falls back cleanly to
+ * the default manager chain if no custom workflow is active or a step has no usable approver.
+ */
+export async function getEscalationApprovers(
+  requesterId: string,
+  projectId: string | null
+): Promise<ApprovalLevels & { canApprove: ReadonlySet<string> }> {
+  const base = await getApprovalLevels(requesterId, projectId, "ESCALATION");
+  const { data: candidates, error: wfErr } = await supabaseAdmin
+    .from("liaison_approval_workflows")
+    .select("id, project_id")
+    .eq("trigger_type", "ESCALATION")
+    .eq("is_deleted", false)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+
+  if (wfErr) return base;
+  const exact = projectId ? (candidates || []).find((w) => w.project_id === projectId) : null;
+  const fallback = (candidates || []).find((w) => !w.project_id);
+  const wf = exact || fallback || null;
+  if (!wf) return base;
+
+  const { data: stepRows, error: stepErr } = await supabaseAdmin
+    .from("liaison_approval_workflow_steps")
+    .select("seq, approver_type, specific_user_id")
+    .eq("workflow_id", wf.id)
+    .order("seq", { ascending: true });
+  if (stepErr || !stepRows?.length) return base;
+
+  let headId: string | null = null;
+  if (projectId && stepRows.some((s) => s.approver_type === "PROJECT_HEAD")) {
+    const { data } = await supabaseAdmin.from("liaison_projects").select("project_head_id").eq("id", projectId).maybeSingle();
+    headId = data?.project_head_id ? String(data.project_head_id) : null;
+  }
+
+  const usable = (id: string | null) => (id && id !== requesterId && base.canApprove.has(id) ? id : null);
+  const resolveStep = (step: { approver_type: string; specific_user_id: string | null } | undefined, defaultSlot: ApprovalLevels["l1"]): ApprovalLevels["l1"] => {
+    if (!step) return defaultSlot;
+    if (step.approver_type === "SPECIFIC_USER") {
+      const uid = usable(step.specific_user_id ? String(step.specific_user_id) : null);
+      return uid ? { id: uid, standIn: false } : defaultSlot;
+    }
+    if (step.approver_type === "PROJECT_HEAD") {
+      const uid = usable(headId);
+      return uid ? { id: uid, standIn: false } : defaultSlot;
+    }
+    if (step.approver_type === "LIAISON_MANAGEMENT") return base.l2;
+    return base.l1;
+  };
+
+  const l1 = resolveStep(stepRows[0], base.l1);
+  const l2 = resolveStep(stepRows[1], base.l2);
+  return { l1, l2, canApprove: base.canApprove };
 }
 
 /** Names the approver of each step. Steps that land on the same person become one. */
