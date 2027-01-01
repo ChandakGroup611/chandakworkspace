@@ -60,7 +60,7 @@ interface Props {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const COL_W: Record<"month" | "week" | "day", number> = { month: 52, week: 32, day: 22 };
+const COL_W: Record<"month" | "week" | "day", number> = { month: 52, week: 38, day: 24 };
 
 function toUtc(iso: string): Date {
   return new Date(`${iso.slice(0, 10)}T00:00:00Z`);
@@ -287,7 +287,7 @@ export function EmailGanttGrid({
                         {m.title}
                       </button>
                       {hasStages && (
-                        <div className="mt-stage-meta">{`${m.stages.length} ${m.stages.length === 1 ? "stage" : "stages"}${doneCount ? `, ${doneCount} done` : ""}${pct > 0 ? ` · ${pct}%` : ""}`}</div>
+                        <div className="mt-stage-meta">{`${m.stages.length} ${m.stages.length === 1 ? "stage" : "stages"}${doneCount ? `, ${doneCount} done${!showClosed ? " (hidden)" : ""}` : ""}${pct > 0 ? ` · ${pct}%` : ""}`}</div>
                       )}
                     </div>
                   </div>
