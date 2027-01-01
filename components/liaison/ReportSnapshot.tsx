@@ -238,6 +238,7 @@ function MultiFilter({
   onChange: (next: string[]) => void;
   renderIcon?: boolean;
 }) {
+  const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const isOpen = openId === id;
 
@@ -264,6 +265,11 @@ function MultiFilter({
         ? options.find((o) => o.value === selected[0])?.label || selected[0]
         : `${selected.length} ${nounPlural}`;
 
+  const filteredOpts = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t ? options.filter((o) => o.label.toLowerCase().includes(t) || o.value.toLowerCase().includes(t)) : options;
+  }, [options, q]);
+
   const toggleVal = (val: string) => {
     if (selected.includes(val)) onChange(selected.filter((x) => x !== val));
     else onChange([...selected, val]);
@@ -276,34 +282,49 @@ function MultiFilter({
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         className={`mt-ms-btn ${selected.length > 0 ? "is-active" : ""}`}
-        onClick={() => onToggleOpen(isOpen ? null : id)}
+        onClick={() => { setQ(""); onToggleOpen(isOpen ? null : id); }}
       >
         <span className="mt-ms-val">{btnText}</span>
         <ChevronDown size={15} aria-hidden="true" />
       </button>
       {isOpen && (
         <div className="mt-ms-panel" role="listbox" aria-multiselectable="true">
+          <div className="mt-ms-search-wrap">
+            <input
+              type="search"
+              className="mt-ms-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={`Search ${nounPlural}…`}
+              aria-label={`Search ${nounPlural}`}
+              autoFocus
+            />
+          </div>
           <div className="mt-ms-list">
-            {options.map((opt) => {
-              const checked = selected.includes(opt.value);
-              return (
-                <label key={opt.value} className="mt-ms-opt">
-                  <input type="checkbox" checked={checked} onChange={() => toggleVal(opt.value)} />
-                  {renderIcon && opt.iconKey && (
-                    <span style={{ color: opt.color || `var(--s-${opt.iconKey})`, display: "inline-flex" }}>
-                      <StatusIcon k={opt.iconKey} />
-                    </span>
-                  )}
-                  <span>{opt.label}</span>
-                </label>
-              );
-            })}
+            {filteredOpts.length === 0 ? (
+              <div className="mt-ms-empty">No matching {nounPlural}</div>
+            ) : (
+              filteredOpts.map((opt) => {
+                const checked = selected.includes(opt.value);
+                return (
+                  <label key={opt.value} className="mt-ms-opt">
+                    <input type="checkbox" checked={checked} onChange={() => toggleVal(opt.value)} />
+                    {renderIcon && opt.iconKey && (
+                      <span style={{ color: opt.color || `var(--s-${opt.iconKey})`, display: "inline-flex" }}>
+                        <StatusIcon k={opt.iconKey} />
+                      </span>
+                    )}
+                    <span>{opt.label}</span>
+                  </label>
+                );
+              })
+            )}
           </div>
           <div className="mt-ms-foot">
             <button
               type="button"
               className="mt-ms-action"
-              onClick={() => onChange(options.map((o) => o.value))}
+              onClick={() => onChange(Array.from(new Set([...selected, ...filteredOpts.map((o) => o.value)])))}
             >
               Select all
             </button>
@@ -936,8 +957,6 @@ export function LiaisonReportSnapshot({
           <span className="mt-logo" role="img" aria-label="Chandak Group" />
           <div className="mt-head-meta">
             <span className="mt-meta-pill">As of <strong>{fmtDate(snapshot.as_of)}</strong></span>
-            <span className="mt-meta-pill">No sign-in required</span>
-            <span className="mt-meta-pill">Link expires {fmtDate(snapshot.expires_at.slice(0, 10))}</span>
             <div className="mt-theme-seg" role="group" aria-label="Theme">
               <button
                 type="button"
@@ -972,7 +991,6 @@ export function LiaisonReportSnapshot({
         {/* 2. Title + 3 Summary Cards */}
         <section className="mt-hero" aria-label="Overview">
           <div>
-            <p className="mt-eyebrow">Chandak Workspace, Liaison Tracker</p>
             <h1 className="mt-title">Project Milestone Tracker</h1>
             <div className="mt-underline" aria-hidden="true" />
           </div>
