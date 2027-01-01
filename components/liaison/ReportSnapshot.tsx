@@ -373,11 +373,12 @@ export function LiaisonReportSnapshot({
   const [tab, setTab] = useState<Tab>(
     initialView === "period" ? "period" : initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
-  // Project Timeline starts on Auto Month (current month calendar); upcoming milestones are surfaced via a direct "View all" link.
+  // Default to All dates so every open milestone, stage, and project lists immediately;
+  // only closed milestones, stages, and projects are hidden unless "Show closed" is checked.
   const thisMonth: Period = { kind: "month", day: snapshot?.as_of || "2026-01-01" };
   const allDates: Period = { ...thisMonth, kind: "all" };
-  const [period, setPeriod] = useState<Period>(thisMonth);
-  const [reportPeriod, setReportPeriod] = useState<Period>(thisMonth);
+  const [period, setPeriod] = useState<Period>(allDates);
+  const [reportPeriod, setReportPeriod] = useState<Period>(allDates);
   /** The week or month of the weekly and monthly report; the email says which one it was sent for. */
   const [workPeriod, setWorkPeriod] = useState<{ kind: ReportKind; day: string }>(snapshot?.period || { kind: "week", day: thisMonth.day });
 
@@ -725,8 +726,8 @@ export function LiaisonReportSnapshot({
     setCmpTo("now");
     setCmpChangedOnly(false);
     setSearch("");
-    setPeriod(thisMonth);
-    setReportPeriod(thisMonth);
+    setPeriod(allDates);
+    setReportPeriod(allDates);
     setSelMilestones([]);
     setSelOwners([]);
     setSelStatuses([]);
