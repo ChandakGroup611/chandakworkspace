@@ -1280,6 +1280,7 @@ export function LiaisonReportSnapshot({
               <span className="mt-lg-item"><span className="mt-sw-bar" /> Milestone</span>
               <span className="mt-lg-item"><span className="mt-sw-stage" /> Stage</span>
               {comparison && <span className="mt-lg-item"><span className="mt-sw-was" /> {versionName(cmpFrom)}</span>}
+              <span className="mt-lg-item"><span className="mt-sw-target" /> Target date</span>
               <span className="mt-lg-item"><span className="mt-sw-late" /> Past planned end</span>
               <span className="mt-lg-item"><span className="mt-sw-now" /> {fmtDate(snapshot.as_of)}</span>
             </div>

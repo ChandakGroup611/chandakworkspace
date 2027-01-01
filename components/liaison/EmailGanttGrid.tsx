@@ -382,6 +382,14 @@ export function EmailGanttGrid({
                   >
                     {row.pct > 0 && <div className="mtg-bar-fill" style={{ width: `${row.pct}%` }} />}
                   </div>
+                  {toUtc(end) && (
+                    <div
+                      className={`mtg-target ${disp.lateDays > 0 && !disp.finished ? "is-late" : ""}`}
+                      style={{ left: `${x2}px` }}
+                      title={`Target date: ${fmtDate(end)}`}
+                      aria-hidden="true"
+                    />
+                  )}
                   {showToday && <div className="mtg-now" style={{ left: `${todayLeft}px` }} aria-hidden="true" />}
                 </div>
               </div>
