@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
-type GanttScale = "auto" | "month" | "week" | "day";
+export type GanttScale = "auto" | "month" | "week" | "day";
 
 export interface EmailGanttStatus {
   label: string;
@@ -52,6 +52,7 @@ interface Props {
   asOf: string;
   showClosed: boolean;
   calendar?: EmailGanttCalendar;
+  scale: GanttScale;
   initialScale?: "month" | "week" | "all";
   isExpanded: (m: EmailGanttMilestone) => boolean;
   onToggleExpand: (id: string) => void;
@@ -106,6 +107,7 @@ export function EmailGanttGrid({
   asOf,
   showClosed,
   calendar,
+  scale: picked,
   isExpanded,
   onToggleExpand,
   onOpenMilestone,
@@ -119,8 +121,6 @@ export function EmailGanttGrid({
   renderStatusExtra,
   renderCompareBar,
 }: Props) {
-  const [picked, setPicked] = useState<GanttScale>("auto");
-
   const activeScale: "month" | "week" | "day" = useMemo(() => {
     if (picked !== "auto") return picked;
     if (bounds.span <= 45) return "day";
@@ -250,25 +250,9 @@ export function EmailGanttGrid({
 
   return (
     <div className="mtg-wrap mt-desktop-only">
-      <div className="mtg-toolbar">
-        <span className="mtg-bar-lbl">Gantt scale:</span>
-        <div className="mtg-scale" role="group" aria-label="Gantt scale">
-          {(["auto", "month", "week", "day"] as GanttScale[]).map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={picked === s}
-              className={picked === s ? "is-active" : ""}
-              onClick={() => setPicked(s)}
-            >
-              {s === "auto" ? "Auto" : s === "month" ? "Month" : s === "week" ? "Week" : "Day"}
-            </button>
-          ))}
-        </div>
-        {activeScale === "day" && bounds.span > 180 && (
-          <span className="mtg-hint">Showing first 180 days — switch to Week or Month for full span.</span>
-        )}
-      </div>
+      {activeScale === "day" && bounds.span > 180 && (
+        <div className="mtg-hint-bar">Showing first 180 days in Day view — switch to Week or Month for full span.</div>
+      )}
 
       {/* Single unified horizontal scroll container: guarantees ZERO vertical row drift */}
       <div className="mtg-scroll">

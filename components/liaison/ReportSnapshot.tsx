@@ -12,7 +12,7 @@ import { periodReportDoc } from "@/lib/liaison/export/period-doc";
 import { DocView } from "./export/DocView";
 import { ExportMenu } from "./export/ExportMenu";
 import { mailActivityDoc, mailTimelineDoc } from "./export/mail-docs";
-import { EmailGanttGrid } from "./EmailGanttGrid";
+import { EmailGanttGrid, type GanttScale } from "./EmailGanttGrid";
 import "./report-snapshot.css";
 
 type Tab = "timeline" | "report" | "period";
@@ -378,6 +378,7 @@ export function LiaisonReportSnapshot({
   const thisMonth: Period = { kind: "month", day: snapshot?.as_of || "2026-01-01" };
   const allDates: Period = { ...thisMonth, kind: "all" };
   const [period, setPeriod] = useState<Period>(thisMonth);
+  const [ganttScale, setGanttScale] = useState<GanttScale>("month");
   const [reportPeriod, setReportPeriod] = useState<Period>(thisMonth);
   /** The week or month of the weekly and monthly report; the email says which one it was sent for. */
   const [workPeriod, setWorkPeriod] = useState<{ kind: ReportKind; day: string }>(snapshot?.period || { kind: "week", day: thisMonth.day });
@@ -728,6 +729,7 @@ export function LiaisonReportSnapshot({
     setCmpChangedOnly(false);
     setSearch("");
     setPeriod(thisMonth);
+    setGanttScale("month");
     setReportPeriod(thisMonth);
     setSelMilestones([]);
     setSelOwners([]);
@@ -848,7 +850,7 @@ export function LiaisonReportSnapshot({
 
   const countText =
     tab === "timeline"
-      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "week" ? "week-wise (all open)" : period.kind === "month" ? "month-wise (all open)" : "by dates (all open)"}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
+      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${ganttScale === "day" ? "day-wise" : ganttScale === "week" ? "week-wise" : ganttScale === "auto" ? "auto scale" : "month-wise"} (all open)${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
       : `Showing ${filteredActivities.length} of ${projectActivities.length} activity records in ${project}${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`;
 
   // A search that matches a stage opens its milestone, so the match can be seen.
@@ -1099,15 +1101,21 @@ export function LiaisonReportSnapshot({
           {tab === "report" ? (
             <PeriodControl period={reportPeriod} asOf={snapshot.as_of} allLabel={snapshot.activities_since ? "90 days" : "All dates"} onChange={setReportPeriod} />
           ) : (
-            <PeriodControl
-              period={period}
-              asOf={snapshot.as_of}
-              allLabel="All dates"
-              onChange={(p) => {
-                setSelCard(null);
-                setPeriod(p);
-              }}
-            />
+            <div className="mt-period">
+              <div className="mt-seg" role="group" aria-label="Timeline scale">
+                {(["month", "week", "day", "auto"] as GanttScale[]).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={ganttScale === s}
+                    className={`mt-seg-btn ${ganttScale === s ? "is-active" : ""}`}
+                    onClick={() => setGanttScale(s)}
+                  >
+                    {s === "month" ? "Month" : s === "week" ? "Week" : s === "day" ? "Day" : "Auto"}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           <div className="mt-search-wrap">
             <Search size={15} className="mt-search-ico" aria-hidden="true" />
@@ -1374,6 +1382,7 @@ export function LiaisonReportSnapshot({
                 asOf={snapshot.as_of}
                 showClosed={showClosed}
                 calendar={snapshot.calendar}
+                scale={ganttScale}
                 initialScale={period.kind}
                 isExpanded={stagesOpen}
                 onToggleExpand={toggleExpand}
@@ -1432,7 +1441,7 @@ export function LiaisonReportSnapshot({
                   const x2 = pxFor(cmp.from.end);
                   return (
                     <div
-                      className="mt-bar-was"
+                      className="mtg-was"
                       style={{ left: `${x1}px`, width: `${Math.max(6, x2 - x1)}px` }}
                       title={`${versionName(cmpFrom)}: ${fmtDate(cmp.from.start)} – ${fmtDate(cmp.from.end)}`}
                     />
