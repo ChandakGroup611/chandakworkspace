@@ -109,14 +109,54 @@ export function finishedNote(status: string, completedOn: string | null | undefi
 }
 
 /** Dates over a timeline, 0 to 100: days for a month or week, else months, at most about five. */
-export function monthTicks(minIso: string, maxIso: string): { label: string; pct: number }[] {
+function isoWeekNo(d: Date): number {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil((((t.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+}
+
+export function monthTicks(minIso: string, maxIso: string, mode: PeriodKind = "month"): { label: string; pct: number }[] {
   const start = new Date(`${minIso.slice(0, 10)}T00:00:00Z`);
   const end = new Date(`${maxIso.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return [];
   const totalMs = end.getTime() - start.getTime();
   const span = Math.round(totalMs / 86400000) + 1;
+
+  if (mode === "week") {
+    // Full span labeled week-wise (e.g. W45 · W02 · W12 · W22), evenly spaced to prevent overlap
+    const all: { label: string; pct: number }[] = [];
+    const cur = new Date(start.getTime());
+    while (cur <= end) {
+      const pct = Math.max(0, Math.min(100, ((cur.getTime() - start.getTime()) / totalMs) * 100));
+      all.push({ label: `W${String(isoWeekNo(cur)).padStart(2, "0")} '${String(cur.getUTCFullYear()).slice(2)}`, pct });
+      cur.setUTCDate(cur.getUTCDate() + 7);
+    }
+    const step = Math.max(1, Math.ceil(all.length / 4));
+    const picked: { label: string; pct: number }[] = [];
+    for (let i = 0; i < all.length; i += step) {
+      const t = all[i];
+      if (picked.length && t.pct - picked[picked.length - 1].pct < 24) continue;
+      picked.push(t);
+    }
+    return picked;
+  }
+
+  if (mode === "all") {
+    // Full span labeled by exact dates (e.g. 01 Nov 26 · 01 Mar 27 · 01 Jul 27 · 01 Nov 27)
+    const count = 4;
+    const picked: { label: string; pct: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const pct = Math.round((i / (count - 1)) * 100);
+      const d = new Date(start.getTime() + (totalMs * i) / (count - 1)).toISOString();
+      picked.push({ label: `${d.slice(8, 10)} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(2, 4)}`, pct });
+    }
+    return picked;
+  }
+
   if (span <= 45) {
-    // One month or week: name days, not months.
+    // Short span in Month mode: name days cleanly
     const every = span <= 8 ? 2 : 10;
     return Array.from({ length: Math.ceil(span / every) }, (_, i) => {
       const d = new Date(start.getTime() + i * every * 86400000).toISOString();

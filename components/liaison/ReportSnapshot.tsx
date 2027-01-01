@@ -635,11 +635,8 @@ export function LiaisonReportSnapshot({
   );
 
   const bounds = useMemo(() => {
-    // Week focuses the timeline axis to the chosen week; Month shows the full milestone span month-wise (never cut off at one month).
-    if (period.kind === "week") {
-      const days = periodRange(period);
-      if (days) return { min: days.from, max: days.to, span: diffDays(days.from, days.to) + 1 };
-    }
+    // All three scale modes (Month, Week, All dates) span every open milestone & stage;
+    // the toggle controls only how the timeline axis ticks are labeled (month-wise, week-wise, or exact dates).
     const fallback = snapshot?.as_of || "2026-12-01";
     let min = fallback;
     let max = fallback;
@@ -653,9 +650,9 @@ export function LiaisonReportSnapshot({
     }
     const span = Math.max(14, diffDays(min, max) + 1);
     return { min, max, span };
-  }, [projectTimelines, snapshot, cmpFrom, period]);
+  }, [projectTimelines, snapshot, cmpFrom]);
 
-  const months = useMemo(() => monthTicks(bounds.min, bounds.max), [bounds]);
+  const months = useMemo(() => monthTicks(bounds.min, bounds.max, period.kind), [bounds, period.kind]);
   const todayShown = Boolean(snapshot && snapshot.as_of >= bounds.min && snapshot.as_of <= bounds.max);
   /** A bar cut to the days on the calendar, or null when none of it falls there. */
   const barBox = (start: string, end: string, minWidth: number) => {
@@ -850,7 +847,7 @@ export function LiaisonReportSnapshot({
 
   const countText =
     tab === "timeline"
-      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "week" ? periodLabel(period) : period.kind === "month" ? "month-wise (all open)" : "all dates"}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
+      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "week" ? "week-wise (all open)" : period.kind === "month" ? "month-wise (all open)" : "by dates (all open)"}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
       : `Showing ${filteredActivities.length} of ${projectActivities.length} activity records in ${project}${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`;
 
   // A search that matches a stage opens its milestone, so the match can be seen.
