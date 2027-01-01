@@ -635,8 +635,11 @@ export function LiaisonReportSnapshot({
   );
 
   const bounds = useMemo(() => {
-    const days = periodRange(period);
-    if (days) return { min: days.from, max: days.to, span: diffDays(days.from, days.to) + 1 };
+    // Week focuses the timeline axis to the chosen week; Month shows the full milestone span month-wise (never cut off at one month).
+    if (period.kind === "week") {
+      const days = periodRange(period);
+      if (days) return { min: days.from, max: days.to, span: diffDays(days.from, days.to) + 1 };
+    }
     const fallback = snapshot?.as_of || "2026-12-01";
     let min = fallback;
     let max = fallback;
@@ -847,7 +850,7 @@ export function LiaisonReportSnapshot({
 
   const countText =
     tab === "timeline"
-      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "all" ? "all dates" : periodLabel(period)}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
+      ? `Showing ${filteredTimelines.length} of ${allInProject.length} ${allInProject.length === 1 ? "milestone" : "milestones"} in ${project}, ${period.kind === "week" ? periodLabel(period) : period.kind === "month" ? "month-wise (all open)" : "all dates"}${closedHidden > 0 ? `. ${closedHidden} closed ${closedHidden === 1 ? "milestone is" : "milestones are"} hidden` : ""}`
       : `Showing ${filteredActivities.length} of ${projectActivities.length} activity records in ${project}${snapshot.activities_since ? `. This report holds activities from ${fmtDate(snapshot.activities_since)}${snapshot.activities_cut ? ", and older ones were left out because there were too many" : ""}` : ""}`;
 
   // A search that matches a stage opens its milestone, so the match can be seen.
