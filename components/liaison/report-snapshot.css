@@ -803,7 +803,7 @@
 }
 
 .mt-table.is-timeline {
-  min-width: 980px;
+  min-width: 1120px;
   table-layout: fixed;
 }
 
@@ -820,16 +820,17 @@
   letter-spacing: 0;
   text-transform: none;
   text-align: left;
-  padding: 13px 12px;
+  padding: 13px 14px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 
 .mt-table tbody td {
-  padding: 13px 12px;
+  padding: 13px 14px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
   color: var(--ink);
+  overflow-wrap: break-word;
 }
 
 .mt-table tbody tr:last-child td {

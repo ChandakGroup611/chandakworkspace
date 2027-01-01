@@ -130,6 +130,13 @@ export function monthTicks(minIso: string, maxIso: string): { label: string; pct
     all.push({ label: `${MONTHS[cur.getUTCMonth()]} ${String(cur.getUTCFullYear()).slice(2)}`, pct });
     cur.setUTCMonth(cur.getUTCMonth() + 1);
   }
-  const step = Math.max(1, Math.ceil(all.length / 5));
-  return all.filter((_, i) => i % step === 0);
+  const step = Math.max(1, Math.ceil(all.length / 4));
+  const picked: { label: string; pct: number }[] = [];
+  for (let i = 0; i < all.length; i += step) {
+    const t = all[i];
+    // Prevent adjacent axis labels from colliding inside narrow timeline columns
+    if (picked.length && t.pct - picked[picked.length - 1].pct < 24) continue;
+    picked.push(t);
+  }
+  return picked;
 }

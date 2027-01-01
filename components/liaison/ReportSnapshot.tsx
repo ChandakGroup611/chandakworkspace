@@ -1378,12 +1378,12 @@ export function LiaisonReportSnapshot({
               <table className="mt-table is-timeline">
                 <thead>
                   <tr>
-                    <th style={{ width: "29%" }}>Milestone / Stage</th>
+                    <th style={{ width: "26%" }}>Milestone / Stage</th>
                     <th style={{ width: "8%" }}>Project</th>
-                    <th style={{ width: "11%" }}>Owner</th>
-                    <th style={{ width: "18%" }}>Planned dates</th>
+                    <th style={{ width: "10%" }}>Owner</th>
+                    <th style={{ width: "20%" }}>Planned dates</th>
                     <th style={{ width: "12%" }}>Status</th>
-                    <th ref={tlHeadRef} style={{ width: "22%" }}>
+                    <th ref={tlHeadRef} style={{ width: "24%" }}>
                       <div className="mt-cal-head">
                         {months.map((m) => (
                           <span
@@ -1430,9 +1430,9 @@ export function LiaisonReportSnapshot({
                                   >
                                     {isExpanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
                                   </button>
-                                ) : (
-                                  <span style={{ width: 28, flexShrink: 0 }} aria-hidden="true" />
-                                )}
+                                ) : filteredTimelines.some((m) => m.stages.length > 0) ? (
+                                  <span style={{ width: 22, flexShrink: 0 }} aria-hidden="true" />
+                                ) : null}
                                 <div style={{ minWidth: 0 }}>
                                   <button
                                     type="button"
