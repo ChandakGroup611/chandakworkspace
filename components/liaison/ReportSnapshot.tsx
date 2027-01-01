@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Flag, Info, Moon, Search, Sun } from "lucide-react";
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
-import { escalatedLabel, escalationLink, type EscalationLevel } from "@/lib/liaison/escalation-rules";
+import { escalatedLabel, type EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
 import { daysAdded, extensionOf, finishedNote, monthTicks, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
 import { buildPeriodReport, finishedStatuses, type ReportKind } from "@/lib/liaison/period-report";
@@ -121,17 +121,18 @@ function ExtendedNote({ line }: { line: { original_end?: string | null; extended
 }
 
 /**
- * Opens the app's Escalate form for this line, or shows who was asked when the report was sent.
- * Escalating needs a sign-in, because this page does not know who is reading it.
+ * Read-only escalation indicator for lines that were already escalated when the report was generated.
+ * The Escalate action button is intentionally omitted from the mail dashboard.
  */
-function EscalateLink({ id, name, levels, stagesEscalated = 0, finished, enabled }: { id: string; name: string; levels?: EscalationLevel[]; stagesEscalated?: number; finished: boolean; enabled?: boolean }) {
+function EscalateLink({ levels, stagesEscalated = 0, enabled }: { id: string; name: string; levels?: EscalationLevel[]; stagesEscalated?: number; finished: boolean; enabled?: boolean }) {
   const asked = levels?.length ? escalatedLabel(levels) : "";
+  if (!enabled || (!asked && stagesEscalated <= 0)) return null;
   return (
     <>
-      {enabled && (asked || !finished) && (
-        <a className={`mt-esc ${asked ? "is-open" : ""}`} href={escalationLink(id)} target="_blank" rel="noopener noreferrer" aria-label={`${asked || "Escalate"}: ${name}, opens the app`}>
-          <Flag size={13} aria-hidden="true" /> {asked || "Escalate"}
-        </a>
+      {asked && (
+        <span className="mt-esc is-open" style={{ cursor: "default" }}>
+          <Flag size={13} aria-hidden="true" /> {asked}
+        </span>
       )}
       {stagesEscalated > 0 && <div className="mt-esc-note">{stagesEscalated} {stagesEscalated === 1 ? "stage" : "stages"} escalated</div>}
     </>
