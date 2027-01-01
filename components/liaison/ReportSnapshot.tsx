@@ -12,6 +12,7 @@ import { periodReportDoc } from "@/lib/liaison/export/period-doc";
 import { DocView } from "./export/DocView";
 import { ExportMenu } from "./export/ExportMenu";
 import { mailActivityDoc, mailTimelineDoc } from "./export/mail-docs";
+import { EmailGanttGrid } from "./EmailGanttGrid";
 import "./report-snapshot.css";
 
 type Tab = "timeline" | "report" | "period";
@@ -1367,207 +1368,22 @@ export function LiaisonReportSnapshot({
                   })
                 )}
               </div>
-              <div className="mt-table-scroll mt-desktop-only">
-              {nowLinePos && (
-                <div
-                  className="mt-now-overlay"
-                  style={{ left: nowLinePos.left, top: nowLinePos.top }}
-                  aria-hidden="true"
-                />
-              )}
-              <table className="mt-table is-timeline">
-                <thead>
-                  <tr>
-                    <th style={{ width: "26%" }}>Milestone / Stage</th>
-                    <th style={{ width: "8%" }}>Project</th>
-                    <th style={{ width: "10%" }}>Owner</th>
-                    <th style={{ width: "20%" }}>Planned dates</th>
-                    <th style={{ width: "12%" }}>Status</th>
-                    <th ref={tlHeadRef} style={{ width: "24%" }}>
-                      <div className="mt-cal-head">
-                        {months.map((m) => (
-                          <span
-                            key={m.label}
-                            className={`mt-cal-tick ${m.pct < 8 ? "is-first" : m.pct > 85 ? "is-last" : ""}`}
-                            style={{ left: `${m.pct}%` }}
-                          >
-                            {m.label}
-                          </span>
-                        ))}
-                      </div>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTimelines.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="mt-empty">
-                        <p style={{ margin: "0 0 12px" }}>{emptyTimeline}</p>
-                        <button type="button" className="mt-btn-outline" onClick={resetFilters}>
-                          Reset filters
-                        </button>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredTimelines.map((t) => {
-                      const hasStages = t.stages.length > 0;
-                      const isExpanded = stagesOpen(t);
-                      const cmp = comparison?.get(t.id);
-                      const bar = barBox(t.start, t.end, 0.8);
-                      const stages = t.stages.filter((st) => showClosed || !st.disp.finished);
-                      return (
-                        <React.Fragment key={t.id}>
-                          <tr>
-                            <td>
-                              <div className="mt-ms-cell">
-                                {hasStages ? (
-                                  <button
-                                    type="button"
-                                    className="mt-caret"
-                                    aria-expanded={isExpanded}
-                                    aria-label={`${isExpanded ? "Collapse" : "Expand"} stages for ${t.case_no}`}
-                                    onClick={() => toggleExpand(t.id)}
-                                  >
-                                    {isExpanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
-                                  </button>
-                                ) : filteredTimelines.some((m) => m.stages.length > 0) ? (
-                                  <span style={{ width: 22, flexShrink: 0 }} aria-hidden="true" />
-                                ) : null}
-                                <div style={{ minWidth: 0 }}>
-                                  <button
-                                    type="button"
-                                    className={`mt-row-link mt-name ${t.disp.finished ? "is-done" : ""}`}
-                                    onClick={() => drillToActivity({ milestone: t.case_no })}
-                                  >
-                                    {t.title}
-                                  </button>
-                                  {t.disp.finished && <div className="mt-stage-meta">{finishedNote(t.disp.label, t.completedOn)}</div>}
-                                  {hasStages && (
-                                    <button
-                                      type="button"
-                                      className="mt-stage-meta mt-stage-toggle"
-                                      aria-expanded={isExpanded}
-                                      onClick={() => toggleExpand(t.id)}
-                                    >
-                                      {stageSummaryText(t.stages)}{isExpanded && stages.length < t.stages.length ? " (hidden)" : ""}
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <button
-                                type="button"
-                                className="mt-row-link"
-                                style={{ fontWeight: 500 }}
-                                onClick={() => drillToActivity({})}
-                              >
-                                {t.project_name}
-                              </button>
-                            </td>
-                            <td>
-                              {t.owner_name ? (
-                                <button
-                                  type="button"
-                                  className="mt-row-link"
-                                  onClick={() => drillToActivity({ owner: t.owner_name || "" })}
-                                >
-                                  {t.owner_name}
-                                </button>
-                              ) : (
-                                <span style={{ color: "var(--soft)" }}>—</span>
-                              )}
-                            </td>
-                            <td className="mt-date-nowrap">
-                              {fmtDate(t.start)} – {fmtDate(t.end)}
-                              <ExtendedNote line={{ ...t, end: t.target_date }} />
-                              {cmp && <PlanCompare fromName={versionName(cmpFrom)} toName={versionName(cmpTo)} from={cmp.from} to={cmp.to} showTo={cmpTo !== "now"} stagesChanged={cmp.changed} />}
-                            </td>
-                            <td>
-                              <div className="mt-status-cell">
-                                <StatusPill d={t.disp} />
-                                {t.disp.lateDays > 0 && (
-                                  <div className="mt-late-note">{lateText(t.disp.lateDays)}</div>
-                                )}
-                                <EscalateLink id={t.id} name={t.title} levels={t.escalated} stagesEscalated={t.stages.filter((x) => x.escalated?.length).length} finished={t.disp.finished} enabled={snapshot?.can_escalate} />
-                              </div>
-                            </td>
-                            <td className="mt-tl-cell">
-                              <div className="mt-track-box">
-                                {cmp?.from?.start && cmp.from.end && <WasBar plan={cmp.from} bounds={bounds} name={versionName(cmpFrom)} />}
-                                <div className="mt-track">
-                                  {bar && <div className={`mt-bar ${t.disp.lateDays > 0 ? "is-late" : ""}`} style={bar} title={`${t.title}: ${fmtDate(t.start)} – ${fmtDate(t.end)}`} />}
-                                </div>
-                                {todayShown && <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />}
-                              </div>
-                            </td>
-                          </tr>
-                          {hasStages && isExpanded && stages.map((st) => {
-                            const sBar = barBox(st.sStart, st.sEnd, 0.8);
-                            return (
-                              <tr key={st.id} className="mt-row-stage">
-                                <td style={{ paddingLeft: 48 }}>
-                                  <button
-                                    type="button"
-                                    className={`mt-row-link ${st.disp.finished ? "is-done" : ""}`}
-                                    style={{ fontWeight: 500, fontSize: 13 }}
-                                    onClick={() => drillToActivity({ milestone: t.case_no, stageQuery: st.name })}
-                                  >
-                                    {st.name}
-                                  </button>
-                                  {st.disp.finished && <div className="mt-stage-meta">{finishedNote(st.disp.label, st.actual_end)}</div>}
-                                  {st.responsible_party && <div className="mt-stage-meta">Responsible: {st.responsible_party}</div>}
-                                </td>
-                                <td style={{ color: "var(--soft)" }}>
-                                  <button
-                                    type="button"
-                                    className="mt-row-link"
-                                    onClick={() => drillToActivity({})}
-                                  >
-                                    {t.project_name}
-                                  </button>
-                                </td>
-                                <td>
-                                  <StageOwner stage={st} milestoneOwner={t.owner_name} onOpen={(owner) => drillToActivity({ owner })} />
-                                </td>
-                                <td className="mt-date-nowrap" style={{ color: "var(--soft)" }}>
-                                  {fmtDate(st.sStart)} – {fmtDate(st.sEnd)}
-                                  <ExtendedNote line={{ ...st, end: st.planned_end }} />
-                                  {cmp && cmp.from && cmp.to && (
-                                    <PlanCompare
-                                      fromName={versionName(cmpFrom)}
-                                      toName={versionName(cmpTo)}
-                                      from={cmp.stages.get(st.id)?.from || null}
-                                      to={cmp.stages.get(st.id)?.to || null}
-                                      showTo={cmpTo !== "now"}
-                                    />
-                                  )}
-                                </td>
-                                <td>
-                                  <StatusPill d={st.disp} />
-                                  {st.disp.lateDays > 0 && (
-                                    <div className="mt-late-note">{lateText(st.disp.lateDays)}</div>
-                                  )}
-                                  <EscalateLink id={st.id} name={st.name} levels={st.escalated} finished={t.disp.finished || st.disp.finished} enabled={snapshot?.can_escalate} />
-                                </td>
-                                <td className="mt-tl-cell">
-                                  <div className="mt-track-box" style={{ height: 34 }}>
-                                    <div className="mt-track is-stage">
-                                      {sBar && <div className="mt-bar is-stage" style={sBar} title={`${st.name}: ${fmtDate(st.sStart)} – ${fmtDate(st.sEnd)}`} />}
-                                    </div>
-                                    {todayShown && <div className="mt-now-line" style={{ left: `${todayPct}%` }} aria-hidden="true" />}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </React.Fragment>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+              <EmailGanttGrid
+                milestones={filteredTimelines}
+                bounds={bounds}
+                asOf={snapshot.as_of}
+                showClosed={showClosed}
+                calendar={snapshot.calendar}
+                initialScale={period.kind}
+                isExpanded={stagesOpen}
+                onToggleExpand={toggleExpand}
+                onOpenMilestone={(caseNo) => drillToActivity({ milestone: caseNo })}
+                onOpenOwner={(owner) => drillToActivity({ owner })}
+                onResetFilters={resetFilters}
+                emptyText={emptyTimeline}
+                fmtDate={fmtDate}
+                renderStatusPill={(d) => <StatusPill d={d} />}
+              />
             </>
           ) : (
             <>
