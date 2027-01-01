@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Flag, Info, Moon, Se
 import type { ReportSnapshot, SnapshotDailyActivity } from "@/lib/liaison/report-schedules";
 import { escalatedLabel, escalationLink, type EscalationLevel } from "@/lib/liaison/escalation-rules";
 import { MASTER_COLOR_HEX, type MasterColorKey } from "@/lib/liaison/constants";
-import { daysAdded, extensionOf, finishedNote, inPeriod, monthTicks, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
+import { daysAdded, extensionOf, finishedNote, monthTicks, periodLabel, periodRange, shiftPeriod, timelineProjects, type Period, type PeriodKind } from "@/lib/liaison/timeline-view";
 import { buildPeriodReport, finishedStatuses, type ReportKind } from "@/lib/liaison/period-report";
 import { MAIL_THEME, type ExportCard, type ExportDoc } from "@/lib/liaison/export/doc";
 import { periodReportDoc } from "@/lib/liaison/export/period-doc";
@@ -576,7 +576,8 @@ export function LiaisonReportSnapshot({
     const q = search.trim().toLowerCase();
     const cardIds = selCard ? new Set(summary[selCard].map((t) => t.id)) : null;
     return projectTimelines.filter((t) => {
-      if (!inPeriod({ start: t.start, end: t.end, closed: t.disp.finished, completedOn: t.completedOn }, period, snapshot.as_of)) return false;
+      // All non-closed milestones, stages, and projects stay listed regardless of Month/Week timeline zoom.
+      // Month / Week / All dates controls the timeline chart window, while Show closed toggles closed items.
       if (cardIds && !cardIds.has(t.id)) return false;
       if (comparison && cmpChangedOnly && !comparison.get(t.id)?.changed) return false;
       if (selMilestones.length > 0 && !selMilestones.includes(t.case_no)) return false;
@@ -1246,19 +1247,6 @@ export function LiaisonReportSnapshot({
         <div ref={listRef} className="mt-count-legend">
           <span>
             {countText}
-            {tab === "timeline" && period.kind !== "all" && upcoming.length > 0 && (
-              <>
-                {" · "}
-                <button
-                  type="button"
-                  className="mt-code-link"
-                  style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontWeight: 600, color: "var(--gold)", cursor: "pointer" }}
-                  onClick={() => setPeriod(allDates)}
-                >
-                  {`${upcoming.length} more upcoming — View all`}
-                </button>
-              </>
-            )}
           </span>
           {tab === "timeline" && (
             <div className="mt-legend">
