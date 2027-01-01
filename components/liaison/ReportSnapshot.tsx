@@ -1414,7 +1414,7 @@ export function LiaisonReportSnapshot({
                 onResetFilters={resetFilters}
                 emptyText={emptyTimeline}
                 fmtDate={fmtDate}
-                renderStatusPill={(d) => <StatusPill d={d} />}
+                renderStatusPill={(d) => <StatusPill d={d as RowStatus} />}
                 renderFinishedNote={(label, completedOn) => <div className="mt-stage-meta">{finishedNote(label, completedOn)}</div>}
                 renderDateExtra={(m, s) => {
                   const full = filteredTimelines.find((x) => x.id === m.id);
