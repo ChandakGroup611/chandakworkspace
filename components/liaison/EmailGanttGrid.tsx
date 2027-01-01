@@ -15,8 +15,9 @@ export interface EmailGanttStatus {
 
 export interface EmailGanttStage {
   id: string;
-  title: string;
-  owner_name: string | null;
+  name?: string;
+  title?: string;
+  owner_name?: string | null;
   sStart: string;
   sEnd: string;
   disp: EmailGanttStatus;
@@ -168,10 +169,20 @@ export function EmailGanttGrid({
       }
     }
 
-    const endD = activeScale === "day" ? new Date(start.getTime() + Math.max(0, cList.length - 1) * 86400000) : maxD;
+    // Use the actual aligned grid start & end so Today and bars match column boundaries to the exact pixel
+    const gStart = activeScale === "month"
+      ? new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1))
+      : activeScale === "week"
+        ? new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() - ((start.getUTCDay() || 7) - 1)))
+        : start;
+    const endD = activeScale === "month"
+      ? new Date(Date.UTC(maxD.getUTCFullYear(), maxD.getUTCMonth() + 1, 0))
+      : activeScale === "week"
+        ? new Date(gStart.getTime() + cList.length * 7 * 86400000 - 86400000)
+        : new Date(gStart.getTime() + Math.max(0, cList.length - 1) * 86400000);
     const width = cList.length * colW;
-    const tDays = Math.max(1, diffDays(start, endD) + 1);
-    return { cols: cList, groups: gList, minDate: start, endDate: endD, totalW: width, totalDays: tDays };
+    const tDays = Math.max(1, diffDays(gStart, endD) + 1);
+    return { cols: cList, groups: gList, minDate: gStart, endDate: endD, totalW: width, totalDays: tDays };
   }, [bounds.min, bounds.max, activeScale, colW, offDays, holidays, holidayNames]);
 
   const pxFor = (iso: string) => {
@@ -218,7 +229,7 @@ export function EmailGanttGrid({
 
   return (
     <div className="mtg-wrap mt-desktop-only">
-      <div className="mtg-bar">
+      <div className="mtg-toolbar">
         <span className="mtg-bar-lbl">Gantt scale:</span>
         <div className="mtg-scale" role="group" aria-label="Gantt scale">
           {(["auto", "month", "week", "day"] as GanttScale[]).map((s) => (
@@ -295,10 +306,11 @@ export function EmailGanttGrid({
               );
             }
             const { m, s } = row;
+            const stageLabel = s.name || s.title || "Stage";
             return (
               <div key={`l-s-${m.id}-${s.id}`} className="mtg-l-row is-stage">
                 <div className="mtg-title-cell">
-                  <span className={`mt-name ${s.disp.finished ? "is-done" : ""}`}>{s.title}</span>
+                  <span className={`mt-name ${s.disp.finished ? "is-done" : ""}`}>{stageLabel}</span>
                 </div>
                 <div style={{ color: "var(--soft)" }}>{m.project_name}</div>
                 <div>{s.owner_name || m.owner_name || "—"}</div>
@@ -348,7 +360,7 @@ export function EmailGanttGrid({
                   <div
                     className={`mtg-bar ${barTone}`}
                     style={{ left: `${x1}px`, width: `${bw}px` }}
-                    title={`${isStage ? row.s.title : row.m.title} · ${fmtDate(start)} – ${fmtDate(end)} · ${disp.label}${row.pct > 0 ? ` (${row.pct}%)` : ""}`}
+                    title={`${isStage ? (row.s.name || row.s.title || "Stage") : row.m.title} · ${fmtDate(start)} – ${fmtDate(end)} · ${disp.label}${row.pct > 0 ? ` (${row.pct}%)` : ""}`}
                   >
                     {row.pct > 0 && <div className="mtg-bar-fill" style={{ width: `${row.pct}%` }} />}
                   </div>
