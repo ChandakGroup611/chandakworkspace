@@ -1383,6 +1383,61 @@ export function LiaisonReportSnapshot({
                 emptyText={emptyTimeline}
                 fmtDate={fmtDate}
                 renderStatusPill={(d) => <StatusPill d={d} />}
+                renderFinishedNote={(label, completedOn) => <div className="mt-stage-meta">{finishedNote(label, completedOn)}</div>}
+                renderDateExtra={(m, s) => {
+                  const full = filteredTimelines.find((x) => x.id === m.id);
+                  if (!full) return null;
+                  const cmp = comparison?.get(full.id);
+                  if (s) {
+                    const stFull = full.stages.find((x) => x.id === s.id);
+                    return (
+                      <>
+                        {stFull && <ExtendedNote line={{ start: stFull.planned_start, end: stFull.planned_end, original_end: stFull.original_end, extended_days: stFull.extended_days }} />}
+                        {cmp && cmp.from && cmp.to && stFull && (
+                          <PlanCompare fromName={versionName(cmpFrom)} toName={versionName(cmpTo)} from={cmp.stages.get(stFull.id)?.from || null} to={cmp.stages.get(stFull.id)?.to || null} showTo={cmpTo !== "now"} />
+                        )}
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      <ExtendedNote line={{ ...full, end: full.target_date }} />
+                      {cmp && <PlanCompare fromName={versionName(cmpFrom)} toName={versionName(cmpTo)} from={cmp.from} to={cmp.to} showTo={cmpTo !== "now"} stagesChanged={cmp.changed} />}
+                    </>
+                  );
+                }}
+                renderStatusExtra={(m, s) => {
+                  const full = filteredTimelines.find((x) => x.id === m.id);
+                  if (!full) return null;
+                  if (s) {
+                    const stFull = full.stages.find((x) => x.id === s.id);
+                    return (
+                      <>
+                        {s.disp.lateDays > 0 && <div className="mt-late-note">{lateText(s.disp.lateDays)}</div>}
+                        {stFull && <EscalateLink id={stFull.id} name={stFull.name} levels={stFull.escalated} finished={full.disp.finished || stFull.disp.finished} enabled={snapshot?.can_escalate} />}
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      {full.disp.lateDays > 0 && <div className="mt-late-note">{lateText(full.disp.lateDays)}</div>}
+                      <EscalateLink id={full.id} name={full.title} levels={full.escalated} stagesEscalated={full.stages.filter((x) => x.escalated?.length).length} finished={full.disp.finished} enabled={snapshot?.can_escalate} />
+                    </>
+                  );
+                }}
+                renderCompareBar={(m, pxFor) => {
+                  const cmp = comparison?.get(m.id);
+                  if (!cmp?.from?.start || !cmp.from.end) return null;
+                  const x1 = pxFor(cmp.from.start);
+                  const x2 = pxFor(cmp.from.end);
+                  return (
+                    <div
+                      className="mt-bar-was"
+                      style={{ left: `${x1}px`, width: `${Math.max(6, x2 - x1)}px` }}
+                      title={`${versionName(cmpFrom)}: ${fmtDate(cmp.from.start)} – ${fmtDate(cmp.from.end)}`}
+                    />
+                  );
+                }}
               />
             </>
           ) : (

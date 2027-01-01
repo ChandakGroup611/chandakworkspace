@@ -20,7 +20,9 @@ export interface EmailGanttStage {
   owner_name?: string | null;
   sStart: string;
   sEnd: string;
+  actual_end?: string | null;
   disp: EmailGanttStatus;
+  escalated?: unknown[];
 }
 
 export interface EmailGanttMilestone {
@@ -31,9 +33,11 @@ export interface EmailGanttMilestone {
   owner_name: string | null;
   start: string;
   end: string;
+  target_date?: string | null;
   disp: EmailGanttStatus;
   stages: EmailGanttStage[];
   completedOn: string | null;
+  escalated?: unknown[];
 }
 
 export interface EmailGanttCalendar {
@@ -57,17 +61,31 @@ interface Props {
   emptyText: string;
   fmtDate: (d: string | null | undefined) => string;
   renderStatusPill: (d: EmailGanttStatus) => React.ReactNode;
+  renderFinishedNote?: (label: string, completedOn: string | null) => React.ReactNode;
+  renderDateExtra?: (m: EmailGanttMilestone, s?: EmailGanttStage) => React.ReactNode;
+  renderStatusExtra?: (m: EmailGanttMilestone, s?: EmailGanttStage) => React.ReactNode;
+  renderCompareBar?: (m: EmailGanttMilestone, pxFor: (iso: string) => number) => React.ReactNode;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const COL_W: Record<"month" | "week" | "day", number> = { month: 52, week: 38, day: 24 };
+const ISO_RE = /^\d{4}-\d{2}-\d{2}/;
 
-function toUtc(iso: string): Date {
-  return new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+function toUtc(iso: string | null | undefined): Date | null {
+  if (!iso || !ISO_RE.test(iso)) return null;
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 function diffDays(a: Date, b: Date): number {
   return Math.round((b.getTime() - a.getTime()) / 86400000);
+}
+
+function safeDaysLabel(start: string | null | undefined, end: string | null | undefined): string {
+  const a = toUtc(start);
+  const b = toUtc(end);
+  if (!a || !b || b < a) return "—";
+  return `${diffDays(a, b) + 1}d`;
 }
 
 function isoStr(d: Date): string {
@@ -96,6 +114,10 @@ export function EmailGanttGrid({
   emptyText,
   fmtDate,
   renderStatusPill,
+  renderFinishedNote,
+  renderDateExtra,
+  renderStatusExtra,
+  renderCompareBar,
 }: Props) {
   const [picked, setPicked] = useState<GanttScale>("auto");
 
@@ -112,8 +134,8 @@ export function EmailGanttGrid({
   const holidayNames = calendar?.names ?? {};
 
   const { cols, groups, minDate, endDate, totalW, totalDays } = useMemo(() => {
-    const start = toUtc(bounds.min);
-    const maxD = toUtc(bounds.max);
+    const start = toUtc(bounds.min) || new Date("2026-12-01T00:00:00Z");
+    const maxD = toUtc(bounds.max) || start;
     const cList: { key: string; label: string; group: string; isOff: boolean; holiday?: string }[] = [];
     const cur = new Date(start.getTime());
 
@@ -132,7 +154,6 @@ export function EmailGanttGrid({
         cList.push({ key: "m0", label: MONTHS[start.getUTCMonth()], group: String(start.getUTCFullYear()), isOff: false });
       }
     } else if (activeScale === "week") {
-      // Align Monday
       const dow = cur.getUTCDay() || 7;
       cur.setUTCDate(cur.getUTCDate() - (dow - 1));
       while (cur <= maxD) {
@@ -148,13 +169,12 @@ export function EmailGanttGrid({
       let guard = 0;
       while (cur <= maxD && guard++ < 180) {
         const s = isoStr(cur);
-        const hName = holidayNames[s];
         cList.push({
           key: s,
           label: String(cur.getUTCDate()).padStart(2, "0"),
           group: `${MONTHS[cur.getUTCMonth()]} ${cur.getUTCFullYear()}`,
           isOff: offDays.has(cur.getUTCDay()) || holidays.has(s),
-          holiday: hName,
+          holiday: holidayNames[s],
         });
         cur.setUTCDate(cur.getUTCDate() + 1);
       }
@@ -169,7 +189,7 @@ export function EmailGanttGrid({
       }
     }
 
-    // Use the actual aligned grid start & end so Today and bars match column boundaries to the exact pixel
+    // Align grid start & end with actual rendered columns so Today and bars match column borders exactly
     const gStart = activeScale === "month"
       ? new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1))
       : activeScale === "week"
@@ -187,11 +207,12 @@ export function EmailGanttGrid({
 
   const pxFor = (iso: string) => {
     const d = toUtc(iso);
+    if (!d) return 0;
     return Math.max(0, Math.min(totalW, (diffDays(minDate, d) / totalDays) * totalW));
   };
 
   const todayD = toUtc(asOf);
-  const showToday = todayD >= minDate && todayD <= endDate;
+  const showToday = Boolean(todayD && todayD >= minDate && todayD <= endDate);
   const todayLeft = showToday ? pxFor(asOf) : 0;
 
   const flatRows = useMemo(() => {
@@ -202,14 +223,14 @@ export function EmailGanttGrid({
     for (const m of milestones) {
       const hasStages = m.stages.length > 0;
       const doneStages = m.stages.filter((s) => s.disp.finished).length;
-      const pct = m.disp.finished ? 100 : hasStages ? Math.round((doneStages / m.stages.length) * 100) : m.disp.label.toLowerCase().includes("progress") ? 45 : 0;
+      // Strict data-backed progress only (never invent fake percentages for stage-less items)
+      const pct = m.disp.finished ? 100 : hasStages ? Math.round((doneStages / m.stages.length) * 100) : 0;
       const visibleStages = m.stages.filter((s) => showClosed || !s.disp.finished);
       const expanded = hasStages && isExpanded(m);
       out.push({ kind: "milestone", m, pct, visibleStages, hasStages, expanded });
       if (expanded) {
         for (const s of visibleStages) {
-          const spct = s.disp.finished ? 100 : s.disp.label.toLowerCase().includes("progress") ? 50 : 0;
-          out.push({ kind: "stage", m, s, pct: spct });
+          out.push({ kind: "stage", m, s, pct: s.disp.finished ? 100 : 0 });
         }
       }
     }
@@ -249,23 +270,62 @@ export function EmailGanttGrid({
         )}
       </div>
 
-      <div className="mtg-split">
-        {/* Sticky left info pane */}
-        <div className="mtg-left">
-          <div className="mtg-l-head">
-            <span>Milestone / Stage</span>
-            <span>Project</span>
-            <span>Owner</span>
-            <span>Planned dates</span>
-            <span className="mtg-days-h">Days</span>
-            <span>Status</span>
+      {/* Single unified horizontal scroll container: guarantees ZERO vertical row drift */}
+      <div className="mtg-scroll">
+        <div className="mtg-canvas" style={{ width: `${746 + totalW}px` }}>
+          {/* Unified sticky header row */}
+          <div className="mtg-row mtg-head-row">
+            <div className="mtg-sticky mtg-l-cells mtg-l-head-cells">
+              <span>Milestone / Stage</span>
+              <span>Project</span>
+              <span>Owner</span>
+              <span>Planned dates</span>
+              <span className="mtg-days-h">Days</span>
+              <span>Status</span>
+            </div>
+            <div className="mtg-r-head" style={{ width: `${totalW}px` }}>
+              <div className="mtg-g-top">
+                {groups.map((g, i) => (
+                  <div key={`${g.label}-${i}`} className="mtg-grp" style={{ width: `${g.count * colW}px` }}>
+                    {g.label}
+                  </div>
+                ))}
+              </div>
+              <div className="mtg-g-sub">
+                {cols.map((c) => (
+                  <div
+                    key={c.key}
+                    className={`mtg-col ${c.isOff ? "is-off" : ""}`}
+                    style={{ width: `${colW}px` }}
+                    title={c.holiday || (c.isOff ? "Day off" : undefined)}
+                  >
+                    {c.label}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
+
+          {/* Unified body rows (left sticky info + right Gantt track always share exact height) */}
           {flatRows.map((row) => {
-            if (row.kind === "milestone") {
-              const { m, hasStages, expanded, pct } = row;
-              const doneCount = m.stages.filter((s) => s.disp.finished).length;
-              return (
-                <div key={`l-m-${m.id}`} className="mtg-l-row">
+            const isStage = row.kind === "stage";
+            const m = row.m;
+            const s = isStage ? row.s : undefined;
+            const start = s ? s.sStart : m.start;
+            const end = s ? s.sEnd : m.end;
+            const disp = s ? s.disp : m.disp;
+            const label = s ? (s.name || s.title || "Stage") : m.title;
+            const hasStages = !isStage && row.hasStages;
+            const expanded = !isStage && row.expanded;
+            const doneCount = hasStages ? m.stages.filter((x) => x.disp.finished).length : 0;
+            const x1 = pxFor(start);
+            const x2 = pxFor(end);
+            const bw = Math.max(8, x2 - x1);
+            const barTone = disp.finished ? "is-done" : disp.lateDays > 0 ? "is-late" : disp.label.toLowerCase().includes("progress") ? "is-prog" : isStage ? "is-stage" : "";
+
+            return (
+              <div key={isStage ? `row-s-${m.id}-${s?.id}` : `row-m-${m.id}`} className={`mtg-row mtg-body-row ${isStage ? "is-stage" : ""}`}>
+                <div className="mtg-sticky mtg-l-cells">
                   <div className="mtg-title-cell">
                     {hasStages ? (
                       <button
@@ -279,21 +339,35 @@ export function EmailGanttGrid({
                       </button>
                     ) : null}
                     <div style={{ minWidth: 0 }}>
-                      <button
-                        type="button"
-                        className={`mt-row-link mt-name ${m.disp.finished ? "is-done" : ""}`}
-                        onClick={() => onOpenMilestone(m.case_no)}
-                      >
-                        {m.title}
-                      </button>
+                      {isStage ? (
+                        <span className={`mt-name ${disp.finished ? "is-done" : ""}`}>{label}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`mt-row-link mt-name ${disp.finished ? "is-done" : ""}`}
+                          onClick={() => onOpenMilestone(m.case_no)}
+                        >
+                          {label}
+                        </button>
+                      )}
+                      {disp.finished && renderFinishedNote?.(disp.label, isStage ? s?.actual_end || null : m.completedOn)}
                       {hasStages && (
-                        <div className="mt-stage-meta">{`${m.stages.length} ${m.stages.length === 1 ? "stage" : "stages"}${doneCount ? `, ${doneCount} done${!showClosed ? " (hidden)" : ""}` : ""}${pct > 0 ? ` · ${pct}%` : ""}`}</div>
+                        <button
+                          type="button"
+                          className="mt-stage-meta mt-stage-toggle"
+                          aria-expanded={expanded}
+                          onClick={() => onToggleExpand(m.id)}
+                        >
+                          {`${m.stages.length} ${m.stages.length === 1 ? "stage" : "stages"}${doneCount ? `, ${doneCount} done${!showClosed ? " (hidden)" : ""}` : ""}${row.pct > 0 ? ` · ${row.pct}%` : ""}`}
+                        </button>
                       )}
                     </div>
                   </div>
-                  <div>{m.project_name}</div>
+                  <div style={{ color: isStage ? "var(--soft)" : "inherit" }}>{m.project_name}</div>
                   <div>
-                    {m.owner_name ? (
+                    {isStage ? (
+                      s?.owner_name || m.owner_name || "—"
+                    ) : m.owner_name ? (
                       <button type="button" className="mt-row-link" onClick={() => onOpenOwner(m.owner_name || "")}>
                         {m.owner_name}
                       </button>
@@ -301,77 +375,34 @@ export function EmailGanttGrid({
                       "—"
                     )}
                   </div>
-                  <div className="mtg-dates">{`${fmtDate(m.start)} – ${fmtDate(m.end)}`}</div>
-                  <div className="mtg-days">{`${Math.max(1, diffDays(toUtc(m.start), toUtc(m.end)) + 1)}d`}</div>
-                  <div>{renderStatusPill(m.disp)}</div>
+                  <div className="mtg-dates">
+                    <div>{`${fmtDate(start)} – ${fmtDate(end)}`}</div>
+                    {renderDateExtra?.(m, s)}
+                  </div>
+                  <div className="mtg-days">{safeDaysLabel(start, end)}</div>
+                  <div className="mt-status-cell">
+                    {renderStatusPill(disp)}
+                    {renderStatusExtra?.(m, s)}
+                  </div>
                 </div>
-              );
-            }
-            const { m, s } = row;
-            const stageLabel = s.name || s.title || "Stage";
-            return (
-              <div key={`l-s-${m.id}-${s.id}`} className="mtg-l-row is-stage">
-                <div className="mtg-title-cell">
-                  <span className={`mt-name ${s.disp.finished ? "is-done" : ""}`}>{stageLabel}</span>
-                </div>
-                <div style={{ color: "var(--soft)" }}>{m.project_name}</div>
-                <div>{s.owner_name || m.owner_name || "—"}</div>
-                <div className="mtg-dates">{`${fmtDate(s.sStart)} – ${fmtDate(s.sEnd)}`}</div>
-                <div className="mtg-days">{`${Math.max(1, diffDays(toUtc(s.sStart), toUtc(s.sEnd)) + 1)}d`}</div>
-                <div>{renderStatusPill(s.disp)}</div>
-              </div>
-            );
-          })}
-        </div>
 
-        {/* Scrollable right Gantt grid */}
-        <div className="mtg-right">
-          <div className="mtg-grid-inner" style={{ width: `${totalW}px` }}>
-            <div className="mtg-g-top">
-              {groups.map((g, i) => (
-                <div key={`${g.label}-${i}`} className="mtg-grp" style={{ width: `${g.count * colW}px` }}>
-                  {g.label}
-                </div>
-              ))}
-            </div>
-            <div className="mtg-g-sub">
-              {cols.map((c) => (
-                <div
-                  key={c.key}
-                  className={`mtg-col ${c.isOff ? "is-off" : ""}`}
-                  style={{ width: `${colW}px` }}
-                  title={c.holiday || (c.isOff ? "Day off" : undefined)}
-                >
-                  {c.label}
-                </div>
-              ))}
-            </div>
-            {flatRows.map((row) => {
-              const isStage = row.kind === "stage";
-              const start = isStage ? row.s.sStart : row.m.start;
-              const end = isStage ? row.s.sEnd : row.m.end;
-              const disp = isStage ? row.s.disp : row.m.disp;
-              const x1 = pxFor(start);
-              const x2 = pxFor(end);
-              const bw = Math.max(8, x2 - x1);
-              const barTone = disp.finished ? "is-done" : disp.lateDays > 0 ? "is-late" : disp.label.toLowerCase().includes("progress") ? "is-prog" : isStage ? "is-stage" : "";
-              return (
-                <div key={isStage ? `r-s-${row.m.id}-${row.s.id}` : `r-m-${row.m.id}`} className={`mtg-g-row ${isStage ? "is-stage" : ""}`}>
+                <div className="mtg-r-track" style={{ width: `${totalW}px` }}>
                   {cols.map((c) => (
                     <div key={c.key} className={`mtg-cell ${c.isOff ? "is-off" : ""}`} style={{ width: `${colW}px` }} />
                   ))}
+                  {!isStage && renderCompareBar?.(m, pxFor)}
                   <div
                     className={`mtg-bar ${barTone}`}
                     style={{ left: `${x1}px`, width: `${bw}px` }}
-                    title={`${isStage ? (row.s.name || row.s.title || "Stage") : row.m.title} · ${fmtDate(start)} – ${fmtDate(end)} · ${disp.label}${row.pct > 0 ? ` (${row.pct}%)` : ""}`}
+                    title={`${label} · ${fmtDate(start)} – ${fmtDate(end)} · ${disp.label}${row.pct > 0 ? ` (${row.pct}%)` : ""}`}
                   >
                     {row.pct > 0 && <div className="mtg-bar-fill" style={{ width: `${row.pct}%` }} />}
                   </div>
+                  {showToday && <div className="mtg-now" style={{ left: `${todayLeft}px` }} aria-hidden="true" />}
                 </div>
-              );
-            })}
-            {showToday && <div className="mtg-now" style={{ left: `${todayLeft}px` }} aria-hidden="true" />}
-          </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
