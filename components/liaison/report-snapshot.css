@@ -34,7 +34,7 @@
   --btn: #1F282C;
   --btnink: #FAF7F2;
   --bar: #2D3438;
-  --stage: #A08A62;
+  --stage: #B8862D;
   --track: #F1E9DA;
   --late: #9A3A22;
   --now: #C1964A;
@@ -72,7 +72,7 @@
   --btn: #C19648;
   --btnink: #161A1D;
   --bar: #C19648;
-  --stage: #87908F;
+  --stage: #D8A94E;
   --track: #394248;
   --late: #F0957A;
   --now: #F3EADA;
@@ -777,7 +777,7 @@
 }
 
 .mt-sw-bar { display: inline-block; width: 16px; height: 8px; border-radius: 6px; background: var(--bar); }
-.mt-sw-stage { display: inline-block; width: 16px; height: 5px; border-radius: 6px; background: var(--stage); }
+.mt-sw-stage { display: inline-block; width: 16px; height: 6px; border-radius: 6px; background: var(--stage); }
 .mt-sw-late { display: inline-block; width: 16px; height: 8px; border-radius: 6px; background: var(--late); }
 .mt-sw-now { display: inline-block; width: 2px; height: 12px; background: var(--now); }
 
@@ -838,9 +838,17 @@
 }
 
 .mt-row-stage td {
-  background: var(--sub);
+  background: #FBF4E4;
   padding-top: 10px;
   padding-bottom: 10px;
+}
+
+.mt-row-stage td:first-child {
+  box-shadow: inset 3px 0 0 var(--stage);
+}
+
+.th-dark .mt-row-stage td {
+  background: #232018;
 }
 
 .mt-row-link {
