@@ -1403,7 +1403,10 @@ export function LiaisonReportSnapshot({
                 calendar={snapshot.calendar}
                 scale={ganttScale}
                 initialScale={period.kind}
-                isExpanded={stagesOpen}
+                isExpanded={(m) => {
+                  const full = filteredTimelines.find((x) => x.id === m.id);
+                  return full ? stagesOpen(full) : false;
+                }}
                 onToggleExpand={toggleExpand}
                 onOpenMilestone={(caseNo) => drillToActivity({ milestone: caseNo })}
                 onOpenOwner={(owner) => drillToActivity({ owner })}
@@ -1420,7 +1423,7 @@ export function LiaisonReportSnapshot({
                     const stFull = full.stages.find((x) => x.id === s.id);
                     return (
                       <>
-                        {stFull && <ExtendedNote line={{ start: stFull.planned_start, end: stFull.planned_end, original_end: stFull.original_end, extended_days: stFull.extended_days }} />}
+                        {stFull && <ExtendedNote line={{ end: stFull.planned_end, original_end: stFull.original_end, extended_days: stFull.extended_days }} />}
                         {cmp && cmp.from && cmp.to && stFull && (
                           <PlanCompare fromName={versionName(cmpFrom)} toName={versionName(cmpTo)} from={cmp.stages.get(stFull.id)?.from || null} to={cmp.stages.get(stFull.id)?.to || null} showTo={cmpTo !== "now"} />
                         )}

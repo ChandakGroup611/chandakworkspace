@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 export type GanttScale = "auto" | "month" | "week" | "day";
 
 export interface EmailGanttStatus {
+  key: string;
   label: string;
   finished: boolean;
   lateDays: number;
