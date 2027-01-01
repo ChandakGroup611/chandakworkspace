@@ -373,11 +373,10 @@ export function LiaisonReportSnapshot({
   const [tab, setTab] = useState<Tab>(
     initialView === "period" ? "period" : initialView === "report" || initialView === "daily-tracker" ? "report" : "timeline"
   );
-  // Project Timeline starts on All dates so every non-closed milestone (Delayed, Current, Upcoming) lists by default;
-  // only closed milestones are hidden unless "Show closed" is checked. Month / Week remain available as filters.
+  // Project Timeline starts on Auto Month (current month calendar); upcoming milestones are surfaced via a direct "View all" link.
   const thisMonth: Period = { kind: "month", day: snapshot?.as_of || "2026-01-01" };
   const allDates: Period = { ...thisMonth, kind: "all" };
-  const [period, setPeriod] = useState<Period>(allDates);
+  const [period, setPeriod] = useState<Period>(thisMonth);
   const [reportPeriod, setReportPeriod] = useState<Period>(thisMonth);
   /** The week or month of the weekly and monthly report; the email says which one it was sent for. */
   const [workPeriod, setWorkPeriod] = useState<{ kind: ReportKind; day: string }>(snapshot?.period || { kind: "week", day: thisMonth.day });
@@ -726,7 +725,7 @@ export function LiaisonReportSnapshot({
     setCmpTo("now");
     setCmpChangedOnly(false);
     setSearch("");
-    setPeriod(allDates);
+    setPeriod(thisMonth);
     setReportPeriod(thisMonth);
     setSelMilestones([]);
     setSelOwners([]);
@@ -1247,6 +1246,19 @@ export function LiaisonReportSnapshot({
         <div ref={listRef} className="mt-count-legend">
           <span>
             {countText}
+            {tab === "timeline" && period.kind !== "all" && upcoming.length > 0 && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  className="mt-code-link"
+                  style={{ border: 0, background: "transparent", padding: 0, font: "inherit", fontWeight: 600, color: "var(--gold)", cursor: "pointer" }}
+                  onClick={() => setPeriod(allDates)}
+                >
+                  {`${upcoming.length} more upcoming — View all`}
+                </button>
+              </>
+            )}
           </span>
           {tab === "timeline" && (
             <div className="mt-legend">
