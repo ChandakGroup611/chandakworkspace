@@ -859,13 +859,14 @@
 .mtg-scale button { border: 0; background: transparent; padding: 4px 12px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--soft); cursor: pointer; }
 .mtg-scale button.is-active { background: var(--btn); color: #FFFFFF; }
 .mtg-hint { font-size: 11.5px; color: var(--soft); }
-.mtg-split { display: grid; grid-template-columns: 650px minmax(0, 1fr); width: 100%; position: relative; isolation: isolate; overflow: hidden; }
+.mtg-split { display: grid; grid-template-columns: 704px minmax(0, 1fr); width: 100%; position: relative; isolation: isolate; overflow: hidden; }
 .mtg-left { position: relative; z-index: 4; border-right: 2px solid var(--line); background: var(--card); overflow: hidden; }
 .mtg-right { position: relative; z-index: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 .mtg-grid-inner { position: relative; min-width: 100%; }
-.mtg-l-head { height: 56px; display: grid; grid-template-columns: 240px 78px 104px 134px 94px; align-items: center; background: var(--thead); border-bottom: 1px solid var(--line); font-family: "Montserrat", system-ui, sans-serif; font-size: 12px; font-weight: 700; color: var(--ink); }
+.mtg-l-head { height: 56px; display: grid; grid-template-columns: 240px 78px 104px 134px 54px 94px; align-items: center; background: var(--thead); border-bottom: 1px solid var(--line); font-family: "Montserrat", system-ui, sans-serif; font-size: 12px; font-weight: 700; color: var(--ink); }
 .mtg-l-head span, .mtg-l-row > div { padding: 0 10px; min-width: 0; overflow-wrap: break-word; }
-.mtg-l-row { height: 54px; display: grid; grid-template-columns: 240px 78px 104px 134px 94px; align-items: center; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--ink); }
+.mtg-l-row { height: 54px; display: grid; grid-template-columns: 240px 78px 104px 134px 54px 94px; align-items: center; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--ink); }
+.mtg-days-h, .mtg-days { text-align: center; font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--soft); font-weight: 600; }
 .mtg-l-row.is-stage { height: 46px; background: #FBF4E4; box-shadow: inset 3px 0 0 var(--stage); }
 .th-dark .mtg-l-row.is-stage { background: #232018; }
 .mtg-l-row:last-child { border-bottom: 0; }

@@ -257,6 +257,7 @@ export function EmailGanttGrid({
             <span>Project</span>
             <span>Owner</span>
             <span>Planned dates</span>
+            <span className="mtg-days-h">Days</span>
             <span>Status</span>
           </div>
           {flatRows.map((row) => {
@@ -301,6 +302,7 @@ export function EmailGanttGrid({
                     )}
                   </div>
                   <div className="mtg-dates">{`${fmtDate(m.start)} – ${fmtDate(m.end)}`}</div>
+                  <div className="mtg-days">{`${Math.max(1, diffDays(toUtc(m.start), toUtc(m.end)) + 1)}d`}</div>
                   <div>{renderStatusPill(m.disp)}</div>
                 </div>
               );
@@ -315,6 +317,7 @@ export function EmailGanttGrid({
                 <div style={{ color: "var(--soft)" }}>{m.project_name}</div>
                 <div>{s.owner_name || m.owner_name || "—"}</div>
                 <div className="mtg-dates">{`${fmtDate(s.sStart)} – ${fmtDate(s.sEnd)}`}</div>
+                <div className="mtg-days">{`${Math.max(1, diffDays(toUtc(s.sStart), toUtc(s.sEnd)) + 1)}d`}</div>
                 <div>{renderStatusPill(s.disp)}</div>
               </div>
             );
