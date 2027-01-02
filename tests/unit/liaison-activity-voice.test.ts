@@ -137,3 +137,31 @@ test("pasted lines, blocks and an Excel table become activities", () => {
   assert.deepEqual(row.sessions.fd, { category: "Phone follow-up", note: "Officer called" });
   assert.equal(row.status, "Open");
 });
+
+test("trained Hinglish, Mumbai Liaison authority phrases, lunch sessions, and status synonyms", () => {
+  const s1 = say("kal before lunch sra visit for fire noc milestone, met Mr Kadam, mark as completed");
+  assert.equal(s1.date, "2026-12-28");
+  assert.equal(s1.case_id, "m1");
+  assert.equal(s1.status, "Done");
+  assert.equal(s1.sessions.h1?.category, "Authority visit");
+  assert.equal(s1.sessions.h1?.people, "Mr Kadam");
+
+  const s2 = say("parso after lunch spoke to officer for tree noc milestone, status ongoing");
+  assert.equal(s2.date, "2026-12-27");
+  assert.equal(s2.case_id, "m2");
+  assert.equal(s2.status, "In progress");
+  assert.equal(s2.sessions.h2?.category, "Phone follow-up");
+
+  const s3 = say("aaj pura din file inwarded for commencement certificate milestone");
+  assert.equal(s3.date, "2026-12-29");
+  assert.equal(s3.case_id, "m4");
+  assert.equal(s3.sessions.fd?.category, "Document submission");
+
+  const s4 = say("today h1 hod meeting with legal department, h2 sent reminder letter for tree noc milestone");
+  assert.equal(s4.sessions.h1?.category, "Internal meeting");
+  assert.deepEqual(s4.department_ids, ["d1"]);
+  assert.equal(s4.sessions.h2?.category, "Email / letter");
+
+  const s5 = say("yesterday h1 chhutti");
+  assert.deepEqual(s5.sessions.h1, { category: "Leave", note: "1st Half Leave" });
+});

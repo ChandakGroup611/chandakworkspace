@@ -52,13 +52,37 @@ const TITLES = new Set("mr mrs ms miss shri smt sir madam dr officer".split(" ")
 
 /** Other ways to say the built-in categories. Used only for a category that is in the master. */
 const CATEGORY_WORDS: Record<string, string[]> = {
-  "authority visit": ["visited", "visit", "site visit"],
-  "phone follow up": ["phone call", "follow up call", "called", "call", "phoned", "telephone", "phone"],
-  "email letter": ["email", "e mail", "emailed", "mail", "letter"],
-  "internal meeting": ["meeting", "met internally"],
-  "document submission": ["submitted", "submission", "submit"],
+  "authority visit": [
+    "visited office", "office visit", "site visit", "authority office", "personal visit",
+    "follow up visit", "department visit", "dept visit", "sra visit", "bmc visit",
+    "mcgm visit", "mhada visit", "mmrda visit", "collector visit", "moef visit",
+    "met officer", "met the officer", "in person", "went to", "visited", "visit",
+  ],
+  "phone follow up": [
+    "follow up call", "reminder call", "conference call", "con call", "call back",
+    "phone call", "telephonic", "spoke with", "spoke to", "talked with", "talked to",
+    "follow up", "followup", "called", "phoned", "telephone", "phone", "call",
+  ],
+  "email letter": [
+    "sent email", "sent mail", "sent letter", "reminder letter", "reply letter",
+    "drafted letter", "draft letter", "written letter", "correspondence",
+    "e mail", "emailed", "mailed", "email", "mail", "letter", "notice",
+  ],
+  "internal meeting": [
+    "internal discussion", "review meeting", "status meeting", "team meeting",
+    "hod meeting", "discussion", "briefing", "kickoff", "meeting", "met internally",
+  ],
+  "document submission": [
+    "hard copy submitted", "soft copy submitted", "application submitted", "proposal submitted",
+    "re submitted", "resubmitted", "resubmission", "handed over", "submitted",
+    "submission", "submit", "inwarded", "inward", "dispatched", "delivered",
+    "uploaded", "upload", "filed", "filing", "applied",
+  ],
 };
-const LEAVE_WORDS = ["on leave", "took leave", "taking leave", "taken leave", "sick leave", "casual leave", "leave"];
+const LEAVE_WORDS = [
+  "on leave", "took leave", "taking leave", "taken leave", "half day leave",
+  "sick leave", "casual leave", "planned leave", "chhutti", "absent", "leave",
+];
 
 const split = (text: string): Word[] => {
   const out: Word[] = [];
@@ -118,7 +142,15 @@ function readNumericDate(text: string, words: Word[]): string | undefined {
 }
 
 function readDate(words: Word[], today: string): string | undefined {
-  const phrases: [string, number][] = [["day before yesterday", -2], ["yesterday", -1], ["today", 0]];
+  const phrases: [string, number][] = [
+    ["day before yesterday", -2],
+    ["day before", -2],
+    ["parso", -2],
+    ["yesterday", -1],
+    ["kal", -1],
+    ["today", 0],
+    ["aaj", 0],
+  ];
   for (const [phrase, delta] of phrases) {
     const run = phrase.split(" ");
     const i = findRun(words, run);
@@ -218,12 +250,29 @@ function useNamed(words: Word[], from: number, to: number, cues: string[]) {
 
 const SESSION_RUNS: [VoiceSession, string][] = [
   ["h1", "first half"],
+  ["h1", "first session"],
+  ["h1", "before lunch"],
+  ["h1", "pre lunch"],
+  ["h1", "half 1"],
+  ["h1", "h1"],
+  ["h1", "morning"],
+  ["h1", "subah"],
   ["h2", "second half"],
+  ["h2", "second session"],
+  ["h2", "after lunch"],
+  ["h2", "post lunch"],
+  ["h2", "half 2"],
+  ["h2", "h2"],
+  ["h2", "afternoon"],
+  ["h2", "evening"],
+  ["h2", "dopahar"],
+  ["h2", "shaam"],
   ["fd", "full day"],
   ["fd", "whole day"],
   ["fd", "entire day"],
-  ["h1", "morning"],
-  ["h2", "afternoon"],
+  ["fd", "all day"],
+  ["fd", "complete day"],
+  ["fd", "pura din"],
 ];
 
 /** What is left of a part of the sentence, as a note. */
@@ -350,22 +399,42 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
   });
   out.date = readNumericDate(text, words) || readDate(words, lists.today);
 
-  // Status: "status in progress", "status should be done", "mark it as done"
+  // Status: "status in progress", "status should be done", "mark it as done", "update to completed"
+  const STATUS_ALIASES: Record<string, string[]> = {
+    done: ["completed", "complete", "finished", "closed"],
+    "in progress": ["ongoing", "started", "wip", "inprogress"],
+    "on hold": ["hold", "paused", "stalled"],
+    open: ["pending", "not started"],
+  };
   const names = [...lists.statuses].sort((a, b) => b.length - a.length);
+  const matchStatus = (at: number): { name: string; len: number } | null => {
+    for (const n of names) {
+      const p = plain(n);
+      if (findRun(words, p, at, at + p.length) === at) return { name: n, len: p.length };
+    }
+    for (const n of names) {
+      const aliases = STATUS_ALIASES[plain(n).join(" ")] || [];
+      for (const a of aliases) {
+        const p = a.split(" ");
+        if (findRun(words, p, at, at + p.length) === at) return { name: n, len: p.length };
+      }
+    }
+    return null;
+  };
   for (let i = 0; i < words.length && !out.status; i++) {
-    if (words[i].w !== "status" && words[i].w !== "mark") continue;
+    if (!["status", "mark", "update", "set"].includes(words[i].w)) continue;
     let j = i + 1;
     while (j < words.length && ["is", "as", "to", "should", "be", "it", "the", "now", "changed", "will"].includes(words[j].w)) j += 1;
-    const hit = names.find((n) => findRun(words, plain(n), j, j + plain(n).length) === j);
+    const hit = matchStatus(j);
     if (hit) {
-      out.status = hit;
+      out.status = hit.name;
       const lead = ["milestone", "stage", "and", "the"];
       let a = i;
       while (a > 0 && lead.includes(words[a - 1].w) && !words[a - 1].used && words[i].w === "status") a -= 1;
       // "for the fire NOC milestone status in progress": the milestone word belongs to the name
       if (a < i && words[a].w === "the" && words[a - 1] && !words[a - 1].used) a = i;
       if (a < i && ["milestone", "stage"].includes(words[a].w) && a > 0 && !words[a - 1].used) a = i;
-      use(words, a, j + plain(hit).length);
+      use(words, a, j + hit.len);
     } else if (words[i].w === "status") {
       out.unclear.push("The status was not understood. Pick it in the form.");
       break;
