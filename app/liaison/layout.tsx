@@ -17,7 +17,7 @@ export default async function LiaisonLayout({ children }: { children: React.Reac
     getLiaisonMasterStatuses(),
   ]);
   return (
-    <PageContainer>
+    <PageContainer size="wide">
       {/* Status colours from the status master; only cleaned names and the master's fixed colour values go in. */}
       <style dangerouslySetInnerHTML={{ __html: statusMasterCss(statuses) }} />
       {children}

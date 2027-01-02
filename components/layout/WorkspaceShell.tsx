@@ -137,7 +137,7 @@ export default function WorkspaceShell({ children }: { children: React.ReactNode
           className={cn(
             "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto outline-none",
             "pb-[calc(64px+env(safe-area-inset-bottom))] md:pb-0",
-            !isZeroPadding && (isDesign ? "px-3 pt-3 md:px-4 md:pt-4 md:pb-6 lg:px-5" : "px-3 pt-4 sm:px-4 md:px-6 md:pt-6 md:pb-8 lg:px-8")
+            !isZeroPadding && (isDesign ? "px-3 pt-3 md:px-4 md:pt-4 md:pb-6 lg:px-5" : "px-3 pt-3 sm:px-4 md:px-5 md:pt-4 md:pb-6 lg:px-6")
           )}
         >
           {children}

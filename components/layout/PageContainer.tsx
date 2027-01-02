@@ -23,11 +23,9 @@ export function PageContainer({
 }: PageContainerProps) {
   const resolvedSize = wide ? "wide" : size || "default";
   const widthClass =
-    resolvedSize === "wide"
-      ? ""
-      : resolvedSize === "narrow"
+    resolvedSize === "narrow"
       ? "max-w-4xl"
-      : "max-w-[1600px]";
+      : "max-w-none";
 
   return (
     <div
