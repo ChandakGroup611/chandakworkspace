@@ -8,7 +8,7 @@ import type { ModuleManifest } from "../types";
  * (in Zoho, 7 "Read Only" users owned 116 open tasks they could not update).
  */
 /** One view permission per sidebar page (owner, 27 Dec 2026), so access and roles can be set page by page. Home, Tasks and Projects use HOD_MEET_VIEW. */
-const PAGE_VIEWS = ["HOD_MEET_MILESTONES_VIEW", "HOD_MEET_CALENDAR_VIEW", "HOD_MEET_APPROVALS_VIEW", "HOD_MEET_MEETING_VIEW", "HOD_MEET_FEED_VIEW", "HOD_MEET_DASHBOARDS_VIEW", "HOD_MEET_PORTFOLIO_VIEW", "HOD_MEET_SLIPPAGE_VIEW", "HOD_MEET_WORKLOAD_VIEW", "HOD_MEET_REPORTS_VIEW", "HOD_MEET_TEAMS_VIEW", "HOD_MEET_TEMPLATES_VIEW"];
+const PAGE_VIEWS = ["HOD_MEET_MILESTONES_VIEW", "HOD_MEET_CALENDAR_VIEW", "HOD_MEET_APPROVALS_VIEW", "HOD_MEET_FEED_VIEW", "HOD_MEET_DASHBOARDS_VIEW", "HOD_MEET_PORTFOLIO_VIEW", "HOD_MEET_SLIPPAGE_VIEW", "HOD_MEET_WORKLOAD_VIEW", "HOD_MEET_REPORTS_VIEW", "HOD_MEET_TEAMS_VIEW", "HOD_MEET_TEMPLATES_VIEW"];
 const VIEW = ["HOD_MEET_VIEW", ...PAGE_VIEWS];
 // Setup pages get their own view permission too (owner, 29 Dec 2026): a page without View is hidden and closed to that role.
 const MEMBER = [...VIEW, "HOD_MEET_TASK_CREATE", "HOD_MEET_TASK_EDIT", "HOD_MEET_IMPORT_VIEW", "HOD_MEET_REASSIGN_VIEW"];
@@ -48,7 +48,6 @@ const hodMeetManifest: ModuleManifest = {
     { code: "HOD_MEET_MILESTONES_VIEW", name: "Open Milestones", category: "VIEW" },
     { code: "HOD_MEET_CALENDAR_VIEW", name: "Open Calendar", category: "VIEW" },
     { code: "HOD_MEET_APPROVALS_VIEW", name: "Open Approvals", category: "VIEW" },
-    { code: "HOD_MEET_MEETING_VIEW", name: "Open Review meeting", category: "VIEW" },
     { code: "HOD_MEET_FEED_VIEW", name: "Open Feed", category: "VIEW" },
     { code: "HOD_MEET_DASHBOARDS_VIEW", name: "Open Dashboards", category: "VIEW" },
     { code: "HOD_MEET_PORTFOLIO_VIEW", name: "Open Portfolio", category: "VIEW" },
@@ -78,7 +77,6 @@ const hodMeetManifest: ModuleManifest = {
         { code: "HOD_MEET_MILESTONES", name: "Milestones", routePath: "/leadership-action-meeting/milestones", actions: { view: ["HOD_MEET_MILESTONES_VIEW"] } },
         { code: "HOD_MEET_CALENDAR", name: "Calendar", routePath: "/leadership-action-meeting/calendar", actions: { view: ["HOD_MEET_CALENDAR_VIEW"] } },
         { code: "HOD_MEET_APPROVALS", name: "Approvals", routePath: "/leadership-action-meeting/approvals", actions: { view: ["HOD_MEET_APPROVALS_VIEW"] } },
-        { code: "HOD_MEET_MEETING", name: "Review meeting", routePath: "/leadership-action-meeting/meeting", actions: { view: ["HOD_MEET_MEETING_VIEW"] } },
         { code: "HOD_MEET_FEED", name: "Feed", routePath: "/leadership-action-meeting/feed", actions: { view: ["HOD_MEET_FEED_VIEW"] } },
       ],
     },
