@@ -49,7 +49,7 @@ export function TaskTimeline({ rows }: { rows: HodTaskRow[] }) {
                   <span className="absolute inset-y-0 w-px bg-danger-text/60" style={{ left: pct(day(today)) }} aria-hidden="true" />
                   <span
                     className="absolute top-3 h-4 rounded-full border"
-                    style={{ left: pct(s), width: `max(6px, calc(${pct(e)} - ${pct(s)}))`, backgroundColor: late ? "var(--status-danger-bg, #fde2e2)" : st.backgroundColor, borderColor: late ? "var(--status-danger-border, #f5a3a3)" : st.borderColor }}
+                    style={{ left: pct(s), width: `max(6px, calc(${pct(e)} - ${pct(s)}))`, backgroundColor: late ? "var(--danger-soft)" : st.backgroundColor, borderColor: late ? "var(--danger-border)" : st.borderColor }}
                     title={`${r.start_date ? fmtDate(r.start_date) : "No start"} to ${fmtDate(r.due_date)} · ${r.status}`}
                   />
                 </div>

@@ -8,7 +8,7 @@ import { DependenciesCard } from "@/components/hod-meet/Dependencies";
 import { PhotosCard } from "@/components/hod-meet/Photos";
 import { CustomFieldsCard } from "@/components/hod-meet/CustomFields";
 import { RemindersCard } from "@/components/hod-meet/Reminders";
-import { getHodDependencies, getHodFollowers, getHodLookups, getHodTask, getHodSetup, listHodChecklist, listHodFiles, listHodPhotos, listHodReminders, listHodTasks } from "@/lib/actions/hod-meet";
+import { getHodDependencies, getHodFollowers, getHodLookups, getHodTask, getHodSetup, listHodChecklist, listHodFiles, listHodPhotos, listHodReminders, listHodTaskSiblings } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 
@@ -34,22 +34,9 @@ export default async function HodTaskPage({ params }: { params: Promise<{ id: st
     listHodPhotos(id),
     getHodSetup(),
     listHodReminders(id),
-    listHodTasks({ project: res.data.task.project_id, status: "all" }),
+    listHodTaskSiblings(res.data.task.project_id),
   ]);
-  const siblings = sibRes.success
-    ? sibRes.data.map((s) => ({
-        id: s.id,
-        code: s.code,
-        title: s.title,
-        status: s.status,
-        priority: s.priority,
-        owner_name: s.owner_name,
-        legacy_owner_names: s.legacy_owner_names,
-        due_date: s.due_date,
-        work_days: s.work_days,
-        tasklist_name: s.tasklist_name,
-      }))
-    : [];
+  const siblings = sibRes.success ? sibRes.data : [];
   const followers = fol.success ? (
     <FollowersCard
       taskId={id}

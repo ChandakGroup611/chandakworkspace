@@ -209,7 +209,7 @@ export function GanttChart({
                 return (
                   <a key={t.id} href={`/leadership-action-meeting/tasks/${t.id}`}>
                     <title>{`${t.title}\n${t.start_date ? fmtDate(t.start_date) : "No start"} to ${fmtDate(t.due_date)} · ${t.status}${pct ? ` · ${pct}% done` : ""}${clash.has(t.id) ? "\nStarts before a task it waits for is due" : ""}`}</title>
-                    <rect x={s} y={y} width={w} height={ROW - 20} rx={4} fill={late ? "var(--status-danger-bg, #fde2e2)" : st.backgroundColor} stroke={clash.has(t.id) ? "var(--status-warning-text, #b45309)" : late ? "var(--status-danger-border, #f5a3a3)" : st.borderColor} strokeWidth={clash.has(t.id) ? 2 : 1} />
+                    <rect x={s} y={y} width={w} height={ROW - 20} rx={4} fill={late ? "var(--danger-soft)" : st.backgroundColor} stroke={clash.has(t.id) ? "var(--warning-text)" : late ? "var(--danger-border)" : st.borderColor} strokeWidth={clash.has(t.id) ? 2 : 1} />
                     {pct > 0 && <rect x={s} y={y} width={(w * pct) / 100} height={ROW - 20} rx={4} fill={st.color} fillOpacity={0.35} />}
                     {showBaseline && (t.baseline_due || t.baseline_start) && (() => {
                       const bs = x(day(t.baseline_start || t.baseline_due!));

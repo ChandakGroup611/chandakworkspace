@@ -46,7 +46,7 @@ function Rows({ rows }: { rows: HodProjectRow[] }) {
               <RowLink key={p.id} href={`/leadership-action-meeting/projects/${p.id}`}>
                 <td className="px-3 py-2.5">
                   <Link href={`/leadership-action-meeting/projects/${p.id}`} className="font-semibold text-heading hover:text-primary hover:underline">{p.name}</Link>
-                  <span className="ml-2 font-mono text-[11.5px] font-medium text-muted">{p.code}</span>
+                  <span className="ml-2 tabular-nums text-[12.5px] font-medium text-muted">{p.code}</span>
                   {p.stage && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] text-subtle">{p.stage}</span>}
                 </td>
                 <td className="px-3 py-2.5"><HodStatus status={p.status} /></td>

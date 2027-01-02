@@ -98,11 +98,15 @@ async function loadContextUncached(): Promise<HodContext | null> {
   ]);
   if (!role && !superAdmin) return null;
   if (role?.scope?.type === "none") return null;
-  const granted: HodMeetPermission[] = [];
-  const checks = await Promise.all(ALL_PERMISSIONS.map((p) => canHodMeet(user.id, p)));
-  ALL_PERMISSIONS.forEach((p, i) => checks[i] && granted.push(p));
-  if (!granted.includes("HOD_MEET_VIEW") && !superAdmin) return null;
-  if (superAdmin && !granted.includes("HOD_MEET_VIEW")) granted.push(...ALL_PERMISSIONS.filter((p) => !granted.includes(p)));
+  // Check HOD_MEET_MANAGE once instead of fanning out 19 redundant can() calls per request
+  let granted: HodMeetPermission[];
+  if (superAdmin || (await canHodMeet(user.id, "HOD_MEET_MANAGE"))) {
+    granted = [...ALL_PERMISSIONS];
+  } else {
+    const checks = await Promise.all(ALL_PERMISSIONS.map((p) => canHodMeet(user.id, p)));
+    granted = ALL_PERMISSIONS.filter((_, i) => checks[i]);
+    if (!granted.includes("HOD_MEET_VIEW")) return null;
+  }
   // Zoho lets a task have several owners, all with the same rights: the other owners are kept in
   // hod_task_helpers. Held beside the context (not in it) so it never goes to the browser.
   const { data: co } = await supabaseAdmin.from("hod_task_helpers").select("task_id").eq("user_id", user.id).limit(5000);
@@ -110,8 +114,11 @@ async function loadContextUncached(): Promise<HodContext | null> {
 
   const scope = role?.scope;
   let projectIds: string[] | null;
-  if (superAdmin || !scope || scope.type === "all") {
+  if (superAdmin || scope?.type === "all") {
     projectIds = null;
+  } else if (!scope) {
+    // Fail closed if a non-SuperAdmin role has missing/null scope
+    projectIds = [];
   } else if (scope.type === "assigned_only") {
     // Strictly restrict to projects containing tasks owned or co-owned by this user (never fall back to ALL)
     const { data: ownTasks } = await supabaseAdmin
@@ -122,13 +129,13 @@ async function loadContextUncached(): Promise<HodContext | null> {
       .limit(5000);
     const ids = new Set<string>((ownTasks || []).map((r: { project_id: string }) => String(r.project_id)));
     if (coIds.size > 0) {
-      const { data: coTasks } = await supabaseAdmin
-        .from("hod_tasks")
-        .select("project_id")
-        .eq("is_deleted", false)
-        .in("id", Array.from(coIds).slice(0, 500))
-        .limit(5000);
-      (coTasks || []).forEach((r: { project_id: string }) => ids.add(String(r.project_id)));
+      const coArr = Array.from(coIds);
+      const chunks: string[][] = [];
+      for (let i = 0; i < coArr.length; i += 250) chunks.push(coArr.slice(i, i + 250));
+      const res = await Promise.all(
+        chunks.map((part) => supabaseAdmin.from("hod_tasks").select("project_id").eq("is_deleted", false).in("id", part))
+      );
+      res.forEach((r) => (r.data || []).forEach((row: { project_id: string }) => ids.add(String(row.project_id))));
     }
     projectIds = Array.from(ids);
   } else {
@@ -4684,6 +4691,61 @@ export async function deleteHodReminder(id: string): Promise<Result<undefined>> 
 }
 
 /** Main tasks of a project, for the "Sub-task of" picker. */
+/** Lightweight sibling tasks for the Task Detail left rail (skips decorateTasks fan-out). */
+export async function listHodTaskSiblings(projectId: string): Promise<
+  Result<
+    {
+      id: string;
+      code: string;
+      title: string;
+      status: string;
+      priority: string;
+      owner_name: string | null;
+      legacy_owner_names: string[];
+      due_date: string | null;
+      work_days: number | null;
+      tasklist_name: string | null;
+    }[]
+  >
+> {
+  const ctx = await loadContext();
+  if (!ctx) return fail(NO_ACCESS);
+  if (!inScope(ctx, projectId)) return ok([]);
+  const { data } = await supabaseAdmin
+    .from("hod_tasks")
+    .select("id, code, title, status, priority, owner_id, legacy_owner_names, due_date, tasklist_id")
+    .eq("project_id", projectId)
+    .eq("is_deleted", false)
+    .order("sort_order")
+    .limit(500);
+  const rows = (data || []) as {
+    id: string;
+    code: string;
+    title: string;
+    status: string;
+    priority: string;
+    owner_id: string | null;
+    legacy_owner_names: string[] | null;
+    due_date: string | null;
+    tasklist_id: string | null;
+  }[];
+  const names = await nameMap(rows.map((r) => r.owner_id));
+  return ok(
+    rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      title: r.title,
+      status: r.status,
+      priority: r.priority,
+      owner_name: r.owner_id ? names.get(r.owner_id) || null : null,
+      legacy_owner_names: Array.isArray(r.legacy_owner_names) ? r.legacy_owner_names : [],
+      due_date: r.due_date,
+      work_days: null,
+      tasklist_name: null,
+    }))
+  );
+}
+
 export async function listHodMainTasks(projectId: string): Promise<Result<{ id: string; code: string; title: string }[]>> {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);

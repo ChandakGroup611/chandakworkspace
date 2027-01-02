@@ -242,7 +242,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               const pct = pctOf(t);
               return (
                 <RowLink key={t.id} href={`/leadership-action-meeting/tasks/${t.id}`}>
-                  {show("code") && <td className="whitespace-nowrap py-2 pl-4 pr-3 font-mono text-[12px] font-semibold text-primary">{t.code}</td>}
+                  {show("code") && <td className="whitespace-nowrap py-2 pl-4 pr-3 tabular-nums text-[13px] font-semibold text-primary">{t.code}</td>}
                   <td className={`min-w-[220px] max-w-[380px] py-2.5 pr-3 ${show("code") ? "px-3" : "pl-4"}`}>
                     {inlineEdit ? (
                       <InlineField taskId={t.id} kind="title" value={t.title} label={<Link href={`/leadership-action-meeting/tasks/${t.id}`} className="font-medium text-foreground hover:underline">{t.parent_task_id ? "↳ " : ""}{t.title}</Link>} />

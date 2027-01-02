@@ -50,3 +50,32 @@
   background: color-mix(in srgb, var(--hod-av) var(--hod-av-tint, 14%), transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hod-av) 30%, transparent);
 }
+
+/* Unified typography hierarchy for Leadership Action Meeting (+1px base/medium, clear header-to-data step). */
+.hod-ui {
+  font-family: inherit;
+  font-size: 14.5px;
+}
+.hod-ui h1 {
+  font-size: clamp(1.375rem, 1.15rem + 0.6vw, 1.625rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hod-ui h2 {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.hod-ui table th {
+  font-size: 13px;
+  font-weight: 600;
+}
+.hod-ui table td {
+  font-size: 14px;
+}
+.hod-ui dt {
+  font-size: 12.5px;
+}
+.hod-ui dd {
+  font-size: 14px;
+}

@@ -54,7 +54,7 @@ export function priorityStyle(p: string): React.CSSProperties {
 function priorityBase(p: string): { color: string; backgroundColor: string; borderColor: string; borderStyle: "solid" | "dashed" } {
   if (p === "High") return { color: "var(--hod-on-dark)", backgroundColor: "var(--hod-high)", borderColor: "var(--hod-high)", borderStyle: "solid" };
   if (p === "Medium") return { color: "var(--hod-soon-text)", backgroundColor: "var(--hod-soon)", borderColor: "var(--hod-soon-border)", borderStyle: "solid" };
-  if (p === "Low") return { color: "var(--status-done-text)", backgroundColor: "var(--status-done-soft)", borderColor: "var(--status-done-border)", borderStyle: "solid" };
+  if (p === "Low") return { color: "var(--success-text)", backgroundColor: "var(--success-soft)", borderColor: "var(--success-border)", borderStyle: "solid" };
   return { color: "var(--color-subtle)", backgroundColor: "transparent", borderColor: "var(--color-border)", borderStyle: "dashed" };
 }
 
@@ -104,7 +104,7 @@ export function ScheduleBar({ start, due, done }: { start: string | null; due: s
     <span className="flex min-w-0 flex-col gap-1.5">
       <span className="whitespace-nowrap text-[12.5px] text-subtle">{start ? `${fmtDate(start)} to ` : "Due "}<b className="font-semibold text-foreground">{fmtDate(due)}</b></span>
       <span className="flex h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-surface-hover" aria-hidden>
-        <span style={{ width: `${planPct}%`, background: done ? "var(--status-done-text)" : "var(--hod-plan)" }} />
+        <span style={{ width: `${planPct}%`, background: done ? "var(--success-text)" : "var(--hod-plan)" }} />
         {latePct > 0 && <span style={{ width: `${latePct}%`, background: lateHard ? "var(--hod-bar-late-hard)" : "var(--hod-bar-late)" }} />}
       </span>
     </span>
