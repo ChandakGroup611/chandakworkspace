@@ -87,7 +87,7 @@ function safeDaysLabel(start: string | null | undefined, end: string | null | un
   const a = toUtc(start);
   const b = toUtc(end);
   if (!a || !b || b < a) return "—";
-  return `${diffDays(a, b) + 1}d`;
+  return `${Math.max(0, diffDays(a, b))}d`;
 }
 
 function isoStr(d: Date): string {
