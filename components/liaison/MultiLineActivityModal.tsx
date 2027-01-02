@@ -30,6 +30,7 @@ import { parseActivitySpeech, splitActivityText } from "@/lib/liaison/activity-v
 import { formatTenantDate, todayIST } from "@/lib/utils/date-utils";
 import { ActivityVoiceBar, type ActivityFillResult } from "./ActivityVoiceBar";
 import { DepartmentsField } from "./DepartmentsField";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 export interface ActivityModalRecord {
   id: string;
@@ -814,7 +815,7 @@ export function MultiLineActivityModal({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl overflow-y-auto">
+        <DialogContent className="max-h-[calc(100dvh-1rem)] min-h-[min(86dvh,800px)] w-[min(96vw,1440px)] max-w-[min(96vw,1440px)] overflow-y-auto sm:max-w-[min(96vw,1440px)]">
           <DialogHeader>
             <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
               <div>
@@ -1013,18 +1014,16 @@ export function MultiLineActivityModal({
                         <label htmlFor={`al-proj-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
                           Project <span className="text-danger-text">*</span>
                         </label>
-                        <select
-                          id={`al-proj-${l.uid}`}
+                        <SearchableSelect
                           value={l.project_id}
                           disabled={isView}
-                          onChange={(e) => updateLine(l.uid, { project_id: e.target.value })}
-                          className={`${fieldBase} ${le.project_id ? "border-danger" : "border-border focus:border-primary"}`}
-                        >
-                          <option value="">Select project</option>
-                          {opts.projects.map((p) => (
-                            <option key={p.id} value={p.id}>{p.name}</option>
-                          ))}
-                        </select>
+                          onChange={(val) => updateLine(l.uid, { project_id: val })}
+                          options={opts.projects.map((p) => ({ value: p.id, label: p.name }))}
+                          placeholder="Select project"
+                          searchPlaceholder="Search project…"
+                          ariaLabel="Project"
+                          className={le.project_id ? "border-danger" : ""}
+                        />
                         {le.project_id && <p className="mt-1 text-[11px] font-medium text-danger-text">{le.project_id}</p>}
                       </div>
 
@@ -1032,36 +1031,32 @@ export function MultiLineActivityModal({
                         <label htmlFor={`al-ms-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
                           Milestone
                         </label>
-                        <select
-                          id={`al-ms-${l.uid}`}
+                        <SearchableSelect
                           value={l.case_id}
                           disabled={isView}
-                          onChange={(e) => updateLine(l.uid, { case_id: e.target.value })}
-                          className={`${fieldBase} border-border focus:border-primary`}
-                        >
-                          <option value="">Project only (no milestone)</option>
-                          {openMilestones.map((m) => (
-                            <option key={m.id} value={m.id}>{m.case_no} · {m.title}</option>
-                          ))}
-                        </select>
+                          onChange={(val) => updateLine(l.uid, { case_id: val })}
+                          options={openMilestones.map((m) => ({ value: m.id, label: `${m.case_no} · ${m.title}` }))}
+                          placeholder="Project only (no milestone)"
+                          emptyOptionLabel="Project only (no milestone)"
+                          searchPlaceholder="Search milestone or code…"
+                          ariaLabel="Milestone"
+                        />
                       </div>
 
                       <div>
                         <label htmlFor={`al-sg-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
                           Stage
                         </label>
-                        <select
-                          id={`al-sg-${l.uid}`}
+                        <SearchableSelect
                           value={l.stage_id}
                           disabled={isView || !l.case_id || openStages.length === 0}
-                          onChange={(e) => updateLine(l.uid, { stage_id: e.target.value })}
-                          className={`${fieldBase} border-border focus:border-primary disabled:opacity-60`}
-                        >
-                          <option value="">{openStages.length ? "No stage (Milestone level)" : "No open stages"}</option>
-                          {openStages.map((s) => (
-                            <option key={s.id} value={s.id}>{s.seq}. {s.name}</option>
-                          ))}
-                        </select>
+                          onChange={(val) => updateLine(l.uid, { stage_id: val })}
+                          options={openStages.map((s) => ({ value: s.id, label: `${s.seq}. ${s.name}` }))}
+                          placeholder={openStages.length ? "No stage (Milestone level)" : "No open stages"}
+                          emptyOptionLabel={openStages.length ? "No stage (Milestone level)" : undefined}
+                          searchPlaceholder="Search stage…"
+                          ariaLabel="Stage"
+                        />
                       </div>
 
                       {hasStatusTarget && (
