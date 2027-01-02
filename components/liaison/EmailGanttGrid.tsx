@@ -227,8 +227,8 @@ export function EmailGanttGrid({
     for (const m of milestones) {
       const hasStages = m.stages.length > 0;
       const doneStages = m.stages.filter((s) => s.disp.finished).length;
-      // Strict data-backed progress only (never invent fake percentages for stage-less items)
-      const pct = m.disp.finished ? 100 : hasStages ? Math.round((doneStages / m.stages.length) * 100) : 0;
+      // Only show green completion fill when closed/done stages are shown (never highlight hidden stages)
+      const pct = m.disp.finished ? 100 : showClosed && hasStages ? Math.round((doneStages / m.stages.length) * 100) : 0;
       const visibleStages = m.stages.filter((s) => showClosed || !s.disp.finished);
       const expanded = hasStages && isExpanded(m);
       out.push({ kind: "milestone", m, pct, visibleStages, hasStages, expanded });
