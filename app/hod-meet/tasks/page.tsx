@@ -59,7 +59,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   const teamOptions = teams.success ? teams.data.teams.map((t) => ({ id: t.id, label: t.name })) : [];
   const rows = res.success ? res.data : [];
   const view = sp.view === "board" || sp.view === "timeline" || (sp.view === "bulk" && can("HOD_MEET_TASK_EDIT")) ? sp.view : "list";
-  const grp: TaskGroupBy = sp.grp === "tasklist" || sp.grp === "project" ? sp.grp : "none";
+  const grp: TaskGroupBy = sp.grp === "none" || sp.grp === "tasklist" ? sp.grp : "project";
   const meetingQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "view") as [string, string][]).toString();
   const people = lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [];
   const ownerOptions = [{ id: "all", label: "Everyone's" }, { id: "me", label: "Mine" }, { id: "following", label: "Tasks I follow" }, { id: "unassigned", label: "No owner" }, { id: "created", label: "Tasks I added" }, { id: "reports", label: "My team's tasks" }, ...people];
@@ -80,7 +80,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   const meetingHref = `/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`;
 
   return (
-    <div className="w-full space-y-4 pb-6">
+    <div className="w-full space-y-2.5 pb-6">
       <PageHeader
         title="Tasks"
         description={summary}
@@ -105,9 +105,9 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
         <TabSwitch base="/hod-meet/tasks" params={sp} name="view" value={view} options={[{ id: "list", label: "List" }, { id: "board", label: "Board" }, { id: "timeline", label: "Timeline" }, ...(can("HOD_MEET_TASK_EDIT") ? [{ id: "bulk", label: "Bulk edit" }] : [])]} label="Task view" />
         {view === "list" && (
-          <div className="mb-2 flex items-center gap-2">
+          <div className="mb-1.5 flex items-center gap-2">
             <span className="text-[13px] text-muted">Group by</span>
-            <Segmented base="/hod-meet/tasks" params={sp} name="grp" value={grp} options={[{ id: "none", label: "No grouping" }, { id: "tasklist", label: "Task list" }, { id: "project", label: "Project" }]} label="Group list by" />
+            <Segmented base="/hod-meet/tasks" params={sp} name="grp" value={grp} options={[{ id: "project", label: "Project" }, { id: "tasklist", label: "Task list" }, { id: "none", label: "No grouping" }]} label="Group list by" />
           </div>
         )}
         {view === "board" && (

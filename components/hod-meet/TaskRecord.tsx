@@ -133,10 +133,9 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
   }, [dueOpen, newDue, t.id, t.due_date]);
   const saveDue = () => {
     if (!newDue) return toast.error("Pick the new due date.");
-    if (!dueType) return toast.error("Pick the reason type.");
-    if (!dueReason.trim()) return toast.error("Write the reason for the new date.");
+    if (!dueReason.trim()) return toast.error("Write the reason for extending the due date.");
     start(async () => {
-      const r = await changeHodTaskDue(t.id, newDue, dueReason, dueType, moveWaiting && !!shift?.rows.length);
+      const r = await changeHodTaskDue(t.id, newDue, dueReason, dueType || undefined, moveWaiting && !!shift?.rows.length);
       if (!r.success) return showActionError(r.error);
       toast.success(r.data.moved ? `Due date changed, and ${r.data.moved} waiting task${r.data.moved === 1 ? "" : "s"} moved` : "Due date changed");
       if (r.data.skipped.length) toast.info(`Not moved (you can't edit them): ${r.data.skipped.join(", ")}`);
@@ -202,21 +201,14 @@ export function TaskRecord({ data, followers, files, checklist, repeat, deps, ph
           </div>
         </div>
         {dueOpen && (
-          <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-hover/40 p-3 sm:grid-cols-[170px_170px_minmax(0,1fr)_auto] sm:items-end">
+          <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-hover/40 p-3 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
             <label className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-subtle">New due date</span>
               <input type="date" value={newDue} min={t.start_date || undefined} onChange={(e) => setNewDue(e.target.value)} className={fieldClass} />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-subtle">Reason type</span>
-              <select value={dueType} onChange={(e) => setDueType(e.target.value)} className={fieldClass}>
-                <option value="">Pick one</option>
-                {data.reasonTypes.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-subtle">Details</span>
-              <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} placeholder="Why is the date changing?" className={fieldClass} />
+              <span className="text-[12px] font-medium text-subtle">Reason for Extend Due Date</span>
+              <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} placeholder="Why is the due date extending?" className={fieldClass} />
             </label>
             <div className="flex gap-2">
               <button type="button" onClick={() => setDueOpen(false)} className="inline-flex h-10 items-center rounded-md border border-border px-3 text-[13.5px] sm:h-9">Cancel</button>

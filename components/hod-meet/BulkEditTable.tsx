@@ -26,7 +26,7 @@ export function BulkEditTable({ rows, people, reasonTypes }: { rows: HodTaskRow[
     if (!picked.length) return toast.error("Pick at least one task.");
     if (!c.owner_id && !c.status && !c.priority && !c.due_date) return toast.error("Pick what to change.");
     if (needsStatusReason && !c.status_reason?.trim()) return toast.error(`Give a reason for ${c.status?.toLowerCase()}.`);
-    if (c.due_date && (!c.due_reason_type || !c.due_reason?.trim())) return toast.error("Pick a reason type and write why the due date moves.");
+    if (c.due_date && !c.due_reason?.trim()) return toast.error("Write the reason for extending the due date.");
     start(async () => {
       const r = await bulkUpdateHodTasks(picked, c);
       if (!r.success) return showActionError(r.error);
@@ -77,19 +77,10 @@ export function BulkEditTable({ rows, people, reasonTypes }: { rows: HodTaskRow[
               </label>
             )}
             {c.due_date && (
-              <>
-                <label className="flex flex-col gap-1 text-[12px] text-muted">
-                  Due date reason type
-                  <select value={c.due_reason_type || ""} onChange={(e) => set("due_reason_type", e.target.value)} className={fieldClass}>
-                    <option value="">Pick one</option>
-                    {reasonTypes.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-[12px] text-muted">
-                  Details
-                  <input value={c.due_reason || ""} onChange={(e) => set("due_reason", e.target.value)} placeholder="Why do these dates move?" className={fieldClass} />
-                </label>
-              </>
+              <label className="flex flex-col gap-1 text-[12px] text-muted sm:col-span-2">
+                Reason for Extend Due Date
+                <input value={c.due_reason || ""} onChange={(e) => set("due_reason", e.target.value)} placeholder="Why is the due date extending?" className={fieldClass} />
+              </label>
             )}
           </div>
         )}

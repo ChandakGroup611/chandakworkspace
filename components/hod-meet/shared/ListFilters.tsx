@@ -62,6 +62,14 @@ export default function ListFilters({
         <Search className={`pointer-events-none absolute left-2.5 h-4 w-4 text-muted ${compact ? "top-1/2 -translate-y-1/2" : "bottom-2.5"}`} aria-hidden />
         <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
       </label>
+      {compact && (
+        <button
+          type="submit"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9"
+        >
+          Search
+        </button>
+      )}
       {fields.length > 0 && (
         <button
           type="button"
