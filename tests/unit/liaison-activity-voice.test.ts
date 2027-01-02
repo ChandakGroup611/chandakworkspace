@@ -165,3 +165,31 @@ test("trained Hinglish, Mumbai Liaison authority phrases, lunch sessions, and st
   const s5 = say("yesterday h1 chhutti");
   assert.deepEqual(s5.sessions.h1, { category: "Leave", note: "1st Half Leave" });
 });
+
+test("trained Marathi (Devanagari and Romanized) phrases", () => {
+  const m1 = say("आज सकाळी अधिकारी भेट fire noc milestone, status चालू आहे");
+  assert.equal(m1.date, "2026-12-29");
+  assert.equal(m1.case_id, "m1");
+  assert.equal(m1.status, "In progress");
+  assert.equal(m1.sessions.h1?.category, "Authority visit");
+
+  const m2 = say("काल दुपारी फोन केला tree noc milestone, status पूर्ण झाले");
+  assert.equal(m2.date, "2026-12-28");
+  assert.equal(m2.case_id, "m2");
+  assert.equal(m2.status, "Done");
+  assert.equal(m2.sessions.h2?.category, "Phone follow-up");
+
+  const m3 = say("परवा पूर्ण दिवस कागदपत्रे सादर commencement certificate milestone");
+  assert.equal(m3.date, "2026-12-27");
+  assert.equal(m3.case_id, "m4");
+  assert.equal(m3.sessions.fd?.category, "Document submission");
+
+  const m4 = say("kaal sakali baithak with legal department, dusrya ardhya mail pathavla tree noc milestone");
+  assert.equal(m4.date, "2026-12-28");
+  assert.equal(m4.sessions.h1?.category, "Internal meeting");
+  assert.deepEqual(m4.department_ids, ["d1"]);
+  assert.equal(m4.sessions.h2?.category, "Email / letter");
+
+  assert.deepEqual(say("आज रजा full day").sessions.fd, { category: "Leave", note: "Full Day Leave" });
+  assert.deepEqual(say("aaj sakali rajevar").sessions.h1, { category: "Leave", note: "1st Half Leave" });
+});

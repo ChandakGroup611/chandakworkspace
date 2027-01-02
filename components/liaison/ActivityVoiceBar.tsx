@@ -39,6 +39,12 @@ export interface ActivityFillResult {
   unclear: string[];
 }
 
+const VOICE_LANGS = [
+  { code: "en-IN", label: "EN" },
+  { code: "mr-IN", label: "मराठी" },
+  { code: "hi-IN", label: "हिंदी" },
+] as const;
+
 /** Names from the form, so that the help shows sentences the person can really say. */
 export interface VoiceExample {
   project?: string;
@@ -127,6 +133,7 @@ export function ActivityVoiceBar({ onFill, example }: { onFill: (text: string) =
     setFilledOnce(true);
   };
 
+  const [lang, setLang] = useState<(typeof VOICE_LANGS)[number]["code"]>("en-IN");
   const start = () => {
     const w = window as SpeechWindow;
     const Speech = w.SpeechRecognition || w.webkitSpeechRecognition;
@@ -135,7 +142,7 @@ export function ActivityVoiceBar({ onFill, example }: { onFill: (text: string) =
     setResult(null);
     if (!Speech) return;
     const r = new Speech();
-    r.lang = "en-IN";
+    r.lang = lang;
     r.continuous = true;
     r.interimResults = true;
     let heard = "";
@@ -176,7 +183,26 @@ export function ActivityVoiceBar({ onFill, example }: { onFill: (text: string) =
           <span className="font-semibold text-foreground">Speak or paste.</span>{" "}
           {supported ? "Say your activities, or paste them as text. The form fills itself and you save." : "This browser can't listen. Use Chrome or Edge to speak, or paste your activities as text."}
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {supported && (
+            <div role="radiogroup" aria-label="Voice language" className="inline-flex overflow-hidden rounded-md border border-border bg-surface">
+              {VOICE_LANGS.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  role="radio"
+                  aria-checked={lang === l.code}
+                  disabled={listening}
+                  onClick={() => setLang(l.code)}
+                  className={`min-h-10 px-2.5 text-[12px] font-medium transition-colors sm:min-h-8 ${
+                    lang === l.code ? "bg-primary text-primary-foreground" : "text-subtle hover:bg-surface-hover"
+                  } disabled:opacity-50`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          )}
           {supported && (
             <AppButton
               type="button"

@@ -57,31 +57,48 @@ const CATEGORY_WORDS: Record<string, string[]> = {
     "follow up visit", "department visit", "dept visit", "sra visit", "bmc visit",
     "mcgm visit", "mhada visit", "mmrda visit", "collector visit", "moef visit",
     "met officer", "met the officer", "in person", "went to", "visited", "visit",
+    // Marathi (Romanized + Devanagari)
+    "karyalay bhet", "adhikari bhet", "bhet ghetli", "bhet dilli", "bhetlo", "bhetli", "bhet",
+    "कार्यालय भेट", "अधिकारी भेट", "भेट घेतली", "भेट दिली", "भेटलो", "भेट",
   ],
   "phone follow up": [
     "follow up call", "reminder call", "conference call", "con call", "call back",
     "phone call", "telephonic", "spoke with", "spoke to", "talked with", "talked to",
     "follow up", "followup", "called", "phoned", "telephone", "phone", "call",
+    // Marathi (Romanized + Devanagari)
+    "phone kela", "call kela", "bolne zale", "bollo", "boli",
+    "फोनवर बोलणे", "फोन केला", "कॉल केला", "बोलणे झाले", "बोललो", "फॉलो अप",
   ],
   "email letter": [
     "sent email", "sent mail", "sent letter", "reminder letter", "reply letter",
     "drafted letter", "draft letter", "written letter", "correspondence",
     "e mail", "emailed", "mailed", "email", "mail", "letter", "notice",
+    // Marathi (Romanized + Devanagari)
+    "email pathavla", "mail pathavla", "patra pathavle", "patra dille",
+    "ईमेल पाठवला", "मेल पाठवला", "पत्र पाठवले", "पत्र दिले", "पत्रव्यवहार",
   ],
   "internal meeting": [
     "internal discussion", "review meeting", "status meeting", "team meeting",
     "hod meeting", "discussion", "briefing", "kickoff", "meeting", "met internally",
+    // Marathi (Romanized + Devanagari)
+    "antargat baithak", "baithak", "charcha",
+    "अंतर्गत बैठक", "बैठक", "चर्चा", "मीटिंग",
   ],
   "document submission": [
     "hard copy submitted", "soft copy submitted", "application submitted", "proposal submitted",
     "re submitted", "resubmitted", "resubmission", "handed over", "submitted",
     "submission", "submit", "inwarded", "inward", "dispatched", "delivered",
     "uploaded", "upload", "filed", "filing", "applied",
+    // Marathi (Romanized + Devanagari)
+    "kagadpatre dilli", "kagadpatre jama", "file dilli", "file jama", "jama kele", "arj kela",
+    "कागदपत्रे सादर", "कागदपत्रे दिली", "फाइल सादर", "फाइल दिली", "फाइल जमा", "सादर केले", "जमा केले", "अर्ज केला",
   ],
 };
 const LEAVE_WORDS = [
   "on leave", "took leave", "taking leave", "taken leave", "half day leave",
   "sick leave", "casual leave", "planned leave", "chhutti", "absent", "leave",
+  // Marathi (Romanized + Devanagari)
+  "rajevar", "raja", "sutti", "रजेवर", "रजा", "सुट्टी",
 ];
 
 const split = (text: string): Word[] => {
@@ -146,10 +163,15 @@ function readDate(words: Word[], today: string): string | undefined {
     ["day before yesterday", -2],
     ["day before", -2],
     ["parso", -2],
+    ["parva", -2],
+    ["परवा", -2],
     ["yesterday", -1],
+    ["kaal", -1],
     ["kal", -1],
+    ["काल", -1],
     ["today", 0],
     ["aaj", 0],
+    ["आज", 0],
   ];
   for (const [phrase, delta] of phrases) {
     const run = phrase.split(" ");
@@ -257,6 +279,17 @@ const SESSION_RUNS: [VoiceSession, string][] = [
   ["h1", "h1"],
   ["h1", "morning"],
   ["h1", "subah"],
+  ["h1", "pahila bhag"],
+  ["h1", "pahilya ardhya"],
+  ["h1", "pahila ardh"],
+  ["h1", "sakali"],
+  ["h1", "sakaal"],
+  ["h1", "पहिला भाग"],
+  ["h1", "पहिल्या अर्ध्या"],
+  ["h1", "पहिला अर्ध"],
+  ["h1", "जेवणापूर्वी"],
+  ["h1", "सकाळी"],
+  ["h1", "सकाळ"],
   ["h2", "second half"],
   ["h2", "second session"],
   ["h2", "after lunch"],
@@ -267,12 +300,31 @@ const SESSION_RUNS: [VoiceSession, string][] = [
   ["h2", "evening"],
   ["h2", "dopahar"],
   ["h2", "shaam"],
+  ["h2", "dusra bhag"],
+  ["h2", "dusrya ardhya"],
+  ["h2", "dusra ardh"],
+  ["h2", "sandhyakali"],
+  ["h2", "dupari"],
+  ["h2", "dupar"],
+  ["h2", "दुसरा भाग"],
+  ["h2", "दुसऱ्या अर्ध्या"],
+  ["h2", "दुसरा अर्ध"],
+  ["h2", "जेवणानंतर"],
+  ["h2", "संध्याकाळी"],
+  ["h2", "दुपारी"],
+  ["h2", "दुपार"],
   ["fd", "full day"],
   ["fd", "whole day"],
   ["fd", "entire day"],
   ["fd", "all day"],
   ["fd", "complete day"],
   ["fd", "pura din"],
+  ["fd", "purna divas"],
+  ["fd", "sampurna divas"],
+  ["fd", "akha divas"],
+  ["fd", "पूर्ण दिवस"],
+  ["fd", "संपूर्ण दिवस"],
+  ["fd", "आखा दिवस"],
 ];
 
 /** What is left of a part of the sentence, as a note. */
@@ -401,10 +453,10 @@ export function parseActivitySpeech(speech: string, lists: ActivityVoiceLists): 
 
   // Status: "status in progress", "status should be done", "mark it as done", "update to completed"
   const STATUS_ALIASES: Record<string, string[]> = {
-    done: ["completed", "complete", "finished", "closed"],
-    "in progress": ["ongoing", "started", "wip", "inprogress"],
-    "on hold": ["hold", "paused", "stalled"],
-    open: ["pending", "not started"],
+    done: ["completed", "complete", "finished", "closed", "purn zale", "purna", "zale", "पूर्ण झाले", "पूर्ण", "झाले"],
+    "in progress": ["ongoing", "started", "wip", "inprogress", "chalu ahe", "chalu", "चालू आहे", "चालू"],
+    "on hold": ["hold", "paused", "stalled", "thambavle", "thambavla", "थांबवले", "होल्ड"],
+    open: ["pending", "not started", "baki", "बाकी", "प्रलंबित"],
   };
   const names = [...lists.statuses].sort((a, b) => b.length - a.length);
   const matchStatus = (at: number): { name: string; len: number } | null => {
