@@ -24,7 +24,7 @@ export function MoreMenu({ label, children, align = "end" }: { label?: string; c
     };
   }, [open]);
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={`relative ${open ? "z-[var(--z-popover)]" : ""}`}>
       <button
         type="button"
         aria-haspopup="menu"
@@ -51,7 +51,7 @@ export function MoreMenu({ label, children, align = "end" }: { label?: string; c
         onClick={(e) => {
           if ((e.target as Element).closest("button,a")) setOpen(false);
         }}
-        className={`absolute top-full z-50 mt-1 min-w-[200px] rounded-lg border border-border bg-elevated p-1 shadow-lg ${align === "end" ? "right-0" : "left-0"} [&_a]:flex [&_a]:w-full [&_a]:justify-start [&_a]:border-0 [&_a]:bg-transparent [&_a]:shadow-none [&_button]:flex [&_button]:w-full [&_button]:justify-start [&_button]:border-0 [&_button]:bg-transparent [&_button]:shadow-none [&_select]:w-full`}
+        className={`absolute top-full z-[var(--z-popover)] mt-1 min-w-[200px] rounded-lg border border-border bg-elevated p-1 shadow-lg ${align === "end" ? "right-0" : "left-0"} [&_a]:flex [&_a]:w-full [&_a]:justify-start [&_a]:border-0 [&_a]:bg-transparent [&_a]:shadow-none [&_button]:flex [&_button]:w-full [&_button]:justify-start [&_button]:border-0 [&_button]:bg-transparent [&_button]:shadow-none [&_select]:w-full`}
       >
         {children}
       </div>

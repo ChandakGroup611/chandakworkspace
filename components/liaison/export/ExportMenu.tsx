@@ -14,7 +14,7 @@ const KINDS: { kind: ExportKind; label: string }[] = [
 const SKIN = {
   app: {
     button: "inline-flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface px-3.5 text-[13.5px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50 sm:h-9",
-    panel: "absolute top-full z-50 mt-1 min-w-[190px] rounded-lg border border-border bg-elevated p-1 shadow-lg",
+    panel: "absolute top-full z-[var(--z-popover)] mt-1 min-w-[190px] rounded-lg border border-border bg-elevated p-1 shadow-lg",
     item: "flex min-h-10 w-full items-center rounded-md px-3 text-left text-[13.5px] text-foreground hover:bg-surface-hover disabled:opacity-50",
     check: "flex min-h-10 cursor-pointer items-center gap-2 border-b border-border px-3 text-[13px] text-foreground",
     error: "px-3 py-2 text-[12.5px] text-danger-text",
@@ -66,7 +66,7 @@ export function ExportMenu({ build, skin = "app", stagesOption = false, disabled
   };
 
   return (
-    <div ref={ref} style={{ position: "relative" }}>
+    <div ref={ref} style={{ position: "relative", zIndex: open ? 130 : undefined }}>
       <button type="button" className={c.button} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => {
           setSide((ref.current?.getBoundingClientRect().right ?? 0) < 260 ? "left" : "right");
           setOpen((o) => !o);

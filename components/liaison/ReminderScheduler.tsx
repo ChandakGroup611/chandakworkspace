@@ -104,7 +104,7 @@ export function ReminderScheduler({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-11 z-40 w-[330px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-4 shadow-lg">
+        <div className="absolute left-0 top-11 z-[var(--z-popover)] w-[330px] max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-4 shadow-lg">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[13px] font-semibold text-heading">Reminder Scheduler</span>
             <button

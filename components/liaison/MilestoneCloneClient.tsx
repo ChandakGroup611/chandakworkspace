@@ -605,7 +605,7 @@ export function MilestoneCloneClient({
               ref={popoverRef}
               role="dialog"
               aria-label="Customize columns"
-              className="absolute right-3 top-12 z-40 w-[300px] rounded-xl border border-border bg-surface p-3 shadow-lg"
+              className="absolute right-3 top-12 z-[var(--z-popover)] w-[300px] rounded-xl border border-border bg-surface p-3 shadow-lg"
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-[12.5px] font-semibold text-heading">Customize columns</span>
