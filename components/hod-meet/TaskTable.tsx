@@ -165,9 +165,9 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
             </div>
           )}
         </div>
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
-        <table className="w-full min-w-[1040px] text-[13px]">
-          <thead className="border-b border-border bg-sunken/70 text-left text-[12px] font-semibold text-subtle">
+      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+        <table className="w-full min-w-[1040px] border-collapse text-[13px]">
+          <thead className="border-b border-border bg-surface-hover/60 text-left text-[12px] font-semibold text-subtle">
             <tr>
               {show("code") && <Th id="code" label="ID" className="pl-4" />}
               <Th id="task" label="Task Name" className={show("code") ? "" : "pl-4"} />
@@ -193,7 +193,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           <tbody key={g.key} className="divide-y divide-border border-b-2 border-b-border">
             {groupBy !== "none" && (
               <tr className={`bg-primary/5 ${gi > 0 ? "border-t-2 border-t-primary/40" : ""}`}>
-                <td colSpan={colCount} className="py-2.5 pl-4 pr-3 shadow-[inset_4px_0_0_var(--primary)]">
+                <td colSpan={colCount} className="py-2 pl-4 pr-3 shadow-[inset_3px_0_0_var(--primary)]">
                   <span className="flex flex-wrap items-center gap-2.5">
                     <span className="text-[13.5px] font-bold text-heading">{g.label}</span>
                     <span className="rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold text-primary border border-primary/20">{g.rows.length} task{g.rows.length === 1 ? "" : "s"}</span>

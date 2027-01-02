@@ -172,20 +172,28 @@ export function TaskRecord({
   const feed = useMemo(() => {
     const items = [
       ...data.comments.map((c) => ({ key: `c-${c.id}`, at: c.created_at, who: c.author_name, kind: "update" as const, text: c.body, comment: c })),
-      ...data.activity.map((a) => ({
-        key: `a-${a.id}`,
-        at: a.created_at,
-        who: a.actor_name || "—",
-        kind: "change" as const,
-        text:
-          a.action === "created"
-            ? "Created the task"
-            : a.action === "imported"
-              ? "Brought over from Zoho Projects"
-              : a.action === "deleted"
-                ? `Deleted the task: ${a.new_value || ""}`
-                : `${a.field}: ${a.field?.includes("date") ? fmtDate(a.old_value) : a.old_value || "—"} → ${a.field?.includes("date") ? fmtDate(a.new_value) : a.new_value || "—"}`,
-      })),
+      ...data.activity.map((a) => {
+        const oldVal = a.field?.includes("date") ? fmtDate(a.old_value) : a.old_value || "—";
+        const newVal = a.field?.includes("date") ? fmtDate(a.new_value) : a.new_value || "—";
+        return {
+          key: `a-${a.id}`,
+          at: a.created_at,
+          who: a.actor_name || "—",
+          kind: "change" as const,
+          action: a.action,
+          field: a.field,
+          oldVal,
+          newVal,
+          text:
+            a.action === "created"
+              ? "Created the task"
+              : a.action === "imported"
+                ? "Brought over from Zoho Projects"
+                : a.action === "deleted"
+                  ? `Deleted the task: ${a.new_value || ""}`
+                  : `updated ${a.field || "field"}`,
+        };
+      }),
     ];
     return items.sort((a, b) => b.at.localeCompare(a.at));
   }, [data.comments, data.activity]);
@@ -984,8 +992,18 @@ export function TaskRecord({
                         </span>
                         <Avatar name={f.who} size={22} />
                         <div className="min-w-0 flex-1">
-                          <span className="font-semibold text-heading">{f.who}</span>{" "}
-                          <span className={f.kind === "change" ? "text-subtle" : "text-foreground"}>{f.text}</span>
+                          <div>
+                            <span className="font-semibold text-heading">{f.who}</span>{" "}
+                            <span className={f.kind === "change" ? "text-subtle" : "text-foreground"}>{f.text}</span>
+                          </div>
+                          {"field" in f && f.field && f.action !== "created" && f.action !== "imported" && f.action !== "deleted" && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-subtle">
+                              <span>from</span>
+                              <span className="rounded border border-border bg-surface-hover/70 px-1.5 py-0.5 font-medium text-heading">{f.oldVal}</span>
+                              <span className="text-muted">to</span>
+                              <span className="rounded border border-warning-border bg-warning-soft px-1.5 py-0.5 font-medium text-warning-text">{f.newVal}</span>
+                            </div>
+                          )}
                         </div>
                       </li>
                     ))}

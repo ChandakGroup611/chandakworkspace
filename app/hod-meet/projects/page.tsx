@@ -26,45 +26,51 @@ function Rows({ rows }: { rows: HodProjectRow[] }) {
   return (
     <>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-[13.5px]">
-          <thead className="text-left text-[12px] text-muted">
+        <table className="w-full border-collapse text-[13.5px]">
+          <thead className="border-b border-border bg-surface-hover/60 text-left text-[12px] text-subtle">
             <tr>
-              <th className="px-3 py-1.5 font-medium">Project</th>
-              <th className="px-3 py-1.5 font-medium">Owner</th>
-              <th className="px-3 py-1.5 font-medium">Dates</th>
-              <th className="px-3 py-1.5 font-medium">Tasks closed</th>
-              <th className="px-3 py-1.5 text-right font-medium">Open</th>
-              <th className="px-3 py-1.5 text-right font-medium">Overdue</th>
-              <th className="px-3 py-1.5 font-medium">Milestones</th>
-              <th className="px-3 py-1.5 font-medium">Progress</th>
+              <th className="px-3 py-2 font-semibold">Project</th>
+              <th className="px-3 py-2 font-semibold">Status</th>
+              <th className="px-3 py-2 font-semibold">Owner</th>
+              <th className="px-3 py-2 font-semibold">Dates</th>
+              <th className="px-3 py-2 font-semibold">Tasks (closed / open)</th>
+              <th className="px-3 py-2 text-right font-semibold">Overdue</th>
+              <th className="px-3 py-2 font-semibold">Milestones</th>
+              <th className="px-3 py-2 font-semibold">Progress</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {rows.map((p) => (
+            {rows.map((p) => {
+              const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+              return (
               <RowLink key={p.id} href={`/hod-meet/projects/${p.id}`}>
-                <td className="px-3 py-2">
-                  <Link href={`/hod-meet/projects/${p.id}`} className="font-medium hover:underline">{p.name}</Link>
-                  <span className="ml-2 text-[12px] text-muted">{p.code}</span>
-                  {p.status !== "Active" && <span className="ml-2"><HodStatus status={p.status} /></span>}
-                  {p.stage && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11.5px] text-subtle">{p.stage}</span>}
+                <td className="px-3 py-2.5">
+                  <Link href={`/hod-meet/projects/${p.id}`} className="font-semibold text-heading hover:text-primary hover:underline">{p.name}</Link>
+                  <span className="ml-2 font-mono text-[11.5px] font-medium text-muted">{p.code}</span>
+                  {p.stage && <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] text-subtle">{p.stage}</span>}
                 </td>
-                <td className="px-3 py-2 text-subtle">{p.owner_name || "—"}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-[12.5px] tabular-nums text-subtle">
+                <td className="px-3 py-2.5"><HodStatus status={p.status} /></td>
+                <td className="px-3 py-2.5 text-subtle">{p.owner_name || "—"}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-[12.5px] tabular-nums text-subtle">
                   {p.start_date || p.end_date ? `${fmtDate(p.start_date)} to ${fmtDate(p.end_date)}` : "No dates"}
                   <EndNote end={p.end_date} status={p.status} />
                 </td>
-                <td className="px-3 py-2">
-                  <span className="flex items-center gap-2 text-[12px] tabular-nums text-subtle" title={`${p.done} closed of ${p.total}`}>
-                    <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-success" style={{ width: `${p.total ? Math.round((p.done / p.total) * 100) : 0}%` }} /></span>
-                    {p.done}/{p.total}
+                <td className="px-3 py-2.5">
+                  <span className="inline-flex items-center gap-2 text-[12px] font-semibold tabular-nums text-subtle" title={`${p.done} closed · ${p.open} open (${pct}%)`}>
+                    <span className="text-heading">{p.done}</span>
+                    <span className="relative h-4 w-20 overflow-hidden rounded bg-surface-hover border border-border">
+                      <span className="block h-full bg-success" style={{ width: `${pct}%` }} />
+                      <span className={`absolute inset-0 flex items-center justify-center text-[10px] font-bold ${pct >= 50 ? "text-white" : "text-heading"}`}>{pct}%</span>
+                    </span>
+                    <span className="text-muted">{p.open}</span>
                   </span>
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{p.open}</td>
-                <td className={`px-3 py-2 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : "text-muted"}`}>{p.overdue}</td>
-                <td className="px-3 py-2 text-[12.5px] tabular-nums text-subtle">{p.milestones_total ? `${p.milestones_open} open of ${p.milestones_total}` : "—"}</td>
-                <td className="px-3 py-2"><Progress value={p.progress} /></td>
+                <td className={`px-3 py-2.5 text-right tabular-nums ${p.overdue ? "font-semibold text-danger-text" : "text-muted"}`}>{p.overdue}</td>
+                <td className="px-3 py-2.5 text-[12.5px] tabular-nums text-subtle">{p.milestones_total ? `${p.milestones_open} open of ${p.milestones_total}` : "—"}</td>
+                <td className="px-3 py-2.5"><Progress value={p.progress} /></td>
               </RowLink>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -183,19 +189,19 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
       {view === "timeline" ? (
         <ProjectTimeline rows={rows} />
       ) : view === "list" ? (
-        rows.length ? <section className="rounded-xl border border-border bg-surface px-2 py-1 shadow-sm"><Rows rows={rows} /></section> : <EmptyState title="No projects match" description="Change the filters to see more projects." />
+        rows.length ? <section className="overflow-hidden rounded-lg border border-border bg-surface"><Rows rows={rows} /></section> : <EmptyState title="No projects match" description="Change the filters to see more projects." />
       ) : sections.length === 0 ? (
         <EmptyState title="No projects match" description="Change the filters to see more projects." />
       ) : (
         sections.map((s) => (
-          <section key={s.id || "none"} className="rounded-xl border border-border bg-surface shadow-sm">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-              <h2 className="text-[14.5px] font-semibold text-heading">
-                {s.name} <span className="font-normal text-muted">· {s.rows.length}</span>
+          <section key={s.id || "none"} className="overflow-hidden rounded-lg border border-border bg-surface">
+            <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-hover/50 px-4 py-2">
+              <h2 className="text-[14px] font-semibold text-heading">
+                {s.name} <span className="font-normal text-subtle">· {s.rows.length}</span>
               </h2>
               {canCreate && s.id && <GroupButton id={s.id} name={s.name} />}
             </div>
-            <div className="px-2 py-1">{s.rows.length ? <Rows rows={s.rows} /> : <p className="px-2 py-3 text-[13px] text-muted">No projects in this group.</p>}</div>
+            <div>{s.rows.length ? <Rows rows={s.rows} /> : <p className="px-4 py-3 text-[13px] text-muted">No projects in this group.</p>}</div>
           </section>
         ))
       )}
