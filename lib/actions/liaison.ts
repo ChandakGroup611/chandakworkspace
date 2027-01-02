@@ -4096,7 +4096,7 @@ export async function getLiaisonDashboard(filters: LiaisonDashboardFilters = {})
       ...activity.map((a) => ({
         task_id: String(a.task_id),
         task_title: titleById.get(String(a.task_id)) || "Task",
-        href: `/liaison/tasks/${a.task_id}`,
+        href: "/liaison/milestones",
         action: String(a.action),
         field_label: String(a.field_label || ""),
         new_display: (a.new_display as string) || null,
@@ -4273,7 +4273,7 @@ function taskTimeline(tasks: TaskListRow[]): CaseTimelineData[] {
           actual_end: null,
           status: t.status,
           is_milestone: false,
-          href: `/liaison/tasks/${t.id}`,
+          href: "/liaison/milestones",
         };
       }),
     },

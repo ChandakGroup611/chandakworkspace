@@ -158,7 +158,7 @@ export function DashboardCharts({ a, showTeam, scope }: { a: LiaisonAnalytics; s
   const T = (o: Record<string, string>) => {
     const p = new URLSearchParams(scope);
     for (const [k, v] of Object.entries(o)) p.set(k, v);
-    return `/liaison/tasks?${p.toString()}`;
+    return `/liaison/milestones?${p.toString()}`;
   };
   const week = (kind: "created" | "completed", w: { week: string; to: string }) => T({ status: "all", [kind]: `${w.week}..${w.to}` });
   // Segment keys → the list filter that matches them.

@@ -36,7 +36,7 @@ export default async function LiaisonTimelinePage({
           project: sp.project || "",
           owner: sp.owner || "",
           showClosed: sp.closed === "1",
-          view: sp.view === "stages" || sp.view === "tasks" ? sp.view : "milestones",
+          view: sp.view === "stages" ? "stages" : "milestones",
         }}
       />
     </div>

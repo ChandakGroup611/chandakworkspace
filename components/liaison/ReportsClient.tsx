@@ -85,8 +85,8 @@ function spanDays(start?: string | null, end?: string | null): number | null {
 }
 
 const rowHref = (r: object): string => {
-  const x = r as { task_id?: string | null; case_id?: string | null };
-  return x.task_id ? `/liaison/tasks/${x.task_id}` : x.case_id ? `/liaison/cases/${x.case_id}` : "/liaison/milestones";
+  const x = r as { case_id?: string | null };
+  return x.case_id ? `/liaison/cases/${x.case_id}` : "/liaison/milestones";
 };
 
 const caseLink = (id: string, no: string) => (

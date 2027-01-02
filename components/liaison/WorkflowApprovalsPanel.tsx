@@ -159,11 +159,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                     </div>
                     <h3 className="text-[14.5px] font-semibold text-heading">
                       {req.title}
-                      {req.task_no && req.task_id ? (
-                        <Link href={`/liaison/tasks/${req.task_id}`} className="ml-2 text-[12.5px] font-medium text-primary hover:underline">
-                          Open T-{req.task_no}
-                        </Link>
-                      ) : req.case_id ? (
+                      {req.case_id ? (
                         <Link href={`/liaison/cases/${req.case_id}`} className="ml-2 text-[12.5px] font-medium text-primary hover:underline">
                           Open {req.case_no || "milestone"}
                         </Link>

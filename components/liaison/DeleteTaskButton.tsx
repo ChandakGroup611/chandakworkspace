@@ -149,9 +149,9 @@ export function DeleteTaskDialog({
                       {blockers.map((b, i) => (
                         <li key={b.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
                           <div className="min-w-0">
-                            <Link href={`/liaison/tasks/${b.id}`} className="block truncate font-medium text-foreground hover:underline">
+                            <span className="block truncate font-medium text-foreground">
                               {i + 1}. T-{b.taskNo} · {b.title}
-                            </Link>
+                            </span>
                             <p className="truncate text-[11.5px] text-muted">
                               {b.link === "Sub-task" ? `Sub-task of T-${b.of}` : `Waits on T-${b.of}`} · {b.status}
                             </p>

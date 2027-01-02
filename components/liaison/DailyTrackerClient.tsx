@@ -805,8 +805,8 @@ export function DailyTrackerClient({
                     <div className="min-w-0">
                       <p className="text-[14px] font-semibold text-heading">
                         {r.task_no ? <span className="mr-1.5 font-mono text-[12px] text-primary">T-{r.task_no}</span> : null}
-                        {r.task_id ? (
-                          <Link href={`/liaison/tasks/${r.task_id}`} className="hover:text-primary hover:underline">{r.activity_title}</Link>
+                        {r.case_id ? (
+                          <Link href={`/liaison/cases/${r.case_id}`} className="hover:text-primary hover:underline">{r.activity_title}</Link>
                         ) : (
                           r.activity_title
                         )}
@@ -1228,12 +1228,9 @@ function TaskMenu({ r, canEdit, canDelete }: { r: LiaisonDailyWorkRow; canEdit: 
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content align="end" sideOffset={4} className="z-[var(--z-popover)] min-w-[200px] rounded-lg border border-border bg-elevated p-1 shadow-lg outline-none">
-            <Link href={`/liaison/tasks/${r.task_id}`} className={`${item} text-foreground`}>
-              <ExternalLink className="h-4 w-4" aria-hidden /> Open {no}
-            </Link>
-            {canEdit && (
-              <Link href={`/liaison/tasks/${r.task_id}/edit`} className={`${item} text-foreground`}>
-                <Pencil className="h-4 w-4" aria-hidden /> Edit {no}
+            {r.case_id && (
+              <Link href={`/liaison/cases/${r.case_id}`} className={`${item} text-foreground`}>
+                <ExternalLink className="h-4 w-4" aria-hidden /> Open milestone
               </Link>
             )}
             {canDelete && r.task_no && (

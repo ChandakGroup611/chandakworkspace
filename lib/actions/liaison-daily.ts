@@ -1937,7 +1937,6 @@ export async function listWorkflowApprovalRequests(
   const isAdmin = hasPerm(ctx, "LIAISON_MANAGE");
   const canApproveExt = isAdmin || hasPerm(ctx, "LIAISON_EXTENSION_APPROVE");
   const canApproveDaily = isAdmin || hasPerm(ctx, "LIAISON_DAILY_TRACKER_APPROVE");
-  const canApproveTask = isAdmin || hasPerm(ctx, "LIAISON_TASK_APPROVE");
 
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
 
@@ -1948,11 +1947,9 @@ export async function listWorkflowApprovalRequests(
       const tObj = one(r.task as { task_no?: number; title?: string } | null);
       const reqType = r.request_type as WorkflowTriggerType;
       const hasRolePerm =
-        reqType === "DUE_DATE_EXTENSION"
-          ? canApproveExt
-          : reqType === "DAILY_SIGNOFF"
-          ? canApproveDaily
-          : canApproveTask;
+        isAdmin ||
+        (reqType === "DUE_DATE_EXTENSION" && canApproveExt) ||
+        (reqType === "DAILY_SIGNOFF" && canApproveDaily);
       const canAct =
         r.status === "Pending" &&
         hasRolePerm &&
@@ -2514,11 +2511,9 @@ export async function decideWorkflowApprovalRequest(
   }
 
   const appHref =
-    payload.kind === "STAGE_BOUNDARY_EXTENSION" && (reqRow.case_id || payload.case_id)
+    reqRow.case_id || payload.case_id
       ? `/liaison/cases/${String(reqRow.case_id || payload.case_id)}`
-      : reqRow.task_id
-        ? `/liaison/tasks/${String(reqRow.task_id)}`
-        : `/liaison/daily-tracker`;
+      : `/liaison/daily-tracker`;
   const revisedByApprover = Boolean(payload.date_modified_by_approver && payload.approved_end_date);
   const origReqEndStr = typeof payload.original_requested_end_date === "string" ? payload.original_requested_end_date : null;
   const approvedEndStr = typeof payload.approved_end_date === "string" ? payload.approved_end_date : null;

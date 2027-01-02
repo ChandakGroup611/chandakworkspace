@@ -123,7 +123,10 @@ export function EmailGanttGrid({
   renderCompareBar,
 }: Props) {
   const activeScale: "month" | "week" | "day" = useMemo(() => {
-    if (picked !== "auto") return picked;
+    if (picked !== "auto") {
+      if (picked === "day" && bounds.span > 180) return "week";
+      return picked;
+    }
     if (bounds.span <= 45) return "day";
     if (bounds.span <= 180) return "week";
     return "month";
@@ -168,7 +171,7 @@ export function EmailGanttGrid({
       }
     } else {
       let guard = 0;
-      while (cur <= maxD && guard++ < 180) {
+      while (cur <= maxD && guard++ < 366) {
         const s = isoStr(cur);
         cList.push({
           key: s,

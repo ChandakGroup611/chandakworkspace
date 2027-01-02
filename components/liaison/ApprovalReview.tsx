@@ -363,8 +363,8 @@ function taskView(d: TaskDetail): View {
   return {
     meta: `T-${t.task_no} · ${d.display.project_id || ""}${d.case_summary ? ` · ${d.case_summary.case_no}` : ""}`,
     title: t.title,
-    openHref: `/liaison/tasks/${t.id}`,
-    openLabel: "Open the task",
+    openHref: d.case_summary ? `/liaison/cases/${d.case_summary.id}` : "/liaison/daily-tracker",
+    openLabel: d.case_summary ? "Open milestone" : "Open daily tracker",
     facts: [
       ["Owner", d.display.owner_id || null],
       ["Due", fmtDate(t.due_date)],
