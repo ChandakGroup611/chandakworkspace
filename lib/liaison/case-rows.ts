@@ -104,10 +104,25 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
   }
   const today = todayIST();
   const one = <T,>(x: T | T[] | null | undefined): T | null => (Array.isArray(x) ? x[0] ?? null : x ?? null);
+  // Pre-index stages and open task counts once in O(n) instead of filtering inside cases.map (O(n²))
+  const stagesByCase = new Map<string, NonNullable<typeof stages.data>>();
+  for (const s of stages.data || []) {
+    const cid = String(s.case_id);
+    const list = stagesByCase.get(cid);
+    if (list) list.push(s);
+    else stagesByCase.set(cid, [s]);
+  }
+  const openTasksByCase = new Map<string, number>();
+  for (const t of tasks.data || []) {
+    if (t.status !== "Done") {
+      const cid = String(t.case_id);
+      openTasksByCase.set(cid, (openTasksByCase.get(cid) || 0) + 1);
+    }
+  }
   return {
     error: null,
     rows: (data || []).map((c: Record<string, unknown>) => {
-      const st = (stages.data || []).filter((s) => s.case_id === c.id);
+      const st = stagesByCase.get(String(c.id)) || [];
       const done = st.filter((s) => s.status === "Done" || s.status === "Skipped");
       const current = st.find((s) => s.status !== "Done" && s.status !== "Skipped");
       const tr = buildTracker(
@@ -157,7 +172,7 @@ export async function loadCaseRows(projectIds: string[] | null, caseIds?: string
         stages_total: st.length,
         stages_done: done.length,
         current_stage: current ? `${current.seq}. ${current.name}` : null,
-        open_tasks: (tasks.data || []).filter((t) => t.case_id === c.id && t.status !== "Done").length,
+        open_tasks: openTasksByCase.get(String(c.id)) || 0,
         overdue_stages: st.filter((s) => s.status !== "Done" && s.status !== "Skipped" && s.planned_end && s.planned_end < today).length,
         track: tr.steps.map((x) => ({ kind: x.kind, status: x.status, key: x.isKey, current: x.isCurrent, name: `${x.seq}. ${x.name} · ${x.state}` })),
         ball,

@@ -81,7 +81,7 @@ function spanDays(start?: string | null, end?: string | null): number | null {
   const a = Date.parse(`${start.slice(0, 10)}T12:00:00Z`);
   const b = Date.parse(`${end.slice(0, 10)}T12:00:00Z`);
   if (Number.isNaN(a) || Number.isNaN(b)) return null;
-  return Math.max(1, Math.round((b - a) / 86400000) + 1);
+  return Math.max(0, Math.round((b - a) / 86400000));
 }
 
 const rowHref = (r: object): string => {
