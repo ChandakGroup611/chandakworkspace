@@ -45,13 +45,13 @@ function CollapsibleCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-      <div className={`flex items-center justify-between gap-2 px-4 py-2.5 ${open ? "border-b border-border" : ""}`}>
+    <section className="overflow-hidden rounded-lg border border-border bg-surface">
+      <div className={`flex items-center justify-between gap-2 bg-surface-hover/50 px-4 py-2 ${open ? "border-b border-border" : ""}`}>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="inline-flex min-h-8 items-center gap-2 text-left text-[13.5px] font-semibold text-heading hover:text-primary"
+          className="inline-flex min-h-8 items-center gap-2 text-left text-[13.5px] font-semibold tracking-[-0.01em] text-heading hover:text-primary"
         >
           <ChevronDown className={`h-4 w-4 text-primary transition-transform ${open ? "" : "-rotate-90"}`} />
           {title}
@@ -76,11 +76,11 @@ function UnderlineRow({
 }) {
   return (
     <div className={`grid grid-cols-1 gap-1 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-3 ${full ? "sm:col-span-2 sm:items-start" : "sm:items-center"}`}>
-      <dt className="text-[12.5px] font-medium text-muted">
+      <dt className="text-[12.5px] font-medium text-subtle">
         {label}
         {required && <span className="ml-0.5 text-danger-text">*</span>}
       </dt>
-      <dd className={full ? "min-w-0" : "flex min-h-8 min-w-0 items-center justify-between gap-2 border-b border-border pb-1 text-[13.5px] text-foreground"}>
+      <dd className={full ? "min-w-0" : "flex min-h-8 min-w-0 items-center justify-between gap-2 border-b border-border pb-1 text-[13.5px] font-medium text-heading"}>
         {children}
       </dd>
     </div>
@@ -120,6 +120,8 @@ export function TaskRecord({
   const [attach, setAttach] = useState<File | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [activeTab, setActiveTab] = useState<BottomTab>("comments");
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const statusMenuRef = React.useRef<HTMLDivElement>(null);
   const late = daysLate(t.due_date, todayIST(), done);
   const duration = t.work_duration ?? durationDays(t.start_date, t.due_date);
   const hasSlip = !!t.original_due_date && t.original_due_date !== t.due_date;
@@ -127,7 +129,27 @@ export function TaskRecord({
   // Sync local nextStatus when navigating between tasks or refreshing
   useEffect(() => {
     setNextStatus(t.status);
+    setStatusMenuOpen(false);
   }, [t.id, t.status]);
+
+  // Close inline status menu on outside click or Escape
+  useEffect(() => {
+    if (!statusMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (statusMenuRef.current && !statusMenuRef.current.contains(e.target as Node)) {
+        setStatusMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setStatusMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [statusMenuOpen]);
 
   // Sibling navigation (left rail + Prev/Next)
   const siblingIndex = useMemo(() => siblings.findIndex((s) => s.id === t.id), [siblings, t.id]);
@@ -332,7 +354,7 @@ export function TaskRecord({
     <div className={`w-full pb-24 md:pb-6 ${siblings.length > 0 ? "grid grid-cols-1 gap-0 lg:grid-cols-[272px_minmax(0,1fr)]" : ""}`}>
       {/* Zone 1: Left Task List Rail (matches real Zoho Projects) */}
       {siblings.length > 0 && (
-        <aside className="hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:max-h-[calc(100vh-4rem)] lg:border-r lg:border-border lg:bg-surface-hover/50">
+        <aside className="hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:max-h-[calc(100vh-4rem)] lg:border-r lg:border-border lg:bg-surface-hover/40">
           <div className="flex items-center gap-2.5 border-b border-border bg-surface px-3 py-2.5">
             <Link
               href={`/hod-meet/projects/${t.project_id}`}
@@ -343,7 +365,7 @@ export function TaskRecord({
             </Link>
             <div className="min-w-0">
               <div className="truncate text-[13.5px] font-bold text-heading">{t.project_name}</div>
-              <div className="text-[11.5px] text-muted tabular-nums">
+              <div className="text-[11.5px] text-subtle tabular-nums">
                 {siblings.length} task{siblings.length === 1 ? "" : "s"} in this project
               </div>
             </div>
@@ -357,12 +379,12 @@ export function TaskRecord({
                 <Link
                   key={s.id}
                   href={`/hod-meet/tasks/${s.id}`}
-                  className={`block rounded-lg border px-2.5 py-2 transition-colors ${
-                    active ? "border-primary bg-surface ring-2 ring-primary/15 shadow-sm" : "border-border bg-surface/90 hover:border-primary/40 hover:bg-surface"
+                  className={`block rounded-md border px-2.5 py-2 transition-colors ${
+                    active ? "border-primary border-l-[3px] bg-surface" : "border-border bg-surface hover:border-primary/50"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-muted tabular-nums">{s.code}</span>
+                    <span className="text-[11px] font-semibold text-subtle tabular-nums">{s.code}</span>
                     <span
                       className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold"
                       style={hodStatusStyle(s.status)}
@@ -372,7 +394,7 @@ export function TaskRecord({
                     </span>
                   </div>
                   <div className="mt-1 line-clamp-2 text-[12.5px] font-semibold leading-snug text-heading">{s.title}</div>
-                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-subtle">
                     <span className="truncate">{ownerLabel(s)}</span>
                     {ds.tone === "danger" ? (
                       <span className="shrink-0 rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold text-danger-text">Overdue</span>
@@ -390,7 +412,7 @@ export function TaskRecord({
       {/* Zone 2: Center Main Detail Pane */}
       <div className="min-w-0 flex flex-col">
         {/* Sticky Header + Sticky Status Bar */}
-        <div className="sticky top-0 z-20 border-b border-border bg-surface shadow-sm">
+        <div className="sticky top-0 z-20 border-b border-border bg-surface">
           <div className="px-4 py-3 sm:px-5">
             {/* Micro-row: Task badge + copyable ID pill + mobile back link */}
             <div className="flex flex-wrap items-center gap-2">
@@ -500,42 +522,76 @@ export function TaskRecord({
           </div>
 
           {/* Sticky Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border bg-surface-hover/40 px-4 py-2 sm:px-5">
-            <div className="flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-t border-border bg-surface-hover/30 px-4 py-2.5 sm:px-5">
+            <div ref={statusMenuRef} className="relative flex flex-col gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-subtle">Status</span>
               {can.status ? (
-                <select
-                  aria-label="Task status"
-                  value={t.status}
-                  disabled={pending}
-                  onChange={(e) => quickStatusChange(e.target.value)}
-                  className="h-8 rounded-md border border-transparent bg-transparent pr-2 text-[13.5px] font-semibold text-heading hover:border-border hover:bg-surface focus:border-primary focus:outline-none"
-                >
-                  {withCurrent(TASK_STATUSES, t.status).map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                <>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => setStatusMenuOpen((v) => !v)}
+                    aria-haspopup="listbox"
+                    aria-expanded={statusMenuOpen}
+                    className="inline-flex h-8 items-center gap-2 rounded-md border px-2.5 text-[13px] font-semibold transition-colors hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
+                    style={hodStatusStyle(t.status)}
+                  >
+                    <StatusIcon status={t.status} className="h-3.5 w-3.5" />
+                    <span>{t.status}</span>
+                    <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+                  </button>
+                  {statusMenuOpen && (
+                    <div
+                      role="listbox"
+                      aria-label="Change task status"
+                      className="absolute left-0 top-full z-30 mt-1 min-w-[190px] overflow-hidden rounded-lg border border-border bg-surface py-1"
+                    >
+                      {withCurrent(TASK_STATUSES, t.status).map((s) => {
+                        const isCur = s === t.status;
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            role="option"
+                            aria-selected={isCur}
+                            onClick={() => {
+                              setStatusMenuOpen(false);
+                              quickStatusChange(s);
+                            }}
+                            className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] font-medium transition-colors hover:bg-surface-hover ${isCur ? "bg-surface-hover/70" : ""}`}
+                          >
+                            <span className="inline-flex items-center gap-2 rounded-full px-2 py-0.5 text-[12px] font-semibold" style={hodStatusStyle(s)}>
+                              <StatusIcon status={s} className="h-3 w-3" />
+                              {s}
+                            </span>
+                            {isCur && <span className="text-[11px] font-semibold text-subtle">Now</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               ) : (
-                <div className="py-0.5"><HodStatus status={t.status} /></div>
+                <div><HodStatus status={t.status} /></div>
               )}
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Status</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px]">
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Owner</span>
-                <span className="font-semibold text-foreground">{ownerLabel(t)}</span>
+              <div className="flex flex-col gap-0.5 sm:border-l sm:border-border sm:pl-5">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-subtle">Owner</span>
+                <span className="font-semibold text-heading">{ownerLabel(t)}</span>
               </div>
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">{hasSlip ? "Original due" : "Due date"}</span>
-                <span className="font-semibold text-foreground tabular-nums">{fmtDate(hasSlip ? t.original_due_date : t.due_date)}</span>
+              <div className="flex flex-col gap-0.5 sm:border-l sm:border-border sm:pl-5">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-subtle">{hasSlip ? "Original due" : "Due date"}</span>
+                <span className="font-semibold text-heading tabular-nums">{fmtDate(hasSlip ? t.original_due_date : t.due_date)}</span>
               </div>
               {hasSlip && (
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Updated due</span>
-                  <span className="font-semibold text-foreground tabular-nums">{fmtDate(t.due_date)}</span>
+                <div className="flex flex-col gap-0.5 sm:border-l sm:border-border sm:pl-5">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-subtle">Updated due</span>
+                  <span className="font-semibold text-heading tabular-nums">{fmtDate(t.due_date)}</span>
                 </div>
               )}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 sm:border-l sm:border-border sm:pl-5">
                 <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
                 {late > 0 && t.work_days == null && <span className="text-[12px] font-semibold text-danger-text">{late} day{late === 1 ? "" : "s"} overdue</span>}
               </div>
@@ -581,7 +637,7 @@ export function TaskRecord({
         </div>
 
         {/* Scrollable Vertical Stack of Collapsible 2-Col Field Cards (Real Zoho order) */}
-        <div className="w-full max-w-[1160px] space-y-3 px-4 py-4 sm:px-5">
+        <div className="w-full space-y-3 px-4 py-4 sm:px-5">
           {/* 1. Description */}
           <CollapsibleCard
             title="Description"
@@ -756,8 +812,8 @@ export function TaskRecord({
           )}
 
           {/* Bottom Horizontal Tabs Card (Exact Real Zoho order) */}
-          <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-            <div role="tablist" aria-label="Task sections" className="flex overflow-x-auto border-b border-border px-2">
+          <section className="overflow-hidden rounded-lg border border-border bg-surface">
+            <div role="tablist" aria-label="Task sections" className="flex overflow-x-auto border-b border-border bg-surface-hover/40 px-2">
               {tabBtn("comments", "Comments", data.comments.length)}
               {!data.parent && tabBtn("subtasks", "Subtasks", data.subtasks.length)}
               {tabBtn("documents", "Documents")}

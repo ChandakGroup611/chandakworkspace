@@ -141,9 +141,9 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
   const peopleOptions = lookups.people;
   return (
     <form onSubmit={save} className="space-y-4">
-      <div className={short ? "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5 space-y-4" : "space-y-4"}>
-      <section className={short ? "" : "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5"}>
-        {!short && <h2 className="mb-3 text-[15px] font-semibold text-heading">Basic information</h2>}
+      <div className={short ? "rounded-lg border border-border bg-surface p-4 sm:p-5 space-y-4" : "space-y-4"}>
+      <section className={short ? "" : "rounded-lg border border-border bg-surface p-4 sm:p-5"}>
+        {!short && <h2 className="mb-3 border-b border-border pb-2 text-[14px] font-semibold tracking-[-0.01em] text-heading">Basic information</h2>}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Project" required>
             <select value={v.project_id} disabled={mode === "edit" || !!v.parent_task_id} onChange={(e) => setV((x) => ({ ...x, project_id: e.target.value, tasklist_id: "", owner_id: "", helper_ids: [] }))} className={fieldClass}>
@@ -188,8 +188,8 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         </div>
       </section>
 
-      <section className={short ? "" : "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5"}>
-        {!short && <h2 className="mb-3 text-[15px] font-semibold text-heading">People</h2>}
+      <section className={short ? "" : "rounded-lg border border-border bg-surface p-4 sm:p-5"}>
+        {!short && <h2 className="mb-3 border-b border-border pb-2 text-[14px] font-semibold tracking-[-0.01em] text-heading">People</h2>}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Owner" required hint="The first owner. Shown first in lists.">
             <select value={v.owner_id} onChange={(e) => setV((x) => ({ ...x, owner_id: e.target.value, helper_ids: x.helper_ids.filter((h) => h !== e.target.value) }))} className={fieldClass} disabled={!v.project_id}>
@@ -232,8 +232,8 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         </div>
       </section>
 
-      <section className={short ? "" : "rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5"}>
-        {!short && <h2 className="mb-3 text-[15px] font-semibold text-heading">Schedule and status</h2>}
+      <section className={short ? "" : "rounded-lg border border-border bg-surface p-4 sm:p-5"}>
+        {!short && <h2 className="mb-3 border-b border-border pb-2 text-[14px] font-semibold tracking-[-0.01em] text-heading">Schedule and status</h2>}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           {!short && <Field label="Start date">
             <input type="date" value={v.start_date} onChange={(e) => set("start_date", e.target.value)} className={fieldClass} />
