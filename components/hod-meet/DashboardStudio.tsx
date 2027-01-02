@@ -23,7 +23,7 @@ export interface PortfolioSummary {
 }
 
 const KPI_THEMES = [
-  "var(--primary)",
+  "var(--color-primary)",
   "var(--color-success)",
   "var(--color-info)",
   "var(--color-accent)",
@@ -107,7 +107,7 @@ function CustomKpiCard({
   projectName?: string;
   onRemove?: () => void;
 }) {
-  const color = widget.color || "var(--primary)";
+  const color = widget.color || "var(--color-primary)";
   const value = computeMetricValue(widget.metric, report, portfolio);
   return (
     <div className="relative overflow-hidden rounded-lg border border-border bg-surface p-4" style={{ borderTopWidth: 3, borderTopColor: color }}>
@@ -179,7 +179,7 @@ export function DashboardStudio({
   const [bLabel, setBLabel] = useState("Count of Task");
   const [bUnit, setBUnit] = useState("");
   const [bUnitPos, setBUnitPos] = useState<"L" | "R">("R");
-  const [bColor, setBColor] = useState("var(--primary)");
+  const [bColor, setBColor] = useState("var(--color-primary)");
   const [bComp, setBComp] = useState(true);
   const [bSpark, setBSpark] = useState(true);
   const [bProject, setBProject] = useState("");
@@ -241,7 +241,7 @@ export function DashboardStudio({
     const widgets: HodDashboardWidget[] = activeDash
       ? activeDash.widgets
       : [
-          { kind: "custom_kpi", title: "Active Projects", module: "Project", metric: "active_projects", label: "Count of Project", color: "var(--primary)", showComparison: true },
+          { kind: "custom_kpi", title: "Active Projects", module: "Project", metric: "active_projects", label: "Count of Project", color: "var(--color-primary)", showComparison: true },
           { kind: "kpi:open" },
           { kind: "kpi:overdue" },
           { kind: "block:status" },
@@ -278,7 +278,7 @@ export function DashboardStudio({
           module: it.module,
           metric: it.metric,
           label: `Count of ${it.module}`,
-          color: "var(--primary)",
+          color: "var(--color-primary)",
           showComparison: true,
           showSparkline: false,
         };

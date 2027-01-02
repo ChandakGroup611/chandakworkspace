@@ -61,7 +61,7 @@ export default async function HodDashboardsPage({ searchParams }: { searchParams
   }
 
   const statusColors: Record<string, string> = {
-    Active: "var(--primary)",
+    Active: "var(--color-primary)",
     "On hold": "var(--color-warning)",
     "On Hold": "var(--color-warning)",
     Completed: "var(--color-info)",
