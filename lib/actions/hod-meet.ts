@@ -2346,27 +2346,33 @@ export async function bulkUpdateHodTasks(taskIds: string[], change: HodBulkChang
   const codes = new Map((rows || []).map((r: { id: string; code: string }) => [r.id, r.code]));
   const done: string[] = [];
   const failed: { code: string; error: string }[] = [];
-  for (const id of ids) {
-    const code = codes.get(id) || id;
-    const steps: (() => Promise<Result<unknown>>)[] = [];
-    if (change.owner_id || change.priority) {
-      const patch: Partial<HodTaskInput> = {};
-      if (change.owner_id) patch.owner_id = change.owner_id;
-      if (change.priority) patch.priority = change.priority;
-      steps.push(() => updateHodTask(id, patch));
-    }
-    if (change.status) steps.push(() => setHodTaskStatus(id, change.status as string, change.status_reason));
-    if (change.due_date) steps.push(() => changeHodTaskDue(id, change.due_date as string, change.due_reason || "", change.due_reason_type));
-    let err: string | null = null;
-    for (const s of steps) {
-      const r = await s();
-      if (!r.success) {
-        err = r.error;
-        break;
-      }
-    }
-    if (err) failed.push({ code, error: err });
-    else done.push(code);
+  const CHUNK = 10;
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const batch = ids.slice(i, i + CHUNK);
+    await Promise.all(
+      batch.map(async (id) => {
+        const code = codes.get(id) || id;
+        const steps: (() => Promise<Result<unknown>>)[] = [];
+        if (change.owner_id || change.priority) {
+          const patch: Partial<HodTaskInput> = {};
+          if (change.owner_id) patch.owner_id = change.owner_id;
+          if (change.priority) patch.priority = change.priority;
+          steps.push(() => updateHodTask(id, patch));
+        }
+        if (change.status) steps.push(() => setHodTaskStatus(id, change.status as string, change.status_reason));
+        if (change.due_date) steps.push(() => changeHodTaskDue(id, change.due_date as string, change.due_reason || "", change.due_reason_type));
+        let err: string | null = null;
+        for (const s of steps) {
+          const r = await s();
+          if (!r.success) {
+            err = r.error;
+            break;
+          }
+        }
+        if (err) failed.push({ code, error: err });
+        else done.push(code);
+      })
+    );
   }
   revalidatePath("/leadership-action-meeting/tasks");
   return ok({ done, failed });

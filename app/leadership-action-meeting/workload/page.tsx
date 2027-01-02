@@ -31,7 +31,7 @@ export default async function HodWorkloadPage({ searchParams }: { searchParams: 
   const qs = (owner: string, extra = "") => `/leadership-action-meeting/tasks?owner=${owner}${sp.project ? `&project=${sp.project}` : ""}${sp.group ? `&group=${sp.group}` : ""}${extra}`;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Owner Summary" description="Open tasks per person by due week, so you can see who is overloaded before you assign more." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Owner Summary" }]} />
+      <PageHeader title="Owner Summary" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Owner Summary" }]} />
       <ListFilters
         action="/leadership-action-meeting/workload"
         resultLabel={`${rows.length} people`}

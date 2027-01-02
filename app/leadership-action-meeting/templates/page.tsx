@@ -15,7 +15,7 @@ export default async function HodTemplatesPage() {
   const l = lookups.success ? lookups.data : { projects: [], groups: [], people: [] };
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Project templates" description="Start a project with its task lists, tasks and milestones already set up. Build a template here, or save any project as one from its page." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Templates" }]} />
+      <PageHeader title="Project templates" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Templates" }]} />
       {!res.data.ready ? (
         <p className="text-[13px] text-muted">Templates are not set up in the database yet.</p>
       ) : (

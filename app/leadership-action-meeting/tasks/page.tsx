@@ -114,17 +114,20 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
           </div>
         )}
       </div>
-      <ViewPicker
-        choices={choices}
-        activeKey={active?.key || null}
-        activeLabel={active?.label || "Custom filters"}
-        favourites={prefs.favourites}
-        myDefault={prefs.myDefault}
-        allDefault={prefs.allDefault}
-        prefsReady={prefs.ready}
-        canManage={can("HOD_MEET_MANAGE")}
-        createHref={`/leadership-action-meeting/tasks/views/new?from=${encodeURIComponent(currentQs)}`}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <ViewPicker
+          choices={choices}
+          activeKey={active?.key || null}
+          activeLabel={active?.label || "Custom filters"}
+          favourites={prefs.favourites}
+          myDefault={prefs.myDefault}
+          allDefault={prefs.allDefault}
+          prefsReady={prefs.ready}
+          canManage={can("HOD_MEET_MANAGE")}
+          createHref={`/leadership-action-meeting/tasks/views/new?from=${encodeURIComponent(currentQs)}`}
+        />
+        {view === "list" && rows.length > 0 && <div id="hod-task-columns-slot" className="hidden md:flex items-center" />}
+      </div>
       <ListFilters
         compact
         hidden={sp.view ? { view: sp.view } : {}}
@@ -159,7 +162,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
         <TaskTimeline rows={rows} />
       ) : (
         <div className="space-y-2">
-          <TaskTable rows={rows} inlineEdit={can("HOD_MEET_TASK_EDIT")} canAdd={can("HOD_MEET_TASK_CREATE")} groupBy={grp} people={lookups.success ? lookups.data.people : []} />
+          <TaskTable rows={rows} inlineEdit={can("HOD_MEET_TASK_EDIT")} canAdd={can("HOD_MEET_TASK_CREATE")} groupBy={grp} people={lookups.success ? lookups.data.people : []} columnsSlotId="hod-task-columns-slot" />
         </div>
       )}
     </div>

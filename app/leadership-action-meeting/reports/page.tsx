@@ -17,7 +17,7 @@ export default async function HodReportsPage({ searchParams }: { searchParams: P
   const d = res.data;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Reports" description="Ready-made task and milestone reports. Click a number or bar to open those tasks." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Reports" }]} />
+      <PageHeader title="Reports" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Reports" }]} />
       <ListFilters
         action="/leadership-action-meeting/reports"
         fields={[

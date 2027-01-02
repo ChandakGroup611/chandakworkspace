@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Columns3, Plus } from "lucide-react";
 import { HealthBadge } from "@/components/hod-meet/CheckIn";
 import Link from "next/link";
@@ -55,12 +56,37 @@ const pctOf = (t: HodTaskRow) => (t.completion_pct ?? rollUp(t) ?? (isDone(t.sta
 
 export type TaskGroupBy = "none" | "tasklist" | "project";
 
-export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd = false, groupBy = "none", people = [] }: { rows: HodTaskRow[]; showProject?: boolean; inlineEdit?: boolean; canAdd?: boolean; groupBy?: TaskGroupBy; people?: { id: string; name: string }[] }) {
+export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd = false, groupBy = "none", people = [], columnsSlotId }: { rows: HodTaskRow[]; showProject?: boolean; inlineEdit?: boolean; canAdd?: boolean; groupBy?: TaskGroupBy; people?: { id: string; name: string }[]; columnsSlotId?: string }) {
   const today = todayIST();
   const [cols, setCols] = useState<ColId[]>(DEFAULT_COLS);
   const [density, setDensity] = useState<"compact" | "comfortable">("comfortable");
   const [picker, setPicker] = useState(false);
+  const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const [sort, setSort] = useState<{ by: string; dir: 1 | -1 } | null>(null);
+  useEffect(() => {
+    if (!columnsSlotId) {
+      setSlotEl(null);
+      return;
+    }
+    setSlotEl(document.getElementById(columnsSlotId));
+  }, [columnsSlotId]);
+  useEffect(() => {
+    if (!picker) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent) {
+        if (e.key === "Escape") setPicker(false);
+      } else if (!pickerRef.current?.contains(e.target as Node)) {
+        setPicker(false);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [picker]);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(COLS_KEY) || "null");
@@ -160,42 +186,45 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
       </button>
     </th>
   );
+  const columnsControl = (
+    <div ref={pickerRef} className="relative z-20 inline-flex items-center">
+      <button type="button" onClick={() => setPicker(!picker)} aria-expanded={picker} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[12.5px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground">
+        <Columns3 className="h-3.5 w-3.5" /> Columns
+      </button>
+      {picker && (
+        <div className={`absolute ${slotEl ? "left-0" : "right-0"} top-10 z-[var(--z-popover,70)] w-56 rounded-lg border border-border bg-surface p-2 shadow-lg`}>
+          <div className="mb-2 border-b border-border pb-2">
+            <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Row height</div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => setRowDensity("compact")}
+                className={`h-7 rounded border text-[12px] font-medium ${density === "compact" ? "border-primary bg-primary/10 text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}
+              >
+                Compact
+              </button>
+              <button
+                type="button"
+                onClick={() => setRowDensity("comfortable")}
+                className={`h-7 rounded border text-[12px] font-medium ${density === "comfortable" ? "border-primary bg-primary/10 text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}
+              >
+                Comfortable
+              </button>
+            </div>
+          </div>
+          {COLUMNS.filter((c) => c.id !== "project" || showProject).map((c) => (
+            <label key={c.id} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1 text-[13px] hover:bg-surface-hover">
+              <input type="checkbox" checked={cols.includes(c.id)} onChange={() => toggleCol(c.id)} className="accent-primary" /> {c.label}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
   return (
     <>
       <div className="hidden md:block">
-        <div className="relative z-10 -mt-1 mb-1 flex items-center justify-end">
-          <button type="button" onClick={() => setPicker(!picker)} aria-expanded={picker} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[12.5px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground">
-            <Columns3 className="h-3.5 w-3.5" /> Columns
-          </button>
-          {picker && (
-            <div className="absolute right-0 top-9 z-[var(--z-popover)] w-56 rounded-lg border border-border bg-surface p-2">
-              <div className="mb-2 border-b border-border pb-2">
-                <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Row height</div>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setRowDensity("compact")}
-                    className={`h-7 rounded border text-[12px] font-medium ${density === "compact" ? "border-primary bg-primary/10 text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}
-                  >
-                    Compact
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRowDensity("comfortable")}
-                    className={`h-7 rounded border text-[12px] font-medium ${density === "comfortable" ? "border-primary bg-primary/10 text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}
-                  >
-                    Comfortable
-                  </button>
-                </div>
-              </div>
-              {COLUMNS.filter((c) => c.id !== "project" || showProject).map((c) => (
-                <label key={c.id} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1 text-[13px] hover:bg-surface-hover">
-                  <input type="checkbox" checked={cols.includes(c.id)} onChange={() => toggleCol(c.id)} className="accent-primary" /> {c.label}
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+        {slotEl ? createPortal(columnsControl, slotEl) : <div className="-mt-1 mb-1 flex items-center justify-end">{columnsControl}</div>}
       <div className="overflow-x-auto rounded-lg border border-border bg-surface">
         <table className={`w-full min-w-[1040px] border-collapse ${density === "compact" ? "text-[12.5px] [&_td]:!py-1 [&_th]:!py-1.5" : "text-[13px]"}`}>
           <thead className="border-b border-border bg-surface-hover/60 text-left text-[12px] font-semibold text-subtle">

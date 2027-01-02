@@ -22,7 +22,7 @@ export default async function HodAuditPage({ searchParams }: { searchParams: Pro
   const rows = q ? res.data.rows.filter((r) => [r.who, r.action, r.detail, r.task_code, r.project].some((v) => String(v || "").toLowerCase().includes(q))) : res.data.rows;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Audit log" description="Who changed what in Leadership Action Meeting, newest first." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Audit log" }]} />
+      <PageHeader title="Audit log" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Audit log" }]} />
       <ListFilters
         compact
         action="/leadership-action-meeting/audit"

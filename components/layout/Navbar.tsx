@@ -67,6 +67,16 @@ const MODULE_SEARCH_META: Record<string, { label: string; placeholder: string; q
       { id: "lia-dt", label: "Daily tracker", href: "/liaison/daily-tracker", icon: ClipboardList },
     ],
   },
+  HOD_MEET: {
+    label: "Leadership Action Meeting",
+    placeholder: "Search LAM projects, tasks…",
+    quickActions: [
+      { id: "lam-home", label: "LAM overview", href: "/leadership-action-meeting", icon: Compass },
+      { id: "lam-tasks", label: "Tasks", href: "/leadership-action-meeting/tasks", icon: CheckSquare },
+      { id: "lam-proj", label: "Projects", href: "/leadership-action-meeting/projects", icon: FolderPlus },
+      { id: "lam-ms", label: "Milestones", href: "/leadership-action-meeting/milestones", icon: ClipboardList },
+    ],
+  },
   VEHICLE_DESK: {
     label: "Vehicle Desk",
     placeholder: "Search vehicles, registration numbers, drivers, trips…",

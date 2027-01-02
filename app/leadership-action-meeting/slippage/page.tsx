@@ -21,7 +21,7 @@ export default async function HodSlippagePage({ searchParams }: { searchParams: 
   const max = Math.max(1, ...d.byType.map((b) => b.changes));
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Slippage" description="Tasks whose due date has moved, with the total slip against the first due date and the reasons given." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Slippage" }]} />
+      <PageHeader title="Slippage" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Slippage" }]} />
       <ViewSwitch base="/leadership-action-meeting/slippage" params={sp} name="show" value={open ? "open" : "all"} options={[{ id: "open", label: "Open tasks" }, { id: "all", label: "All tasks" }]} label="Which tasks" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-surface px-4 py-3 shadow-sm"><p className="text-[12.5px] text-muted">Tasks moved</p><p className="text-[26px] font-semibold tabular-nums">{d.totals.tasks}</p></div>

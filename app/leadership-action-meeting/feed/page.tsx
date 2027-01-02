@@ -23,7 +23,7 @@ export default async function HodFeedPage({ searchParams }: { searchParams: Prom
   const keep = new URLSearchParams(Object.entries({ project: sp.project, kind: sp.kind, q: sp.q }).filter(([, v]) => v) as [string, string][]);
   return (
     <div className="w-full space-y-3 pb-6">
-      <PageHeader title="Feed" description="Project posts, task updates and changes from every project you can see, newest first." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Feed" }]} />
+      <PageHeader title="Feed" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Feed" }]} />
       <ListFilters
         compact
         action="/leadership-action-meeting/feed"

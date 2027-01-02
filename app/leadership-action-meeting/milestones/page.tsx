@@ -28,7 +28,7 @@ export default async function HodMilestonesPage({ searchParams }: { searchParams
   const rows = q ? res.data.filter((m) => `${m.name} ${m.project_name} ${m.owner_name || ""}`.toLowerCase().includes(q)) : res.data;
   return (
     <div className="w-full space-y-3 pb-6">
-      <PageHeader title="Milestones" description="Milestones from every project you can see. Open a project to add or change one." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Milestones" }]} />
+      <PageHeader title="Milestones" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Milestones" }]} />
       <ListFilters
         compact
         action="/leadership-action-meeting/milestones"

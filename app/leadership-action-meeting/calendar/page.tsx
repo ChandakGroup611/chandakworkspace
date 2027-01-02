@@ -55,7 +55,7 @@ export default async function HodCalendarPage({ searchParams }: { searchParams: 
   const withItems = cells.filter((d): d is string => !!d && (byDay.get(d)?.length || 0) > 0);
   return (
     <div className="w-full space-y-3 pb-6">
-      <PageHeader title="Calendar" description="Task due dates and milestone end dates by day. Red is late." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Calendar" }]} />
+      <PageHeader title="Calendar" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Calendar" }]} />
       <ListFilters
         compact
         action="/leadership-action-meeting/calendar"

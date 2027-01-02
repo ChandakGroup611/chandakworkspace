@@ -26,7 +26,7 @@ interface UserAccessAssignmentPanelProps {
   manifest: ModuleManifest;
   roles: Array<{ role_code: string; name: string }>;
   assignments: DraftUserModuleAssignment[];
-  scopeEntities: Array<{ id: string; label: string; kind: string }>;
+  scopeEntities: Array<{ id: string; label: string; kind: string; group?: string }>;
   onChange: (next: DraftUserModuleAssignment[]) => void;
   readOnly?: boolean;
 }
@@ -94,6 +94,28 @@ export function UserAccessAssignmentPanel({
     const set = new Set(target.entityIds);
     if (set.has(entityId)) set.delete(entityId);
     else set.add(entityId);
+    updateUser(userId, { entityIds: Array.from(set) });
+  };
+
+  const entityGroups = useMemo(() => {
+    const map = new Map<string, Array<{ id: string; label: string; kind: string; group?: string }>>();
+    for (const ent of scopeEntities) {
+      if (!ent.group) continue;
+      const arr = map.get(ent.group) || [];
+      arr.push(ent);
+      map.set(ent.group, arr);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [scopeEntities]);
+
+  const toggleGroupIds = (userId: string, groupItems: Array<{ id: string }>) => {
+    if (readOnly) return;
+    const target = assignments.find((a) => a.userId === userId);
+    if (!target) return;
+    const set = new Set(target.entityIds);
+    const allSelected = groupItems.every((item) => set.has(item.id));
+    if (allSelected) groupItems.forEach((item) => set.delete(item.id));
+    else groupItems.forEach((item) => set.add(item.id));
     updateUser(userId, { entityIds: Array.from(set) });
   };
 
@@ -324,6 +346,25 @@ export function UserAccessAssignmentPanel({
                               </div>
                             )}
                           </div>
+                          {entityGroups.length > 0 && !readOnly && (
+                            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-medium text-muted-foreground">Project groups:</span>
+                              {entityGroups.map(([gName, gItems]) => {
+                                const selectedInGroup = gItems.filter((item) => row.entityIds.includes(item.id)).length;
+                                const allIn = selectedInGroup === gItems.length;
+                                return (
+                                  <button
+                                    key={gName}
+                                    type="button"
+                                    onClick={() => toggleGroupIds(row.userId, gItems)}
+                                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${allIn ? "border-theme-btn-primary bg-theme-btn-primary/10 text-theme-btn-primary" : "border-border bg-surface text-foreground hover:bg-surface-hover"}`}
+                                  >
+                                    {gName} ({selectedInGroup}/{gItems.length})
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
                             {scopeEntities.map((ent) => {
                               const checked = row.entityIds.includes(ent.id);

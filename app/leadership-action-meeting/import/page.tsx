@@ -17,7 +17,7 @@ export default async function HodImportPage({ searchParams }: { searchParams: Pr
   const projects = lookups.success ? lookups.data.projects : [];
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Import tasks" description="Add many tasks to one project from an Excel or CSV file." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Tasks", href: "/leadership-action-meeting/tasks" }, { label: "Import" }]} />
+      <PageHeader title="Import tasks" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Tasks", href: "/leadership-action-meeting/tasks" }, { label: "Import" }]} />
       <ImportTasks projects={projects} initialProject={projects.some((p) => p.id === sp.project) ? (sp.project as string) : ""} />
     </div>
   );

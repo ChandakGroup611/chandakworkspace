@@ -506,7 +506,7 @@ export interface UniversalModuleRbacPayload {
   roles?: ModuleRoleData[];
   users?: Array<{ id: string; full_name: string; email: string; is_active: boolean }>;
   userAssignments?: UniversalUserAssignmentRow[];
-  scopeEntities?: Array<{ id: string; label: string; kind: string }>;
+  scopeEntities?: Array<{ id: string; label: string; kind: string; group?: string }>;
   auditLogs?: any[];
 }
 
@@ -557,7 +557,7 @@ export async function getUniversalModuleRbacAction(
           : moduleCode === "LIAISON"
           ? supabaseAdmin.from("liaison_projects").select("id, name, code").eq("is_deleted", false).order("name").limit(300)
           : moduleCode === "HOD_MEET"
-          ? supabaseAdmin.from("hod_projects").select("id, name, code").eq("is_deleted", false).order("name").limit(300)
+          ? supabaseAdmin.from("hod_projects").select("id, name, code, group_id").eq("is_deleted", false).order("name").limit(300)
           : moduleCode === "ORG_BUDGET"
           ? supabaseAdmin.from("budget_projects").select("id, name, code").order("name").limit(300)
           : supabaseAdmin.from("dmac_projects").select("id, name, code").is("deleted_at", null).order("name").limit(300)
@@ -648,11 +648,18 @@ export async function getUniversalModuleRbacAction(
         return a.name.localeCompare(b.name);
       });
 
-    const scopeEntities: Array<{ id: string; label: string; kind: string }> = [
+    const hodGroupNames = new Map<string, string>();
+    if (moduleCode === "HOD_MEET") {
+      const { data: gRows } = await supabaseAdmin.from("hod_project_groups").select("id, name").eq("is_deleted", false);
+      (gRows || []).forEach((g: any) => hodGroupNames.set(String(g.id), String(g.name || "")));
+    }
+
+    const scopeEntities: Array<{ id: string; label: string; kind: string; group?: string }> = [
       ...(projectsRes.data || []).map((p: any) => ({
         id: String(p.id),
         label: p.code ? `${p.code} — ${p.name}` : String(p.name || p.id),
         kind: "project",
+        ...(moduleCode === "HOD_MEET" ? { group: (p.group_id && hodGroupNames.get(String(p.group_id))) || "Ungrouped" } : {}),
       })),
       ...(deptsRes.data || []).map((d: any) => ({
         id: String(d.id),

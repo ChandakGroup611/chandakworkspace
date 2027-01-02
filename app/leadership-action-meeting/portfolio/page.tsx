@@ -74,7 +74,7 @@ export default async function HodPortfolioPage() {
   const d = res.data;
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Portfolio" description="All your Leadership Action Meeting projects at a glance." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Portfolio" }]} />
+      <PageHeader title="Portfolio" breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Portfolio" }]} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Projects" value={d.totals.projects} note={`${d.totals.active} active${d.totals.archived ? `, ${d.totals.archived} archived` : ""}`} />
         <Tile label="Open tasks" value={d.totals.open} note={`of ${d.totals.tasks} tasks`} />
