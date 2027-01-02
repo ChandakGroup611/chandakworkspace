@@ -9,4 +9,4 @@ export * from "./requirements";
 export * from "./amc";
 export * from "./liaison";
 export * from "./audit";
-export * from "./leadership-action-meeting";
+export * from "./hod-meet";

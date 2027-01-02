@@ -25,7 +25,7 @@ import { assertFileSecurity } from "@/lib/security/file-guard";
 import { getSessionUser } from "@/lib/permissions/authorize";
 import { getModuleRole, isSuperAdmin } from "@/lib/permissions/module-access";
 import { assertUsersHaveModuleAccess, getModuleScopedUsers } from "@/lib/permissions/module-users";
-import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/leadership-action-meeting";
+import { canHodMeet, type HodMeetPermission } from "@/lib/permissions/modules/hod-meet";
 import { addDaysYYYYMMDD, todayIST } from "@/lib/utils/date-utils";
 import { REPEAT_OPTIONS, cleanTags, HOD_EMAIL_EVENTS, HOD_EMAIL_FIELDS, HOD_EMAIL_RECIPIENTS } from "@/lib/hod-meet/constants";
 const EMAIL_CHOICES = { HOD_EMAIL_EVENTS, HOD_EMAIL_FIELDS, HOD_EMAIL_RECIPIENTS };
@@ -4497,7 +4497,7 @@ export async function saveHodDashboard(id: string | null, input: { name: string;
       ...(w.metric ? { metric: String(w.metric).slice(0, 40) } : {}),
       ...(w.unit ? { unit: String(w.unit).slice(0, 8) } : {}),
       ...(w.unitPos === "L" || w.unitPos === "R" ? { unitPos: w.unitPos } : {}),
-      ...(w.color && /^#[0-9a-fA-F]{6}$/.test(w.color) ? { color: w.color } : {}),
+      ...(w.color && /^(#[0-9a-fA-F]{6}|var\(--[a-z0-9-]+\))$/.test(w.color) ? { color: w.color } : {}),
       ...(typeof w.showComparison === "boolean" ? { showComparison: w.showComparison } : {}),
       ...(typeof w.showSparkline === "boolean" ? { showSparkline: w.showSparkline } : {}),
     }));

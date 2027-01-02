@@ -61,11 +61,11 @@ export default async function HodDashboardsPage({ searchParams }: { searchParams
   }
 
   const statusColors: Record<string, string> = {
-    Active: "#0b6e4f",
-    "On hold": "#d97706",
-    "On Hold": "#d97706",
-    Completed: "#1d63dc",
-    Cancelled: "#b42318",
+    Active: "var(--primary)",
+    "On hold": "var(--color-warning)",
+    "On Hold": "var(--color-warning)",
+    Completed: "var(--color-info)",
+    Cancelled: "var(--color-danger)",
   };
 
   const portfolio: PortfolioSummary = {
@@ -76,7 +76,7 @@ export default async function HodDashboardsPage({ searchParams }: { searchParams
     projectGroups: groups.length,
     byStatus: [...statusCounts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([label, count]) => ({ label, count, color: statusColors[label] || "#64748b" })),
+      .map(([label, count]) => ({ label, count, color: statusColors[label] || "var(--color-muted)" })),
     byGroup: [...groupCounts.entries()].sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count })),
     byOwner: [...ownerCounts.entries()].sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count })),
     timeline,

@@ -23,16 +23,16 @@ export interface PortfolioSummary {
 }
 
 const KPI_THEMES = [
-  "#0b6e4f",
-  "#0f766e",
-  "#1d63dc",
-  "#7c3aed",
-  "#d97706",
-  "#b42318",
-  "#0891b2",
-  "#4d7c0f",
-  "#be185d",
-  "#334155",
+  "var(--primary)",
+  "var(--color-success)",
+  "var(--color-info)",
+  "var(--color-accent)",
+  "var(--color-warning)",
+  "var(--color-danger)",
+  "var(--hod-tone-blue)",
+  "var(--hod-tone-teal)",
+  "var(--hod-tone-purple)",
+  "var(--color-muted)",
 ];
 
 const GALLERY_GROUPS = [
@@ -68,19 +68,23 @@ const GALLERY_GROUPS = [
   },
 ];
 
+function kpiOf(report: HodReports, id: string): number {
+  return report.kpis.find((k) => k.id === id)?.value ?? 0;
+}
+
 function computeMetricValue(metric: string | null | undefined, report: HodReports, portfolio: PortfolioSummary): number {
   switch (metric) {
     case "active_projects": return portfolio.activeProjects;
     case "completed_projects": return portfolio.completedProjects;
     case "project_groups": return portfolio.projectGroups;
     case "total_projects": return portfolio.totalProjects;
-    case "overdue": return report.totals.overdue;
-    case "week": return report.totals.dueWeek;
-    case "nodate": return report.totals.noDueDate;
-    case "closed_month": return report.totals.closedMonth;
-    case "slipped": return report.totals.slipped;
+    case "overdue": return kpiOf(report, "overdue");
+    case "week": return kpiOf(report, "week");
+    case "nodate": return kpiOf(report, "nodate");
+    case "closed_month": return kpiOf(report, "closed_month");
+    case "slipped": return kpiOf(report, "slipped");
     case "open":
-    default: return report.totals.open;
+    default: return kpiOf(report, "open");
   }
 }
 
@@ -103,7 +107,7 @@ function CustomKpiCard({
   projectName?: string;
   onRemove?: () => void;
 }) {
-  const color = widget.color || "#0b6e4f";
+  const color = widget.color || "var(--primary)";
   const value = computeMetricValue(widget.metric, report, portfolio);
   return (
     <div className="relative overflow-hidden rounded-lg border border-border bg-surface p-4" style={{ borderTopWidth: 3, borderTopColor: color }}>
@@ -172,7 +176,7 @@ export function DashboardStudio({
   const [bLabel, setBLabel] = useState("Count of Task");
   const [bUnit, setBUnit] = useState("");
   const [bUnitPos, setBUnitPos] = useState<"L" | "R">("R");
-  const [bColor, setBColor] = useState("#0b6e4f");
+  const [bColor, setBColor] = useState("var(--primary)");
   const [bComp, setBComp] = useState(true);
   const [bSpark, setBSpark] = useState(true);
   const [bProject, setBProject] = useState("");
@@ -234,7 +238,7 @@ export function DashboardStudio({
     const widgets: HodDashboardWidget[] = activeDash
       ? activeDash.widgets
       : [
-          { kind: "custom_kpi", title: "Active Projects", module: "Project", metric: "active_projects", label: "Count of Project", color: "#0b6e4f", showComparison: true },
+          { kind: "custom_kpi", title: "Active Projects", module: "Project", metric: "active_projects", label: "Count of Project", color: "var(--primary)", showComparison: true },
           { kind: "kpi:open" },
           { kind: "kpi:overdue" },
           { kind: "block:status" },
@@ -271,7 +275,7 @@ export function DashboardStudio({
           module: it.module,
           metric: it.metric,
           label: `Count of ${it.module}`,
-          color: "#0b6e4f",
+          color: "var(--primary)",
           showComparison: true,
           showSparkline: false,
         };
@@ -435,9 +439,9 @@ export function DashboardStudio({
             {[
               { label: "Active Projects", val: portfolio.activeProjects, sub: "In progress", tone: "text-primary" },
               { label: "Completed Projects", val: portfolio.completedProjects, sub: "Finished", tone: "text-heading" },
-              { label: "Open Tasks", val: baseReport.totals.open, sub: "Across all projects", tone: "text-heading" },
-              { label: "Overdue Tasks", val: baseReport.totals.overdue, sub: "Needs attention", tone: "text-danger-text" },
-              { label: "Due This Week", val: baseReport.totals.dueWeek, sub: "Next 7 days", tone: "text-warning-text" },
+              { label: "Open Tasks", val: kpiOf(baseReport, "open"), sub: "Across all projects", tone: "text-heading" },
+              { label: "Overdue Tasks", val: kpiOf(baseReport, "overdue"), sub: "Needs attention", tone: "text-danger-text" },
+              { label: "Due This Week", val: kpiOf(baseReport, "week"), sub: "Next 7 days", tone: "text-warning-text" },
               { label: "Project Groups", val: portfolio.projectGroups, sub: "Portfolios", tone: "text-heading" },
             ].map((k) => (
               <div key={k.label} className="rounded-lg border border-border bg-surface px-3.5 py-3">
@@ -572,7 +576,7 @@ export function DashboardStudio({
             );
           })}
           {(activeDash?.widgets || []).length === 0 && (
-            <div className="col-span-full rounded-lg border border-dashed border-border bg-surface p-8 text-center">
+            <div className="col-span-full rounded-lg border border-border bg-surface p-8 text-center">
               <p className="text-[13.5px] font-medium text-heading">No widgets on this dashboard yet.</p>
               <button type="button" onClick={() => setGalleryOpen(true)} className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-[13px] font-semibold text-primary-foreground">
                 <Plus className="h-4 w-4" /> Add Widget
