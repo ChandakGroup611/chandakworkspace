@@ -15,7 +15,7 @@ export default async function HodMeetLayout({ children }: { children: React.Reac
   return (
     <HodListsProvider lists={lists.success ? lists.data : { statuses: [...TASK_STATUSES], priorities: [...PRIORITIES] }}>
       {colorCss && <style>{colorCss}</style>}
-      <PageContainer size="wide" className="hod-ui px-3 py-4 sm:px-6 sm:py-5">{children}</PageContainer>
+      <PageContainer size="full" className="hod-ui w-full max-w-none px-0 py-1 sm:py-2">{children}</PageContainer>
     </HodListsProvider>
   );
 }

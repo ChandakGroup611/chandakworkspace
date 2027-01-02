@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 
 /**
@@ -44,31 +45,51 @@ export default function ListFilters({
   // a filter is "in use" when it differs from the page's default (the empty "Any" option, or the first option when there is none)
   const isInUse = (f: FilterField) => !!f.value && (f.anyLabel !== undefined || f.value !== (f.defaultValue ?? f.options?.[0]?.id));
   const active = fields.some(isInUse) || !!search;
+  const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigateForm = (form: HTMLFormElement | null) => {
+    if (!form) return;
+    const fd = new FormData(form);
+    const params = new URLSearchParams();
+    fd.forEach((v, k) => {
+      const s = String(v || "").trim();
+      if (s) params.set(k, s);
+    });
+    const qs = params.toString();
+    router.replace(qs ? `${action}?${qs}` : action, { scroll: false });
+  };
   useEffect(() => {
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
   }, []);
-  // Direct live search: auto-submits 250ms after typing (no Search button needed)
+  // Direct live client-side search (no full page reload, keeps focus while typing)
   const onSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (sheetOpen) return;
     const form = e.currentTarget.form;
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     searchTimerRef.current = setTimeout(() => {
-      form?.requestSubmit();
+      navigateForm(form);
     }, 250);
   };
-  // on a phone with the sheet open, wait for "Show results" instead of reloading on every change
   const submit = (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
     if (sheetOpen) return;
-    e.currentTarget.form?.requestSubmit();
+    navigateForm(e.currentTarget.form);
   };
   const input = "h-9 rounded-md border border-border bg-surface px-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none";
   const inUse = fields.filter(isInUse);
   return (
-    <form action={action} method="get" className={`theme-card-structural flex flex-wrap items-end ${compact ? "gap-2 p-2.5" : "gap-2.5 p-3"}`}>
+    <form
+      action={action}
+      method="get"
+      onSubmit={(e) => {
+        e.preventDefault();
+        navigateForm(e.currentTarget);
+        setSheetOpen(false);
+      }}
+      className={`theme-card-structural flex flex-wrap items-end ${compact ? "gap-2 p-2.5" : "gap-2.5 p-3"}`}
+    >
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}

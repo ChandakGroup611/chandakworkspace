@@ -169,15 +169,15 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
         <table className="w-full min-w-[1040px] text-[13px]">
           <thead className="border-b border-border bg-sunken/70 text-left text-[12px] font-semibold text-subtle">
             <tr>
-              {show("code") && <Th id="code" label="ID" />}
-              <Th id="task" label="Task Name" />
+              {show("code") && <Th id="code" label="ID" className="pl-4" />}
+              <Th id="task" label="Task Name" className={show("code") ? "" : "pl-4"} />
               {show("project") && <Th id="project" label="Project" />}
               {show("status") && <Th id="status" label="Status" />}
               {show("priority") && <Th id="priority" label="Priority" />}
               {show("owner") && <Th id="owner" label="Owner" />}
               {show("start") && <Th id="start" label="Start Date" />}
               {show("first_due") && <Th id="first_due" label="Due Date" />}
-              {show("due") && <Th id="due" label="Updated Due Date" />}
+              {show("due") && <Th id="due" label="Updated Due Date" className="min-w-[165px]" />}
               {show("reason") && <Th id="reason" label="Reason of Extended Date" />}
               {show("duration") && <Th id="duration" label="Duration" className="text-right" />}
               {show("schedule") && <Th id="schedule" label="Schedule" />}
@@ -193,7 +193,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           <tbody key={g.key} className="divide-y divide-border border-b-2 border-b-border">
             {groupBy !== "none" && (
               <tr className={`bg-primary/5 ${gi > 0 ? "border-t-2 border-t-primary/40" : ""}`}>
-                <td colSpan={colCount} className="border-l-4 border-l-primary px-3 py-2.5">
+                <td colSpan={colCount} className="py-2.5 pl-4 pr-3 shadow-[inset_4px_0_0_var(--primary)]">
                   <span className="flex flex-wrap items-center gap-2.5">
                     <span className="text-[13.5px] font-bold text-heading">{g.label}</span>
                     <span className="rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold text-primary border border-primary/20">{g.rows.length} task{g.rows.length === 1 ? "" : "s"}</span>
@@ -211,8 +211,8 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               const pct = pctOf(t);
               return (
                 <RowLink key={t.id} href={`/hod-meet/tasks/${t.id}`}>
-                  {show("code") && <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px] font-semibold text-primary">{t.code}</td>}
-                  <td className="min-w-[240px] max-w-[400px] px-3 py-2.5">
+                  {show("code") && <td className="whitespace-nowrap py-2 pl-4 pr-3 font-mono text-[12px] font-semibold text-primary">{t.code}</td>}
+                  <td className={`min-w-[220px] max-w-[380px] py-2.5 pr-3 ${show("code") ? "px-3" : "pl-4"}`}>
                     {inlineEdit ? (
                       <InlineField taskId={t.id} kind="title" value={t.title} label={<Link href={`/hod-meet/tasks/${t.id}`} className="font-medium text-foreground hover:underline">{t.parent_task_id ? "↳ " : ""}{t.title}</Link>} />
                     ) : (
@@ -244,7 +244,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                   {show("start") && <td className="whitespace-nowrap px-3 py-2 tabular-nums text-subtle">{inlineEdit ? <InlineField taskId={t.id} kind="start" value={t.start_date} label={<span>{fmtDate(t.start_date)}</span>} /> : fmtDate(t.start_date)}</td>}
                   {show("first_due") && <td className="whitespace-nowrap px-3 py-2 tabular-nums text-subtle">{fmtDate(t.original_due_date || t.due_date)}</td>}
                   {show("due") && (
-                    <td className="whitespace-nowrap px-3 py-2">
+                    <td className="min-w-[165px] whitespace-nowrap px-3 py-2">
                       {inlineEdit ? <span className="block"><InlineField taskId={t.id} kind="due" value={t.due_date} label={<span className="tabular-nums">{fmtDate(t.due_date)}</span>} /></span> : <span className="block tabular-nums">{fmtDate(t.due_date)}</span>}
                       <DueBadge due={t.due_date} workDays={t.work_days} done={done} />
                       {t.due_change_count > 0 && <span className="block text-[11.5px] text-warning-text">Moved {t.due_change_count === 1 ? "once" : `${t.due_change_count} times`}</span>}
@@ -276,7 +276,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
             })}
             {groupBy !== "none" && (
               <tr className="bg-sunken/40 text-[11.5px] text-muted">
-                <td colSpan={colCount} className="border-l-4 border-l-primary/30 px-3 py-1.5">
+                <td colSpan={colCount} className="py-1.5 pl-4 pr-3 shadow-[inset_4px_0_0_color-mix(in_srgb,var(--primary)_35%,transparent)]">
                   End of <span className="font-medium text-subtle">{g.label}</span> · {g.rows.length} task{g.rows.length === 1 ? "" : "s"}
                 </td>
               </tr>
