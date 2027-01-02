@@ -153,7 +153,7 @@ export default async function HodProjectPage({ params, searchParams }: { params:
               {can.editProject && <SaveAsTemplateButton projectId={p.id} projectName={p.name} />}
               {can.addTask && <Link href={`/hod-meet/import?project=${p.id}`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">Import from Excel</Link>}
               {can.export && <ExportTasksButton rows={visible} fileLabel={p.code} />}
-              <TaskShortcuts canCreate={can.addTask} meetingHref={`/hod-meet/meeting?project=${p.id}`} />
+              <TaskShortcuts canCreate={can.addTask} />
             </div>
           </div>
 

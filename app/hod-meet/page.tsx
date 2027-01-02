@@ -81,14 +81,13 @@ export default async function HodMeetHome() {
         title={`${greet}, ${first}`}
         description={h.open === 0 ? "No open tasks." : h.overdue === 0 ? `${h.open} open tasks, none late.` : `${h.overdue} of ${h.open} open tasks are late.${worstOwner ? ` ${worstOwner.name} has the most, ${worstOwner.overdue}.` : ""}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/hod-meet/meeting" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">Start review meeting</Link>
-            {canAdd && (
-              <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-surface px-4 text-[14px] font-semibold hover:bg-surface-hover">
+          canAdd ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">
                 <Plus className="h-4 w-4" /> Add task
               </Link>
-            )}
-          </div>
+            </div>
+          ) : undefined
         }
       />
 
@@ -104,7 +103,7 @@ export default async function HodMeetHome() {
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
             <h2 className="text-[15px] font-bold text-heading">Needs your action</h2>
             <span className="rounded-full bg-danger-soft px-2 text-[12px] font-bold leading-[22px] text-danger-text tabular-nums">{todoTotal}</span>
-            <Link href="/hod-meet/meeting?due=overdue" className="ml-auto text-[13px] font-semibold text-primary hover:underline">Go through them in a review meeting</Link>
+            <Link href="/hod-meet/tasks?due=overdue" className="ml-auto text-[13px] font-semibold text-primary hover:underline">View overdue tasks</Link>
           </div>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-px overflow-hidden rounded-b-xl bg-border [&>*]:bg-surface">
             {h.todo.myOverdue > 0 && <Todo icon={<AlarmClock className="h-[18px] w-[18px]" />} tone="var(--hod-tone-red)" count={h.todo.myOverdue} text="of your tasks are late" sub="Post an update or move the date" href="/hod-meet/tasks?owner=me&status=open&due=overdue" action="Review" primary />}
@@ -112,7 +111,7 @@ export default async function HodMeetHome() {
             {h.todo.noOwner > 0 && <Todo icon={<UserX className="h-[18px] w-[18px]" />} tone="var(--hod-tone-red)" count={h.todo.noOwner} text={`task${h.todo.noOwner === 1 ? " has" : "s have"} no owner`} sub="Nobody is answerable for these" href="/hod-meet/tasks?owner=unassigned&status=open" action="Assign" primary />}
             {h.todo.noDueDate > 0 && <Todo icon={<CalendarX className="h-[18px] w-[18px]" />} tone="var(--hod-blue)" count={h.todo.noDueDate} text={`task${h.todo.noDueDate === 1 ? " has" : "s have"} no due date`} sub="They never show as late" href="/hod-meet/tasks?due=none&status=open" action="Set dates" />}
             {h.todo.followUp > 0 && <Todo icon={<FlagLucide className="h-[18px] w-[18px]" />} tone="var(--hod-tone-purple)" count={h.todo.followUp} text={`task${h.todo.followUp === 1 ? " needs" : "s need"} a follow-up`} sub="Marked for follow-up" href="/hod-meet/tasks?followup=1&status=open" action="Open" />}
-            {h.todo.veryLate > 0 && <Todo icon={<TriangleAlert className="h-[18px] w-[18px]" />} tone="var(--hod-late-hard)" count={h.todo.veryLate} text="tasks over 300 days late" sub="Worth raising in the next meeting" href="/hod-meet/meeting?due=overdue" action="Start meeting" />}
+            {h.todo.veryLate > 0 && <Todo icon={<TriangleAlert className="h-[18px] w-[18px]" />} tone="var(--hod-late-hard)" count={h.todo.veryLate} text="tasks over 300 days late" sub="Long overdue — needs attention" href="/hod-meet/tasks?due=overdue" action="View late" />}
           </div>
         </section>
       )}

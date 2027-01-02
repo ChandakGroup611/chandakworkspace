@@ -351,7 +351,6 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Milestones", href: "/hod-meet/milestones", icon: Flag, permission: "HOD_MEET_MILESTONES_VIEW" },
       { label: "Calendar", href: "/hod-meet/calendar", icon: CalendarDays, permission: "HOD_MEET_CALENDAR_VIEW" },
       { label: "Approvals", href: "/hod-meet/approvals", icon: Stamp, permission: "HOD_MEET_APPROVALS_VIEW" },
-      { label: "Review meeting", href: "/hod-meet/meeting", icon: Users, permission: "HOD_MEET_MEETING_VIEW" },
       { label: "Feed", href: "/hod-meet/feed", icon: Rss, permission: "HOD_MEET_FEED_VIEW" },
     ],
   },

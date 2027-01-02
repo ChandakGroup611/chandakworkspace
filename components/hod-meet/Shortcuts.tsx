@@ -17,8 +17,8 @@ function taskLinks(): HTMLAnchorElement[] {
   });
 }
 
-/** Keyboard shortcuts on Leadership Action Meeting task lists: / search, C or N new task, J and K next and previous task, Enter open, M review meeting, ? this help. */
-export function TaskShortcuts({ canCreate, meetingHref }: { canCreate: boolean; meetingHref: string }) {
+/** Keyboard shortcuts on Leadership Action Meeting task lists: / search, C or N new task, J and K next and previous task, Enter open, ? this help. */
+export function TaskShortcuts({ canCreate }: { canCreate: boolean }) {
   const router = useRouter();
   const [help, setHelp] = useState(false);
   useEffect(() => {
@@ -40,13 +40,12 @@ export function TaskShortcuts({ canCreate, meetingHref }: { canCreate: boolean; 
         links[next].focus();
         links[next].scrollIntoView({ block: "nearest" });
       }
-      else if (e.key === "m" || e.key === "M") router.push(meetingHref);
       else if (e.key === "?") setHelp((h) => !h);
       else if (e.key === "Escape") setHelp(false);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [canCreate, meetingHref, router]);
+  }, [canCreate, router]);
   return (
     <div className="relative hidden md:block">
       <button type="button" onClick={() => setHelp((h) => !h)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-subtle hover:text-foreground">
@@ -60,7 +59,6 @@ export function TaskShortcuts({ canCreate, meetingHref }: { canCreate: boolean; 
             {canCreate && <><dt><kbd className="rounded border border-border px-1.5">C</kbd></dt><dd>New task (N works too)</dd></>}
             <dt><kbd className="rounded border border-border px-1.5">J K</kbd></dt><dd>Next and previous task</dd>
             <dt><kbd className="rounded border border-border px-1.5">Enter</kbd></dt><dd>Open the chosen task</dd>
-            <dt><kbd className="rounded border border-border px-1.5">M</kbd></dt><dd>Review meeting with these filters</dd>
             <dt><kbd className="rounded border border-border px-1.5">?</kbd></dt><dd>Show or hide this list</dd>
           </dl>
         </div>

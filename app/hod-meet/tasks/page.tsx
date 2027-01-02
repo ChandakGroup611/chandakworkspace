@@ -60,7 +60,6 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
   const rows = res.success ? res.data : [];
   const view = sp.view === "board" || sp.view === "timeline" || (sp.view === "bulk" && can("HOD_MEET_TASK_EDIT")) ? sp.view : "list";
   const grp: TaskGroupBy = sp.grp === "none" || sp.grp === "tasklist" ? sp.grp : "project";
-  const meetingQs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "view") as [string, string][]).toString();
   const people = lookups.success ? lookups.data.people.map((p) => ({ id: p.id, label: p.name })) : [];
   const ownerOptions = [{ id: "all", label: "Everyone's" }, { id: "me", label: "Mine" }, { id: "following", label: "Tasks I follow" }, { id: "unassigned", label: "No owner" }, { id: "created", label: "Tasks I added" }, { id: "reports", label: "My team's tasks" }, ...people];
   if (!ownerOptions.some((o) => o.id === filters.owner)) ownerOptions.push({ id: filters.owner, label: "Selected person" });
@@ -77,7 +76,6 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
       : lateRows.length === 0
         ? `${rows.length} task${rows.length === 1 ? "" : "s"}, none late.`
         : `${lateRows.length} of ${rows.length} tasks are late. ${worst?.title} has waited longest, ${lateBy(worst!)} ${typeof worst?.work_days === "number" ? "working " : ""}days past its due date.`;
-  const meetingHref = `/hod-meet/meeting${meetingQs ? `?${meetingQs}` : ""}`;
 
   return (
     <div className="w-full space-y-2.5 pb-6">
@@ -87,9 +85,8 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
         breadcrumbs={[{ label: "Leadership Action Meeting", href: "/hod-meet" }, { label: "Tasks" }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={meetingHref} className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">Start review meeting</Link>
             {can("HOD_MEET_TASK_CREATE") && (
-              <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-surface px-4 text-[14px] font-semibold hover:bg-surface-hover">
+              <Link href="/hod-meet/tasks/new" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover">
                 <Plus className="h-4 w-4" /> Add task
               </Link>
             )}
@@ -97,7 +94,7 @@ export default async function HodTasksPage({ searchParams }: { searchParams: Pro
               {can("HOD_MEET_TASK_CREATE") && <Link href={`/hod-meet/import${sp.project ? `?project=${sp.project}` : ""}`} className="flex min-h-9 items-center rounded-md px-3 text-[13.5px] hover:bg-surface-hover">Import from Excel</Link>}
               {can("HOD_MEET_EXPORT") && <ExportTasksButton rows={rows} fileLabel="tasks" autoStart={sp.export === "1"} />}
               {can("HOD_MEET_EXPORT") && <ScheduleExportButton />}
-              <TaskShortcuts canCreate={can("HOD_MEET_TASK_CREATE")} meetingHref={meetingHref} />
+              <TaskShortcuts canCreate={can("HOD_MEET_TASK_CREATE")} />
             </MoreMenu>
           </div>
         }
