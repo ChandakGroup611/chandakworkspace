@@ -942,6 +942,17 @@ export function MultiLineActivityModal({
                 const hasConflict = hasHalf && has3;
                 const freezeFull = !isView && !hasConflict && hasHalf;
                 const freezeHalf = !isView && !hasConflict && has3;
+                const isAuthorityCat = (cat: string) => /authority/i.test(cat.trim());
+                const isDeptCat = (cat: string) => /internal\s+meeting|\bmeeting\b/i.test(cat.trim());
+                const showDeptsField =
+                  showExtras &&
+                  (l.internal_department_ids.length > 0 ||
+                    isDeptCat(l.first_half_category) ||
+                    isDeptCat(l.second_half_category) ||
+                    isDeptCat(l.full_day_category));
+                const showPeople1 = showPeople && (isAuthorityCat(l.first_half_category) || Boolean(l.people.h1.trim()));
+                const showPeople2 = showPeople && (isAuthorityCat(l.second_half_category) || Boolean(l.people.h2.trim()));
+                const showPeople3 = showPeople && (isAuthorityCat(l.full_day_category) || Boolean(l.people.fd.trim()));
 
                 return (
                   <div
@@ -1077,7 +1088,7 @@ export function MultiLineActivityModal({
                       )}
                     </div>
 
-                    {showExtras && (
+                    {showDeptsField && (
                       <div>
                           <label htmlFor={`al-dp-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
                             Internal departments
@@ -1218,7 +1229,7 @@ export function MultiLineActivityModal({
                             className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave1 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
-                        {showPeople && (
+                        {showPeople1 && (
                           <PeopleInput
                             id={`al-p1-${l.uid}`}
                             value={l.people.h1}
@@ -1310,7 +1321,7 @@ export function MultiLineActivityModal({
                             className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave2 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
-                        {showPeople && (
+                        {showPeople2 && (
                           <PeopleInput
                             id={`al-p2-${l.uid}`}
                             value={l.people.h2}
@@ -1402,7 +1413,7 @@ export function MultiLineActivityModal({
                             className={`w-full rounded-md border px-2.5 py-1.5 text-[13px] focus:border-primary focus:outline-none disabled:bg-sunken disabled:cursor-not-allowed ${isLeave3 ? "border-warning-border bg-warning-soft/60 font-semibold text-warning-text" : "border-border bg-surface"}`}
                           />
                         </div>
-                        {showPeople && (
+                        {showPeople3 && (
                           <PeopleInput
                             id={`al-p3-${l.uid}`}
                             value={l.people.fd}

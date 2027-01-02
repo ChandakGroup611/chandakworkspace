@@ -979,7 +979,8 @@
   margin-top: 3px;
 }
 
-.mt-row-link.is-done {
+.mt-row-link.is-done,
+.mt-name.is-done {
   color: var(--soft);
   text-decoration: line-through;
 }
