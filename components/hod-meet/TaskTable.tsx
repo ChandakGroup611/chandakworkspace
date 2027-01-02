@@ -224,7 +224,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           <tbody key={g.key} className="divide-y divide-border border-b-2 border-b-border">
             {groupBy !== "none" && (
               <tr className={`bg-primary/5 ${gi > 0 ? "border-t-2 border-t-primary/40" : ""}`}>
-                <td colSpan={colCount} className="py-2 pl-4 pr-3 shadow-[inset_3px_0_0_var(--primary)]">
+                <td colSpan={colCount} className="py-2 pl-4 pr-3 shadow-[inset_3px_0_0_var(--color-primary)]">
                   <span className="flex flex-wrap items-center gap-2.5">
                     <span className="text-[13.5px] font-bold text-heading">{g.label}</span>
                     <span className="rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold text-primary border border-primary/20">{g.rows.length} task{g.rows.length === 1 ? "" : "s"}</span>
@@ -307,7 +307,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
             })}
             {groupBy !== "none" && (
               <tr className="bg-sunken/40 text-[11.5px] text-muted">
-                <td colSpan={colCount} className="py-1.5 pl-4 pr-3 shadow-[inset_4px_0_0_color-mix(in_srgb,var(--primary)_35%,transparent)]">
+                <td colSpan={colCount} className="py-1.5 pl-4 pr-3 shadow-[inset_4px_0_0_color-mix(in_srgb,var(--color-primary)_35%,transparent)]">
                   End of <span className="font-medium text-subtle">{g.label}</span> · {g.rows.length} task{g.rows.length === 1 ? "" : "s"}
                 </td>
               </tr>

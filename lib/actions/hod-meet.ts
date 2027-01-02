@@ -1069,10 +1069,12 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
     }
     rows.sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999") || a.code.localeCompare(b.code));
     const pm = new Map(projects.map((p) => [p.id, { code: p.code, name: p.name }]));
-    let out = await decorateTasks(rows.slice(0, 1500), pm);
+    const hasHealthFilter = filters.health === "risk" || filters.health === "blocked" || filters.health === "stale";
+    let out = await decorateTasks(hasHealthFilter ? rows : rows.slice(0, 1500), pm);
     if (filters.health === "risk") out = out.filter((t) => t.health === "At risk" || t.health === "Blocked");
     else if (filters.health === "blocked") out = out.filter((t) => t.health === "Blocked");
     else if (filters.health === "stale") out = out.filter((t) => !isDone(t.status) && (!t.health_at || Date.now() - Date.parse(t.health_at) > 7 * 86400000));
+    if (hasHealthFilter) out = out.slice(0, 1500);
     return ok(out);
   } catch (e) {
     return fail(e instanceof Error ? e.message : "Couldn't load tasks.");
@@ -1586,25 +1588,38 @@ export async function changeHodTaskDue(id: string, newDate: string, reason: stri
   let moved = 0;
   const skipped: string[] = [];
   const { data: me } = await supabaseAdmin.from("hod_tasks").select("code").eq("id", id).maybeSingle();
+  const editableIds = plan.filter((r) => r.canEdit).map((r) => r.id);
+  const curById = new Map<string, { original_due_date: string | null; due_change_count: number | null }>();
+  if (editableIds.length) {
+    const { data: curRows } = await supabaseAdmin.from("hod_tasks").select("id, original_due_date, due_change_count").in("id", editableIds);
+    (curRows || []).forEach((c: { id: string; original_due_date: string | null; due_change_count: number | null }) => curById.set(c.id, c));
+  }
+  const nowIso = new Date().toISOString();
+  const dueChangeLogs: { task_id: string; old_date: string | null; new_date: string | null; reason: string; changed_by: string; changed_by_name: string }[] = [];
+  const activityLogs: { task_id: string; action: string; field: string; old_value: string | null; new_value: string | null; actor_id: string; actor_name: string }[] = [];
   for (const r of plan) {
     if (!r.canEdit) {
       skipped.push(r.code);
       continue;
     }
-    const { data: cur } = await supabaseAdmin.from("hod_tasks").select("original_due_date, due_change_count").eq("id", r.id).maybeSingle();
+    const cur = curById.get(r.id);
     const msg = `Moved with ${me?.code || "the task it waits for"}: ${why}`;
-    const upd: Record<string, unknown> = { start_date: r.new_start, updated_at: new Date().toISOString() };
+    const upd: Record<string, unknown> = { start_date: r.new_start, updated_at: nowIso };
     if (r.new_due) Object.assign(upd, { due_date: r.new_due, original_due_date: cur?.original_due_date || r.due_date, due_change_count: ((cur?.due_change_count as number) || 0) + 1, last_due_change_reason: msg });
     const { error: e2 } = await supabaseAdmin.from("hod_tasks").update(upd).eq("id", r.id);
     if (e2) {
       skipped.push(r.code);
       continue;
     }
-    if (r.new_due) await supabaseAdmin.from("hod_task_due_changes").insert({ task_id: r.id, old_date: r.due_date, new_date: r.new_due, reason: msg, changed_by: ctx.userId, changed_by_name: ctx.name });
-    await logActivity(r.id, ctx, "changed", "Due date", r.due_date, r.new_due);
+    if (r.new_due) dueChangeLogs.push({ task_id: r.id, old_date: r.due_date, new_date: r.new_due, reason: msg, changed_by: ctx.userId, changed_by_name: ctx.name });
+    activityLogs.push({ task_id: r.id, action: "changed", field: "Due date", old_value: r.due_date || null, new_value: r.new_due || null, actor_id: ctx.userId, actor_name: ctx.name });
     await alertTaskPeople(r.id, ctx, "due date moved", `${ctx.name} moved ${me?.code || "a task"} it waits for, so this task moved to ${r.new_due || r.new_start}.`, "HOD_MEET_TASK_DUE");
     moved++;
   }
+  await Promise.all([
+    dueChangeLogs.length ? supabaseAdmin.from("hod_task_due_changes").insert(dueChangeLogs) : Promise.resolve(),
+    activityLogs.length ? supabaseAdmin.from("hod_task_activity").insert(activityLogs) : Promise.resolve(),
+  ]);
   revalidatePath(`/leadership-action-meeting/tasks/${id}`);
   return ok({ moved, skipped });
 }
@@ -2058,25 +2073,41 @@ export async function reassignHodTasks(taskIds: string[], ownerId: string): Prom
     if (!inScope(ctx, r.project_id)) return;
     byProject.set(r.project_id, [...(byProject.get(r.project_id) || []), r]);
   });
-  const names = await nameMap([ownerId]);
+  const allOwnerIds = Array.from(new Set([ownerId, ...(rows || []).map((r: { owner_id: string | null }) => r.owner_id).filter(Boolean) as string[]]));
+  const names = await nameMap(allOwnerIds);
+  const newOwnerName = names.get(ownerId) || null;
+  const nowIso = new Date().toISOString();
   let moved = 0;
   const skipped: string[] = [];
+  const activityLogs: { task_id: string; action: string; field: string; old_value: string | null; new_value: string | null; actor_id: string; actor_name: string }[] = [];
   for (const [projectId, list] of byProject) {
     const chk = await assertUsersHaveModuleAccess("HOD_MEET", [ownerId], { entityScope: { projectId }, label: "New owner" });
     if (!chk.ok) {
       skipped.push(...list.map((t) => t.code));
       continue;
     }
-    for (const t of list) {
-      const { error } = await supabaseAdmin.from("hod_tasks").update({ owner_id: ownerId, updated_at: new Date().toISOString() }).eq("id", t.id);
-      if (error) {
-        skipped.push(t.code);
-        continue;
-      }
-      await supabaseAdmin.from("hod_task_helpers").delete().eq("task_id", t.id).eq("user_id", ownerId);
-      await logActivity(t.id, ctx, "changed", "Owner", t.owner_id ? (await nameMap([t.owner_id])).get(t.owner_id) : null, names.get(ownerId));
-      moved++;
+    const listIds = list.map((t) => t.id);
+    const { error } = await supabaseAdmin.from("hod_tasks").update({ owner_id: ownerId, updated_at: nowIso }).in("id", listIds);
+    if (error) {
+      skipped.push(...list.map((t) => t.code));
+      continue;
     }
+    await supabaseAdmin.from("hod_task_helpers").delete().in("task_id", listIds).eq("user_id", ownerId);
+    for (const t of list) {
+      activityLogs.push({
+        task_id: t.id,
+        action: "changed",
+        field: "Owner",
+        old_value: t.owner_id ? names.get(t.owner_id) || null : null,
+        new_value: newOwnerName,
+        actor_id: ctx.userId,
+        actor_name: ctx.name,
+      });
+    }
+    moved += list.length;
+  }
+  if (activityLogs.length) {
+    await supabaseAdmin.from("hod_task_activity").insert(activityLogs);
   }
   revalidatePath("/leadership-action-meeting/tasks");
   await audit(ctx, "Reassign", "Reassigned tasks", `${moved} moved`);
@@ -3699,15 +3730,39 @@ async function releaseWaiting(id: string, ctx: HodContext) {
   try {
     const { data: waiting, error } = await supabaseAdmin.from("hod_task_dependencies").select("task_id").eq("depends_on_id", id);
     if (error || !waiting?.length) return;
-    const { data: me } = await supabaseAdmin.from("hod_tasks").select("code, title").eq("id", id).maybeSingle();
-    for (const w of waiting as { task_id: string }[]) {
-      const { data: others } = await supabaseAdmin.from("hod_task_dependencies").select("depends_on_id").eq("task_id", w.task_id);
-      const ids = (others || []).map((o: { depends_on_id: string }) => o.depends_on_id);
-      const { data: open } = await supabaseAdmin.from("hod_tasks").select("id, status").in("id", ids).eq("is_deleted", false);
-      const stillOpen = (open || []).filter((o: { status: string }) => !isDone(o.status));
-      if (stillOpen.length) continue;
-      await alertTaskPeople(w.task_id, ctx, "can start", `${me?.code || "The task it waited for"} ${me?.title || ""} is closed, so nothing is holding this task now.`, "HOD_MEET_TASK_STATUS");
+    const waitingIds = Array.from(new Set((waiting as { task_id: string }[]).map((w) => w.task_id)));
+    const [{ data: me }, { data: allDeps }] = await Promise.all([
+      supabaseAdmin.from("hod_tasks").select("code, title").eq("id", id).maybeSingle(),
+      supabaseAdmin.from("hod_task_dependencies").select("task_id, depends_on_id").in("task_id", waitingIds),
+    ]);
+    const depsByTask = new Map<string, string[]>();
+    const allDepIds = new Set<string>();
+    ((allDeps || []) as { task_id: string; depends_on_id: string }[]).forEach((d) => {
+      const arr = depsByTask.get(d.task_id) || [];
+      arr.push(d.depends_on_id);
+      depsByTask.set(d.task_id, arr);
+      allDepIds.add(d.depends_on_id);
+    });
+    const statusById = new Map<string, string>();
+    if (allDepIds.size) {
+      const depArr = Array.from(allDepIds);
+      for (let i = 0; i < depArr.length; i += 200) {
+        const { data: statuses } = await supabaseAdmin.from("hod_tasks").select("id, status").in("id", depArr.slice(i, i + 200)).eq("is_deleted", false);
+        ((statuses || []) as { id: string; status: string }[]).forEach((s) => statusById.set(s.id, s.status));
+      }
     }
+    const ready = waitingIds.filter((tid) => {
+      const depIds = depsByTask.get(tid) || [];
+      return !depIds.some((did) => {
+        const st = statusById.get(did);
+        return st !== undefined && !isDone(st);
+      });
+    });
+    await Promise.all(
+      ready.map((tid) =>
+        alertTaskPeople(tid, ctx, "can start", `${me?.code || "The task it waited for"} ${me?.title || ""} is closed, so nothing is holding this task now.`, "HOD_MEET_TASK_STATUS")
+      )
+    );
   } catch {
     // never undo the close
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useHodLists } from "@/components/hod-meet/ListsContext";
-import React, { useState, useTransition } from "react";
+import React, { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -33,7 +33,19 @@ export function TaskBoard({ rows, showProject = true, groupBy = "status" }: { ro
   const statusOf = (r: HodTaskRow) => local[r.id] || r.status;
   const priorityOf = (r: HodTaskRow) => localP[r.id] || r.priority;
   const columns = groupBy === "priority" ? PRIORITIES : groupBy === "progress" ? BUCKETS : TASK_STATUSES;
-  const colOf = (r: HodTaskRow) => (groupBy === "priority" ? priorityOf(r) : groupBy === "progress" ? bucket(r, statusOf(r)) : statusOf(r));
+  const cardsByCol = useMemo(() => {
+    const m = new Map<string, HodTaskRow[]>();
+    columns.forEach((c) => m.set(c, []));
+    rows.forEach((r) => {
+      const st = local[r.id] || r.status;
+      const pr = localP[r.id] || r.priority;
+      const k = groupBy === "priority" ? pr : groupBy === "progress" ? bucket(r, st) : st;
+      const arr = m.get(k);
+      if (arr) arr.push(r);
+      else m.set(k, [r]);
+    });
+    return m;
+  }, [rows, columns, groupBy, local, localP]);
 
   const setPriority = (r: HodTaskRow, priority: string) => {
     if (priorityOf(r) === priority) return;
@@ -91,7 +103,7 @@ export function TaskBoard({ rows, showProject = true, groupBy = "status" }: { ro
     <div className="-mx-1 overflow-x-auto pb-2">
       <div className="flex min-w-max gap-3 px-1">
         {columns.map((s) => {
-          const cards = rows.filter((r) => colOf(r) === s);
+          const cards = cardsByCol.get(s) || [];
           return (
             <section
               key={s}

@@ -47,7 +47,15 @@ export default function ListFilters({
   const active = fields.some(isInUse) || !!search;
   const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
   const navigateForm = (form: HTMLFormElement | null) => {
     if (!form) return;
     const fd = new FormData(form);
@@ -121,8 +129,8 @@ export default function ListFilters({
       {/* Phones: the dropdowns sit in a sheet from the bottom (still inside this form). Wider: inline, as before. */}
       {sheetOpen && <div className="fixed inset-0 z-[60] bg-[var(--overlay,rgba(16,24,40,.4))] sm:hidden" onClick={() => setSheetOpen(false)} aria-hidden />}
       <div
-        role={sheetOpen ? "dialog" : undefined}
-        aria-modal={sheetOpen ? true : undefined}
+        role={sheetOpen && isMobile ? "dialog" : undefined}
+        aria-modal={sheetOpen && isMobile ? true : undefined}
         aria-label={sheetOpen ? "Filters" : undefined}
         className={`${sheetOpen ? `fixed inset-x-0 bottom-0 z-[61] flex max-h-[85dvh] flex-col gap-3 overflow-y-auto rounded-t-[22px] bg-elevated px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 shadow-2xl${compact ? " sm:static sm:z-auto sm:max-h-none sm:basis-full sm:flex-row sm:flex-wrap sm:items-end sm:overflow-visible sm:rounded-lg sm:border sm:border-border sm:bg-sunken/40 sm:p-3 sm:shadow-none" : ""}` : "hidden"} ${compact ? "" : "sm:contents"}`}
         style={sheetOpen ? { animation: "app-sheet-up 280ms cubic-bezier(0.2, 0.8, 0.2, 1)" } : undefined}

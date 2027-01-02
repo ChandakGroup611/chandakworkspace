@@ -40,6 +40,7 @@ export function ViewPicker({
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [q, setQ] = useState("");
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const box = useRef<HTMLDivElement>(null);
@@ -119,7 +120,7 @@ export function ViewPicker({
               <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search views" aria-label="Search views" className="h-full w-full bg-transparent text-[13.5px] outline-none" />
             </label>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-1.5" role="listbox" aria-label="Task views">
+          <div className="min-h-0 flex-1 overflow-y-auto p-1.5" role="listbox" aria-label="Task views" onScroll={() => setMenuFor(null)}>
             {sections.length === 0 && <p className="px-2.5 py-3 text-[13px] text-muted">No view matches.</p>}
             {sections.map((sec) => (
               <div key={sec.id} className="mb-1 border-b border-border pb-1 last:border-b-0">
@@ -149,13 +150,28 @@ export function ViewPicker({
                           type="button"
                           aria-label={`More for the view ${c.label}`}
                           aria-expanded={menuFor === rowId}
-                          onClick={() => setMenuFor(menuFor === rowId ? null : rowId)}
+                          onClick={(e) => {
+                            if (menuFor === rowId) {
+                              setMenuFor(null);
+                              return;
+                            }
+                            const r = e.currentTarget.getBoundingClientRect();
+                            const menuW = 256;
+                            const menuH = 220;
+                            const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, r.right - menuW));
+                            const top = r.bottom + menuH > window.innerHeight - 8 ? Math.max(8, r.top - menuH - 4) : r.bottom + 4;
+                            setMenuPos({ top, left });
+                            setMenuFor(rowId);
+                          }}
                           className="mr-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded text-muted opacity-100 hover:bg-surface hover:text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
                         {menuFor === rowId && (
-                          <div className="absolute right-0 top-9 z-50 w-64 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                          <div
+                            style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}
+                            className="fixed z-[var(--z-popover,70)] w-64 rounded-lg border border-border bg-surface p-1 shadow-lg"
+                          >
                             {c.canChange && c.id && (
                               <Link href={`/leadership-action-meeting/tasks/views/${c.id}`} className={item}>
                                 <Pencil className="h-4 w-4 text-muted" /> Edit
