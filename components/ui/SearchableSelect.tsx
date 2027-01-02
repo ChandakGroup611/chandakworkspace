@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import * as Popover from "@radix-ui/react-popover";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 
 export interface SearchableSelectOption {
@@ -22,7 +21,10 @@ interface SearchableSelectProps {
   ariaLabel?: string;
 }
 
-/** Reusable searchable dropdown (Radix Popover) so long Milestone & Stage lists filter instantaneously. */
+/**
+ * Reusable searchable dropdown rendered inline (no portal) so clicking options and typing
+ * in the search box always work inside Radix Dialogs, modals, and mobile drawers.
+ */
 export function SearchableSelect({
   value,
   onChange,
@@ -36,6 +38,8 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const selected = useMemo(() => options.find((o) => o.value === value) || null, [options, value]);
 
@@ -49,44 +53,71 @@ export function SearchableSelect({
     );
   }, [options, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    searchRef.current?.focus();
+    const onPointerDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  const pick = (nextValue: string) => {
+    onChange(nextValue);
+    setOpen(false);
+    setQuery("");
+  };
+
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setQuery("");
-      }}
-    >
-      <Popover.Trigger asChild disabled={disabled}>
-        <button
-          type="button"
-          aria-label={ariaLabel}
-          disabled={disabled}
-          className={`flex h-[var(--control-h,36px)] w-full items-center justify-between gap-2 rounded-[var(--radius-input)] border border-border bg-surface px-3 text-left text-[13.5px] text-foreground transition-colors hover:border-primary/50 focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted cursor-pointer ${className}`}
-        >
-          <span className={`min-w-0 flex-1 truncate ${selected ? "font-medium text-foreground" : "text-muted"}`}>
-            {selected ? selected.label : placeholder}
-          </span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted" aria-hidden />
-        </button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          className="z-[100] w-[var(--radix-popover-trigger-width)] min-w-[260px] max-w-[440px] overflow-hidden rounded-xl border border-border bg-elevated shadow-xl text-[13px]"
+    <div ref={rootRef} className={`relative ${open ? "z-[var(--z-popover)]" : ""}`}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        disabled={disabled}
+        onClick={() => {
+          if (disabled) return;
+          setOpen((prev) => {
+            const next = !prev;
+            if (next) setQuery("");
+            return next;
+          });
+        }}
+        className={`flex h-[var(--control-h,36px)] w-full items-center justify-between gap-2 rounded-[var(--radius-input)] border border-border bg-surface px-3 text-left text-[13.5px] text-foreground transition-colors hover:border-primary/50 focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted cursor-pointer ${className}`}
+      >
+        <span className={`min-w-0 flex-1 truncate ${selected ? "font-medium text-foreground" : "text-muted"}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 top-full z-[var(--z-popover)] mt-1 w-full min-w-[240px] max-w-[440px] overflow-hidden rounded-xl border border-border bg-elevated text-[13px] shadow-xl"
         >
           <div className="border-b border-border bg-surface p-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
               <input
+                ref={searchRef}
                 type="text"
-                autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="h-[var(--control-h-sm,30px)] w-full rounded-[var(--radius-input)] border border-border bg-surface pl-8 pr-7 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
+                className="h-[var(--control-h-sm,32px)] w-full rounded-[var(--radius-input)] border border-border bg-surface pl-8 pr-7 text-[12.5px] text-foreground focus:border-primary focus:outline-none"
               />
               {query && (
                 <button
@@ -104,10 +135,9 @@ export function SearchableSelect({
             {emptyOptionLabel && (
               <button
                 type="button"
-                onClick={() => {
-                  onChange("");
-                  setOpen(false);
-                }}
+                role="option"
+                aria-selected={!value}
+                onClick={() => pick("")}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-sunken cursor-pointer ${
                   !value ? "bg-accent-soft font-semibold text-primary" : "text-muted"
                 }`}
@@ -125,10 +155,9 @@ export function SearchableSelect({
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => {
-                      onChange(opt.value);
-                      setOpen(false);
-                    }}
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => pick(opt.value)}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-sunken cursor-pointer ${
                       active ? "bg-accent-soft font-semibold text-primary" : "text-foreground"
                     }`}
@@ -145,8 +174,8 @@ export function SearchableSelect({
               })
             )}
           </div>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+        </div>
+      )}
+    </div>
   );
 }
