@@ -301,9 +301,29 @@ export function UserAccessAssignmentPanel({
                     {isExpanded && canPickEntities && (
                       <tr className="bg-muted/30">
                         <td colSpan={5} className="px-6 py-3">
-                          <p className="mb-2 text-xs font-medium text-foreground">
-                            Select allowed {manifest.scopeConfig?.entityLabel || "scope"} items:
-                          </p>
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-foreground">
+                              Select allowed {manifest.scopeConfig?.entityLabel || "scope"} items ({row.entityIds.length} of {scopeEntities.length} selected):
+                            </p>
+                            {!readOnly && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => updateUser(row.userId, { entityIds: scopeEntities.map((e) => e.id) })}
+                                  className="rounded border border-border bg-surface px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-surface-hover"
+                                >
+                                  Select all
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateUser(row.userId, { entityIds: [] })}
+                                  className="rounded border border-border bg-surface px-2 py-1 text-[11px] font-semibold text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+                                >
+                                  Clear all
+                                </button>
+                              </div>
+                            )}
+                          </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
                             {scopeEntities.map((ent) => {
                               const checked = row.entityIds.includes(ent.id);
