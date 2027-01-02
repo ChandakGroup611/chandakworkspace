@@ -439,25 +439,33 @@ export function DailyTrackerClient({
         <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="inline-flex w-full items-center justify-between gap-1 rounded-md border border-border bg-sunken px-2 py-1 sm:w-auto sm:justify-start">
-              <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, -1))}>
-                Prev
-              </AppButton>
-              <label className="inline-flex items-center px-1 text-[13px] font-medium text-foreground">
-                <input
-                  type="date"
-                  value={data.selectedDate}
-                  onChange={(e) => changeDate(e.target.value)}
-                  aria-label="Work date"
-                  className="bg-transparent text-[13px] font-medium focus:outline-none"
-                />
-              </label>
-              <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, 1))}>
-                Next
-              </AppButton>
-              {!showAll && data.selectedDate !== data.today && (
-                <AppButton size="sm" variant="secondary" onClick={() => changeDate(data.today)}>
-                  Today
-                </AppButton>
+              {showAll ? (
+                <span className="inline-flex h-8 items-center px-2.5 text-[13px] font-semibold text-primary">
+                  All dates shown
+                </span>
+              ) : (
+                <>
+                  <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, -1))}>
+                    Prev
+                  </AppButton>
+                  <label className="inline-flex items-center px-1 text-[13px] font-medium text-foreground">
+                    <input
+                      type="date"
+                      value={data.selectedDate}
+                      onChange={(e) => changeDate(e.target.value)}
+                      aria-label="Work date"
+                      className="bg-transparent text-[13px] font-medium focus:outline-none"
+                    />
+                  </label>
+                  <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, 1))}>
+                    Next
+                  </AppButton>
+                  {data.selectedDate !== data.today && (
+                    <AppButton size="sm" variant="secondary" onClick={() => changeDate(data.today)}>
+                      Today
+                    </AppButton>
+                  )}
+                </>
               )}
               <AppButton
                 size="sm"
