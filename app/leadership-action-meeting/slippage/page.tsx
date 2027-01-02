@@ -35,7 +35,7 @@ export default async function HodSlippagePage({ searchParams }: { searchParams: 
               <li key={b.label} className="grid grid-cols-[minmax(110px,160px)_1fr_auto] items-center gap-2 text-[13px]">
                 <span>{b.label}</span>
                 <span className="h-3 overflow-hidden rounded-full bg-surface-hover"><span className="block h-full rounded-full bg-primary/70" style={{ width: `${(b.changes / max) * 100}%` }} /></span>
-                <span className="tabular-nums text-subtle">{b.changes} changes · {b.tasks} tasks</span>
+                <span className="tabular-nums text-subtle">{b.changes} {b.changes === 1 ? "change" : "changes"} · {b.tasks} {b.tasks === 1 ? "task" : "tasks"}</span>
               </li>
             ))}
           </ul>

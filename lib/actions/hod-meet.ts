@@ -1047,12 +1047,12 @@ export async function listHodTasks(filters: HodTaskFilters = {}): Promise<Result
       rows = rows.filter((t) => (!!t.owner_id && us.has(t.owner_id)) || helperTaskIds!.has(t.id));
     }
     if (filters.team) {
-      const direct = rows.filter((t) => t.team_id === filters.team).map((t) => t.id);
+      const direct = new Set(rows.filter((t) => t.team_id === filters.team).map((t) => t.id));
       const { data: tm } = await supabaseAdmin.from("hod_teams").select("member_ids, lead_id").eq("id", filters.team).maybeSingle();
       const members = new Set([...(((tm?.member_ids as string[]) || []).map(String)), ...(tm?.lead_id ? [String(tm.lead_id)] : [])]);
       const { data: hh } = members.size ? await supabaseAdmin.from("hod_task_helpers").select("task_id").in("user_id", [...members]) : { data: [] };
       const helped = new Set((hh || []).map((x: { task_id: string }) => x.task_id));
-      rows = rows.filter((t) => direct.includes(t.id) || (t.owner_id && members.has(t.owner_id)) || helped.has(t.id));
+      rows = rows.filter((t) => direct.has(t.id) || (t.owner_id && members.has(t.owner_id)) || helped.has(t.id));
     }
     if (filters.due === "overdue") rows = rows.filter((t) => !isDone(t.status) && t.due_date && t.due_date < today);
     else if (filters.due === "today") rows = rows.filter((t) => t.due_date === today);
@@ -3420,12 +3420,15 @@ export async function setHodTaskCustom(taskId: string, values: Record<string, st
   return ok(undefined);
 }
 
-/** Lists for pickers on every screen. */
-export async function getHodLists(): Promise<Result<HodLists>> {
+/** Lists for pickers on every screen (deduplicated per request via React cache). */
+const getHodListsCached = cache(async (): Promise<Result<HodLists>> => {
   const ctx = await loadContext();
   if (!ctx) return fail(NO_ACCESS);
   const c = await readHodConfig();
   return ok({ colors: c.colors, statuses: c.statuses, priorities: c.priorities, fields: c.customFields.map((f) => ({ id: f.id, label: f.label })), reasonStatuses: c.reasonStatuses });
+});
+export async function getHodLists(): Promise<Result<HodLists>> {
+  return getHodListsCached();
 }
 
 export async function getHodMasters(): Promise<Result<HodMasters>> {

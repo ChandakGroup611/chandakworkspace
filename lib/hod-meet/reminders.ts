@@ -110,7 +110,7 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
   // Approvals: owners hear about ones past their expected date, and ones expiring within 30 days (needs the approvals table).
   const approvalLines = new Map<string, string[]>();
   {
-    const in30 = new Date(now.getTime() + 30 * 86400000).toISOString().slice(0, 10);
+    const in30 = addDaysYYYYMMDD(todayIST(), 30) || todayIST();
     const { data: appr, error: apprErr } = await supabaseAdmin
       .from("hod_approvals")
       .select("approval_type, stage, expected_on, valid_till, owner_id, project_id")
