@@ -57,7 +57,7 @@ export function FilesPanel({ files, ready, canUpload, projectId, taskId, canRemo
                   {!taskId && f.task_id && (
                     <>
                       {" · "}
-                      <Link href={`/hod-meet/tasks/${f.task_id}`} className="text-primary hover:underline">{f.task_code || "task"}</Link>
+                      <Link href={`/leadership-action-meeting/tasks/${f.task_id}`} className="text-primary hover:underline">{f.task_code || "task"}</Link>
                     </>
                   )}
                 </span>

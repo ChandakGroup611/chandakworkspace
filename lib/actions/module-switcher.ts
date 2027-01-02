@@ -252,7 +252,7 @@ const loadUserAllowedModulesCached = cache(async (targetUserIdKey: string): Prom
         if (m.code === "AUDIT_LENS" && !route) route = "/audit";
         if (m.code === "AMC" && !route) route = "/amc";
         if (m.code === "LIAISON" && !route) route = "/liaison";
-        if (m.code === "HOD_MEET" && !route) route = "/hod-meet";
+        if (m.code === "HOD_MEET" && !route) route = "/leadership-action-meeting";
         return {
           ...m,
           route_path: route,

@@ -13,7 +13,7 @@ function Row({ t, onRemove, onType, pending }: { t: HodDepTask; onRemove?: () =>
   return (
     <li className="flex items-start gap-2 py-1.5 text-[13.5px]">
       <span className="min-w-0 flex-1">
-        <Link href={`/hod-meet/tasks/${t.id}`} className="font-medium hover:underline">{t.title}</Link>
+        <Link href={`/leadership-action-meeting/tasks/${t.id}`} className="font-medium hover:underline">{t.title}</Link>
         <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-muted">
           <HodStatus status={t.status} />
           {t.due_date && <span>Due {fmtDate(t.due_date)}</span>}

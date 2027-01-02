@@ -113,7 +113,7 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
         }
         // Add: back to the list it was opened from
         if (window.history.length > 1) router.back();
-        else router.push("/hod-meet/tasks");
+        else router.push("/leadership-action-meeting/tasks");
         router.refresh();
       } else {
         const patch = { ...input, status: REASON_STATUSES.includes(v.status) ? undefined : v.status, due_reason: dueChanged ? dueReason : null };
@@ -125,14 +125,14 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
           const keepMine = await confirmAction({ title: "Someone else changed this task", description: `While you were editing:\n${list}\n\nKeep your values, or reload to see theirs?`, confirmLabel: "Keep mine", cancelLabel: "Reload theirs" });
           if (!keepMine) {
             router.refresh();
-            router.push(`/hod-meet/tasks/${taskId}`);
+            router.push(`/leadership-action-meeting/tasks/${taskId}`);
             return;
           }
           r = await updateHodTask(taskId!, { ...patch, base, force: true });
           if (!r.success) return showActionError(r.error);
         }
         toast.success("Task saved");
-        router.push(`/hod-meet/tasks/${taskId}`);
+        router.push(`/leadership-action-meeting/tasks/${taskId}`);
         router.refresh();
       }
     });

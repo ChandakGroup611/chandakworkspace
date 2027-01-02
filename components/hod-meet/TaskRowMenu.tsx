@@ -25,8 +25,8 @@ export function TaskRowMenu({ id, code, projectId, tasklistId, isSub, canAdd }: 
       document.removeEventListener("keydown", close);
     };
   }, [open]);
-  const url = `/hod-meet/tasks/${id}`;
-  const newAt = (where: "above" | "below") => `/hod-meet/tasks/new?project=${projectId}${tasklistId ? `&list=${tasklistId}` : ""}&near=${id}&place=${where}`;
+  const url = `/leadership-action-meeting/tasks/${id}`;
+  const newAt = (where: "above" | "below") => `/leadership-action-meeting/tasks/new?project=${projectId}${tasklistId ? `&list=${tasklistId}` : ""}&near=${id}&place=${where}`;
   const item = "block w-full px-3 py-2 text-left text-[13.5px] hover:bg-surface-hover disabled:opacity-50";
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
@@ -62,7 +62,7 @@ export function TaskRowMenu({ id, code, projectId, tasklistId, isSub, canAdd }: 
                     if (!r.success) return showActionError(r.error);
                     toast.success(`Copied as ${r.data.code}`);
                     setOpen(false);
-                    router.push(`/hod-meet/tasks/${r.data.id}`);
+                    router.push(`/leadership-action-meeting/tasks/${r.data.id}`);
                   })
                 }
               >
@@ -70,7 +70,7 @@ export function TaskRowMenu({ id, code, projectId, tasklistId, isSub, canAdd }: 
               </button>
               <button type="button" role="menuitem" className={item} onClick={() => router.push(newAt("above"))}>Add task above</button>
               <button type="button" role="menuitem" className={item} onClick={() => router.push(newAt("below"))}>Add task below</button>
-              {!isSub && <button type="button" role="menuitem" className={item} onClick={() => router.push(`/hod-meet/tasks/new?parent=${id}`)}>Add sub-task</button>}
+              {!isSub && <button type="button" role="menuitem" className={item} onClick={() => router.push(`/leadership-action-meeting/tasks/new?parent=${id}`)}>Add sub-task</button>}
             </>
           )}
         </div>

@@ -36,7 +36,7 @@ function UseForm({ t, projects, groups, people, onDone }: { t: HodTemplate; proj
           if (!r.success) return showActionError(r.error);
           toast.success(`${r.data.tasks} tasks added`);
           onDone();
-          router.push(`/hod-meet/projects/${r.data.projectId}`);
+          router.push(`/leadership-action-meeting/projects/${r.data.projectId}`);
         });
       }}
     >

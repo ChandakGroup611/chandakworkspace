@@ -132,7 +132,7 @@ export function ViewEditor({
           const newId = mode === "edit" ? id : (r as { data?: { id: string } }).data?.id;
           const p = new URLSearchParams(qs);
           if (newId) p.set("vw", `v:${newId}`);
-          router.push(`/hod-meet/tasks?${p.toString()}`);
+          router.push(`/leadership-action-meeting/tasks?${p.toString()}`);
           router.refresh();
         });
       }}
@@ -203,7 +203,7 @@ export function ViewEditor({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-5 py-3 shadow-sm">
         <span className="text-[12.5px] text-muted">Fields marked * are required.</span>
         <span className="flex gap-2">
-          <Link href="/hod-meet/tasks" className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-[14px] font-medium hover:bg-surface-hover">Cancel</Link>
+          <Link href="/leadership-action-meeting/tasks" className="inline-flex h-10 items-center rounded-lg border border-border px-4 text-[14px] font-medium hover:bg-surface-hover">Cancel</Link>
           <button type="submit" disabled={pending || !ready} className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
             {mode === "edit" ? "Update" : "Create view"}
           </button>

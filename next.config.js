@@ -70,6 +70,12 @@ const nextConfig = {
   },
   poweredByHeader: false,
   compress: true,
+  async redirects() {
+    return [
+      { source: '/hod-meet', destination: '/leadership-action-meeting', permanent: true },
+      { source: '/hod-meet/:path*', destination: '/leadership-action-meeting/:path*', permanent: true },
+    ];
+  },
   async headers() {
     const isProd = process.env.NODE_ENV === 'production';
     return [

@@ -62,7 +62,7 @@ const FALLBACK_ROUTES: Record<string, string> = {
   AMC: "/amc",
   CHANDAK_MESSENGER: "/messenger",
   LIAISON: "/liaison",
-  HOD_MEET: "/hod-meet",
+  HOD_MEET: "/leadership-action-meeting",
 };
 const CORE = new Set(Object.keys(ICONS));
 
@@ -105,7 +105,7 @@ function moduleFromPath(pathname: string, allowCookie = true) {
   if (pathname.startsWith("/audit")) return "AUDIT_LENS";
   if (pathname.startsWith("/amc")) return "AMC";
   if (pathname.startsWith("/liaison")) return "LIAISON";
-  if (pathname.startsWith("/hod-meet")) return "HOD_MEET";
+  if (pathname.startsWith("/leadership-action-meeting")) return "HOD_MEET";
   if (pathname.startsWith("/messenger")) return "CHANDAK_MESSENGER";
   if (isSharedRoute(pathname)) {
     if (allowCookie && typeof document !== "undefined") {

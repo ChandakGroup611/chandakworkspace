@@ -70,7 +70,7 @@ export function MyAlerts({ prefs }: { prefs: HodMyPrefs }) {
           <div>
             <h3 className="text-[13.5px] font-semibold">Scheduled exports</h3>
             <p className="mb-2 text-[12.5px] text-subtle">
-              Set one up from <Link href="/hod-meet/tasks" className="text-primary hover:underline">Tasks</Link>: filter the list, then choose Schedule. You get a link to the Excel file.
+              Set one up from <Link href="/leadership-action-meeting/tasks" className="text-primary hover:underline">Tasks</Link>: filter the list, then choose Schedule. You get a link to the Excel file.
             </p>
             {prefs.exports.length === 0 ? (
               <p className="text-[13px] text-muted">None yet.</p>
@@ -78,7 +78,7 @@ export function MyAlerts({ prefs }: { prefs: HodMyPrefs }) {
               <ul className="divide-y divide-border rounded-md border border-border">
                 {prefs.exports.map((x) => (
                   <li key={x.id} className="flex items-center gap-2 px-3 py-1.5 text-[13.5px]">
-                    <Link href={`/hod-meet/tasks${x.query ? `?${x.query}` : ""}`} className="min-w-0 flex-1 truncate hover:underline">{x.name}</Link>
+                    <Link href={`/leadership-action-meeting/tasks${x.query ? `?${x.query}` : ""}`} className="min-w-0 flex-1 truncate hover:underline">{x.name}</Link>
                     <span className="text-[12px] text-muted">{x.frequency}</span>
                     <button
                       type="button"

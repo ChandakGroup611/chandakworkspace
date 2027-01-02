@@ -162,8 +162,8 @@ export function TaskRecord({
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "j" && nextSibling) router.push(`/hod-meet/tasks/${nextSibling.id}`);
-      if (e.key === "k" && prevSibling) router.push(`/hod-meet/tasks/${prevSibling.id}`);
+      if (e.key === "j" && nextSibling) router.push(`/leadership-action-meeting/tasks/${nextSibling.id}`);
+      if (e.key === "k" && prevSibling) router.push(`/leadership-action-meeting/tasks/${prevSibling.id}`);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -325,8 +325,8 @@ export function TaskRecord({
     start(async () => {
       const r = await deleteHodTask(t.id, reason);
       if (!r.success) return showActionError(r.error);
-      undoToast(`${t.code} deleted`, () => restoreHodTask(t.id), () => router.push(`/hod-meet/tasks/${t.id}`));
-      router.push(`/hod-meet/projects/${r.data.project_id}`);
+      undoToast(`${t.code} deleted`, () => restoreHodTask(t.id), () => router.push(`/leadership-action-meeting/tasks/${t.id}`));
+      router.push(`/leadership-action-meeting/projects/${r.data.project_id}`);
     });
   };
 
@@ -365,7 +365,7 @@ export function TaskRecord({
         <aside className="hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:max-h-[calc(100vh-4rem)] lg:border-r lg:border-border lg:bg-surface-hover/40">
           <div className="flex items-center gap-2.5 border-b border-border bg-surface px-3 py-2.5">
             <Link
-              href={`/hod-meet/projects/${t.project_id}`}
+              href={`/leadership-action-meeting/projects/${t.project_id}`}
               aria-label={`Back to ${t.project_name}`}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary-hover"
             >
@@ -386,7 +386,7 @@ export function TaskRecord({
               return (
                 <Link
                   key={s.id}
-                  href={`/hod-meet/tasks/${s.id}`}
+                  href={`/leadership-action-meeting/tasks/${s.id}`}
                   className={`block rounded-md border px-2.5 py-2 transition-colors ${
                     active ? "border-primary border-l-[3px] bg-surface" : "border-border bg-surface hover:border-primary/50"
                   }`}
@@ -424,7 +424,7 @@ export function TaskRecord({
           <div className="px-4 py-3 sm:px-5">
             {/* Micro-row: Task badge + copyable ID pill + mobile back link */}
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/hod-meet/projects/${t.project_id}`} className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-foreground hover:underline lg:hidden">
+              <Link href={`/leadership-action-meeting/projects/${t.project_id}`} className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-foreground hover:underline lg:hidden">
                 <ChevronLeft className="h-3.5 w-3.5" /> {t.project_name}
               </Link>
               <span className="inline-flex items-center gap-1 rounded bg-info px-2 py-0.5 text-[11px] font-semibold text-white">
@@ -441,7 +441,7 @@ export function TaskRecord({
               </button>
               {data.parent && (
                 <span className="text-[12px] text-muted">
-                  Sub-task of <Link href={`/hod-meet/tasks/${data.parent.id}`} className="font-medium text-primary hover:underline">{data.parent.code}</Link>
+                  Sub-task of <Link href={`/leadership-action-meeting/tasks/${data.parent.id}`} className="font-medium text-primary hover:underline">{data.parent.code}</Link>
                 </span>
               )}
             </div>
@@ -463,7 +463,7 @@ export function TaskRecord({
                 {can.edit && !data.parent && <MoveTask taskId={t.id} code={t.code} projectId={t.project_id} />}
                 {can.edit && (
                   <Link
-                    href={`/hod-meet/tasks/${t.id}/edit`}
+                    href={`/leadership-action-meeting/tasks/${t.id}/edit`}
                     className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-medium hover:bg-surface-hover"
                   >
                     <Pencil className="h-3.5 w-3.5" /> Edit
@@ -488,7 +488,7 @@ export function TaskRecord({
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 {t.created_by_name && <span>By {t.created_by_name}</span>}
                 {t.created_by_name && <span className="text-border">|</span>}
-                <Link href={`/hod-meet/projects/${t.project_id}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                <Link href={`/leadership-action-meeting/projects/${t.project_id}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
                   <Briefcase className="h-3.5 w-3.5" /> {t.project_name}
                 </Link>
                 {t.team_name && (
@@ -505,7 +505,7 @@ export function TaskRecord({
                 <div className="inline-flex items-center gap-1">
                   <span className="mr-1 tabular-nums">{siblingIndex >= 0 ? `${siblingIndex + 1} of ${siblings.length}` : ""}</span>
                   {prevSibling ? (
-                    <Link href={`/hod-meet/tasks/${prevSibling.id}`} aria-label="Previous task (k)" className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[12px] text-foreground hover:bg-surface-hover">
+                    <Link href={`/leadership-action-meeting/tasks/${prevSibling.id}`} aria-label="Previous task (k)" className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[12px] text-foreground hover:bg-surface-hover">
                       <ChevronUp className="h-3.5 w-3.5" /> Prev
                     </Link>
                   ) : (
@@ -514,7 +514,7 @@ export function TaskRecord({
                     </span>
                   )}
                   {nextSibling ? (
-                    <Link href={`/hod-meet/tasks/${nextSibling.id}`} aria-label="Next task (j)" className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[12px] text-foreground hover:bg-surface-hover">
+                    <Link href={`/leadership-action-meeting/tasks/${nextSibling.id}`} aria-label="Next task (j)" className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[12px] text-foreground hover:bg-surface-hover">
                       Next <ChevronDown className="h-3.5 w-3.5" />
                     </Link>
                   ) : (
@@ -651,7 +651,7 @@ export function TaskRecord({
             title="Description"
             action={
               can.edit ? (
-                <Link href={`/hod-meet/tasks/${t.id}/edit`} className="text-[12px] font-semibold text-primary hover:underline">
+                <Link href={`/leadership-action-meeting/tasks/${t.id}/edit`} className="text-[12px] font-semibold text-primary hover:underline">
                   Edit
                 </Link>
               ) : null
@@ -668,7 +668,7 @@ export function TaskRecord({
           <CollapsibleCard title="Task information">
             <dl className="grid grid-cols-1 gap-x-9 gap-y-3 sm:grid-cols-2">
               <UnderlineRow label="Project" required>
-                <Link href={`/hod-meet/projects/${t.project_id}`} className="truncate font-medium text-primary hover:underline">
+                <Link href={`/leadership-action-meeting/projects/${t.project_id}`} className="truncate font-medium text-primary hover:underline">
                   {t.project_name}
                 </Link>
               </UnderlineRow>
@@ -787,7 +787,7 @@ export function TaskRecord({
                 {(t.tags || []).length > 0 ? (
                   <span className="flex flex-wrap gap-1.5">
                     {(t.tags || []).map((g) => (
-                      <Link key={g} href={`/hod-meet/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[11.5px] font-medium text-subtle hover:text-foreground">
+                      <Link key={g} href={`/leadership-action-meeting/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[11.5px] font-medium text-subtle hover:text-foreground">
                         {g}
                       </Link>
                     ))}
@@ -929,7 +929,7 @@ export function TaskRecord({
                       {data.subtasks.length ? `${data.subtasks.filter((x) => isDone(x.status)).length} of ${data.subtasks.length} closed` : "No sub-tasks yet."}
                     </span>
                     {can.addSubtask && (
-                      <Link href={`/hod-meet/tasks/new?project=${t.project_id}&parent=${t.id}`} className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-[12.5px] font-semibold text-primary-foreground hover:bg-primary-hover">
+                      <Link href={`/leadership-action-meeting/tasks/new?project=${t.project_id}&parent=${t.id}`} className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-[12.5px] font-semibold text-primary-foreground hover:bg-primary-hover">
                         <Plus className="h-3.5 w-3.5" /> Add sub-task
                       </Link>
                     )}
@@ -951,7 +951,7 @@ export function TaskRecord({
                             <tr key={s.id} className="hover:bg-surface-hover/30">
                               <td className="px-3 py-2 font-medium text-muted tabular-nums">{s.code}</td>
                               <td className="px-3 py-2">
-                                <Link href={`/hod-meet/tasks/${s.id}`} className="font-medium text-heading hover:text-primary hover:underline">{s.title}</Link>
+                                <Link href={`/leadership-action-meeting/tasks/${s.id}`} className="font-medium text-heading hover:text-primary hover:underline">{s.title}</Link>
                               </td>
                               <td className="px-3 py-2"><HodStatus status={s.status} /></td>
                               <td className="px-3 py-2 text-subtle">{ownerLabel(s)}</td>

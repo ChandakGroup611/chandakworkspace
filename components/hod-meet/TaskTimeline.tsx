@@ -41,7 +41,7 @@ export function TaskTimeline({ rows }: { rows: HodTaskRow[] }) {
             const st = hodStatusStyle(r.status);
             return (
               <li key={r.id} className="flex items-center border-b border-border last:border-b-0">
-                <Link href={`/hod-meet/tasks/${r.id}`} className="w-[260px] shrink-0 truncate px-3 py-2 text-[13px] hover:underline" title={`${r.code} ${r.title}`}>
+                <Link href={`/leadership-action-meeting/tasks/${r.id}`} className="w-[260px] shrink-0 truncate px-3 py-2 text-[13px] hover:underline" title={`${r.code} ${r.title}`}>
                   <span className="block truncate font-medium">{r.title}</span>
                   <span className="block truncate text-[11.5px] text-muted">{r.code} · {ownerLabel(r)}</span>
                 </Link>

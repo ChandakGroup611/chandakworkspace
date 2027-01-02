@@ -9,9 +9,9 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 /** Task links on the page, one per row or card, in screen order. */
 function taskLinks(): HTMLAnchorElement[] {
   const seen = new Set<string>();
-  return Array.from(document.querySelectorAll<HTMLAnchorElement>('main a[href^="/hod-meet/tasks/"]')).filter((a) => {
+  return Array.from(document.querySelectorAll<HTMLAnchorElement>('main a[href^="/leadership-action-meeting/tasks/"]')).filter((a) => {
     const h = a.getAttribute("href") || "";
-    if (!/^\/hod-meet\/tasks\/[0-9a-f-]{36}$/.test(h) || seen.has(h) || a.offsetParent === null) return false;
+    if (!/^\/leadership-action-meeting\/tasks\/[0-9a-f-]{36}$/.test(h) || seen.has(h) || a.offsetParent === null) return false;
     seen.add(h);
     return true;
   });
@@ -30,7 +30,7 @@ export function TaskShortcuts({ canCreate }: { canCreate: boolean }) {
           e.preventDefault();
           box.focus();
         }
-      } else if (["n", "N", "c", "C"].includes(e.key) && canCreate) router.push("/hod-meet/tasks/new");
+      } else if (["n", "N", "c", "C"].includes(e.key) && canCreate) router.push("/leadership-action-meeting/tasks/new");
       else if (e.key === "j" || e.key === "k" || e.key === "J" || e.key === "K") {
         const links = taskLinks();
         if (!links.length) return;

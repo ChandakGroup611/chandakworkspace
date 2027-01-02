@@ -345,36 +345,36 @@ const hodMeetNavGroups: NavGroup[] = [
   {
     label: "Leadership review",
     items: [
-      { label: "Home", href: "/hod-meet", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
-      { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },
-      { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
-      { label: "Milestones", href: "/hod-meet/milestones", icon: Flag, permission: "HOD_MEET_MILESTONES_VIEW" },
-      { label: "Calendar", href: "/hod-meet/calendar", icon: CalendarDays, permission: "HOD_MEET_CALENDAR_VIEW" },
-      { label: "Approvals", href: "/hod-meet/approvals", icon: Stamp, permission: "HOD_MEET_APPROVALS_VIEW" },
-      { label: "Feed", href: "/hod-meet/feed", icon: Rss, permission: "HOD_MEET_FEED_VIEW" },
+      { label: "Home", href: "/leadership-action-meeting", icon: LayoutDashboard, permission: "HOD_MEET_VIEW" },
+      { label: "Tasks", href: "/leadership-action-meeting/tasks", icon: CheckCircle2, permission: "HOD_MEET_VIEW" },
+      { label: "Projects", href: "/leadership-action-meeting/projects", icon: FolderKanban, permission: "HOD_MEET_VIEW" },
+      { label: "Milestones", href: "/leadership-action-meeting/milestones", icon: Flag, permission: "HOD_MEET_MILESTONES_VIEW" },
+      { label: "Calendar", href: "/leadership-action-meeting/calendar", icon: CalendarDays, permission: "HOD_MEET_CALENDAR_VIEW" },
+      { label: "Approvals", href: "/leadership-action-meeting/approvals", icon: Stamp, permission: "HOD_MEET_APPROVALS_VIEW" },
+      { label: "Feed", href: "/leadership-action-meeting/feed", icon: Rss, permission: "HOD_MEET_FEED_VIEW" },
     ],
   },
   {
     label: "Insights",
     items: [
-      { label: "Dashboards", href: "/hod-meet/dashboards", icon: LayoutDashboard, permission: "HOD_MEET_DASHBOARDS_VIEW" },
-      { label: "Portfolio", href: "/hod-meet/portfolio", icon: BarChart3, permission: "HOD_MEET_PORTFOLIO_VIEW" },
-      { label: "Slippage", href: "/hod-meet/slippage", icon: LineChart, permission: "HOD_MEET_SLIPPAGE_VIEW" },
-      { label: "Workload", href: "/hod-meet/workload", icon: Gauge, permission: "HOD_MEET_WORKLOAD_VIEW" },
-      { label: "Reports", href: "/hod-meet/reports", icon: BarChart3, permission: "HOD_MEET_REPORTS_VIEW" },
+      { label: "Dashboards", href: "/leadership-action-meeting/dashboards", icon: LayoutDashboard, permission: "HOD_MEET_DASHBOARDS_VIEW" },
+      { label: "Portfolio", href: "/leadership-action-meeting/portfolio", icon: BarChart3, permission: "HOD_MEET_PORTFOLIO_VIEW" },
+      { label: "Slippage", href: "/leadership-action-meeting/slippage", icon: LineChart, permission: "HOD_MEET_SLIPPAGE_VIEW" },
+      { label: "Workload", href: "/leadership-action-meeting/workload", icon: Gauge, permission: "HOD_MEET_WORKLOAD_VIEW" },
+      { label: "Reports", href: "/leadership-action-meeting/reports", icon: BarChart3, permission: "HOD_MEET_REPORTS_VIEW" },
     ],
   },
   {
     label: "Setup",
     items: [
-      { label: "Import tasks", href: "/hod-meet/import", icon: Upload, permission: "HOD_MEET_IMPORT_VIEW" },
-      { label: "Reassign tasks", href: "/hod-meet/reassign", icon: CheckCircle2, permission: "HOD_MEET_REASSIGN_VIEW" },
-      { label: "Recycle bin", href: "/hod-meet/bin", icon: Trash2, permission: "HOD_MEET_BIN_VIEW" },
-      { label: "Teams", href: "/hod-meet/teams", icon: UsersRound, permission: "HOD_MEET_TEAMS_VIEW" },
-      { label: "Templates", href: "/hod-meet/templates", icon: LayoutTemplate, permission: "HOD_MEET_TEMPLATES_VIEW" },
-      { label: "Settings", href: "/hod-meet/settings", icon: Settings, permission: "HOD_MEET_SETTINGS_VIEW" },
-      { label: "Access & roles", href: "/hod-meet/settings/rbac", icon: Key, permission: "HOD_MEET_ACCESS_VIEW" },
-      { label: "Audit log", href: "/hod-meet/audit", icon: History, permission: "HOD_MEET_AUDIT_VIEW" },
+      { label: "Import tasks", href: "/leadership-action-meeting/import", icon: Upload, permission: "HOD_MEET_IMPORT_VIEW" },
+      { label: "Reassign tasks", href: "/leadership-action-meeting/reassign", icon: CheckCircle2, permission: "HOD_MEET_REASSIGN_VIEW" },
+      { label: "Recycle bin", href: "/leadership-action-meeting/bin", icon: Trash2, permission: "HOD_MEET_BIN_VIEW" },
+      { label: "Teams", href: "/leadership-action-meeting/teams", icon: UsersRound, permission: "HOD_MEET_TEAMS_VIEW" },
+      { label: "Templates", href: "/leadership-action-meeting/templates", icon: LayoutTemplate, permission: "HOD_MEET_TEMPLATES_VIEW" },
+      { label: "Settings", href: "/leadership-action-meeting/settings", icon: Settings, permission: "HOD_MEET_SETTINGS_VIEW" },
+      { label: "Access & roles", href: "/leadership-action-meeting/settings/rbac", icon: Key, permission: "HOD_MEET_ACCESS_VIEW" },
+      { label: "Audit log", href: "/leadership-action-meeting/audit", icon: History, permission: "HOD_MEET_AUDIT_VIEW" },
     ],
   },
 ];
@@ -624,8 +624,8 @@ function isItemActive(item: NavItem, pathname: string, searchParams: URLSearchPa
     case "/": return pathname === "/";
     case "/audit": return pathname === "/audit";
     case "/liaison": return pathname === "/liaison";
-    case "/hod-meet": return pathname === "/hod-meet";
-    case "/hod-meet/settings": return pathname === "/hod-meet/settings";
+    case "/leadership-action-meeting": return pathname === "/leadership-action-meeting";
+    case "/leadership-action-meeting/settings": return pathname === "/leadership-action-meeting/settings";
     // Settings has its own sub-page in the sidebar (Access & roles): light only the closest one
     case "/liaison/settings": return pathname === "/liaison/settings" || (pathname.startsWith("/liaison/settings/") && !pathname.startsWith("/liaison/settings/rbac"));
     case "/meet": return pathname === "/meet";
@@ -716,7 +716,7 @@ function useModuleContext(pathname: string) {
     if (pathname.startsWith("/meet")) return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
     if (pathname.startsWith("/audit")) return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };
     if (pathname.startsWith("/liaison")) return { code: "LIAISON", groups: liaisonNavGroups, home: "/liaison" };
-    if (pathname.startsWith("/hod-meet")) return { code: "HOD_MEET", groups: hodMeetNavGroups, home: "/hod-meet" };
+    if (pathname.startsWith("/leadership-action-meeting")) return { code: "HOD_MEET", groups: hodMeetNavGroups, home: "/leadership-action-meeting" };
     if (pathname.startsWith("/vehicle")) return { code: "VEHICLE_DESK", groups: vehicleNavGroups, home: "/vehicle" };
     if (pathname.startsWith("/design")) return { code: "DESIGN_TRACKING", groups: designNavGroups, home: "/design" };
     if (pathname.startsWith("/dashboards")) return { code: "DASHBOARDS", groups: dashboardsNavGroups, home: "/dashboards" };
@@ -732,7 +732,7 @@ function useModuleContext(pathname: string) {
       if (activeCookie === "CHANDAK_MEET") return { code: "CHANDAK_MEET", groups: meetNavGroups, home: "/meet" };
       if (activeCookie === "AUDIT_LENS") return { code: "AUDIT_LENS", groups: auditNavGroups, home: "/audit" };
       if (activeCookie === "LIAISON") return { code: "LIAISON", groups: liaisonNavGroups, home: "/liaison" };
-      if (activeCookie === "HOD_MEET") return { code: "HOD_MEET", groups: hodMeetNavGroups, home: "/hod-meet" };
+      if (activeCookie === "HOD_MEET") return { code: "HOD_MEET", groups: hodMeetNavGroups, home: "/leadership-action-meeting" };
       if (activeCookie === "ORG_BUDGET") {
         const pId = getActiveBudgetProject(pathname);
         return { code: "ORG_BUDGET", groups: getBudgetNavGroups(pId), home: "/budget" };

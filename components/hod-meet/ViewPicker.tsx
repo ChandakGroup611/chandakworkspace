@@ -157,7 +157,7 @@ export function ViewPicker({
                         {menuFor === rowId && (
                           <div className="absolute right-0 top-9 z-50 w-64 rounded-lg border border-border bg-surface p-1 shadow-lg">
                             {c.canChange && c.id && (
-                              <Link href={`/hod-meet/tasks/views/${c.id}`} className={item}>
+                              <Link href={`/leadership-action-meeting/tasks/views/${c.id}`} className={item}>
                                 <Pencil className="h-4 w-4 text-muted" /> Edit
                               </Link>
                             )}

@@ -66,7 +66,7 @@ export function ProjectDashboard({ tasks, members, statuses }: { tasks: HodTaskR
           <ul className="divide-y divide-border">
             {overdue.slice(0, 25).map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-[13px]">
-                <Link href={`/hod-meet/tasks/${t.id}`} className="min-w-0 flex-1 basis-60 font-medium hover:underline">{t.title}</Link>
+                <Link href={`/leadership-action-meeting/tasks/${t.id}`} className="min-w-0 flex-1 basis-60 font-medium hover:underline">{t.title}</Link>
                 <span className="text-subtle">{ownerLabel(t)}</span>
                 <span className="tabular-nums text-subtle">{fmtDate(t.due_date)}</span>
                 <DueBadge due={t.due_date} workDays={t.work_days} done={false} />
@@ -89,7 +89,7 @@ export function MembersPanel({ members, canManage }: { members: Member[]; canMan
         {canManage && (
           <>
             {" "}
-            <Link href="/hod-meet/settings/rbac" className="font-medium text-primary hover:underline">Change access</Link>
+            <Link href="/leadership-action-meeting/settings/rbac" className="font-medium text-primary hover:underline">Change access</Link>
           </>
         )}
       </p>

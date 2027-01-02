@@ -229,7 +229,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                     <span className="text-[13.5px] font-bold text-heading">{g.label}</span>
                     <span className="rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold text-primary border border-primary/20">{g.rows.length} task{g.rows.length === 1 ? "" : "s"}</span>
                     <span className="text-[12.5px] text-muted">{lateOf(groups.find((x) => x.key === g.key)?.rows ?? g.rows)}</span>
-                    {canAdd && <Link href={`/hod-meet/tasks/new?project=${g.projectId}${g.listId ? `&list=${g.listId}` : ""}`} className="ml-auto inline-flex h-8 items-center gap-1 rounded-md px-2 text-[12.5px] font-semibold text-primary hover:bg-surface-hover"><Plus className="h-3.5 w-3.5" /> Add task</Link>}
+                    {canAdd && <Link href={`/leadership-action-meeting/tasks/new?project=${g.projectId}${g.listId ? `&list=${g.listId}` : ""}`} className="ml-auto inline-flex h-8 items-center gap-1 rounded-md px-2 text-[12.5px] font-semibold text-primary hover:bg-surface-hover"><Plus className="h-3.5 w-3.5" /> Add task</Link>}
                   </span>
                 </td>
               </tr>
@@ -241,13 +241,13 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
               const dur = t.work_duration ?? durationDays(t.start_date, t.due_date);
               const pct = pctOf(t);
               return (
-                <RowLink key={t.id} href={`/hod-meet/tasks/${t.id}`}>
+                <RowLink key={t.id} href={`/leadership-action-meeting/tasks/${t.id}`}>
                   {show("code") && <td className="whitespace-nowrap py-2 pl-4 pr-3 font-mono text-[12px] font-semibold text-primary">{t.code}</td>}
                   <td className={`min-w-[220px] max-w-[380px] py-2.5 pr-3 ${show("code") ? "px-3" : "pl-4"}`}>
                     {inlineEdit ? (
-                      <InlineField taskId={t.id} kind="title" value={t.title} label={<Link href={`/hod-meet/tasks/${t.id}`} className="font-medium text-foreground hover:underline">{t.parent_task_id ? "↳ " : ""}{t.title}</Link>} />
+                      <InlineField taskId={t.id} kind="title" value={t.title} label={<Link href={`/leadership-action-meeting/tasks/${t.id}`} className="font-medium text-foreground hover:underline">{t.parent_task_id ? "↳ " : ""}{t.title}</Link>} />
                     ) : (
-                      <Link href={`/hod-meet/tasks/${t.id}`} className="line-clamp-2 font-semibold leading-snug text-foreground hover:underline">
+                      <Link href={`/leadership-action-meeting/tasks/${t.id}`} className="line-clamp-2 font-semibold leading-snug text-foreground hover:underline">
                         {t.parent_task_id ? "↳ " : ""}
                         {t.title}
                       </Link>
@@ -295,7 +295,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
                   {show("tags") && (
                     <td className="px-3 py-2">
                       <span className="flex flex-wrap gap-1">
-                        {(t.tags || []).map((g) => <Link key={g} href={`/hod-meet/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[11.5px] text-subtle hover:text-foreground">{g}</Link>)}
+                        {(t.tags || []).map((g) => <Link key={g} href={`/leadership-action-meeting/tasks?tag=${encodeURIComponent(g)}&status=all`} className="rounded-full bg-surface-hover px-2 py-0.5 text-[11.5px] text-subtle hover:text-foreground">{g}</Link>)}
                       </span>
                     </td>
                   )}
@@ -322,7 +322,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           ...(groupBy !== "none" ? [<li key={`h-${g.key}`} className="px-1 pt-2 text-[12.5px] font-semibold text-subtle">{g.label} <span className="font-normal text-muted">({g.rows.length})</span></li>] : []),
           ...g.rows.map((t) => (
           <li key={t.id}>
-            <Link href={`/hod-meet/tasks/${t.id}`} className="block rounded-lg border border-border bg-surface p-3">
+            <Link href={`/leadership-action-meeting/tasks/${t.id}`} className="block rounded-lg border border-border bg-surface p-3">
               {showProject && <span className="block text-[12px] text-muted">{t.project_name}</span>}
               <span className="mt-0.5 block text-[14px] font-medium text-foreground">{t.title}</span>
               <RollUp t={t} />

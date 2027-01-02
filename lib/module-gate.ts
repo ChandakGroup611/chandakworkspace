@@ -39,7 +39,7 @@ export const MODULE_HOME: Record<string, string> = {
   AMC: "/amc",
   CHANDAK_MESSENGER: "/messenger",
   LIAISON: "/liaison",
-  HOD_MEET: "/hod-meet",
+  HOD_MEET: "/leadership-action-meeting",
 };
 
 /** Module that owns a path, or null if the path is shared across modules (e.g. /settings, /profile). */
@@ -52,7 +52,7 @@ export function moduleOfPath(path: string): string | null {
   if (path.startsWith("/audit")) return "AUDIT_LENS";
   if (path.startsWith("/amc")) return "AMC";
   if (path.startsWith("/liaison")) return "LIAISON";
-  if (path.startsWith("/hod-meet")) return "HOD_MEET";
+  if (path.startsWith("/leadership-action-meeting")) return "HOD_MEET";
   if (
     path.startsWith("/messenger") ||
     path.startsWith("/settings") ||

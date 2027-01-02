@@ -145,7 +145,7 @@ export function ImportTasks({ projects, initialProject }: { projects: { id: stri
           {!result && rows.length > 0 && <p className="text-[12.5px] text-muted">Check the rows first; nothing is saved until you press Add.</p>}
           {done !== null && (
             <p className="rounded-md border border-success-border bg-success-soft px-3 py-2 text-[13.5px] text-success-text">
-              {done} task{done === 1 ? "" : "s"} added. <Link href={`/hod-meet/projects/${project}`} className="font-semibold underline">Open the project</Link>
+              {done} task{done === 1 ? "" : "s"} added. <Link href={`/leadership-action-meeting/projects/${project}`} className="font-semibold underline">Open the project</Link>
             </p>
           )}
           {result && (

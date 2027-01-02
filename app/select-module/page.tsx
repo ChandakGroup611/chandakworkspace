@@ -110,9 +110,9 @@ const SHORTCUTS: Record<string, { label: string; href: string; icon: React.Eleme
     { label: "Reports", href: "/amc/reports", icon: BarChart3 },
   ],
   HOD_MEET: [
-    { label: "Tasks", href: "/hod-meet/tasks", icon: FileText },
-    { label: "Projects", href: "/hod-meet/projects", icon: BookOpen },
-    { label: "Home", href: "/hod-meet", icon: BarChart3 },
+    { label: "Tasks", href: "/leadership-action-meeting/tasks", icon: FileText },
+    { label: "Projects", href: "/leadership-action-meeting/projects", icon: BookOpen },
+    { label: "Home", href: "/leadership-action-meeting", icon: BarChart3 },
   ],
   LIAISON: [
     { label: "Cases", href: "/liaison/cases", icon: BookOpen },
@@ -264,13 +264,13 @@ export default function SelectModulePage() {
           AUDIT_LENS: "/audit",
           AMC: "/amc",
           LIAISON: "/liaison",
-          HOD_MEET: "/hod-meet",
+          HOD_MEET: "/leadership-action-meeting",
         };
         destination = fallbackRoutes[targetCode] || "/";
       }
 
       if (nextParam && nextParam !== "/" && !nextParam.includes("/login")) {
-        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit") && !nextParam.startsWith("/liaison") && !nextParam.startsWith("/hod-meet")) {
+        if (targetCode === "TASK_WORKFLOW" && !nextParam.startsWith("/vehicle") && !nextParam.startsWith("/design") && !nextParam.startsWith("/dashboards") && !nextParam.startsWith("/meet") && !nextParam.startsWith("/budget") && !nextParam.startsWith("/audit") && !nextParam.startsWith("/liaison") && !nextParam.startsWith("/leadership-action-meeting")) {
           destination = nextParam;
         } else if (targetCode === "VEHICLE_DESK" && nextParam.startsWith("/vehicle")) {
           destination = nextParam;
@@ -286,7 +286,7 @@ export default function SelectModulePage() {
           destination = nextParam;
         } else if (targetCode === "LIAISON" && nextParam.startsWith("/liaison")) {
           destination = nextParam;
-        } else if (targetCode === "HOD_MEET" && nextParam.startsWith("/hod-meet")) {
+        } else if (targetCode === "HOD_MEET" && nextParam.startsWith("/leadership-action-meeting")) {
           destination = nextParam;
         }
       }
@@ -307,7 +307,7 @@ export default function SelectModulePage() {
         AUDIT_LENS: "/audit",
         AMC: "/amc",
         LIAISON: "/liaison",
-        HOD_MEET: "/hod-meet",
+        HOD_MEET: "/leadership-action-meeting",
       };
       document.cookie = `active_module=${targetCode}; path=/; max-age=2592000; SameSite=Lax`;
       window.location.href = goTo || fallbackRoutes[targetCode] || "/";

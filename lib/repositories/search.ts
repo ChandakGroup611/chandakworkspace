@@ -868,7 +868,7 @@ async function searchHodMeet(ilikeTerm: string): Promise<SearchResult[]> {
       code: String(t.code || ""),
       title: String(t.title || "Task"),
       status: String(t.status || ""),
-      url: `/hod-meet/tasks/${t.id}`,
+      url: `/leadership-action-meeting/tasks/${t.id}`,
     });
   }
   for (const p of projectsRes.data || []) {
@@ -879,7 +879,7 @@ async function searchHodMeet(ilikeTerm: string): Promise<SearchResult[]> {
       code: String(p.code || ""),
       title: String(p.name || "Project"),
       status: String(p.status || ""),
-      url: `/hod-meet/projects/${p.id}`,
+      url: `/leadership-action-meeting/projects/${p.id}`,
     });
   }
   return out;

@@ -65,7 +65,7 @@ export function DashboardEditor({ dash, projects, canShare, onDone }: { dash: Ho
                 if (!r.success) return showActionError(r.error);
                 toast.success("Dashboard saved");
                 onDone?.();
-                router.push(`/hod-meet/dashboards?d=${r.data.id}`);
+                router.push(`/leadership-action-meeting/dashboards?d=${r.data.id}`);
                 router.refresh();
               })
             }
@@ -83,7 +83,7 @@ export function DashboardEditor({ dash, projects, canShare, onDone }: { dash: Ho
                 start(async () => {
                   const r = await deleteHodDashboard(dash.id);
                   if (!r.success) return showActionError(r.error);
-                  router.push("/hod-meet/dashboards");
+                  router.push("/leadership-action-meeting/dashboards");
                   router.refresh();
                 });
               }}

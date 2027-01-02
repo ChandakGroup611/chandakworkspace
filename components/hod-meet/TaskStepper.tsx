@@ -23,8 +23,8 @@ export function TaskStepper({ id }: { id: string }) {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "j" && nav.next) router.push(`/hod-meet/tasks/${nav.next}`);
-      if (e.key === "k" && nav.prev) router.push(`/hod-meet/tasks/${nav.prev}`);
+      if (e.key === "j" && nav.next) router.push(`/leadership-action-meeting/tasks/${nav.next}`);
+      if (e.key === "k" && nav.prev) router.push(`/leadership-action-meeting/tasks/${nav.prev}`);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -34,8 +34,8 @@ export function TaskStepper({ id }: { id: string }) {
   return (
     <span className="ml-auto inline-flex items-center gap-1">
       <span className="tabular-nums">{nav.at} of {nav.total}</span>
-      {nav.prev ? <Link href={`/hod-meet/tasks/${nav.prev}`} aria-label="Previous task (k)" className={btn}><ChevronUp className="h-4 w-4" /></Link> : <span className={`${btn} opacity-40`} aria-hidden><ChevronUp className="h-4 w-4" /></span>}
-      {nav.next ? <Link href={`/hod-meet/tasks/${nav.next}`} aria-label="Next task (j)" className={btn}><ChevronDown className="h-4 w-4" /></Link> : <span className={`${btn} opacity-40`} aria-hidden><ChevronDown className="h-4 w-4" /></span>}
+      {nav.prev ? <Link href={`/leadership-action-meeting/tasks/${nav.prev}`} aria-label="Previous task (k)" className={btn}><ChevronUp className="h-4 w-4" /></Link> : <span className={`${btn} opacity-40`} aria-hidden><ChevronUp className="h-4 w-4" /></span>}
+      {nav.next ? <Link href={`/leadership-action-meeting/tasks/${nav.next}`} aria-label="Next task (j)" className={btn}><ChevronDown className="h-4 w-4" /></Link> : <span className={`${btn} opacity-40`} aria-hidden><ChevronDown className="h-4 w-4" /></span>}
     </span>
   );
 }

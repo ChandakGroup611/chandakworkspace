@@ -33,5 +33,5 @@ export interface HodViewChoice {
 export function hodViewHref(v: { key: string; qs: string }): string {
   const p = new URLSearchParams(v.qs);
   p.set("vw", v.key);
-  return `/hod-meet/tasks?${p.toString()}`;
+  return `/leadership-action-meeting/tasks?${p.toString()}`;
 }

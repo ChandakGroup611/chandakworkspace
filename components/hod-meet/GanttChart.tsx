@@ -143,7 +143,7 @@ export function GanttChart({
             ) : l.kind === "milestones" ? (
               <div key="ms" className="flex items-center px-3 text-[12.5px] font-semibold" style={{ height: ROW }}>Milestones</div>
             ) : (
-              <Link key={l.t.id} href={`/hod-meet/tasks/${l.t.id}`} className="flex flex-col justify-center truncate border-b border-border/50 px-3 hover:bg-surface-hover" style={{ height: ROW, paddingLeft: l.t.parent_task_id ? 24 : 12 }} title={`${l.t.code} ${l.t.title}`}>
+              <Link key={l.t.id} href={`/leadership-action-meeting/tasks/${l.t.id}`} className="flex flex-col justify-center truncate border-b border-border/50 px-3 hover:bg-surface-hover" style={{ height: ROW, paddingLeft: l.t.parent_task_id ? 24 : 12 }} title={`${l.t.code} ${l.t.title}`}>
                 <span className="truncate text-[12.5px] font-medium">{l.t.parent_task_id ? "↳ " : ""}{l.t.title}</span>
                 <span className="truncate text-[11px] text-muted">{ownerLabel(l.t)}</span>
               </Link>
@@ -207,7 +207,7 @@ export function GanttChart({
                 const pct = isDone(t.status) ? 100 : rollUp(t) ?? 0;
                 const y = i * ROW + 10;
                 return (
-                  <a key={t.id} href={`/hod-meet/tasks/${t.id}`}>
+                  <a key={t.id} href={`/leadership-action-meeting/tasks/${t.id}`}>
                     <title>{`${t.title}\n${t.start_date ? fmtDate(t.start_date) : "No start"} to ${fmtDate(t.due_date)} · ${t.status}${pct ? ` · ${pct}% done` : ""}${clash.has(t.id) ? "\nStarts before a task it waits for is due" : ""}`}</title>
                     <rect x={s} y={y} width={w} height={ROW - 20} rx={4} fill={late ? "var(--status-danger-bg, #fde2e2)" : st.backgroundColor} stroke={clash.has(t.id) ? "var(--status-warning-text, #b45309)" : late ? "var(--status-danger-border, #f5a3a3)" : st.borderColor} strokeWidth={clash.has(t.id) ? 2 : 1} />
                     {pct > 0 && <rect x={s} y={y} width={(w * pct) / 100} height={ROW - 20} rx={4} fill={st.color} fillOpacity={0.35} />}

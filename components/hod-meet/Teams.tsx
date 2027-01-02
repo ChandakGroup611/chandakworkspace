@@ -89,7 +89,7 @@ export function TeamsList({ teams, canEdit, people, projects }: { teams: HodTeam
               {t.member_names.length > 0 && <p className="mt-1 text-[13px]">{t.member_names.join(", ")}</p>}
               {t.project_ids.length > 0 && <p className="mt-1 text-[12.5px] text-muted">Projects: {t.project_ids.map((x) => pname.get(x)).filter(Boolean).join(", ")}</p>}
               <p className="mt-2 text-[13px]">
-                <Link href={`/hod-meet/tasks?team=${t.id}`} className="text-primary hover:underline">{t.open} open task{t.open === 1 ? "" : "s"}</Link>
+                <Link href={`/leadership-action-meeting/tasks?team=${t.id}`} className="text-primary hover:underline">{t.open} open task{t.open === 1 ? "" : "s"}</Link>
                 {t.overdue > 0 && <span className="text-danger-text"> · {t.overdue} overdue</span>}
               </p>
               {canEdit && (

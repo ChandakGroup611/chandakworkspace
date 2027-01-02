@@ -111,10 +111,10 @@ export function ApprovalsTable({ rows, canEdit, projects, people, defaultProject
                     <tr key={a.id} className="align-top">
                       <td className="px-3 py-2">
                         <span className="font-medium">{a.approval_type}</span>
-                        <span className="block text-[12px] text-muted">{[a.authority, a.reference_no].filter(Boolean).join(" · ")}{a.task_id && <> · <Link href={`/hod-meet/tasks/${a.task_id}`} className="text-primary hover:underline">{a.task_code}</Link></>}</span>
+                        <span className="block text-[12px] text-muted">{[a.authority, a.reference_no].filter(Boolean).join(" · ")}{a.task_id && <> · <Link href={`/leadership-action-meeting/tasks/${a.task_id}`} className="text-primary hover:underline">{a.task_code}</Link></>}</span>
                         {a.notes && <span className="block text-[12px] text-subtle">{a.notes}</span>}
                       </td>
-                      <td className="px-3 py-2 text-subtle"><Link href={`/hod-meet/projects/${a.project_id}`} className="hover:underline">{a.project_name}</Link></td>
+                      <td className="px-3 py-2 text-subtle"><Link href={`/leadership-action-meeting/projects/${a.project_id}`} className="hover:underline">{a.project_name}</Link></td>
                       <td className="px-3 py-2"><AppBadge variant={TONE[a.stage] || "neutral"}>{a.stage}</AppBadge>{f && <span className={`mt-1 block text-[12px] ${f.tone === "danger" ? "text-danger-text" : "text-warning-text"}`}>{f.text}</span>}</td>
                       <td className="px-3 py-2">{a.owner_name || "—"}</td>
                       <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fmtDate(a.applied_on)}</td>

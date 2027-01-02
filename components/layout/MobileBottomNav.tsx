@@ -56,10 +56,10 @@ const TABS: Record<string, Tab[]> = {
     { label: "Reports", href: "/amc/reports", icon: LineChart, match: (p) => p.startsWith("/amc/reports") || p.startsWith("/amc/transactions") || p.startsWith("/amc/analytics"), permission: "AMC_VIEW" },
   ],
   hod: [
-    { label: "Home", href: "/hod-meet", icon: LayoutDashboard, match: (p) => p === "/hod-meet", permission: "HOD_MEET_VIEW" },
-    { label: "Tasks", href: "/hod-meet/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/hod-meet/tasks"), permission: "HOD_MEET_VIEW" },
-    { label: "Projects", href: "/hod-meet/projects", icon: FolderKanban, match: (p) => p.startsWith("/hod-meet/projects"), permission: "HOD_MEET_VIEW" },
-    { label: "Settings", href: "/hod-meet/settings", icon: ClipboardList, match: (p) => p.startsWith("/hod-meet/settings"), permission: "HOD_MEET_MANAGE" },
+    { label: "Home", href: "/leadership-action-meeting", icon: LayoutDashboard, match: (p) => p === "/leadership-action-meeting", permission: "HOD_MEET_VIEW" },
+    { label: "Tasks", href: "/leadership-action-meeting/tasks", icon: CheckCircle2, match: (p) => p.startsWith("/leadership-action-meeting/tasks"), permission: "HOD_MEET_VIEW" },
+    { label: "Projects", href: "/leadership-action-meeting/projects", icon: FolderKanban, match: (p) => p.startsWith("/leadership-action-meeting/projects"), permission: "HOD_MEET_VIEW" },
+    { label: "Settings", href: "/leadership-action-meeting/settings", icon: ClipboardList, match: (p) => p.startsWith("/leadership-action-meeting/settings"), permission: "HOD_MEET_MANAGE" },
   ],
   liaison: [
     { label: "Dashboard", href: "/liaison", icon: LayoutDashboard, match: (p) => p === "/liaison", permission: "LIAISON_DASHBOARD_VIEW" },
@@ -138,7 +138,7 @@ export default function MobileBottomNav({ onOpenMobileMenu }: { onOpenMobileMenu
 
   if (!mounted) return null;
   if (/^\/users\/[^/]+$/.test(pathname)) return null;
-  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : pathname.startsWith("/liaison") ? "liaison" : pathname.startsWith("/hod-meet") ? "hod" : "task";
+  let key = pathname.startsWith("/budget") ? "budget" : pathname.startsWith("/meet") ? "meet" : pathname.startsWith("/audit") ? "audit" : pathname.startsWith("/vehicle") ? "vehicle" : pathname.startsWith("/design") ? "design" : pathname.startsWith("/dashboards") ? "dashboards" : pathname.startsWith("/amc") ? "amc" : pathname.startsWith("/liaison") ? "liaison" : pathname.startsWith("/leadership-action-meeting") ? "hod" : "task";
   if (pathname.startsWith("/settings") || pathname === "/profile") {
     if (typeof document !== "undefined") {
       const m = document.cookie.match(/(?:^|; )active_module=([^;]*)/);

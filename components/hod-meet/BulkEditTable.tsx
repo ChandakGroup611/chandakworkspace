@@ -105,7 +105,7 @@ export function BulkEditTable({ rows, people, reasonTypes }: { rows: HodTaskRow[
           {rows.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[13px]">
               <input type="checkbox" aria-label={`Select ${r.code}`} checked={picked.includes(r.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, r.id] : p.filter((x) => x !== r.id)))} className="h-4 w-4" />
-              <Link href={`/hod-meet/tasks/${r.id}`} className="min-w-0 flex-1 basis-60 hover:underline">
+              <Link href={`/leadership-action-meeting/tasks/${r.id}`} className="min-w-0 flex-1 basis-60 hover:underline">
                 <span className="font-medium">{r.title}</span> <span className="text-muted">{r.project_name}</span>
               </Link>
               <span className="text-subtle">{ownerLabel(r)}</span>

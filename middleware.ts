@@ -438,7 +438,7 @@ export async function middleware(request: NextRequest) {
     else if (activeModule === "AUDIT_LENS") defaultDest = "/audit";
     else if (activeModule === "AMC") defaultDest = "/amc";
     else if (activeModule === "LIAISON") defaultDest = "/liaison";
-    else if (activeModule === "HOD_MEET") defaultDest = "/hod-meet";
+    else if (activeModule === "HOD_MEET") defaultDest = "/leadership-action-meeting";
 
     // No module opened yet in this browser session: let the selection screen apply the default-module rule
     const target = !moduleChosen

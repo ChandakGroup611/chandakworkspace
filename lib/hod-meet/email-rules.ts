@@ -244,7 +244,7 @@ export async function buildRuleMessages(rule: HodEmailRuleRow, since: string, no
       userId,
       title: fill(rule.subject) || rule.name,
       message: [fill(rule.body), lines.join("\n"), more > 0 ? `and ${more} more` : ""].filter(Boolean).join("\n\n"),
-      link: list.length === 1 ? `/hod-meet/tasks/${list[0].task_id}` : "/hod-meet/tasks",
+      link: list.length === 1 ? `/leadership-action-meeting/tasks/${list[0].task_id}` : "/leadership-action-meeting/tasks",
       count: list.length,
     });
   }

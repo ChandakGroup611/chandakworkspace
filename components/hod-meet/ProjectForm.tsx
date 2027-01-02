@@ -20,7 +20,7 @@ export function ProjectForm({ id, initial, groups, people, stages = [] }: { id: 
       const r = await saveHodProject(id, v);
       if (!r.success) return showActionError(r.error);
       toast.success(id ? "Project saved" : "Project added");
-      router.push(`/hod-meet/projects/${r.data.id}`);
+      router.push(`/leadership-action-meeting/projects/${r.data.id}`);
       router.refresh();
     });
   };

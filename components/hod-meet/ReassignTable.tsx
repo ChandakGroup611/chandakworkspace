@@ -71,7 +71,7 @@ export function ReassignTable({ rows, people, canReassign }: { rows: HodTaskRow[
               {list.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-[13px]">
                   {canReassign && <input type="checkbox" aria-label={`Select ${r.code}`} checked={picked.includes(r.id)} onChange={(e) => toggle([r.id], e.target.checked)} className="h-4 w-4" />}
-                  <Link href={`/hod-meet/tasks/${r.id}`} className="min-w-0 flex-1 basis-60 hover:underline">
+                  <Link href={`/leadership-action-meeting/tasks/${r.id}`} className="min-w-0 flex-1 basis-60 hover:underline">
                     <span className="font-medium">{r.title}</span> <span className="text-muted">{r.code} · {r.project_name}</span>
                   </Link>
                   <HodStatus status={r.status} />

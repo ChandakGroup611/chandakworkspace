@@ -188,7 +188,7 @@ export async function runHodMeetDailyReminders(now = new Date()): Promise<{ skip
     if (nCheck && all.length === 0) all.push(`Say on track, at risk or blocked on ${nCheck} open task${nCheck === 1 ? "" : "s"}.`);
     const lines = all.slice(0, 15);
     const more = all.length - lines.length;
-    const link = appr.length && all.length === appr.length ? "/hod-meet/approvals?stage=open" : nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/hod-meet/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/hod-meet/tasks?owner=me" : "/hod-meet/tasks?due=overdue";
+    const link = appr.length && all.length === appr.length ? "/leadership-action-meeting/approvals?stage=open" : nCheck && all.length === 1 && !b.overdue.length && !b.today.length && !b.soon.length ? "/leadership-action-meeting/tasks?owner=me&health=stale" : b.overdue.length || b.today.length || b.soon.length ? "/leadership-action-meeting/tasks?owner=me" : "/leadership-action-meeting/tasks?due=overdue";
     try {
       await dispatchNotification(userId, `Leadership Action Meeting today: ${parts.join(", ")}`, lines.join("\n") + (more > 0 ? `\nand ${more} more` : ""), link, "HOD_MEET", "HOD_MEET_DAILY_REMINDER", { _disableEmail: !settings.email_alerts || reminderMode === "app" });
       recipients++;
@@ -220,7 +220,7 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
         await supabaseAdmin.from("hod_task_reminders").update({ sent_at: new Date().toISOString() }).eq("id", r.id);
         const t = tm.get(r.task_id);
         if (!t || t.is_deleted) continue;
-        await dispatchNotification(r.user_id, `Reminder: ${t.code} ${t.title}`, [r.note, `Status: ${t.status}`, t.due_date ? `Due ${formatTenantDate(t.due_date)}` : "No due date"].filter(Boolean).join("\n"), `/hod-meet/tasks/${t.id}`, "HOD_MEET", "HOD_MEET_TASK_REMINDER", { _disableEmail: !emailOn || remindMode === "app" });
+        await dispatchNotification(r.user_id, `Reminder: ${t.code} ${t.title}`, [r.note, `Status: ${t.status}`, t.due_date ? `Due ${formatTenantDate(t.due_date)}` : "No due date"].filter(Boolean).join("\n"), `/leadership-action-meeting/tasks/${t.id}`, "HOD_MEET", "HOD_MEET_TASK_REMINDER", { _disableEmail: !emailOn || remindMode === "app" });
       }
     }
   }
@@ -260,7 +260,7 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
       }
       await supabaseAdmin.from("hod_user_prefs").update({ last_digest_on: today }).eq("user_id", p.user_id);
       if (!parts.length) continue;
-      await dispatchNotification(p.user_id, `Your Leadership Action Meeting ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/hod-meet/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn || digestMode === "app" });
+      await dispatchNotification(p.user_id, `Your Leadership Action Meeting ${p.digest} digest: ${parts.join(", ")}`, lines.join("\n"), "/leadership-action-meeting/tasks?owner=me", "HOD_MEET", "HOD_MEET_DIGEST", { _disableEmail: !emailOn || digestMode === "app" });
     }
   }
   const { data: exps, error: e2 } = await supabaseAdmin.from("hod_scheduled_exports").select("id, user_id, name, query, frequency, last_sent_on").eq("is_deleted", false);
@@ -273,6 +273,6 @@ async function runHodDigestsAndExports(today: string, emailOn: boolean) {
     await supabaseAdmin.from("hod_scheduled_exports").update({ last_sent_on: today }).eq("id", x.id);
     const qs = new URLSearchParams(x.query || "");
     qs.set("export", "1");
-    await dispatchNotification(x.user_id, `Leadership Action Meeting export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/hod-meet/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn || exportMode === "app" });
+    await dispatchNotification(x.user_id, `Leadership Action Meeting export ready: ${x.name}`, `Your ${x.frequency} export "${x.name}" is ready. Open the link to download the Excel file with today's data.`, `/leadership-action-meeting/tasks?${qs.toString()}`, "HOD_MEET", "HOD_MEET_EXPORT", { _disableEmail: !emailOn || exportMode === "app" });
   }
 }

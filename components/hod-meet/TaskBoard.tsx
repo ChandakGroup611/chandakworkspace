@@ -123,7 +123,7 @@ export function TaskBoard({ rows, showProject = true, groupBy = "status" }: { ro
                     onDragStart={(e) => e.dataTransfer.setData("text/plain", r.id)}
                     className="cursor-grab rounded-lg border border-border bg-surface px-3 py-2 shadow-sm active:cursor-grabbing"
                   >
-                    <Link href={`/hod-meet/tasks/${r.id}`} className="block text-[13.5px] font-medium leading-snug hover:underline">{r.title}</Link>
+                    <Link href={`/leadership-action-meeting/tasks/${r.id}`} className="block text-[13.5px] font-medium leading-snug hover:underline">{r.title}</Link>
                     <p className="mt-0.5 truncate text-[11.5px] text-muted">{r.code}{showProject ? ` · ${r.project_name}` : r.tasklist_name ? ` · ${r.tasklist_name}` : ""}</p>
                     <p className="mt-1 truncate text-[12.5px] text-subtle">{ownerLabel(r)}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
