@@ -12,6 +12,7 @@ import { assignStepApprovers, getApprovalLevels, milestoneApprovers } from "@/li
  * (insert-only), one row per changed field, with the actor, their role and department.
  */
 
+import { cache } from "react";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
@@ -185,7 +186,7 @@ export interface LiaisonContext {
   teamIds?: string[];
 }
 
-async function loadContext(): Promise<LiaisonContext | null> {
+const loadContext = cache(async (): Promise<LiaisonContext | null> => {
   const user = await getSessionUser();
   if (!user) return null;
 
@@ -201,10 +202,8 @@ async function loadContext(): Promise<LiaisonContext | null> {
   if (!role && !superAdmin) return null;
   if (role?.scope?.type === "none") return null;
 
-  const granted: LiaisonPermission[] = [];
-  for (const p of ALL_PERMISSIONS) {
-    if (await canLiaison(user.id, p)) granted.push(p);
-  }
+  const checks = await Promise.all(ALL_PERMISSIONS.map((p) => canLiaison(user.id, p)));
+  const granted: LiaisonPermission[] = ALL_PERMISSIONS.filter((_, i) => checks[i]);
   if (!granted.includes("LIAISON_VIEW")) return null;
 
   const projectIds = superAdmin ? null : liaisonProjectIds(role?.scope);
@@ -247,7 +246,7 @@ async function loadContext(): Promise<LiaisonContext | null> {
     view,
     teamIds,
   };
-}
+});
 
 function inScope(ctx: LiaisonContext, projectId: string | null | undefined): boolean {
   if (!projectId) return false;

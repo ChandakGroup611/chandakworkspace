@@ -8,6 +8,7 @@
  * Existing Milestones & Timeline stay completely untouched; Daily Tracker links to them by ID.
  */
 
+import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/service_role";
 import { getSessionUser } from "@/lib/permissions/authorize";
@@ -113,7 +114,7 @@ interface DailyCtx {
   projectIds: string[] | null;
 }
 
-async function loadDailyCtx(): Promise<DailyCtx | null> {
+const loadDailyCtx = cache(async (): Promise<DailyCtx | null> => {
   const user = await getSessionUser();
   if (!user) return null;
 
@@ -125,10 +126,8 @@ async function loadDailyCtx(): Promise<DailyCtx | null> {
   if (!role && !superAdmin) return null;
   if (role?.scope?.type === "none") return null;
 
-  const granted: LiaisonPermission[] = [];
-  for (const p of DAILY_PERMS) {
-    if (await canLiaison(user.id, p)) granted.push(p);
-  }
+  const checks = await Promise.all(DAILY_PERMS.map((p) => canLiaison(user.id, p)));
+  const granted: LiaisonPermission[] = DAILY_PERMS.filter((_, i) => checks[i]);
   if (!granted.includes("LIAISON_VIEW")) return null;
 
   const projectIds = superAdmin ? null : liaisonProjectIds(role?.scope);
@@ -141,7 +140,7 @@ async function loadDailyCtx(): Promise<DailyCtx | null> {
     permissions: granted,
     projectIds,
   };
-}
+});
 
 function hasPerm(ctx: DailyCtx, p: LiaisonPermission): boolean {
   return ctx.permissions.includes(p) || ctx.permissions.includes("LIAISON_MANAGE");
@@ -882,7 +881,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
       .from("liaison_approval_requests")
       .select("task_id")
       .eq("request_type", "DUE_DATE_EXTENSION")
-      .eq("status", "Pending"),
+      .eq("status", "Pending")
+      .in("project_id", projectIds.length ? projectIds : none),
   ]);
 
   const statusById = new Map(statuses.map((s) => [s.id, s]));

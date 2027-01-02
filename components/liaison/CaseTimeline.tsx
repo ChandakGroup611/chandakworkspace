@@ -171,15 +171,14 @@ export function Gantt({
 }) {
   const today = todayIST();
   const [picked, setPicked] = useState<Scale | "auto">(defaultScale);
-  const planned = rows.filter((r) => r.start && r.end);
-
-  const { first, last, colours } = useMemo(() => {
-    const dates = planned.flatMap((r) => [r.start as string, r.end as string, ...(r.marker ? [r.marker] : [])]).sort();
+  const { planned, first, last, colours } = useMemo(() => {
+    const p = rows.filter((r) => r.start && r.end);
+    const dates = p.flatMap((r) => [r.start as string, r.end as string, ...(r.marker ? [r.marker] : [])]).sort();
     // Joint parties (with "+" or "&") go last so single parties keep the first colours.
     const names = Array.from(new Set(rows.map((r) => (r.group || "Unassigned").trim())));
     names.sort((a, b) => Number(/[+&]/.test(a)) - Number(/[+&]/.test(b)));
-    return { first: dates[0], last: dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
-  }, [planned, rows]);
+    return { planned: p, first: dates[0], last: dates[dates.length - 1], colours: new Map(names.map((n, i) => [n, PALETTE[i % PALETTE.length]])) };
+  }, [rows]);
 
   if (!planned.length || !first || !last) return <p className="text-[13.5px] text-muted">{emptyText}</p>;
 
