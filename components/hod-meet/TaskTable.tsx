@@ -151,7 +151,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
   return (
     <>
       <div className="hidden md:block">
-        <div className="relative mb-1.5 flex items-center justify-end">
+        <div className="relative z-10 -mt-1 mb-1 flex items-center justify-end">
           <button type="button" onClick={() => setPicker(!picker)} aria-expanded={picker} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[12.5px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground">
             <Columns3 className="h-3.5 w-3.5" /> Columns
           </button>

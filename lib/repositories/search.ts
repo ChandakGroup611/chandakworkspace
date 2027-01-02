@@ -40,6 +40,8 @@ export type SearchResultType =
   | "AUDIT_CONTROL"
   | "AUDIT_PROJECT"
   | "DASHBOARD"
+  | "HOD_TASK"
+  | "HOD_PROJECT"
   | "PAGE";
 
 export interface SearchResult {
@@ -63,6 +65,7 @@ const VALID_MODULES: ReadonlySet<ModuleCode> = new Set<ModuleCode>([
   "ORG_BUDGET",
   "AUDIT_LENS",
   "DASHBOARDS",
+  "HOD_MEET",
 ]);
 
 function normalizeActiveModule(raw?: string | null): ModuleCode {
@@ -838,6 +841,50 @@ async function searchDashboards(userId: string, superUser: boolean, searchTerm: 
   }));
 }
 
+async function searchHodMeet(ilikeTerm: string): Promise<SearchResult[]> {
+  const [tasksRes, projectsRes] = await Promise.all([
+    supabaseAdmin
+      .from("hod_tasks")
+      .select("id, code, title, status")
+      .eq("is_deleted", false)
+      .or(`title.ilike.${ilikeTerm},code.ilike.${ilikeTerm}`)
+      .order("updated_at", { ascending: false })
+      .limit(15),
+    supabaseAdmin
+      .from("hod_projects")
+      .select("id, code, name, status")
+      .eq("is_deleted", false)
+      .or(`name.ilike.${ilikeTerm},code.ilike.${ilikeTerm}`)
+      .order("name", { ascending: true })
+      .limit(10),
+  ]);
+
+  const out: SearchResult[] = [];
+  for (const t of tasksRes.data || []) {
+    out.push({
+      id: `hod-task-${t.id}`,
+      type: "HOD_TASK",
+      module: "HOD_MEET",
+      code: String(t.code || ""),
+      title: String(t.title || "Task"),
+      status: String(t.status || ""),
+      url: `/hod-meet/tasks/${t.id}`,
+    });
+  }
+  for (const p of projectsRes.data || []) {
+    out.push({
+      id: `hod-proj-${p.id}`,
+      type: "HOD_PROJECT",
+      module: "HOD_MEET",
+      code: String(p.code || ""),
+      title: String(p.name || "Project"),
+      status: String(p.status || ""),
+      url: `/hod-meet/projects/${p.id}`,
+    });
+  }
+  return out;
+}
+
 /**
  * Enterprise Module-Aware Global Search.
  * Strictly scopes search queries and quick pages to the caller's currently active/logged-in
@@ -868,6 +915,7 @@ export async function executeGlobalSearch(
     ORG_BUDGET: () => searchBudget(userId, superUser, ilikeTerm),
     AUDIT_LENS: () => searchAuditLens(userId, superUser, ilikeTerm),
     DASHBOARDS: () => searchDashboards(userId, superUser, searchTerm),
+    HOD_MEET: () => searchHodMeet(ilikeTerm),
   };
 
   const runSearch = handlers[activeModule] || handlers.TASK_WORKFLOW;

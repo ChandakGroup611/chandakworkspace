@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 
@@ -45,6 +45,21 @@ export default function ListFilters({
   const isInUse = (f: FilterField) => !!f.value && (f.anyLabel !== undefined || f.value !== (f.defaultValue ?? f.options?.[0]?.id));
   const active = fields.some(isInUse) || !!search;
   const [sheetOpen, setSheetOpen] = useState(false);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
+  // Direct live search: auto-submits 250ms after typing (no Search button needed)
+  const onSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (sheetOpen) return;
+    const form = e.currentTarget.form;
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      form?.requestSubmit();
+    }, 250);
+  };
   // on a phone with the sheet open, wait for "Show results" instead of reloading on every change
   const submit = (e: React.ChangeEvent<HTMLSelectElement | HTMLInputElement>) => {
     if (sheetOpen) return;
@@ -60,16 +75,8 @@ export default function ListFilters({
       <label className="relative min-w-0 flex-[1_1_180px] sm:min-w-[200px] sm:flex-[1_1_220px]">
         <span className={compact ? "sr-only" : "mb-1 hidden text-[12px] font-medium text-muted sm:block"}>Search</span>
         <Search className={`pointer-events-none absolute left-2.5 h-4 w-4 text-muted ${compact ? "top-1/2 -translate-y-1/2" : "bottom-2.5"}`} aria-hidden />
-        <input type="search" name="q" defaultValue={search} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
+        <input type="search" name="q" defaultValue={search} onChange={onSearchChange} placeholder={searchPlaceholder} aria-label="Search" className={`${input} h-10 w-full pl-8 sm:h-9`} />
       </label>
-      {compact && (
-        <button
-          type="submit"
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3.5 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9"
-        >
-          Search
-        </button>
-      )}
       {fields.length > 0 && (
         <button
           type="button"
