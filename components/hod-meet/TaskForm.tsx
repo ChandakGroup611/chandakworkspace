@@ -289,8 +289,8 @@ export function TaskForm({ mode, taskId, initial, projects, parentLabel, place }
             </>
           )}
           {dueChanged && (
-            <Field label="Reason for the new due date" required className="md:col-span-4">
-              <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} className={fieldClass} placeholder="Why is the date changing?" />
+            <Field label="Reason for Extend Due Date" required className="md:col-span-4">
+              <input value={dueReason} onChange={(e) => setDueReason(e.target.value)} className={fieldClass} placeholder="Why is the due date extending?" />
             </Field>
           )}
         </div>
