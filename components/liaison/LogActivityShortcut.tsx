@@ -27,7 +27,7 @@ export function LogActivityShortcut() {
   return (
     <>
       {/* Room at the end of the page, so the button never covers the last row */}
-      <div aria-hidden className="h-16 shrink-0 print:hidden" />
+      <div aria-hidden className="h-24 shrink-0 print:hidden md:h-20" />
       <AppButton
         type="button"
         leftIcon={<Plus className="h-5 w-5" aria-hidden />}
@@ -36,7 +36,7 @@ export function LogActivityShortcut() {
           setOpen(true);
         }}
         className={cn(
-          "fixed right-4 z-30 h-12 rounded-full pl-4 pr-5 text-[14px] font-semibold shadow-lg md:right-6",
+          "fixed right-3 z-30 h-11 rounded-full pl-3.5 pr-4 text-[13px] font-semibold shadow-lg md:right-6 md:h-12 md:pl-4 md:pr-5 md:text-[14px]",
           "print:hidden [html[data-keyboard]_&]:hidden",
           // Phones: above the bottom navigation, which is hidden on a milestone's own page
           target.onRecord ? "bottom-[calc(16px+env(safe-area-inset-bottom))]" : "bottom-[calc(80px+env(safe-area-inset-bottom))]",

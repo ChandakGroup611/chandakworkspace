@@ -99,7 +99,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div>
           <h2 className="text-[16px] font-semibold text-heading">Workflow requests</h2>
-          <p className="text-[12.5px] text-muted">Due date extensions, daily work sign-offs, and completion steps.</p>
+          <p className="text-[12.5px] text-muted">Due date extensions and daily work sign-offs.</p>
         </div>
         <div role="tablist" aria-label="Workflow request filters" className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
@@ -109,7 +109,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
               role="tab"
               aria-selected={filter === f.id}
               onClick={() => setFilter(f.id)}
-              className={`min-h-9 rounded-full border px-3 py-1 text-[12.5px] font-medium ${
+              className={`min-h-9 max-sm:min-h-11 rounded-full border px-3 py-1 text-[12.5px] font-medium ${
                 filter === f.id
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-surface text-subtle hover:bg-surface-hover"
@@ -296,7 +296,7 @@ export function WorkflowApprovalsPanel({ requests, initialFilter }: { requests: 
                               max={365}
                               value={chosenDays}
                               onChange={(e) => {
-                                const d = Math.max(1, Number(e.target.value) || 1);
+                                const d = Math.min(365, Math.max(1, Number(e.target.value) || 1));
                                 setApproveDates((prev) => ({
                                   ...prev,
                                   [req.id]: addCalendarDays(origRef, d),

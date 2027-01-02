@@ -1038,7 +1038,7 @@ export function TimelineExplorer({
   };
   const slipDays = (planned: string | null, actual: string | null, status: string) => {
     if (!planned) return null;
-    const end = actual || (status !== "Closed" && status !== "Done" && status !== "Completed" ? todayIST() : null);
+    const end = actual || (!isClosedCaseStatus(status) ? todayIST() : null);
     if (!end || end <= planned) return 0;
     const d1 = new Date(`${planned}T00:00:00Z`).getTime();
     const d2 = new Date(`${end}T00:00:00Z`).getTime();
@@ -1090,7 +1090,7 @@ export function TimelineExplorer({
         },
       ]);
     } else {
-      const milestoneRows = inScope.map((t) => ({
+      const milestoneRows = versionedScope.map((t) => ({
         case_no: t.case_no,
         title: t.title,
         project: t.project_name,
@@ -1102,7 +1102,7 @@ export function TimelineExplorer({
         stages: t.stages.length,
         done: t.stages.filter((s) => ["Done", "Completed", "Closed", "Approved"].includes(s.status)).length,
       }));
-      const stageSource = view === "stages" && current ? [current] : inScope;
+      const stageSource = view === "stages" && current ? [current] : versionedScope;
       const stageRows = stageSource.flatMap((t) =>
         t.stages.map((s) => ({
           case_no: t.case_no,

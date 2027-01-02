@@ -844,7 +844,7 @@ export function LiaisonReportSnapshot({
     ? "This project has no milestones in this report."
     : !projectTimelines.length
       ? "Every milestone in this project is closed. Turn on Show closed to see them."
-      : period.kind === "all"
+      : tab === "timeline" || period.kind === "all"
         ? "No milestones match these filters."
         : `No milestones match these filters in ${periodLabel(period)}. Try All dates.`;
   const more = (n: number) => (n > 1 ? ` +${n - 1} more` : "");

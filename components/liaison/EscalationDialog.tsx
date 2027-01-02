@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
+import { Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppButton } from "@/components/ui/AppButton";
 import { getEscalationForm, raiseEscalation, type EscalationForm } from "@/lib/actions/liaison-escalations";
@@ -54,9 +55,17 @@ export function EscalationDialog({ lineId, onClose }: { /** Milestone or stage i
           <DialogDescription>{form?.where || "Ask your manager for help"}</DialogDescription>
         </DialogHeader>
         {error ? (
-          <p role="alert" className="py-2 text-[13.5px] text-danger-text">{error}</p>
+          <div role="alert" className="flex flex-col items-start gap-2 py-2">
+            <p className="text-[13.5px] text-danger-text">{error}</p>
+            <AppButton type="button" variant="outline" size="sm" onClick={() => void load()}>
+              Retry
+            </AppButton>
+          </div>
         ) : !form ? (
-          <p className="py-6 text-center text-[13.5px] text-muted">Loading</p>
+          <div className="flex items-center justify-center gap-2 py-6 text-[13.5px] text-muted">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden />
+            <span>Loading escalation details…</span>
+          </div>
         ) : (
           <div className="space-y-4 py-1">
             {form.history.length > 0 && (
@@ -130,12 +139,16 @@ export function EscalationDialog({ lineId, onClose }: { /** Milestone or stage i
           </div>
         )}
         <DialogFooter className="gap-2">
-          <AppButton type="button" variant="outline" size="sm" className="max-sm:min-h-10" onClick={onClose}>{canAsk && level ? "Cancel" : "Close"}</AppButton>
-          {canAsk && level && (
-            <AppButton type="button" variant="primary" size="sm" className="max-sm:min-h-10" isLoading={pending} disabled={!text.trim()} onClick={send}>
-              Send to {level}
-            </AppButton>
-          )}
+          {canAsk && level ? (
+            <>
+              <AppButton type="button" variant="outline" size="sm" className="max-sm:min-h-11" onClick={onClose}>Cancel</AppButton>
+              <AppButton type="button" variant="primary" size="sm" className="max-sm:min-h-11" isLoading={pending} disabled={!text.trim()} onClick={send}>
+                Send to {level}
+              </AppButton>
+            </>
+          ) : form ? (
+            <AppButton type="button" variant="outline" size="sm" className="max-sm:min-h-11" onClick={onClose}>Done</AppButton>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

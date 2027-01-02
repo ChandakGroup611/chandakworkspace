@@ -98,7 +98,7 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
               key={tile.label}
               className="rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-xs"
             >
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              <div className="text-[11.5px] font-medium text-muted">
                 {tile.label}
               </div>
               <div className={`mt-0.5 text-[20px] font-bold tabular-nums leading-tight ${tile.tone}`}>
@@ -109,8 +109,11 @@ export default async function LiaisonApprovalsPage({ searchParams }: { searchPar
         </div>
       )}
       {nothing ? (
-        <div className="rounded-xl border border-border bg-surface shadow-xs">
-          <EmptyState title="Nothing is waiting for you" description="When a milestone, schedule batch, or stage needs your approval, or someone escalates to you, it appears here with a notification." />
+        <div className="space-y-4">
+          <div className="rounded-xl border border-border bg-surface shadow-xs">
+            <EmptyState title="Nothing is waiting for you" description="When a milestone, schedule batch, or stage needs your approval, or someone escalates to you, it appears here with a notification." />
+          </div>
+          {escalations.length > 0 && <EscalationsPanel rows={escalations} />}
         </div>
       ) : (
         <div className="space-y-4">
