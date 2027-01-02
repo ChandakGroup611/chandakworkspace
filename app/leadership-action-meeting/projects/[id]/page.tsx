@@ -33,6 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 const TABS = [
   { id: "tasks", label: "Tasks" },
   { id: "dashboard", label: "Dashboard" },
+  { id: "details", label: "Details" },
   { id: "milestones", label: "Milestones" },
   { id: "members", label: "Members" },
   { id: "feed", label: "Feed" },
@@ -67,43 +68,59 @@ export default async function HodProjectPage({ params, searchParams }: { params:
 
   return (
     <div className="w-full space-y-4 pb-6">
-      <section className="rounded-xl border border-border bg-surface px-4 py-4 shadow-sm sm:px-5">
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
-          <Link href="/leadership-action-meeting/projects" className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
+      <section className="rounded-lg border border-border bg-surface px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 text-[12px] text-subtle">
+          <Link href="/leadership-action-meeting/projects" className="inline-flex items-center gap-1 font-medium hover:text-heading hover:underline">
             <ChevronLeft className="h-3.5 w-3.5" /> Back to projects
           </Link>
-          <span>· {p.code}</span>
-          {p.group_name && <span>· {p.group_name}</span>}
-          {extras?.isArchived && <span>· Archived</span>}
+          <span className="text-border">|</span>
+          {p.group_name && <span>{p.group_name}</span>}
+          {extras?.isArchived && <span className="rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning-text">Archived</span>}
         </div>
-        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
-          <h1 className="min-w-0 basis-full text-[22px] font-semibold leading-tight text-heading sm:basis-auto sm:flex-1 sm:text-[24px]">{p.name}</h1>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
+              style={{ background: `conic-gradient(var(--primary) ${Math.max(0, Math.min(100, p.progress)) * 3.6}deg, var(--color-border) 0deg)` }}
+              title={`${p.progress}% complete`}
+            >
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-[11px] font-bold text-heading tabular-nums">
+                {p.progress}%
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded bg-info/15 px-2 py-0.5 text-[10.5px] font-bold text-info">Project</span>
+                <span className="rounded border border-border bg-surface-hover px-2 py-0.5 font-mono text-[11px] font-semibold text-heading">{p.code}</span>
+                <HodStatus status={p.status} />
+              </div>
+              <h1 className="mt-1 truncate text-[20px] font-bold leading-tight text-heading sm:text-[22px]">{p.name}</h1>
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             {can.editProject && (
-              <Link href={`${base}/edit`} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3 text-[13.5px] font-medium hover:bg-surface-hover sm:h-9">
+              <Link href={`${base}/edit`} className="inline-flex h-9 items-center rounded-md border border-border bg-surface px-3 text-[13px] font-semibold hover:bg-surface-hover">
                 Edit project
               </Link>
             )}
             {can.editProject && <AddTaskListButton projectId={p.id} />}
             {can.addTask && (
-              <Link href={`/leadership-action-meeting/tasks/new?project=${p.id}`} className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+              <Link href={`/leadership-action-meeting/tasks/new?project=${p.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-[13.5px] font-semibold text-primary-foreground hover:bg-primary-hover">
                 <Plus className="h-4 w-4" /> New task
               </Link>
             )}
           </div>
         </div>
-        <div className="mt-2"><HodStatus status={p.status} /></div>
         <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-[13px] sm:grid-cols-5">
-          <div><dt className="text-[12px] text-muted">Owner</dt><dd className="font-medium">{p.owner_name || "—"}</dd></div>
-          <div><dt className="text-[12px] text-muted">Start</dt><dd className="tabular-nums">{fmtDate(p.start_date)}</dd></div>
-          <div><dt className="text-[12px] text-muted">End</dt><dd className="tabular-nums">{fmtDate(p.end_date)}</dd></div>
-          <div><dt className="text-[12px] text-muted">Open tasks</dt><dd className="tabular-nums">{p.open}{p.overdue ? <span className="text-danger-text"> · {p.overdue} overdue</span> : null}</dd></div>
-          <div><dt className="text-[12px] text-muted">Progress</dt><dd><Progress value={p.progress} /></dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Owner</dt><dd className="font-semibold text-heading">{p.owner_name || "—"}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Start</dt><dd className="font-semibold tabular-nums text-heading">{fmtDate(p.start_date)}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">End</dt><dd className="font-semibold tabular-nums text-heading">{fmtDate(p.end_date)}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Open tasks</dt><dd className="font-semibold tabular-nums text-heading">{p.open}{p.overdue ? <span className="text-danger-text"> · {p.overdue} overdue</span> : null}</dd></div>
+          <div><dt className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Progress</dt><dd><Progress value={p.progress} /></dd></div>
         </dl>
-        {p.description && <p className="mt-3 whitespace-pre-line text-[13.5px] text-subtle">{p.description}</p>}
         {can.editProject && (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            <span className="text-[12.5px] text-muted">Group and company</span>
+            <span className="text-[12px] font-medium text-subtle">Group and company</span>
             <ProjectMoreActions projectId={p.id} archived={Boolean(extras?.isArchived)} groupId={p.group_id} groups={groups} company={companyRes.success && companyRes.data.ready ? companyRes.data : null} />
           </div>
         )}
@@ -112,6 +129,69 @@ export default async function HodProjectPage({ params, searchParams }: { params:
       <div className="-mx-1 overflow-x-auto px-1">
         <ViewSwitch base={base} params={{}} name="tab" value={tab} options={TABS.map((t) => ({ id: t.id, label: tabLabel(t) }))} label="Project sections" />
       </div>
+
+      {tab === "details" && (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
+          <div className="space-y-3">
+            <section className="overflow-hidden rounded-lg border border-border bg-surface">
+              <div className="flex items-center justify-between border-b border-border bg-surface-hover/50 px-4 py-2.5 text-[13.5px] font-semibold text-heading">
+                Description
+                {can.editProject && <Link href={`${base}/edit`} className="text-[12px] font-semibold text-primary hover:underline">Edit</Link>}
+              </div>
+              <div className="p-4 text-[13.5px]">
+                {p.description ? (
+                  <p className="whitespace-pre-line text-foreground">{p.description}</p>
+                ) : (
+                  <p className="text-[12px] uppercase tracking-wide text-muted">No description available</p>
+                )}
+              </div>
+            </section>
+
+            <section className="overflow-hidden rounded-lg border border-border bg-surface">
+              <div className="border-b border-border bg-surface-hover/50 px-4 py-2.5 text-[13.5px] font-semibold text-heading">Project information</div>
+              <dl className="grid grid-cols-1 gap-x-8 gap-y-3 p-4 sm:grid-cols-2">
+                {[
+                  { k: "Owner", v: p.owner_name || "—" },
+                  { k: "Status", v: <HodStatus status={p.status} /> },
+                  { k: "Start date", v: fmtDate(p.start_date) },
+                  { k: "End date", v: fmtDate(p.end_date) },
+                  { k: "Project prefix", v: p.code },
+                  { k: "Project group", v: p.group_name || "Ungrouped" },
+                  { k: "Open tasks", v: String(p.open) },
+                  { k: "Overdue tasks", v: String(p.overdue || 0) },
+                ].map((row) => (
+                  <div key={row.k} className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-2">
+                    <dt className="text-[12px] font-medium text-subtle">{row.k}</dt>
+                    <dd className="min-h-7 border-b border-border pb-1 text-[13px] font-semibold text-heading">{row.v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+
+          <aside className="overflow-hidden rounded-lg border border-border bg-surface">
+            <div className="border-b border-border bg-surface-hover/50 px-4 py-2.5 text-[13.5px] font-semibold text-heading">Project settings</div>
+            <dl className="divide-y divide-border px-4 py-1 text-[13px]">
+              <div className="py-2.5">
+                <dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Business hours</dt>
+                <dd className="mt-0.5 font-semibold text-heading">Standard Business Hours</dd>
+              </div>
+              <div className="py-2.5">
+                <dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Schedule type</dt>
+                <dd className="mt-0.5 font-semibold text-heading">Flexible</dd>
+              </div>
+              <div className="py-2.5">
+                <dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Task hierarchy</dt>
+                <dd className="mt-0.5 text-[12.5px] font-semibold text-heading">Milestones / Task lists / Tasks / Subtasks</dd>
+              </div>
+              <div className="py-2.5">
+                <dt className="text-[10px] font-bold uppercase tracking-wider text-muted">Archive state</dt>
+                <dd className="mt-0.5 font-semibold text-heading">{extras?.isArchived ? "Archived" : "Active"}</dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
+      )}
 
       {tab === "dashboard" && <ProjectDashboard tasks={tasks} members={extras?.members || []} statuses={statusList.success ? statusList.data.statuses : undefined} />}
 

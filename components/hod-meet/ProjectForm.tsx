@@ -26,8 +26,8 @@ export function ProjectForm({ id, initial, groups, people, stages = [] }: { id: 
   };
   return (
     <form onSubmit={save} className="space-y-4">
-      <section className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5">
-        <h2 className="mb-3 text-[15px] font-semibold text-heading">Basic information</h2>
+      <section className="rounded-lg border border-border bg-surface p-4 sm:p-5">
+        <h2 className="mb-3 border-b border-border pb-2 text-[14px] font-semibold text-heading">Basic information</h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Project name" required className="md:col-span-2">
             <input value={v.name} onChange={(e) => set("name", e.target.value)} maxLength={200} className={fieldClass} />

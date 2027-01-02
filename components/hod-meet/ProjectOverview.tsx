@@ -93,7 +93,7 @@ export function MembersPanel({ members, canManage }: { members: Member[]; canMan
           </>
         )}
       </p>
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
         <table className="w-full min-w-[560px] text-[13px]">
           <thead className="bg-surface-hover text-left text-[12px] text-muted">
             <tr>
