@@ -103,9 +103,37 @@ async function loadContextUncached(): Promise<HodContext | null> {
   ALL_PERMISSIONS.forEach((p, i) => checks[i] && granted.push(p));
   if (!granted.includes("HOD_MEET_VIEW") && !superAdmin) return null;
   if (superAdmin && !granted.includes("HOD_MEET_VIEW")) granted.push(...ALL_PERMISSIONS.filter((p) => !granted.includes(p)));
+  // Zoho lets a task have several owners, all with the same rights: the other owners are kept in
+  // hod_task_helpers. Held beside the context (not in it) so it never goes to the browser.
+  const { data: co } = await supabaseAdmin.from("hod_task_helpers").select("task_id").eq("user_id", user.id).limit(5000);
+  const coIds = new Set((co || []).map((r: { task_id: string }) => r.task_id));
+
   const scope = role?.scope;
-  const projectIds =
-    superAdmin || !scope || scope.type === "all" || !Array.isArray(scope.project_ids) ? null : scope.project_ids.map(String);
+  let projectIds: string[] | null;
+  if (superAdmin || !scope || scope.type === "all") {
+    projectIds = null;
+  } else if (scope.type === "assigned_only") {
+    // Strictly restrict to projects containing tasks owned or co-owned by this user (never fall back to ALL)
+    const { data: ownTasks } = await supabaseAdmin
+      .from("hod_tasks")
+      .select("project_id")
+      .eq("is_deleted", false)
+      .eq("owner_id", user.id)
+      .limit(5000);
+    const ids = new Set<string>((ownTasks || []).map((r: { project_id: string }) => String(r.project_id)));
+    if (coIds.size > 0) {
+      const { data: coTasks } = await supabaseAdmin
+        .from("hod_tasks")
+        .select("project_id")
+        .eq("is_deleted", false)
+        .in("id", Array.from(coIds).slice(0, 500))
+        .limit(5000);
+      (coTasks || []).forEach((r: { project_id: string }) => ids.add(String(r.project_id)));
+    }
+    projectIds = Array.from(ids);
+  } else {
+    projectIds = Array.isArray(scope.project_ids) ? scope.project_ids.map(String) : [];
+  }
   const ctx: HodContext = {
     userId: user.id,
     name: (profile.data?.full_name as string) || user.email,
@@ -114,10 +142,7 @@ async function loadContextUncached(): Promise<HodContext | null> {
     permissions: granted,
     projectIds,
   };
-  // Zoho lets a task have several owners, all with the same rights: the other owners are kept in
-  // hod_task_helpers. Held beside the context (not in it) so it never goes to the browser.
-  const { data: co } = await supabaseAdmin.from("hod_task_helpers").select("task_id").eq("user_id", user.id).limit(5000);
-  CO_OWNED.set(ctx, new Set((co || []).map((r: { task_id: string }) => r.task_id)));
+  CO_OWNED.set(ctx, coIds);
   return ctx;
 }
 

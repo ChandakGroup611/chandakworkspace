@@ -360,7 +360,7 @@ const hodMeetNavGroups: NavGroup[] = [
       { label: "Dashboards", href: "/leadership-action-meeting/dashboards", icon: LayoutDashboard, permission: "HOD_MEET_DASHBOARDS_VIEW" },
       { label: "Portfolio", href: "/leadership-action-meeting/portfolio", icon: BarChart3, permission: "HOD_MEET_PORTFOLIO_VIEW" },
       { label: "Slippage", href: "/leadership-action-meeting/slippage", icon: LineChart, permission: "HOD_MEET_SLIPPAGE_VIEW" },
-      { label: "Workload", href: "/leadership-action-meeting/workload", icon: Gauge, permission: "HOD_MEET_WORKLOAD_VIEW" },
+      { label: "Owner Summary", href: "/leadership-action-meeting/workload", icon: Gauge, permission: "HOD_MEET_WORKLOAD_VIEW" },
       { label: "Reports", href: "/leadership-action-meeting/reports", icon: BarChart3, permission: "HOD_MEET_REPORTS_VIEW" },
     ],
   },
