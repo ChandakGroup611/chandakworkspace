@@ -1,67 +1,103 @@
 import React from "react";
 import { requireTransactionAccess } from "@/lib/permissions/page-guard";
-import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/ui/feedback/States";
-import { Widget } from "@/components/hod-meet/ReportBlocks";
-import { DashboardEditor, EditDashboardButton } from "@/components/hod-meet/DashboardEditor";
-import { getHodReports, listHodDashboards, type HodReports } from "@/lib/actions/hod-meet";
+import { DashboardStudio, type PortfolioSummary } from "@/components/hod-meet/DashboardStudio";
+import { getHodReports, listHodDashboards, listHodProjects, type HodReports } from "@/lib/actions/hod-meet";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboards · Leadership Action Meeting · Chandak Workspace" };
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export default async function HodDashboardsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireTransactionAccess({ moduleCode: "HOD_MEET", anyPermissions: ["HOD_MEET_DASHBOARDS_VIEW", "HOD_MEET_MANAGE"], noAccessModuleCode: "HOD_MEET" });
   const sp = await searchParams;
-  const res = await listHodDashboards();
+  const [res, base, projRes] = await Promise.all([listHodDashboards(), getHodReports(), listHodProjects({ status: "all" })]);
   if (!res.success) return <ErrorState message={res.error} />;
-  const base = await getHodReports();
   if (!base.success) return <ErrorState message={base.error} />;
+
   const { dashboards, ready, canShare } = res.data;
   const projects = base.data.projects;
-  const current = dashboards.find((d) => d.id === sp.d) || dashboards[0] || null;
-  // report data per project used by the widgets (all projects share one fetch)
-  const data = new Map<string, HodReports>([["", base.data]]);
-  for (const pid of new Set((current?.widgets || []).map((w) => w.project || "").filter(Boolean))) {
+  const currentId = sp.d && dashboards.some((d) => d.id === sp.d) ? sp.d : "portfolio";
+  const currentDash = dashboards.find((d) => d.id === currentId) || null;
+
+  // Fetch per-project reports for any widgets scoped to a specific project
+  const projectReports: Record<string, HodReports> = {};
+  const needed = new Set((currentDash?.widgets || []).map((w) => w.project || "").filter(Boolean));
+  for (const pid of needed) {
     const r = await getHodReports({ project: pid });
-    if (r.success) data.set(pid, r.data);
+    if (r.success) projectReports[pid] = r.data;
   }
-  const pname = new Map(projects.map((p) => [p.id, p.name]));
+
+  // Compute Portfolio Dashboard summary from real projects data
+  const projRows = projRes.success ? projRes.data.rows : [];
+  const groups = projRes.success ? projRes.data.groups : [];
+  const groupNameMap = new Map(groups.map((g) => [g.id, g.name]));
+
+  const statusCounts = new Map<string, number>();
+  const groupCounts = new Map<string, number>();
+  const ownerCounts = new Map<string, number>();
+  const nowYear = new Date().getFullYear();
+  const timeline = MONTHS.slice(0, 6).map((m, idx) => {
+    const mm = `${nowYear}-${String(idx + 1).padStart(2, "0")}`;
+    let starting = 0;
+    let running = 0;
+    let finishing = 0;
+    for (const p of projRows) {
+      if (p.start_date?.startsWith(mm)) starting++;
+      if (p.end_date?.startsWith(mm)) finishing++;
+      if ((!p.start_date || p.start_date.slice(0, 7) <= mm) && (!p.end_date || p.end_date.slice(0, 7) >= mm)) running++;
+    }
+    return { month: m, starting, running, finishing };
+  });
+
+  for (const p of projRows) {
+    statusCounts.set(p.status, (statusCounts.get(p.status) || 0) + 1);
+    const gn = (p.group_id && groupNameMap.get(p.group_id)) || "Ungrouped";
+    groupCounts.set(gn, (groupCounts.get(gn) || 0) + 1);
+    const on = p.owner_name || "Unassigned";
+    ownerCounts.set(on, (ownerCounts.get(on) || 0) + 1);
+  }
+
+  const statusColors: Record<string, string> = {
+    Active: "#0b6e4f",
+    "On hold": "#d97706",
+    "On Hold": "#d97706",
+    Completed: "#1d63dc",
+    Cancelled: "#b42318",
+  };
+
+  const portfolio: PortfolioSummary = {
+    activeProjects: projRows.filter((p) => p.status === "Active").length,
+    completedProjects: projRows.filter((p) => p.status === "Completed").length,
+    onHoldProjects: projRows.filter((p) => p.status === "On hold" || p.status === "On Hold").length,
+    totalProjects: projRows.length,
+    projectGroups: groups.length,
+    byStatus: [...statusCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([label, count]) => ({ label, count, color: statusColors[label] || "#64748b" })),
+    byGroup: [...groupCounts.entries()].sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count })),
+    byOwner: [...ownerCounts.entries()].sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count })),
+    timeline,
+  };
+
   return (
     <div className="w-full space-y-4 pb-6">
-      <PageHeader title="Dashboards" description="Your own boards of numbers and charts. Pick widgets and the project each one covers." breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Dashboards" }]} />
-      {!ready ? (
-        <p className="text-[13px] text-muted">Dashboards are not set up in the database yet.</p>
-      ) : dashboards.length === 0 ? (
-        <DashboardEditor dash={null} projects={projects} canShare={canShare} />
-      ) : (
-        <>
-          <nav aria-label="Dashboards" className="flex flex-wrap items-center gap-1.5 text-[13px]">
-            {dashboards.map((d) => (
-              <Link key={d.id} href={`/leadership-action-meeting/dashboards?d=${d.id}`} aria-current={current?.id === d.id ? "page" : undefined} className={`inline-flex h-9 items-center rounded-full border px-3 ${current?.id === d.id ? "border-primary bg-primary/10 font-semibold text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}>
-                {d.name}
-                {!d.mine && <span className="ml-1 text-[11.5px] text-muted">· {d.owner_name}</span>}
-              </Link>
-            ))}
-            <EditDashboardButton dash={null} projects={projects} canShare={canShare} label="New dashboard" />
-            {current?.mine && <EditDashboardButton key={current.id} dash={current} projects={projects} canShare={canShare} label="Edit this one" />}
-          </nav>
-          {current && (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              {current.widgets.map((w, i) => {
-                const d = data.get(w.project || "") || base.data;
-                const wide = !w.kind.startsWith("kpi:");
-                return (
-                  <div key={i} className={wide ? "col-span-2" : ""}>
-                    <Widget kind={w.kind} data={d} note={w.project ? pname.get(w.project) || "a project you can't see" : undefined} />
-                  </div>
-                );
-              })}
-              {current.widgets.length === 0 && <p className="col-span-2 text-[13px] text-muted">No widgets yet. Choose Edit this one to add some.</p>}
-            </div>
-          )}
-        </>
-      )}
+      <PageHeader
+        title="Dashboards"
+        breadcrumbs={[{ label: "Leadership Action Meeting", href: "/leadership-action-meeting" }, { label: "Dashboards" }]}
+      />
+      <DashboardStudio
+        dashboards={dashboards}
+        initialActiveId={currentId}
+        baseReport={base.data}
+        projectReports={projectReports}
+        projects={projects}
+        portfolio={portfolio}
+        canShare={canShare}
+        ready={ready}
+      />
     </div>
   );
 }

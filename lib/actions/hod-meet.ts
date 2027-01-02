@@ -4446,9 +4446,18 @@ export async function getHodReports(filters: { project?: string; group?: string 
 }
 
 export interface HodDashboardWidget {
-  /** kpi:<id>, block:<id>, matrix, weekly */
+  /** kpi:<id>, block:<id>, matrix, weekly, custom_kpi */
   kind: string;
   project?: string | null;
+  title?: string | null;
+  label?: string | null;
+  module?: "Task" | "Project" | "Milestone" | null;
+  metric?: string | null;
+  unit?: string | null;
+  unitPos?: "L" | "R" | null;
+  color?: string | null;
+  showComparison?: boolean;
+  showSparkline?: boolean;
 }
 export interface HodDashboard {
   id: string;
@@ -4476,7 +4485,22 @@ export async function saveHodDashboard(id: string | null, input: { name: string;
   if (!ctx) return fail(NO_ACCESS);
   const name = String(input.name || "").trim();
   if (!name || name.length > 80) return fail("Give the dashboard a name of up to 80 characters.");
-  const widgets = (input.widgets || []).slice(0, 24).filter((w) => /^(kpi:[a-z_]+|block:[a-z_]+|matrix|weekly)$/.test(w.kind)).map((w) => ({ kind: w.kind, project: w.project && inScope(ctx, w.project) ? w.project : null }));
+  const widgets = (input.widgets || [])
+    .slice(0, 24)
+    .filter((w) => /^(kpi:[a-z_]+|block:[a-z_]+|matrix|weekly|custom_kpi)$/.test(w.kind))
+    .map((w) => ({
+      kind: w.kind,
+      project: w.project && inScope(ctx, w.project) ? w.project : null,
+      ...(w.title ? { title: String(w.title).slice(0, 60) } : {}),
+      ...(w.label ? { label: String(w.label).slice(0, 60) } : {}),
+      ...(w.module === "Task" || w.module === "Project" || w.module === "Milestone" ? { module: w.module } : {}),
+      ...(w.metric ? { metric: String(w.metric).slice(0, 40) } : {}),
+      ...(w.unit ? { unit: String(w.unit).slice(0, 8) } : {}),
+      ...(w.unitPos === "L" || w.unitPos === "R" ? { unitPos: w.unitPos } : {}),
+      ...(w.color && /^#[0-9a-fA-F]{6}$/.test(w.color) ? { color: w.color } : {}),
+      ...(typeof w.showComparison === "boolean" ? { showComparison: w.showComparison } : {}),
+      ...(typeof w.showSparkline === "boolean" ? { showSparkline: w.showSparkline } : {}),
+    }));
   const shared = !!input.shared && has(ctx, "HOD_MEET_PROJECT_EDIT");
   if (id) {
     const { data: d } = await supabaseAdmin.from("hod_dashboards").select("user_id").eq("id", id).maybeSingle();
