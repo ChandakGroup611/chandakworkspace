@@ -4446,7 +4446,7 @@ export async function getHodReports(filters: { project?: string; group?: string 
 }
 
 export interface HodDashboardWidget {
-  /** kpi:<id>, block:<id>, matrix, weekly, custom_kpi */
+  /** kpi:<id>, block:<id>, matrix, weekly, custom_kpi, embed */
   kind: string;
   project?: string | null;
   title?: string | null;
@@ -4456,6 +4456,7 @@ export interface HodDashboardWidget {
   unit?: string | null;
   unitPos?: "L" | "R" | null;
   color?: string | null;
+  url?: string | null;
   showComparison?: boolean;
   showSparkline?: boolean;
 }
@@ -4487,7 +4488,7 @@ export async function saveHodDashboard(id: string | null, input: { name: string;
   if (!name || name.length > 80) return fail("Give the dashboard a name of up to 80 characters.");
   const widgets = (input.widgets || [])
     .slice(0, 24)
-    .filter((w) => /^(kpi:[a-z_]+|block:[a-z_]+|matrix|weekly|custom_kpi)$/.test(w.kind))
+    .filter((w) => /^(kpi:[a-z_]+|block:[a-z_]+|matrix|weekly|custom_kpi|embed)$/.test(w.kind))
     .map((w) => ({
       kind: w.kind,
       project: w.project && inScope(ctx, w.project) ? w.project : null,
@@ -4498,6 +4499,7 @@ export async function saveHodDashboard(id: string | null, input: { name: string;
       ...(w.unit ? { unit: String(w.unit).slice(0, 8) } : {}),
       ...(w.unitPos === "L" || w.unitPos === "R" ? { unitPos: w.unitPos } : {}),
       ...(w.color && /^(#[0-9a-fA-F]{6}|var\(--[a-z0-9-]+\))$/.test(w.color) ? { color: w.color } : {}),
+      ...(w.url && /^https:\/\//i.test(String(w.url).trim()) ? { url: String(w.url).trim().slice(0, 500) } : {}),
       ...(typeof w.showComparison === "boolean" ? { showComparison: w.showComparison } : {}),
       ...(typeof w.showSparkline === "boolean" ? { showSparkline: w.showSparkline } : {}),
     }));

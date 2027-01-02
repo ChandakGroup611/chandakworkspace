@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Copy, Pencil, Plus, RefreshCw, Search, Share2, Trash2, X } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, Pencil, Plus, RefreshCw, Search, Share2, Trash2, X } from "lucide-react";
 import { toast } from "react-toastify";
 import { showActionError } from "@/components/hod-meet/shared/actionError";
 import { confirmAction, promptAction } from "@/components/ui/feedback/confirm";
@@ -168,6 +168,9 @@ export function DashboardStudio({
   const [gallerySearch, setGallerySearch] = useState("");
   const [selectedGal, setSelectedGal] = useState<number[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [embedOpen, setEmbedOpen] = useState(false);
+  const [embedTitle, setEmbedTitle] = useState("Embedded Report");
+  const [embedUrl, setEmbedUrl] = useState("");
 
   // Builder state
   const [bTitle, setBTitle] = useState("Overdue Tasks");
@@ -288,6 +291,18 @@ export function DashboardStudio({
     const nextWidgets = targetDash ? [...targetDash.widgets, ...chosen] : chosen;
     setSelectedGal([]);
     setGalleryOpen(false);
+    persistWidgets(targetDash, targetName, nextWidgets, targetDash?.shared || false);
+  };
+
+  const saveEmbedWidget = () => {
+    const cleanUrl = embedUrl.trim();
+    if (!/^https:\/\//i.test(cleanUrl)) return toast.error("Enter a valid https:// URL.");
+    const w: HodDashboardWidget = { kind: "embed", title: embedTitle.trim() || "Embedded Link", url: cleanUrl };
+    const targetDash = activeDash?.mine ? activeDash : null;
+    const targetName = targetDash ? targetDash.name : "Custom Dashboard";
+    const nextWidgets = targetDash ? [...targetDash.widgets, w] : [w];
+    setEmbedOpen(false);
+    setEmbedUrl("");
     persistWidgets(targetDash, targetName, nextWidgets, targetDash?.shared || false);
   };
 
@@ -575,6 +590,31 @@ export function DashboardStudio({
             if (w.kind === "custom_kpi") {
               return <CustomKpiCard key={i} widget={w} report={d} portfolio={portfolio} projectName={note} onRemove={removeFn} />;
             }
+            if (w.kind === "embed" && w.url) {
+              return (
+                <section key={i} className="overflow-hidden rounded-lg border border-border bg-surface sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2 border-b border-border bg-surface-hover/50 px-3.5 py-2">
+                    <span className="truncate text-[13px] font-semibold text-heading">{w.title || "Embedded Link"}</span>
+                    <div className="flex items-center gap-1.5">
+                      <a href={w.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-6 items-center gap-1 rounded border border-border bg-surface px-2 text-[11px] font-medium text-subtle hover:text-heading">
+                        Open <ExternalLink className="h-3 w-3" />
+                      </a>
+                      {removeFn && (
+                        <button type="button" onClick={removeFn} aria-label="Remove widget" className="inline-flex h-6 w-6 items-center justify-center rounded border border-border bg-surface text-muted hover:text-danger-text">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <iframe
+                    src={w.url}
+                    title={w.title || "Embedded widget"}
+                    sandbox="allow-scripts allow-same-origin allow-forms"
+                    className="h-72 w-full border-0 bg-surface"
+                  />
+                </section>
+              );
+            }
             const wide = !w.kind.startsWith("kpi:");
             return (
               <div key={i} className={`relative ${wide ? "sm:col-span-2" : ""}`}>
@@ -616,6 +656,16 @@ export function DashboardStudio({
                   placeholder="Search widgets..."
                   className="h-8 w-48 rounded-md border border-border bg-surface px-2.5 text-[12.5px] focus:border-primary focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGalleryOpen(false);
+                    setEmbedOpen(true);
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-surface px-3 text-[12.5px] font-semibold text-heading hover:bg-surface-hover"
+                >
+                  + Embed URL
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -671,6 +721,50 @@ export function DashboardStudio({
                   Add Selected
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Embedded URL Widget Builder Modal */}
+      {embedOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-border bg-surface">
+            <div className="flex items-center justify-between border-b border-border bg-surface-hover/50 px-4 py-3">
+              <div className="text-[15px] font-bold text-heading">Add Embedded URL Widget</div>
+              <button type="button" onClick={() => setEmbedOpen(false)} aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded border border-border text-subtle hover:bg-surface-hover">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-4">
+              <div>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-subtle">Widget Title</label>
+                <input value={embedTitle} onChange={(e) => setEmbedTitle(e.target.value)} maxLength={60} className="h-9 w-full rounded-md border border-border px-2.5 text-[13px]" />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-subtle">Embedded URL (https:// only)</label>
+                <input value={embedUrl} onChange={(e) => setEmbedUrl(e.target.value)} placeholder="https://" className="h-9 w-full rounded-md border border-border px-2.5 text-[13px]" />
+              </div>
+              <div className="overflow-hidden rounded-lg border border-border bg-background">
+                {/^https:\/\//i.test(embedUrl.trim()) ? (
+                  <iframe
+                    src={embedUrl.trim()}
+                    title={embedTitle || "Embed preview"}
+                    sandbox="allow-scripts allow-same-origin allow-forms"
+                    className="h-56 w-full border-0 bg-surface"
+                  />
+                ) : (
+                  <div className="flex h-44 items-center justify-center px-4 text-center text-[12.5px] text-muted">
+                    Add a valid https:// link to preview embedded content here.
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-border bg-surface-hover/50 px-4 py-2.5">
+              <button type="button" onClick={() => setEmbedOpen(false)} className="h-9 rounded-md border border-border bg-surface px-3.5 text-[13px] font-medium">Cancel</button>
+              <button type="button" disabled={!/^https:\/\//i.test(embedUrl.trim()) || pending} onClick={saveEmbedWidget} className="h-9 rounded-md bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-50">
+                Save Widget
+              </button>
             </div>
           </div>
         </div>
