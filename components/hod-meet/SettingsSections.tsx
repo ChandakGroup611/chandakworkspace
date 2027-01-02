@@ -1,58 +1,97 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 
-/** Settings in sections that open and close one by one, with Expand all and Collapse all. Remembered in this browser. */
-export function SettingsSections({ sections }: { sections: { id: string; title: string; hint?: string; content: React.ReactNode }[] }) {
-  const all = sections.map((s) => s.id);
-  const [open, setOpen] = useState<string[]>(all);
+const STORAGE_KEY = "hod-settings-active-v1";
+
+/** Settings shown one section at a time (sharp left rail on desktop, pill tabs on phones). */
+export function SettingsSections({
+  sections,
+}: {
+  sections: { id: string; title: string; hint?: string; content: React.ReactNode }[];
+}) {
+  const [activeId, setActiveId] = useState<string>(sections[0]?.id || "");
+
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("hod-settings-open") || "null");
-      if (Array.isArray(saved)) setOpen(saved.map(String));
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved && sections.some((s) => s.id === saved)) {
+        setActiveId(saved);
+      }
     } catch {
-      // keep all open
+      // private mode
     }
-  }, []);
-  const save = (next: string[]) => {
-    setOpen(next);
+  }, [sections]);
+
+  const select = (id: string) => {
+    setActiveId(id);
     try {
-      localStorage.setItem("hod-settings-open", JSON.stringify(next));
+      localStorage.setItem(STORAGE_KEY, id);
     } catch {
       // private mode
     }
   };
-  const btn = "inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-medium hover:bg-surface-hover";
+
+  const current = sections.find((s) => s.id === activeId) || sections[0];
+  if (!current) return null;
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={() => save(all)} className={btn}><ChevronsUpDown className="h-4 w-4" aria-hidden /> Expand all</button>
-        <button type="button" onClick={() => save([])} className={btn}><ChevronsDownUp className="h-4 w-4" aria-hidden /> Collapse all</button>
-      </div>
-      {sections.map((s) => {
-        const on = open.includes(s.id);
-        return (
-          <section key={s.id} className="rounded-xl border border-border bg-surface shadow-sm">
+    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[248px_minmax(0,1fr)]">
+      {/* Mobile horizontal section tabs */}
+      <nav aria-label="Settings sections" className="flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+        {sections.map((s) => {
+          const active = s.id === current.id;
+          return (
             <button
+              key={s.id}
               type="button"
-              aria-expanded={on}
-              aria-controls={`hod-set-${s.id}`}
-              onClick={() => save(on ? open.filter((x) => x !== s.id) : [...open, s.id])}
-              className="flex w-full items-center gap-3 px-4 py-3 text-left"
+              onClick={() => select(s.id)}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex h-9 shrink-0 items-center rounded-md border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                active ? "border-primary bg-primary/10 text-primary" : "border-border bg-surface text-subtle hover:bg-surface-hover"
+              }`}
             >
-              <ChevronDown className={`h-4 w-4 shrink-0 text-muted transition-transform ${on ? "" : "-rotate-90"}`} aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-heading">{s.title}</span>
-                {s.hint && <span className="block text-[12.5px] text-muted">{s.hint}</span>}
-              </span>
+              {s.title}
             </button>
-            <div id={`hod-set-${s.id}`} hidden={!on} className="space-y-4 border-t border-border p-3 sm:p-4">
-              {s.content}
-            </div>
-          </section>
-        );
-      })}
+          );
+        })}
+      </nav>
+
+      {/* Desktop sticky section rail */}
+      <aside className="hidden overflow-hidden rounded-lg border border-border bg-surface md:sticky md:top-4 md:block">
+        <div className="border-b border-border bg-surface-hover/50 px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-subtle">
+          Sections
+        </div>
+        <nav aria-label="Settings sections" className="p-1.5">
+          {sections.map((s) => {
+            const active = s.id === current.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => select(s.id)}
+                aria-current={active ? "page" : undefined}
+                className={`mb-0.5 block w-full rounded-md border-l-[3px] px-3 py-2 text-left text-[13px] transition-colors last:mb-0 ${
+                  active
+                    ? "border-l-primary bg-primary/10 font-semibold text-primary"
+                    : "border-l-transparent font-medium text-heading hover:bg-surface-hover"
+                }`}
+              >
+                {s.title}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Single focused section panel */}
+      <section key={current.id} className="overflow-hidden rounded-lg border border-border bg-surface">
+        <div className="border-b border-border bg-surface-hover/50 px-4 py-3">
+          <h2 className="text-[15px] font-semibold text-heading">{current.title}</h2>
+          {current.hint && <p className="mt-0.5 text-[12.5px] text-subtle">{current.hint}</p>}
+        </div>
+        <div className="space-y-4 p-4 sm:p-5">{current.content}</div>
+      </section>
     </div>
   );
 }
