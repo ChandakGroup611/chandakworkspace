@@ -108,7 +108,10 @@ async function collectItems(rule: HodEmailRuleRow, since: string, now: Date): Pr
   };
   const days = Math.max(1, Math.min(365, rule.event_days || (ev === "no_update" ? 7 : 3)));
   if (ev === "overdue") await page(() => open(base()).lt("due_date", today));
+  else if (ev === "due_today") await page(() => open(base()).or(`original_due_date.eq.${today},and(original_due_date.is.null,due_date.eq.${today})`));
   else if (ev === "due_soon") await page(() => open(base()).gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, days) || today));
+  else if (ev === "due_today_updated") await page(() => open(base()).not("original_due_date", "is", null).eq("due_date", today));
+  else if (ev === "due_soon_updated") await page(() => open(base()).not("original_due_date", "is", null).gte("due_date", today).lte("due_date", addDaysYYYYMMDD(today, days) || today));
   else if (ev === "no_due_date") await page(() => open(base()).is("due_date", null));
   else if (ev === "no_update") {
     await page(() => open(base()));

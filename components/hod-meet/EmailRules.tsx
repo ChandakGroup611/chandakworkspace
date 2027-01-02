@@ -12,6 +12,114 @@ import { deleteHodEmailRule, saveHodEmailRule, testHodEmailRule, type HodEmailRu
 import { HOD_EMAIL_EVENTS, HOD_EMAIL_FIELDS, HOD_EMAIL_PLACEHOLDERS, HOD_EMAIL_RECIPIENTS, type HodPerson } from "@/lib/hod-meet/constants";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+// Exact Zoho Projects Task rules catalog — EVERY rule starts INACTIVE (is_active: false).
+const ZOHO_STARTER_RULES: HodEmailRuleInput[] = [
+  {
+    name: "Task Due Today - Updated Due Date",
+    is_active: false,
+    event: "due_today_updated",
+    event_days: null,
+    filters: {},
+    recipients: { roles: ["owner"], people: [], skip_actor: false },
+    fields: ["code", "title", "project", "status", "due_date"],
+    subject: "{count} task(s) due today (Updated Due Date)",
+    body: "Hello {name},\n\nThese open tasks have an Updated Due Date of today.",
+    schedule: { mode: "daily", time: "09:00" },
+    channel: "both",
+  },
+  {
+    name: "Upcoming Due Task - Updated Due Date",
+    is_active: false,
+    event: "due_soon_updated",
+    event_days: 2,
+    filters: {},
+    recipients: { roles: ["owner"], people: [], skip_actor: false },
+    fields: ["code", "title", "project", "status", "due_date"],
+    subject: "{count} upcoming task(s) (Updated Due Date)",
+    body: "Hello {name},\n\nThese open tasks have an Updated Due Date coming up soon.",
+    schedule: { mode: "daily", time: "09:00" },
+    channel: "both",
+  },
+  {
+    name: "Task Due Today",
+    is_active: false,
+    event: "due_today",
+    event_days: null,
+    filters: {},
+    recipients: { roles: ["owner"], people: [], skip_actor: false },
+    fields: ["code", "title", "project", "status", "due_date"],
+    subject: "{count} task(s) due today",
+    body: "Hello {name},\n\nThese open tasks are due today.",
+    schedule: { mode: "daily", time: "09:00" },
+    channel: "both",
+  },
+  {
+    name: "Upcoming Due Task",
+    is_active: false,
+    event: "due_soon",
+    event_days: 2,
+    filters: {},
+    recipients: { roles: ["owner"], people: [], skip_actor: false },
+    fields: ["code", "title", "project", "status", "due_date"],
+    subject: "{count} upcoming task(s)",
+    body: "Hello {name},\n\nThese open tasks are due in the next 2 days.",
+    schedule: { mode: "daily", time: "09:00" },
+    channel: "both",
+  },
+  {
+    name: "Notify Owner on Task Assignment / Status Change",
+    is_active: false,
+    event: "status_changed",
+    event_days: null,
+    filters: {},
+    recipients: { roles: ["owner"], people: [], skip_actor: true },
+    fields: ["code", "title", "project", "status", "due_date", "change", "changed_by"],
+    subject: "{count} task status change(s)",
+    body: "Hello {name},\n\nHere are the latest status updates on your tasks.",
+    schedule: { mode: "instant" },
+    channel: "both",
+  },
+  {
+    name: "Notify Follower on Task Assignment / Status Change",
+    is_active: false,
+    event: "status_changed",
+    event_days: null,
+    filters: {},
+    recipients: { roles: ["followers"], people: [], skip_actor: true },
+    fields: ["code", "title", "project", "status", "due_date", "change", "changed_by"],
+    subject: "{count} followed task change(s)",
+    body: "Hello {name},\n\nHere are updates on tasks you follow.",
+    schedule: { mode: "instant" },
+    channel: "both",
+  },
+  {
+    name: "Remind Task Owners on the Due Date",
+    is_active: false,
+    event: "overdue",
+    event_days: null,
+    filters: {},
+    recipients: { roles: ["owner"], people: [], skip_actor: false },
+    fields: ["code", "title", "project", "status", "due_date"],
+    subject: "{count} overdue task reminder(s)",
+    body: "Hello {name},\n\nThese open tasks are past their due date.",
+    schedule: { mode: "daily", time: "09:00" },
+    channel: "both",
+  },
+  {
+    name: "Task Due Date Extended",
+    is_active: false,
+    event: "due_changed",
+    event_days: null,
+    filters: {},
+    recipients: { roles: ["owner", "project_owner"], people: [], skip_actor: true },
+    fields: ["code", "title", "project", "status", "due_date", "change", "changed_by"],
+    subject: "{count} task due date change(s)",
+    body: "Hello {name},\n\nThese tasks had their due date changed.",
+    schedule: { mode: "instant" },
+    channel: "both",
+  },
+];
+
 const blank = (): HodEmailRuleInput => ({
   name: "",
   is_active: false,
@@ -105,8 +213,8 @@ function RuleForm({ id, initial, people, projects, onDone }: { id: string | null
             {HOD_EMAIL_EVENTS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
           </select>
         </Field>
-        {(v.event === "due_soon" || v.event === "no_update") && (
-          <Field label={v.event === "due_soon" ? "Due within (days)" : "No update for (days)"}>
+        {(v.event === "due_soon" || v.event === "due_soon_updated" || v.event === "no_update") && (
+          <Field label={v.event === "no_update" ? "No update for (days)" : "Due within (days)"}>
             <input type="number" min={1} max={365} value={v.event_days ?? (v.event === "no_update" ? 7 : 3)} onChange={(e) => set("event_days", Number(e.target.value) || null)} className={fieldClass} />
           </Field>
         )}
@@ -186,16 +294,50 @@ export function EmailRules({ rules, people, projects, emailOn, ready }: { rules:
   const [editing, setEditing] = useState<string | null>(null);
   if (!ready) return <p className="text-[13px] text-muted">Email alerts are not set up in the database yet.</p>;
   const toInput = (r: HodEmailRule): HodEmailRuleInput => ({ name: r.name, is_active: r.is_active, event: r.event, event_days: r.event_days, filters: r.filters || {}, recipients: r.recipients || {}, fields: r.fields || [], subject: r.subject, body: r.body, schedule: r.schedule, channel: r.channel });
+  const loadZohoRules = () => {
+    const existing = new Set(rules.map((r) => r.name.toLowerCase()));
+    const missing = ZOHO_STARTER_RULES.filter((r) => !existing.has(r.name.toLowerCase()));
+    if (!missing.length) {
+      toast.info("All Zoho starter rules are already present.");
+      return;
+    }
+    start(async () => {
+      let added = 0;
+      for (const rule of missing) {
+        const res = await saveHodEmailRule(null, { ...rule, is_active: false });
+        if (!res.success) return showActionError(res.error);
+        added++;
+      }
+      toast.success(`Added ${added} Zoho rule${added === 1 ? "" : "s"} (all paused / OFF)`);
+      router.refresh();
+    });
+  };
+  const toggleRule = (r: HodEmailRule) => {
+    start(async () => {
+      const res = await saveHodEmailRule(r.id, { ...toInput(r), is_active: !r.is_active });
+      if (!res.success) return showActionError(res.error);
+      toast.success(r.is_active ? `${r.name} paused` : `${r.name} turned on`);
+      router.refresh();
+    });
+  };
   return (
     <div className="space-y-3">
+      <p className="rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-[13px] font-medium text-warning-text">
+        Safety default: All alerts, mail triggers, and notifications stay <strong>Paused (OFF)</strong> until you explicitly turn them on.
+      </p>
       {!emailOn && <p className="rounded-md border border-border bg-surface-hover/40 px-3 py-2 text-[13px] text-subtle">Email is off for this module (Reminders section), so alerts go out in the app only until it is switched on.</p>}
       {!editing && (
-        <button type="button" onClick={() => setEditing("new")} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
-          <Plus className="h-4 w-4" /> New email alert
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setEditing("new")} className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-[14px] font-semibold text-primary-foreground hover:bg-primary-hover sm:h-9">
+            <Plus className="h-4 w-4" /> New email alert
+          </button>
+          <button type="button" disabled={pending} onClick={loadZohoRules} className="inline-flex h-10 items-center rounded-md border border-border bg-surface px-3.5 text-[13.5px] font-semibold text-heading hover:bg-surface-hover disabled:opacity-50 sm:h-9">
+            Load Zoho rules (all OFF)
+          </button>
+        </div>
       )}
       {editing === "new" && <RuleForm id={null} initial={blank()} people={people} projects={projects} onDone={() => setEditing(null)} />}
-      {rules.length === 0 && editing !== "new" && <p className="text-[13px] text-muted">No email alerts yet.</p>}
+      {rules.length === 0 && editing !== "new" && <p className="text-[13px] text-muted">No email alerts yet. Click &ldquo;Load Zoho rules (all OFF)&rdquo; to add the 8 standard rules paused.</p>}
       <ul className="space-y-2">
         {rules.map((r) =>
           editing === r.id ? (
@@ -212,6 +354,9 @@ export function EmailRules({ rules, people, projects, emailOn, ready }: { rules:
                   {r.last_run_at ? ` · last checked ${fmtDateTime(r.last_run_at)}, ${r.last_sent_count} sent` : ""}
                 </p>
               </div>
+              <button type="button" disabled={pending} onClick={() => toggleRule(r)} className={`inline-flex h-9 items-center rounded-md border px-3 text-[13px] font-medium ${r.is_active ? "border-border text-subtle hover:bg-surface-hover" : "border-primary text-primary hover:bg-primary/10"}`}>
+                {r.is_active ? "Pause" : "Turn on"}
+              </button>
               <button type="button" onClick={() => setEditing(r.id)} className="inline-flex h-9 items-center rounded-md border border-border px-3 text-[13px]">Edit</button>
               <button
                 type="button"

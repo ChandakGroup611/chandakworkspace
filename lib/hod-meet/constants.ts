@@ -284,7 +284,10 @@ export const HOD_EMAIL_EVENTS = [
   { id: "owner_changed", label: "A task gets a new owner", kind: "change" },
   { id: "update_posted", label: "An update is posted on a task", kind: "change" },
   { id: "overdue", label: "Tasks are overdue", kind: "state" },
+  { id: "due_today", label: "Original due date is today", kind: "state" },
   { id: "due_soon", label: "Tasks are due in the next few days", kind: "state" },
+  { id: "due_today_updated", label: "Updated due date is today", kind: "state" },
+  { id: "due_soon_updated", label: "Updated due date is in the next few days", kind: "state" },
   { id: "no_update", label: "Tasks with no update for some days", kind: "state" },
   { id: "no_due_date", label: "Open tasks with no due date", kind: "state" },
 ] as const;
