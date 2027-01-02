@@ -10,8 +10,10 @@ import { AppButton } from "@/components/ui/AppButton";
 import { EmptyState, InlineAlert } from "@/components/ui/feedback/States";
 import { confirmAction } from "@/components/ui/feedback/confirm";
 import { archiveLiaisonActivityCategory, saveLiaisonActivityCategory } from "@/lib/actions/liaison-daily";
-import type { LiaisonActivityCategory } from "@/lib/liaison/constants";
+import { ACTIVITY_LINKABLE_MASTERS, type LiaisonActivityCategory } from "@/lib/liaison/constants";
 import { Field, fieldClass } from "./bits";
+
+const MASTER_LABEL = new Map<string, string>(ACTIVITY_LINKABLE_MASTERS.map((m) => [m.key, m.label]));
 
 /** Masters, Activity categories tab: the list behind "Category" in the Log activity form (29 Dec 2026). */
 export function ActivityCategoriesMaster({
@@ -28,7 +30,12 @@ export function ActivityCategoriesMaster({
   const router = useRouter();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<LiaisonActivityCategory | "new" | null>(null);
-  const [form, setForm] = useState({ name: "", sort_order: "1", is_active: true });
+  const [form, setForm] = useState<{ name: string; sort_order: string; is_active: boolean; linked_masters: string[] }>({
+    name: "",
+    sort_order: "1",
+    is_active: true,
+    linked_masters: [],
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const query = q.trim().toLowerCase();
@@ -39,10 +46,17 @@ export function ActivityCategoriesMaster({
     setError(null);
     setForm(
       row === "new"
-        ? { name: "", sort_order: String(Math.max(0, ...rows.map((r) => r.sort_order)) + 1), is_active: true }
-        : { name: row.name, sort_order: String(row.sort_order), is_active: row.is_active }
+        ? { name: "", sort_order: String(Math.max(0, ...rows.map((r) => r.sort_order)) + 1), is_active: true, linked_masters: [] }
+        : { name: row.name, sort_order: String(row.sort_order), is_active: row.is_active, linked_masters: [...(row.linked_masters || [])] }
     );
     setEditing(row);
+  };
+
+  const toggleMaster = (key: string) => {
+    setForm((p) => ({
+      ...p,
+      linked_masters: p.linked_masters.includes(key) ? p.linked_masters.filter((k) => k !== key) : [...p.linked_masters, key],
+    }));
   };
 
   const save = (e: React.FormEvent) => {
@@ -50,7 +64,7 @@ export function ActivityCategoriesMaster({
     if (!form.name.trim()) return setError("Add a category name.");
     start(async () => {
       const res = await saveLiaisonActivityCategory(
-        { name: form.name, sort_order: Number(form.sort_order || 1), is_active: form.is_active },
+        { name: form.name, sort_order: Number(form.sort_order || 1), is_active: form.is_active, linked_masters: locked ? [] : form.linked_masters },
         editing && editing !== "new" ? editing.id : undefined
       );
       if (!res.success) return setError(res.error);
@@ -122,6 +136,7 @@ export function ActivityCategoriesMaster({
                 <tr>
                   <th className="px-4 py-2.5">Order</th>
                   <th className="px-4 py-2.5">Category</th>
+                  <th className="px-4 py-2.5">Linked masters</th>
                   <th className="px-4 py-2.5">State</th>
                   {(canEdit || canArchive) && <th className="px-4 py-2.5 text-right">Actions</th>}
                 </tr>
@@ -133,6 +148,13 @@ export function ActivityCategoriesMaster({
                     <td className="px-4 py-2.5 font-medium text-foreground">
                       <span className="mr-2">{r.name}</span>
                       {r.is_protected && protectedNote}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {(r.linked_masters || []).map((k) => (
+                          <AppBadge key={k} variant="neutral">{MASTER_LABEL.get(k) || k}</AppBadge>
+                        ))}
+                      </div>
                     </td>
                     <td className="px-4 py-2.5">{state(r)}</td>
                     {(canEdit || canArchive) && <td className="whitespace-nowrap px-4 py-2.5 text-right">{actions(r)}</td>}
@@ -182,6 +204,22 @@ export function ActivityCategoriesMaster({
                   <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((p) => ({ ...p, is_active: e.target.checked }))} className="h-4 w-4 rounded border-border accent-primary" />
                   Show in the Log activity form
                 </label>
+                <div className="space-y-1.5 rounded-lg border border-border bg-sunken/40 p-3">
+                  <p className="text-[12px] font-semibold text-foreground">Dependent masters (shown inside that session)</p>
+                  <div className="flex flex-wrap gap-3">
+                    {ACTIVITY_LINKABLE_MASTERS.map((m) => (
+                      <label key={m.key} className="flex min-h-10 cursor-pointer items-center gap-2 text-[13px] text-foreground sm:min-h-0">
+                        <input
+                          type="checkbox"
+                          checked={form.linked_masters.includes(m.key)}
+                          onChange={() => toggleMaster(m.key)}
+                          className="h-4 w-4 rounded border-border accent-primary"
+                        />
+                        {m.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
                 {editing !== "new" && <p className="text-[12px] text-muted">A new name also changes activities already saved with this category.</p>}
               </>
             )}

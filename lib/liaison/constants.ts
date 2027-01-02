@@ -26,12 +26,20 @@ export const ACTIVITY_CATEGORIES = [
 /** The "On leave" tick boxes save this category, so it can't be renamed or archived. */
 export const LEAVE_CATEGORY = "Leave";
 
+/** Scalable registry of masters that an Activity category can reveal inside a session card. */
+export const ACTIVITY_LINKABLE_MASTERS = [
+  { key: "authority_contacts", label: "Authority persons" },
+  { key: "departments", label: "Internal departments" },
+] as const;
+export type ActivityLinkMasterKey = (typeof ACTIVITY_LINKABLE_MASTERS)[number]["key"];
+
 export interface LiaisonActivityCategory {
   id: string;
   name: string;
   sort_order: number;
   is_protected: boolean;
   is_active: boolean;
+  linked_masters?: string[];
 }
 
 /** Liaison tasks were removed (28 Dec 2026). Stages no longer make tasks and no new task can be added. */

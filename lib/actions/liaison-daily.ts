@@ -22,6 +22,7 @@ import {
   TASK_TYPES,
   computeDateSla,
   diffCalendarDays,
+  ACTIVITY_LINKABLE_MASTERS,
   type LiaisonActivityCategory,
   type LiaisonApprovalRequest,
   type LiaisonApprovalWorkflow,
@@ -502,7 +503,7 @@ export async function listLiaisonActivityCategories(): Promise<Result<{ ready: b
 }
 
 export async function saveLiaisonActivityCategory(
-  input: { name: string; sort_order?: number; is_active?: boolean },
+  input: { name: string; sort_order?: number; is_active?: boolean; linked_masters?: string[] },
   id?: string
 ): Promise<Result<{ id: string }>> {
   const ctx = await loadDailyCtx();
@@ -513,10 +514,15 @@ export async function saveLiaisonActivityCategory(
   if (!name) return fail("Add a category name.");
   if (name.length > 60) return fail("Keep the category name within 60 letters.");
   if (/[[\]|]/.test(name)) return fail("A category name can't contain [, ] or |.");
-  const row = {
+  const allowedMasterKeys = new Set<string>(ACTIVITY_LINKABLE_MASTERS.map((m) => m.key));
+  const linkedMasters = Array.isArray(input.linked_masters)
+    ? Array.from(new Set(input.linked_masters.map(String).filter((k) => allowedMasterKeys.has(k))))
+    : undefined;
+  const row: Record<string, unknown> = {
     name,
     sort_order: Math.max(1, Math.round(Number(input.sort_order) || 1)),
     is_active: input.is_active !== false,
+    ...(linkedMasters !== undefined ? { linked_masters: linkedMasters } : {}),
     updated_at: new Date().toISOString(),
   };
   const taken = (code?: string, message?: string) => (code === "23505" ? "This category already exists." : message || "The category was not saved.");
@@ -3488,6 +3494,8 @@ export interface MultiActivityOptions {
   can_reopen_stage?: boolean;
   /** Active names from the Activity categories master, in its order. */
   categories?: string[];
+  /** Dynamic linked master keys per active category name (from Masters -> Activity categories). */
+  category_links?: Record<string, string[]>;
   /** false until the database script for these two fields has been run: the form hides them. */
   extras_ready?: boolean;
   /** The same for the typed authority people of each part of the day. */
@@ -3606,6 +3614,7 @@ export async function getMultiActivityOptions(): Promise<Result<MultiActivityOpt
 
   return ok({
     categories: cats.rows.filter((c) => c.is_active).map((c) => c.name),
+    category_links: Object.fromEntries(cats.rows.filter((c) => c.is_active).map((c) => [c.name, c.linked_masters || []])),
     extras_ready: cats.ready,
     people_ready: cats.ready && !peopleRes.error,
     contacts: ((contactRes.data || []) as any[]).map((c) => ({

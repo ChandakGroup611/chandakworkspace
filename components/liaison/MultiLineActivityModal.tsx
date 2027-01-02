@@ -942,17 +942,32 @@ export function MultiLineActivityModal({
                 const hasConflict = hasHalf && has3;
                 const freezeFull = !isView && !hasConflict && hasHalf;
                 const freezeHalf = !isView && !hasConflict && has3;
-                const isAuthorityCat = (cat: string) => /authority/i.test(cat.trim());
-                const isDeptCat = (cat: string) => /internal\s+meeting|\bmeeting\b/i.test(cat.trim());
-                const showDeptsField =
+                const linksFor = (cat: string): string[] => {
+                  const clean = cat.trim();
+                  if (!clean) return [];
+                  if (opts.category_links && clean in opts.category_links) return opts.category_links[clean] || [];
+                  const out: string[] = [];
+                  if (/authority/i.test(clean)) out.push("authority_contacts");
+                  if (/internal\s+meeting|\bmeeting\b/i.test(clean)) out.push("departments");
+                  return out;
+                };
+                const hasMaster = (cat: string, key: string) => linksFor(cat).includes(key);
+                const showPeople1 = !freezeHalf && !isLeave1 && showPeople && (hasMaster(l.first_half_category, "authority_contacts") || Boolean(l.people.h1.trim()));
+                const showPeople2 = !freezeHalf && !isLeave2 && showPeople && (hasMaster(l.second_half_category, "authority_contacts") || Boolean(l.people.h2.trim()));
+                const showPeople3 = !freezeFull && !isLeave3 && showPeople && (hasMaster(l.full_day_category, "authority_contacts") || Boolean(l.people.fd.trim()));
+                const showDept1 = !freezeHalf && !isLeave1 && showExtras && hasMaster(l.first_half_category, "departments");
+                const showDept2 = !freezeHalf && !isLeave2 && showExtras && hasMaster(l.second_half_category, "departments");
+                const showDept3 = !freezeFull && !isLeave3 && showExtras && hasMaster(l.full_day_category, "departments");
+                const savedDeptsFallback =
                   showExtras &&
-                  (l.internal_department_ids.length > 0 ||
-                    isDeptCat(l.first_half_category) ||
-                    isDeptCat(l.second_half_category) ||
-                    isDeptCat(l.full_day_category));
-                const showPeople1 = showPeople && (isAuthorityCat(l.first_half_category) || Boolean(l.people.h1.trim()));
-                const showPeople2 = showPeople && (isAuthorityCat(l.second_half_category) || Boolean(l.people.h2.trim()));
-                const showPeople3 = showPeople && (isAuthorityCat(l.full_day_category) || Boolean(l.people.fd.trim()));
+                  l.internal_department_ids.length > 0 &&
+                  !showDept1 &&
+                  !showDept2 &&
+                  !showDept3;
+                const deptOptions = [
+                  ...(opts.departments || []),
+                  ...(savedExtras?.departments || []).filter((d) => !opts.departments?.some((o) => o.id === d.id)),
+                ];
 
                 return (
                   <div
@@ -1088,21 +1103,18 @@ export function MultiLineActivityModal({
                       )}
                     </div>
 
-                    {showDeptsField && (
+                    {savedDeptsFallback && (
                       <div>
-                          <label htmlFor={`al-dp-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
-                            Internal departments
-                          </label>
-                          <DepartmentsField
-                            id={`al-dp-${l.uid}`}
-                            options={[
-                              ...(opts.departments || []),
-                              ...(savedExtras?.departments || []).filter((d) => !opts.departments?.some((o) => o.id === d.id)),
-                            ]}
-                            value={l.internal_department_ids}
-                            disabled={isView}
-                            onChange={(next) => updateLine(l.uid, { internal_department_ids: next })}
-                          />
+                        <label htmlFor={`al-dp-${l.uid}`} className="mb-1 block text-[11.5px] font-semibold text-foreground">
+                          Internal departments
+                        </label>
+                        <DepartmentsField
+                          id={`al-dp-${l.uid}`}
+                          options={deptOptions}
+                          value={l.internal_department_ids}
+                          disabled={isView}
+                          onChange={(next) => updateLine(l.uid, { internal_department_ids: next })}
+                        />
                       </div>
                     )}
 
@@ -1238,6 +1250,20 @@ export function MultiLineActivityModal({
                             onChange={(h1) => updateLine(l.uid, { people: { ...l.people, h1 } })}
                           />
                         )}
+                        {showDept1 && (
+                          <div>
+                            <label htmlFor={`al-dp1-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
+                              Internal departments
+                            </label>
+                            <DepartmentsField
+                              id={`al-dp1-${l.uid}`}
+                              options={deptOptions}
+                              value={l.internal_department_ids}
+                              disabled={isView}
+                              onChange={(next) => updateLine(l.uid, { internal_department_ids: next })}
+                            />
+                          </div>
+                        )}
                       </div>
 
                       <div
@@ -1330,6 +1356,20 @@ export function MultiLineActivityModal({
                             onChange={(h2) => updateLine(l.uid, { people: { ...l.people, h2 } })}
                           />
                         )}
+                        {showDept2 && (
+                          <div>
+                            <label htmlFor={`al-dp2-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
+                              Internal departments
+                            </label>
+                            <DepartmentsField
+                              id={`al-dp2-${l.uid}`}
+                              options={deptOptions}
+                              value={l.internal_department_ids}
+                              disabled={isView}
+                              onChange={(next) => updateLine(l.uid, { internal_department_ids: next })}
+                            />
+                          </div>
+                        )}
                       </div>
 
                       <div
@@ -1421,6 +1461,20 @@ export function MultiLineActivityModal({
                             disabled={freezeFull || isLeave3}
                             onChange={(fd) => updateLine(l.uid, { people: { ...l.people, fd } })}
                           />
+                        )}
+                        {showDept3 && (
+                          <div>
+                            <label htmlFor={`al-dp3-${l.uid}`} className="mb-1 block text-[11px] font-semibold text-foreground">
+                              Internal departments
+                            </label>
+                            <DepartmentsField
+                              id={`al-dp3-${l.uid}`}
+                              options={deptOptions}
+                              value={l.internal_department_ids}
+                              disabled={isView}
+                              onChange={(next) => updateLine(l.uid, { internal_department_ids: next })}
+                            />
+                          </div>
                         )}
                       </div>
                     </div>

@@ -103,17 +103,51 @@ export async function isValidLiaisonMasterStatus(name: string): Promise<boolean>
  * Activity categories master, in its own order, inactive ones included. `ready` is false while the
  * database script for this master has not been run: the seven built-in names are used until then.
  */
+const defaultLinkedMasters = (name: string): string[] => {
+  const n = name.trim().toLowerCase();
+  if (n === "authority visit") return ["authority_contacts"];
+  if (n === "internal meeting") return ["departments"];
+  return [];
+};
+
 export async function getLiaisonActivityCategories(): Promise<{ ready: boolean; rows: LiaisonActivityCategory[] }> {
   const { data, error } = await supabaseAdmin
     .from("liaison_activity_categories")
-    .select("id, name, sort_order, is_protected, is_active")
+    .select("id, name, sort_order, is_protected, is_active, linked_masters")
     .eq("is_deleted", false)
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
   if (error) {
+    // Fallback gracefully if linked_masters column migration hasn't been applied yet
+    const base = await supabaseAdmin
+      .from("liaison_activity_categories")
+      .select("id, name, sort_order, is_protected, is_active")
+      .eq("is_deleted", false)
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true });
+    if (base.error) {
+      return {
+        ready: false,
+        rows: ACTIVITY_CATEGORIES.map((name, i) => ({
+          id: `fallback-${i}`,
+          name,
+          sort_order: i + 1,
+          is_protected: name === LEAVE_CATEGORY,
+          is_active: true,
+          linked_masters: defaultLinkedMasters(name),
+        })),
+      };
+    }
     return {
-      ready: false,
-      rows: ACTIVITY_CATEGORIES.map((name, i) => ({ id: `fallback-${i}`, name, sort_order: i + 1, is_protected: name === LEAVE_CATEGORY, is_active: true })),
+      ready: true,
+      rows: (base.data || []).map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        sort_order: Number(r.sort_order) || 0,
+        is_protected: Boolean(r.is_protected),
+        is_active: Boolean(r.is_active),
+        linked_masters: defaultLinkedMasters(String(r.name)),
+      })),
     };
   }
   return {
@@ -124,6 +158,7 @@ export async function getLiaisonActivityCategories(): Promise<{ ready: boolean; 
       sort_order: Number(r.sort_order) || 0,
       is_protected: Boolean(r.is_protected),
       is_active: Boolean(r.is_active),
+      linked_masters: Array.isArray(r.linked_masters) ? (r.linked_masters as string[]).map(String) : [],
     })),
   };
 }
