@@ -484,7 +484,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
           dueDate,
           originalEndDate: l.original_end_date ? String(l.original_end_date) : null,
           extendedDays: Number(l.extended_days || 0),
-          completedDate: l.completed_at ? String(l.completed_at).slice(0, 10) : null,
+          completedDate: l.completed_at ? toISTDateString(String(l.completed_at)) : null,
           isDone,
           today,
         });
@@ -515,7 +515,7 @@ export async function buildReportData(s: ReportSchedule): Promise<ReportData> {
         const startDate = String(t.start_date || t.due_date || today);
         const dueDate = String(t.due_date || today);
         const isDone = String(t.status) === "Done";
-        const compDate = t.completed_at ? String(t.completed_at).slice(0, 10) : null;
+        const compDate = t.completed_at ? toISTDateString(String(t.completed_at)) : null;
         if (isDone && compDate !== today) continue;
         if (startDate > today) continue;
         const sla = computeDateSla({

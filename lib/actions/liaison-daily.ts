@@ -634,11 +634,11 @@ export async function listLiaisonWorkflows(): Promise<Result<LiaisonApprovalWork
   );
 }
 
-/** A workflow made for one project belongs to the people of that project; one for all projects is shared. */
+/** A workflow made for one project belongs to the people of that project; global workflows (null project_id) require all-projects scope. */
 async function workflowInScope(ctx: DailyCtx, id: string): Promise<boolean> {
   if (ctx.projectIds === null) return true;
   const { data } = await supabaseAdmin.from("liaison_approval_workflows").select("project_id").eq("id", id).maybeSingle();
-  return !!data && (!data.project_id || inScope(ctx, String(data.project_id)));
+  return !!data && !!data.project_id && inScope(ctx, String(data.project_id));
 }
 
 export async function saveLiaisonWorkflow(
@@ -662,8 +662,19 @@ export async function saveLiaisonWorkflow(
   if (!input.steps?.length) return fail("Add at least one approval step.");
 
   const projectId = input.project_id && UUID_RE.test(input.project_id) ? input.project_id : null;
+  if (!projectId && ctx.projectIds !== null) return fail("Only all-projects managers can edit global workflows.");
   if (projectId && !inScope(ctx, projectId)) return fail("Invalid project scope.");
   if (id && !(await workflowInScope(ctx, id))) return fail("This workflow was not found.");
+
+  const validApproverTypes = new Set<string>(["LIAISON_MANAGER", "PROJECT_HEAD", "LIAISON_MANAGEMENT", "SPECIFIC_USER"]);
+  for (const s of input.steps) {
+    if (!validApproverTypes.has(String(s.approver_type || ""))) {
+      return fail("Invalid approver type in workflow step.");
+    }
+    if (s.approver_type === "SPECIFIC_USER" && (!s.specific_user_id || !UUID_RE.test(String(s.specific_user_id)))) {
+      return fail("Select a valid user for every Specific user approval step.");
+    }
+  }
 
   // Enforce strict LIAISON user scope on specific_user_id approvers
   const specificIds = input.steps
@@ -1672,7 +1683,8 @@ export async function requestLiaisonDateExtension(input: {
         updated_at: nowIso,
       })
       .eq("task_id", task.id)
-      .eq("is_deleted", false);
+      .eq("is_deleted", false)
+      .gte("log_date", todayIST());
     await supabaseAdmin.from("liaison_task_audit_logs").insert({
       task_id: task.id,
       task_no: task.task_no,
@@ -2042,10 +2054,15 @@ export async function decideWorkflowApprovalRequest(
   }
 
   if (decision === "Rejected") {
-    await supabaseAdmin
+    const { data: claimed } = await supabaseAdmin
       .from("liaison_approval_requests")
       .update({ status: "Rejected", decision_note: cleanNote, decided_by: ctx.userId, decided_at: nowIso, updated_at: nowIso })
-      .eq("id", requestId);
+      .eq("id", requestId)
+      .eq("status", "Pending")
+      .eq("current_step_seq", curSeq)
+      .select("id")
+      .maybeSingle();
+    if (!claimed) return fail("This request was already decided by someone else.");
 
     if (reqType === "DAILY_SIGNOFF") {
       const logIds = Array.isArray((reqRow.payload_json as Record<string, unknown>)?.daily_log_ids)
@@ -2230,8 +2247,8 @@ export async function decideWorkflowApprovalRequest(
     return ok({ status: `Pending L${nextStep.step_seq}` });
   }
 
-  // Final step approved! Execute side effects atomically
-  await supabaseAdmin
+  // Final step approved! Claim atomically before executing side effects so double-clicks never duplicate writes.
+  const { data: claimedFinal } = await supabaseAdmin
     .from("liaison_approval_requests")
     .update({
       status: "Approved",
@@ -2241,7 +2258,12 @@ export async function decideWorkflowApprovalRequest(
       payload_json: effectivePayload,
       updated_at: nowIso,
     })
-    .eq("id", requestId);
+    .eq("id", requestId)
+    .eq("status", "Pending")
+    .eq("current_step_seq", curSeq)
+    .select("id")
+    .maybeSingle();
+  if (!claimedFinal) return fail("This request was already decided by someone else.");
 
   const payload = effectivePayload;
   if (reqType === "DUE_DATE_EXTENSION" && payload.kind === "STAGE_BOUNDARY_EXTENSION") {
@@ -2468,7 +2490,8 @@ export async function decideWorkflowApprovalRequest(
         updated_at: nowIso,
       })
       .eq("task_id", reqRow.task_id)
-      .eq("is_deleted", false);
+      .eq("is_deleted", false)
+      .gte("log_date", todayIST());
 
     await supabaseAdmin.from("liaison_task_audit_logs").insert({
       task_id: reqRow.task_id,

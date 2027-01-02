@@ -22,6 +22,7 @@ import {
   type WorkflowTriggerType,
 } from "@/lib/liaison/constants";
 import { Card, Field, fieldClass, fmtDate, fmtDateTime } from "./bits";
+import { todayIST } from "@/lib/utils/date-utils";
 
 function YesNo({ value, onChange, disabled, label }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -773,7 +774,7 @@ function HolidayCalendar({ settings, canEdit, projects }: { settings: LiaisonSet
   const [region, setRegion] = useState(ALL_REGIONS);
   const [newRegion, setNewRegion] = useState("");
   const [show, setShow] = useState<"upcoming" | "all">("upcoming");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
 
   const save = (next: { holidays?: HolidayEntry[]; regions?: string[]; project_region?: Record<string, string> }, msg: string, after?: () => void) =>
     start(async () => {
