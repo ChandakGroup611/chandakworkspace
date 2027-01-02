@@ -817,6 +817,7 @@ export async function resolveWorkflowAndSteps(
 export interface DailyTrackerData {
   today: string;
   selectedDate: string;
+  showAllDates?: boolean;
   logs: LiaisonDailyWorkRow[];
   statuses: LiaisonTaskStatusMaster[];
   priorities: LiaisonTaskPriorityMaster[];
@@ -843,7 +844,8 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   if (!hasPerm(ctx, "LIAISON_DAILY_TRACKER_VIEW")) return fail("Your role cannot view Daily Tracker.");
 
   const today = todayIST();
-  const selectedDate = dateParam && DATE_RE.test(dateParam) ? dateParam : today;
+  const showAllDates = String(dateParam || "").trim().toLowerCase() === "all";
+  const selectedDate = !showAllDates && dateParam && DATE_RE.test(dateParam) ? dateParam : today;
 
   let projQ = supabaseAdmin.from("liaison_projects").select("id, code, name").eq("is_deleted", false).order("name");
   if (ctx.projectIds) projQ = projQ.in("id", ctx.projectIds.length ? ctx.projectIds : ["00000000-0000-0000-0000-000000000000"]);
@@ -861,17 +863,21 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   const priorities = prioritiesRes.success ? prioritiesRes.data : [];
 
   const none = ["00000000-0000-0000-0000-000000000000"];
+  let logsQ = supabaseAdmin
+    .from("liaison_daily_work_logs")
+    .select(
+      "*, user:user_master!liaison_daily_work_logs_user_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), task:liaison_tasks(task_no, status, status_id, priority, priority_id, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at), kase:liaison_cases(case_no, title), stage:liaison_case_stages(seq, name)"
+    )
+    .eq("is_deleted", false)
+    .in("project_id", projectIds.length ? projectIds : none);
+  if (showAllDates) {
+    logsQ = logsQ.order("log_date", { ascending: false }).order("created_at", { ascending: false }).limit(500);
+  } else {
+    logsQ = logsQ.eq("log_date", selectedDate).order("created_at", { ascending: false });
+  }
   const [{ data: subRows }, { data: rawLogs }, { data: pendingExts }] = await Promise.all([
     supabaseAdmin.from("liaison_sub_projects").select("id, project_id, name").eq("is_deleted", false).in("project_id", projectIds.length ? projectIds : none).order("name"),
-    supabaseAdmin
-      .from("liaison_daily_work_logs")
-      .select(
-        "*, user:user_master!liaison_daily_work_logs_user_id_fkey(full_name), project:liaison_projects(name), sub_project:liaison_sub_projects(name), task:liaison_tasks(task_no, status, status_id, priority, priority_id, start_date, due_date, original_start_date, original_end_date, extended_start_date, extended_end_date, extended_days, extension_count, completed_at), kase:liaison_cases(case_no, title), stage:liaison_case_stages(seq, name)"
-      )
-      .eq("is_deleted", false)
-      .eq("log_date", selectedDate)
-      .in("project_id", projectIds.length ? projectIds : none)
-      .order("created_at", { ascending: false }),
+    logsQ,
     supabaseAdmin
       .from("liaison_approval_requests")
       .select("task_id")
@@ -1009,6 +1015,7 @@ export async function getDailyTrackerData(dateParam?: string): Promise<Result<Da
   return ok({
     today,
     selectedDate,
+    showAllDates,
     me: ctx.userId,
     canUpdateOthers: hasPerm(ctx, "LIAISON_CASE_EDIT") || hasPerm(ctx, "LIAISON_MANAGE"),
     canEditTask: hasPerm(ctx, "LIAISON_TASK_EDIT"),

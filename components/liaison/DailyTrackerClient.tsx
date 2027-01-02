@@ -76,7 +76,8 @@ export function DailyTrackerClient({
   const [slaFilter, setSlaFilter] = useState<string[]>(() => splitIds(initial.sla).filter((x) => ["On time", "Extended", "Breached"].includes(x)));
   const [kind, setKind] = useState<string[]>(splitIds(initial.kind).filter((k) => WORK_ORIGIN_OPTIONS.some((o) => o.id === k)));
   const [link, setLink] = useState<string[]>(() => splitIds(initial.link).filter((x) => ["milestone", "project"].includes(x)));
-  const isToday = data.selectedDate === data.today;
+  const showAll = Boolean(data.showAllDates);
+  const isToday = !showAll && data.selectedDate === data.today;
 
   // Keep the filters in the address (replace, so typing in search does not fill the Back history).
   const firstRun = useRef(true);
@@ -87,7 +88,8 @@ export function DailyTrackerClient({
     }
     const t = setTimeout(() => {
       const sp = new URLSearchParams();
-      if (data.selectedDate !== data.today) sp.set("date", data.selectedDate);
+      if (showAll) sp.set("date", "all");
+      else if (data.selectedDate !== data.today) sp.set("date", data.selectedDate);
       if (q.trim()) sp.set("q", q.trim());
       if (projectId.length) sp.set("projectId", joinIds(projectId));
       if (ownerId.length) sp.set("ownerId", joinIds(ownerId));
@@ -101,7 +103,7 @@ export function DailyTrackerClient({
       window.history.replaceState(null, "", qs ? `/liaison/daily-tracker?${qs}` : "/liaison/daily-tracker");
     }, 300);
     return () => clearTimeout(t);
-  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, kind, link, data.selectedDate, data.today]);
+  }, [q, projectId, ownerId, statusId, priorityId, slaFilter, kind, link, data.selectedDate, data.today, showAll]);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [logModalOpen, setLogModalOpen] = useState(false);
@@ -409,7 +411,7 @@ export function DailyTrackerClient({
 
   return (
     <div className="space-y-4">
-      {!isToday && (
+      {!isToday && !showAll && (
         <div className="flex items-start gap-2 rounded-xl border border-info-border bg-info-soft px-3.5 py-2.5 text-[13px] text-info-text">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <p>
@@ -421,9 +423,9 @@ export function DailyTrackerClient({
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SlaTile
-          label={isToday ? "Today's work" : `Work on ${fmtDate(data.selectedDate)}`}
+          label={showAll ? "All activities" : isToday ? "Today's work" : `Work on ${fmtDate(data.selectedDate)}`}
           value={metrics.total}
-          hint="Activities logged for this day"
+          hint={showAll ? "Logged across all dates" : "Activities logged for this day"}
           tone="text-heading"
           active={slaFilter.length === 0}
           onClick={() => setSlaFilter([])}
@@ -452,11 +454,18 @@ export function DailyTrackerClient({
               <AppButton size="sm" variant="ghost" onClick={() => changeDate(addDaysIso(data.selectedDate, 1))}>
                 Next
               </AppButton>
-              {data.selectedDate !== data.today && (
+              {!showAll && data.selectedDate !== data.today && (
                 <AppButton size="sm" variant="secondary" onClick={() => changeDate(data.today)}>
                   Today
                 </AppButton>
               )}
+              <AppButton
+                size="sm"
+                variant={showAll ? "primary" : "secondary"}
+                onClick={() => changeDate(showAll ? data.today : "all")}
+              >
+                All dates
+              </AppButton>
             </div>
 
             <label className="relative block w-full sm:w-64">
@@ -616,15 +625,30 @@ export function DailyTrackerClient({
         {filtered.length === 0 ? (
           <EmptyState
             compact
-            title={activeFilters ? "No activities match these filters" : `No activities logged for ${fmtDate(data.selectedDate)}`}
+            title={
+              activeFilters
+                ? "No activities match these filters"
+                : showAll
+                ? "No activities logged yet"
+                : `No activities logged for ${fmtDate(data.selectedDate)}`
+            }
             action={
               activeFilters ? (
                 <AppButton size="sm" variant="secondary" onClick={resetFilters} leftIcon={<RotateCcw className="h-3.5 w-3.5" />}>Reset filters</AppButton>
-              ) : data.canCreate ? (
-                <AppButton size="sm" onClick={openUnifiedCreate} leftIcon={<Plus className="h-4 w-4" />}>
-                  Log activity
-                </AppButton>
-              ) : undefined
+              ) : (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {!showAll && (
+                    <AppButton size="sm" variant="secondary" onClick={() => changeDate("all")}>
+                      Show all dates
+                    </AppButton>
+                  )}
+                  {data.canCreate && (
+                    <AppButton size="sm" onClick={openUnifiedCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                      Log activity
+                    </AppButton>
+                  )}
+                </div>
+              )
             }
           />
         ) : (
