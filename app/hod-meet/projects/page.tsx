@@ -5,7 +5,7 @@ import ListFilters from "@/components/hod-meet/shared/ListFilters";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/feedback/States";
 import { RowLink } from "@/components/hod-meet/shared/RowLink";
-import { HodStatus, Progress, fmtDate } from "@/components/hod-meet/bits";
+import { Avatar, HodStatus, Progress, fmtDate } from "@/components/hod-meet/bits";
 import { GroupButton } from "@/components/hod-meet/ProjectActions";
 import { ViewSwitch } from "@/components/hod-meet/ViewSwitch";
 import { getHodContext, listHodProjects, getHodSetup } from "@/lib/actions/hod-meet";
@@ -150,7 +150,7 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
   const stages = setup.success ? setup.data.stages : [];
   if (!res.success) return <ErrorState message={res.error} />;
   const { groups, rows } = res.data;
-  const view = sp.view === "list" || sp.view === "timeline" ? sp.view : "group";
+  const view = sp.view === "list" || sp.view === "timeline" || sp.view === "groups" ? sp.view : "group";
   const sections = [
     ...groups.map((g) => ({ id: g.id as string | null, name: g.name, rows: rows.filter((r) => r.group_id === g.id) })),
     { id: null, name: "Not in a group", rows: rows.filter((r) => !r.group_id || !groups.some((g) => g.id === r.group_id)) },
@@ -185,9 +185,31 @@ export default async function HodProjectsPage({ searchParams }: { searchParams: 
           { name: "status", label: "Status", type: "select", value: sp.status || "all", defaultValue: "all", options: [{ id: "all", label: "Any status" }, ...PROJECT_STATUSES.map((s) => ({ id: s, label: s })), { id: "archived", label: "Archived" }] },
         ]}
       />
-      <ViewSwitch base="/hod-meet/projects" params={{ group: sp.group, status: sp.status, q: sp.q, stage: sp.stage }} name="view" value={view} options={[{ id: "group", label: "By group" }, { id: "list", label: "List" }, { id: "timeline", label: "Timeline" }]} label="Project view" />
+      <ViewSwitch base="/hod-meet/projects" params={{ group: sp.group, status: sp.status, q: sp.q, stage: sp.stage }} name="view" value={view} options={[{ id: "group", label: "By group" }, { id: "list", label: "List" }, { id: "groups", label: "Groups" }, { id: "timeline", label: "Timeline" }]} label="Project view" />
       {view === "timeline" ? (
         <ProjectTimeline rows={rows} />
+      ) : view === "groups" ? (
+        sections.length === 0 ? (
+          <EmptyState title="No project groups" description="Create a group to organise projects." />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {sections.map((s) => (
+              <Link
+                key={s.id || "none"}
+                href={s.id ? `/hod-meet/projects?group=${s.id}` : "/hod-meet/projects?group=none"}
+                className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 transition-colors hover:border-primary"
+              >
+                <Avatar name={s.name} size={40} />
+                <div className="min-w-0">
+                  <div className="truncate text-[14px] font-semibold text-heading">{s.name}</div>
+                  <div className="text-[12.5px] text-subtle tabular-nums">
+                    {s.rows.length === 0 ? "No projects" : `${s.rows.length} project${s.rows.length === 1 ? "" : "s"}`}
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )
       ) : view === "list" ? (
         rows.length ? <section className="overflow-hidden rounded-lg border border-border bg-surface"><Rows rows={rows} /></section> : <EmptyState title="No projects match" description="Change the filters to see more projects." />
       ) : sections.length === 0 ? (

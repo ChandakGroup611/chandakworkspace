@@ -49,6 +49,7 @@ type ColId = (typeof COLUMNS)[number]["id"];
 const PAGE = 100;
 const DEFAULT_COLS: ColId[] = ["code", "project", "status", "priority", "owner", "start", "first_due", "due", "reason", "duration", "late"];
 const COLS_KEY = "hod-task-cols-v3";
+const DENSITY_KEY = "hod-task-density-v1";
 const PRI_RANK: Record<string, number> = { High: 0, Medium: 1, Low: 2, None: 3 };
 const pctOf = (t: HodTaskRow) => (t.completion_pct ?? rollUp(t) ?? (isDone(t.status) ? 100 : null));
 
@@ -57,16 +58,27 @@ export type TaskGroupBy = "none" | "tasklist" | "project";
 export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd = false, groupBy = "none", people = [] }: { rows: HodTaskRow[]; showProject?: boolean; inlineEdit?: boolean; canAdd?: boolean; groupBy?: TaskGroupBy; people?: { id: string; name: string }[] }) {
   const today = todayIST();
   const [cols, setCols] = useState<ColId[]>(DEFAULT_COLS);
+  const [density, setDensity] = useState<"compact" | "comfortable">("comfortable");
   const [picker, setPicker] = useState(false);
   const [sort, setSort] = useState<{ by: string; dir: 1 | -1 } | null>(null);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(COLS_KEY) || "null");
       if (Array.isArray(saved)) setCols(saved.filter((c) => COLUMNS.some((x) => x.id === c)));
+      const savedDensity = localStorage.getItem(DENSITY_KEY);
+      if (savedDensity === "compact" || savedDensity === "comfortable") setDensity(savedDensity);
     } catch {
       // keep defaults
     }
   }, []);
+  const setRowDensity = (d: "compact" | "comfortable") => {
+    setDensity(d);
+    try {
+      localStorage.setItem(DENSITY_KEY, d);
+    } catch {
+      // private mode
+    }
+  };
   const toggleCol = (id: ColId) => {
     const next = cols.includes(id) ? cols.filter((c) => c !== id) : COLUMNS.map((c) => c.id).filter((c) => c === id || cols.includes(c));
     setCols(next);
@@ -156,7 +168,26 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
             <Columns3 className="h-3.5 w-3.5" /> Columns
           </button>
           {picker && (
-            <div className="absolute right-0 top-9 z-[var(--z-popover)] w-56 rounded-lg border border-border bg-surface p-2 shadow-lg">
+            <div className="absolute right-0 top-9 z-[var(--z-popover)] w-56 rounded-lg border border-border bg-surface p-2">
+              <div className="mb-2 border-b border-border pb-2">
+                <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Row height</div>
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setRowDensity("compact")}
+                    className={`h-7 rounded border text-[12px] font-medium ${density === "compact" ? "border-primary bg-primary/10 text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}
+                  >
+                    Compact
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRowDensity("comfortable")}
+                    className={`h-7 rounded border text-[12px] font-medium ${density === "comfortable" ? "border-primary bg-primary/10 text-primary" : "border-border text-subtle hover:bg-surface-hover"}`}
+                  >
+                    Comfortable
+                  </button>
+                </div>
+              </div>
               {COLUMNS.filter((c) => c.id !== "project" || showProject).map((c) => (
                 <label key={c.id} className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1 text-[13px] hover:bg-surface-hover">
                   <input type="checkbox" checked={cols.includes(c.id)} onChange={() => toggleCol(c.id)} className="accent-primary" /> {c.label}
@@ -166,7 +197,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           )}
         </div>
       <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-        <table className="w-full min-w-[1040px] border-collapse text-[13px]">
+        <table className={`w-full min-w-[1040px] border-collapse ${density === "compact" ? "text-[12.5px] [&_td]:!py-1 [&_th]:!py-1.5" : "text-[13px]"}`}>
           <thead className="border-b border-border bg-surface-hover/60 text-left text-[12px] font-semibold text-subtle">
             <tr>
               {show("code") && <Th id="code" label="ID" className="pl-4" />}
@@ -291,7 +322,7 @@ export function TaskTable({ rows, showProject = true, inlineEdit = false, canAdd
           ...(groupBy !== "none" ? [<li key={`h-${g.key}`} className="px-1 pt-2 text-[12.5px] font-semibold text-subtle">{g.label} <span className="font-normal text-muted">({g.rows.length})</span></li>] : []),
           ...g.rows.map((t) => (
           <li key={t.id}>
-            <Link href={`/hod-meet/tasks/${t.id}`} className="block rounded-xl border border-border bg-surface p-3 shadow-sm">
+            <Link href={`/hod-meet/tasks/${t.id}`} className="block rounded-lg border border-border bg-surface p-3">
               {showProject && <span className="block text-[12px] text-muted">{t.project_name}</span>}
               <span className="mt-0.5 block text-[14px] font-medium text-foreground">{t.title}</span>
               <RollUp t={t} />
