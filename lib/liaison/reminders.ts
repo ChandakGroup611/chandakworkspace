@@ -75,7 +75,27 @@ export async function runLiaisonDailyReminders(now = new Date()): Promise<{ skip
     .limit(1)
     .maybeSingle();
   if (done) return { skipped: "Already ran today" };
-  await supabaseAdmin.from("meet_activity_log").insert({ entity_type: "system", entity_id: LOCK_ID, action: "liaison_reminders", channel: "system" });
+  const { data: claimed } = await supabaseAdmin
+    .from("meet_activity_log")
+    .insert({ entity_type: "system", entity_id: LOCK_ID, action: "liaison_reminders", channel: "system" })
+    .select("id")
+    .maybeSingle();
+  if (claimed?.id) {
+    const { data: winner } = await supabaseAdmin
+      .from("meet_activity_log")
+      .select("id")
+      .eq("entity_type", "system")
+      .eq("entity_id", LOCK_ID)
+      .eq("action", "liaison_reminders")
+      .gte("created_at", dayStart)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (winner?.id && String(winner.id) !== String(claimed.id)) {
+      return { skipped: "Already ran today" };
+    }
+  }
 
   const tomorrow = addDaysYYYYMMDD(today, 1) || today;
   const monthAhead = addDaysYYYYMMDD(today, 30) || today;

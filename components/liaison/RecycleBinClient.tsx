@@ -143,13 +143,16 @@ export function RecycleBinClient({ rows, canPurge }: { rows: BinRow[]; canPurge:
                   `All (${rows.length})`
                 ) : (
                   <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10.5px] font-bold tabular-nums ${
-                        kind === k ? "bg-primary-foreground/20 text-primary-foreground" : "bg-sunken text-muted"
-                      }`}
-                    >
-                      {seqIdx + 1}
-                    </span>
+                    {kinds.length > 1 && (
+                      <span
+                        title={`Delete order step ${seqIdx + 1}`}
+                        className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10.5px] font-bold tabular-nums ${
+                          kind === k ? "bg-primary-foreground/20 text-primary-foreground" : "bg-sunken text-muted"
+                        }`}
+                      >
+                        {seqIdx + 1}
+                      </span>
+                    )}
                     {BIN_LABEL[k]} ({counts.get(k)})
                   </span>
                 )}

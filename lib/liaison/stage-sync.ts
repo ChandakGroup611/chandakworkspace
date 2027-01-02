@@ -129,7 +129,18 @@ export async function rescheduleLiaisonDependents(actor: StageSyncActor, caseId:
   const finish = (r: (typeof rows)[number]): string | null =>
     r.status === "Skipped" ? null : r.status === "Done" ? r.actual_end || r.planned_end : r.planned_end;
 
+  const allTaskIds = Array.from(new Set(rows.map((r) => r.task_id).filter(Boolean).map(String)));
+  const linkedTaskById = new Map<string, { id: string; task_no: number | null; status: string; start_date: string | null; due_date: string | null; extension_count: number | null; is_deleted: boolean | null }>();
+  if (allTaskIds.length) {
+    const { data: taskRows } = await supabaseAdmin
+      .from("liaison_tasks")
+      .select("id, task_no, status, start_date, due_date, extension_count, is_deleted")
+      .in("id", allTaskIds);
+    (taskRows || []).forEach((t) => linkedTaskById.set(String(t.id), t as { id: string; task_no: number | null; status: string; start_date: string | null; due_date: string | null; extension_count: number | null; is_deleted: boolean | null }));
+  }
+
   const audit: StageAuditEntry[] = [];
+  const taskAudits: Record<string, unknown>[] = [];
   let moved = 0;
   const nowIso = new Date().toISOString();
 
@@ -189,11 +200,7 @@ export async function rescheduleLiaisonDependents(actor: StageSyncActor, caseId:
 
       // Cascade shifted stage dates onto the linked open task unless its dates were manually extended.
       if (r.task_id && newEnd) {
-        const { data: linkedTask } = await supabaseAdmin
-          .from("liaison_tasks")
-          .select("id, task_no, status, start_date, due_date, extension_count, is_deleted")
-          .eq("id", r.task_id)
-          .maybeSingle();
+        const linkedTask = linkedTaskById.get(String(r.task_id));
 
         if (linkedTask && !linkedTask.is_deleted && linkedTask.status !== "Done" && Number(linkedTask.extension_count || 0) === 0) {
           const nextStart = earliest <= newEnd ? earliest : null;
@@ -208,7 +215,7 @@ export async function rescheduleLiaisonDependents(actor: StageSyncActor, caseId:
               due_date: newEnd,
             });
 
-            await supabaseAdmin.from("liaison_task_audit_logs").insert({
+            taskAudits.push({
               task_id: linkedTask.id,
               task_no: linkedTask.task_no,
               action: "Due date changed",
@@ -222,6 +229,8 @@ export async function rescheduleLiaisonDependents(actor: StageSyncActor, caseId:
               actor_role: actor.roleName,
               source: "Web",
             });
+            linkedTask.start_date = nextStart;
+            linkedTask.due_date = newEnd;
           }
         }
       }
@@ -234,9 +243,49 @@ export async function rescheduleLiaisonDependents(actor: StageSyncActor, caseId:
     if (!changedThisPass) break;
   }
 
+  if (taskAudits.length) await supabaseAdmin.from("liaison_task_audit_logs").insert(taskAudits);
   if (audit.length) await writeStageAudit(actor, audit);
   if (moved) await syncLiaisonMilestoneTargetDates(caseId);
   return moved;
+}
+
+/** Promotes a parent Milestone from "Not Started" to "In progress" when any stage starts or finishes. */
+export async function syncLiaisonCaseStatusFromStages(actor: StageSyncActor, caseId: string): Promise<void> {
+  const { data: caseRow } = await supabaseAdmin
+    .from("liaison_cases")
+    .select("id, status")
+    .eq("id", caseId)
+    .eq("is_deleted", false)
+    .maybeSingle();
+  if (!caseRow || caseRow.status !== "Not Started") return;
+
+  const { data: activeStages } = await supabaseAdmin
+    .from("liaison_case_stages")
+    .select("id")
+    .eq("case_id", caseId)
+    .in("status", ["In progress", "Done", "Waiting on authority"])
+    .limit(1);
+  if (!activeStages?.length) return;
+
+  const { error } = await supabaseAdmin
+    .from("liaison_cases")
+    .update({ status: "In progress", updated_at: new Date().toISOString() })
+    .eq("id", caseId)
+    .eq("status", "Not Started");
+  if (!error) {
+    await writeStageAudit(actor, [
+      {
+        entity_type: "case",
+        entity_id: caseId,
+        case_id: caseId,
+        action: "Status updated",
+        field_label: "Milestone status",
+        old_display: "Not Started",
+        new_display: "In progress",
+        reason: "Auto-synced from stage progress",
+      },
+    ]);
+  }
 }
 
 /**
@@ -307,6 +356,7 @@ export async function syncLiaisonStageStatusFromTask(
   if (to === "Done") {
     await rescheduleLiaisonDependents(actor, String(st.case_id));
   }
+  await syncLiaisonCaseStatusFromStages(actor, String(st.case_id));
 
   return {
     id: String(st.id),
