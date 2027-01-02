@@ -79,14 +79,24 @@ export default async function HodProjectPage({ params, searchParams }: { params:
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
-              style={{ background: `conic-gradient(var(--primary) ${Math.max(0, Math.min(100, p.progress)) * 3.6}deg, var(--color-border) 0deg)` }}
-              title={`${p.progress}% complete`}
-            >
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-surface text-[11px] font-bold text-heading tabular-nums">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center" title={`${p.progress}% complete`}>
+              <svg className="h-12 w-12 -rotate-90" viewBox="0 0 44 44" aria-hidden>
+                <circle cx="22" cy="22" r="18" fill="none" strokeWidth="4" className="stroke-border" />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="18"
+                  fill="none"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  className="stroke-primary"
+                  strokeDasharray={113.1}
+                  strokeDashoffset={113.1 * (1 - Math.max(0, Math.min(100, p.progress)) / 100)}
+                />
+              </svg>
+              <span className="absolute text-[10.5px] font-bold text-heading tabular-nums">
                 {p.progress}%
-              </div>
+              </span>
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">

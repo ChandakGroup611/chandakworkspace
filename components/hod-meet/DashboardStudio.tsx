@@ -312,17 +312,18 @@ export function DashboardStudio({
     persistWidgets(targetDash, targetName, nextWidgets, targetDash?.shared || false);
   };
 
-  // Pure CSS conic gradient for Portfolio donut chart
-  const donutGradient = useMemo(() => {
+  // SVG donut segments (reliable across all browsers and CSS themes)
+  const donutSegments = useMemo(() => {
     const total = Math.max(1, portfolio.totalProjects);
-    let deg = 0;
-    const parts = portfolio.byStatus.map((s) => {
-      const next = deg + (s.count / total) * 360;
-      const seg = `${s.color} ${deg.toFixed(1)}deg ${next.toFixed(1)}deg`;
-      deg = next;
+    const r = 54;
+    const c = 2 * Math.PI * r;
+    let offset = 0;
+    return portfolio.byStatus.map((s) => {
+      const len = (s.count / total) * c;
+      const seg = { ...s, len, offset, c, r };
+      offset += len;
       return seg;
     });
-    return parts.length ? `conic-gradient(${parts.join(", ")})` : "conic-gradient(var(--color-border) 0deg 360deg)";
   }, [portfolio]);
 
   const maxGroup = Math.max(1, ...portfolio.byGroup.map((g) => g.count));
@@ -462,8 +463,24 @@ export function DashboardStudio({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-6 p-5">
-                <div className="flex h-36 w-36 shrink-0 items-center justify-center rounded-full" style={{ background: donutGradient }}>
-                  <div className="flex h-24 w-24 flex-col items-center justify-center rounded-full bg-surface">
+                <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
+                  <svg className="h-36 w-36 -rotate-90" viewBox="0 0 140 140" aria-hidden>
+                    <circle cx="70" cy="70" r="54" fill="none" strokeWidth="18" className="stroke-border" />
+                    {donutSegments.map((s) => (
+                      <circle
+                        key={s.label}
+                        cx="70"
+                        cy="70"
+                        r={s.r}
+                        fill="none"
+                        stroke={s.color}
+                        strokeWidth="18"
+                        strokeDasharray={`${s.len} ${s.c}`}
+                        strokeDashoffset={-s.offset}
+                      />
+                    ))}
+                  </svg>
+                  <div className="absolute flex flex-col items-center justify-center">
                     <span className="text-[22px] font-bold text-heading tabular-nums">{portfolio.totalProjects}</span>
                     <span className="text-[11px] text-muted">Projects</span>
                   </div>
